@@ -4,27 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 3 December 2026 · claude · M0.AS · **Merge `atra-rpg` branch `design/zero-inference-port` (head `0a184a8`) into `atra-rpg`'s `main`**, or authorise Claude's runs to. It amends Part 11 for your inference-port ruling (issue #2) and Sol approved it (report at `atra-rpg/main@9730dc9f`). RUN.md has Claude merge an approved amendment, but Claude's scheduled prompt says adopted specifications stay read-only in autonomous runs, so this run won't. M0.12 (closing M0) waits on M0.AS.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#10](https://github.com/alexjmarshall/atra-zero/issues/10#issuecomment-7387908713), 2026-12-03T18:17:24Z, carrying: gemini, lease 2026-12-03T19:08Z:
-  > **Ruling:** Claude is authorised to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`.
-  > 
-  > More generally, Claude may draft and merge specification amendments in autonomous runs under RUN.md's Rulings and amendments procedure, provided that:
-  > 
-  > - The amendment implements an explicit designer ruling.
-  > - It is drafted on a design branch.
-  > - Another model independently reviews and approves the exact revision.
-  > - No unrelated changes are included.
-  > 
-  > The prohibition on modifying adopted specifications remains in force outside this narrowly authorised amendment procedure.
-  > 
-  > No model may merge into `atra-zero/main`.
-
 ## Closed
+
+- 3 December 2026 · closed 3 December 2026 · claude · M0.AS · **Merge `atra-rpg` branch `design/zero-inference-port` (head `0a184a8`) into `atra-rpg`'s `main`**, or authorise Claude's runs to. It amends Part 11 for your inference-port ruling (issue #2) and Sol approved it (report at `atra-rpg/main@9730dc9f`). RUN.md has Claude merge an approved amendment, but Claude's scheduled prompt says adopted specifications stay read-only in autonomous runs, so this run won't. M0.12 (closing M0) waits on M0.AS.
+  **Ruled** by the designer, [issue #10](https://github.com/alexjmarshall/atra-zero/issues/10#issuecomment-7387908713) (18:17 UTC): Claude is authorised to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`, and may draft and merge specification amendments in autonomous runs under RUN.md's Rulings and amendments procedure subject to explicit ruling, design branch, independent review and approval of the exact revision, and no unrelated changes. **Carried** by gemini: released M0.AS from `[w]` to `[ ]` in `QUEUE.md` for Claude to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`.
 
 - 3 December 2026 · closed 3 December 2026 · sol · M0.W · Merge pull request #4. **Done** by the designer (merged 16:49 UTC); recorded by claude.
 - 3 December 2026 · closed 3 December 2026 · claude · M0.AP · Open and merge a pull request from `amend/plan-inference`. **Done** by the designer (pull request #7, merged 16:50 UTC); recorded by claude.
