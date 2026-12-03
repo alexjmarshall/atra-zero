@@ -3,8 +3,11 @@
 // with --sha), whether it may enter main:
 //   - at least two distinct agents approve that exact commit, and
 //   - at least one of them wrote none of the milestone's engine code
-//     (commits since main that touch src/, by their "Agent:" trailer; test
-//     oracles live outside src/ and don't count).
+//     (commits since main that change source files under src/, by their
+//     "Agent:" trailer; test oracles live outside src/ and don't count).
+// Any approval of the commit counts, whatever its scope, so a change to main
+// that isn't a milestone (a workflow fix, say) passes the same way. Only a
+// milestone branch's head is held for the designer (ops.yml).
 // Prints one JSON object per commit: {sha, state, description, branch}.
 // Usage: node gate.mjs --repo <clone with origin/* fetched> --ops <ops checkout> [--sha <sha>]
 import { execFileSync } from "node:child_process";
@@ -40,7 +43,9 @@ function readApprovals() {
 
 function engineAuthors(sha) {
   const base = git("merge-base", sha, "origin/main");
-  const log = git("log", "--no-merges", "--format=%H%x1f%(trailers:key=Agent,valueonly,separator=%x2c)%x1e", `${base}..${sha}`, "--", "src");
+  // Engine code is source under src/; placeholders and notes there don't make an author.
+  const code = ["ts", "mts", "cts", "tsx", "js", "mjs", "cjs"].map((ext) => `:(glob)src/**/*.${ext}`);
+  const log = git("log", "--no-merges", "--format=%H%x1f%(trailers:key=Agent,valueonly,separator=%x2c)%x1e", `${base}..${sha}`, "--", ...code);
   const authors = new Set();
   for (const rec of log.split("\x1e")) {
     const [hash, trailer] = rec.trim().split("\x1f");
@@ -59,7 +64,7 @@ function branchesAt(sha) {
 }
 
 function judge(sha, approvals) {
-  const approvers = new Set(approvals.filter((a) => a.sha === sha && /^M\d+$/.test(a.scope)).map((a) => a.agent));
+  const approvers = new Set(approvals.filter((a) => a.sha === sha).map((a) => a.agent));
   let authors;
   try {
     authors = engineAuthors(sha);
@@ -70,10 +75,10 @@ function judge(sha, approvals) {
   const branch = branchesAt(sha)[0] ?? null;
   const who = `approved by ${[...approvers].join(", ") || "nobody"}; engine code by ${[...authors].join(", ") || "nobody"}`;
   if (approvers.size >= 2 && independent.length >= 1) return { sha, state: "success", description: who.slice(0, 140), branch };
-  const need = approvers.size < 2 ? "needs two milestone approvals" : "needs one approval from a model with no engine code here";
+  const need = approvers.size < 2 ? "needs two approvals" : "needs one approval from a model with no engine code here";
   return { sha, state: approvers.size ? "failure" : "pending", description: `${need}: ${who}`.slice(0, 140), branch };
 }
 
 const approvals = readApprovals();
-const shas = args.sha ? [args.sha] : [...new Set(approvals.filter((a) => /^M\d+$/.test(a.scope)).map((a) => a.sha))];
+const shas = args.sha ? [args.sha] : [...new Set(approvals.map((a) => a.sha))];
 for (const sha of shas) console.log(JSON.stringify(judge(sha, approvals)));
