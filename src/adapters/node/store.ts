@@ -85,28 +85,31 @@ export class NodeStore implements Store {
    * R2 and section 9): it must hold this store's tables and exactly that genesis
    * record, or opening fails closed and writes nothing. A missing genesis or table
    * is damage, and a different genesis is another campaign's file.
+   *
+   * **Nothing persistent is set before the file is known to be this store:** the
+   * check reads, in a read transaction, and only then are WAL and `synchronous=FULL`
+   * applied (WAL is written into the database header, so a refused file is left in
+   * its own journal mode, byte for byte).
    */
   static open(file: string, genesis: string): NodeStore {
     if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
     const db = new DatabaseSync(file);
     try {
+      db.exec('PRAGMA foreign_keys = ON');
+      if (NodeStore.#inspect(db, file, genesis) === 'store') {
+        NodeStore.#settle(db);
+        return new NodeStore(db, genesis);
+      }
+      // A new database: settled, then the schema and line 0 created together in one
+      // transaction, checked again inside it in case the file was written meanwhile.
       NodeStore.#settle(db);
       db.exec('BEGIN IMMEDIATE');
       try {
-        const objects = db.prepare('SELECT count(*) AS n FROM sqlite_schema').get() as { n: number };
-        if (objects.n === 0) {
-          // A new database: the schema and line 0 are created together, in this one transaction.
+        if (NodeStore.#objects(db) === 0) {
           db.exec(SCHEMA);
           db.prepare('INSERT INTO genesis (line, text) VALUES (0, ?)').run(genesis);
         } else {
-          const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[];
-          const names = new Set(tables.map((t) => t.name));
-          for (const table of TABLES) {
-            if (!names.has(table)) throw new StoreDamaged(`${file} is not a store, or is damaged: it has no ${table} table`);
-          }
-          const held = db.prepare('SELECT text FROM genesis WHERE line = 0').get() as { text: string } | undefined;
-          if (held === undefined) throw new StoreDamaged(`${file} is damaged: it has no genesis record`);
-          if (held.text !== genesis) throw new Error(`${file} holds another genesis record`);
+          NodeStore.#check(db, file, genesis);
         }
         db.exec('COMMIT');
       } catch (error) {
@@ -120,9 +123,36 @@ export class NodeStore implements Store {
     }
   }
 
+  /** Reads, writing nothing, whether `file` is empty or this store; throws if it is anything else. */
+  static #inspect(db: DatabaseSync, file: string, genesis: string): 'empty' | 'store' {
+    db.exec('BEGIN');
+    try {
+      if (NodeStore.#objects(db) === 0) return 'empty';
+      NodeStore.#check(db, file, genesis);
+      return 'store';
+    } finally {
+      if (db.isTransaction) db.exec('COMMIT');
+    }
+  }
+
+  static #objects(db: DatabaseSync): number {
+    return (db.prepare('SELECT count(*) AS n FROM sqlite_schema').get() as { n: number }).n;
+  }
+
+  /** Refuses a database that isn't this store, whole: each table, and exactly this genesis record. */
+  static #check(db: DatabaseSync, file: string, genesis: string): void {
+    const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[];
+    const names = new Set(tables.map((t) => t.name));
+    for (const table of TABLES) {
+      if (!names.has(table)) throw new StoreDamaged(`${file} is not a store, or is damaged: it has no ${table} table`);
+    }
+    const held = db.prepare('SELECT text FROM genesis WHERE line = 0').get() as { text: string } | undefined;
+    if (held === undefined) throw new StoreDamaged(`${file} is damaged: it has no genesis record`);
+    if (held.text !== genesis) throw new Error(`${file} holds another genesis record`);
+  }
+
   /** Sets and confirms WAL with `synchronous=FULL` (and `fullfsync` on macOS), refusing a connection that won't take them. */
   static #settle(db: DatabaseSync): void {
-    db.exec('PRAGMA foreign_keys = ON');
     const mode = db.prepare('PRAGMA journal_mode = WAL').get() as { journal_mode: string };
     if (mode.journal_mode !== 'wal') throw new Error(`the store would not take WAL: ${mode.journal_mode}`);
     db.exec('PRAGMA synchronous = FULL');

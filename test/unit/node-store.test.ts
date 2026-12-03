@@ -1,5 +1,5 @@
 import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -202,5 +202,67 @@ test('an existing store missing its genesis or a table fails closed at opening, 
   const reopened = openNodeStore(fresh, genesis);
   strictEqual(await reopened.genesis(), genesis);
   deepStrictEqual(await reopened.head(), { commit: 0, seq: 0 });
+  reopened.close();
+}));
+
+test('a refused file is left byte for byte, in its own journal mode: nothing is set before it is known to be a store', withDir(async (dir) => {
+  const mode = (file: string): string => {
+    const db = new DatabaseSync(file);
+    try {
+      return (db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode;
+    } finally {
+      db.close();
+    }
+  };
+
+  // Sol's case: another program's database in DELETE mode.
+  const foreign = join(dir, 'foreign.sqlite');
+  const f = new DatabaseSync(foreign);
+  f.exec("PRAGMA journal_mode = DELETE; CREATE TABLE notes (x TEXT); INSERT INTO notes VALUES ('kept')");
+  f.close();
+  strictEqual(mode(foreign), 'delete');
+  const bytes = readFileSync(foreign);
+  const files = readdirSync(dir).sort();
+  throws(() => NodeStore.open(foreign, genesis), StoreDamaged);
+  throws(() => NodeStore.open(foreign, genesis), StoreDamaged);
+  deepStrictEqual(readFileSync(foreign), bytes, 'the refused file is unchanged, byte for byte');
+  deepStrictEqual(readdirSync(dir).sort(), files, 'and nothing was created beside it');
+  strictEqual(mode(foreign), 'delete', 'its journal mode is its own');
+
+  // A damaged copy of this store, put in DELETE mode, is refused the same way.
+  const damaged = join(dir, 'damaged.sqlite');
+  openNodeStore(damaged, genesis).close();
+  const d = new DatabaseSync(damaged);
+  d.exec('PRAGMA journal_mode = DELETE; DELETE FROM genesis');
+  d.close();
+  const damagedBytes = readFileSync(damaged);
+  throws(() => NodeStore.open(damaged, genesis), /no genesis record/);
+  deepStrictEqual(readFileSync(damaged), damagedBytes);
+  strictEqual(mode(damaged), 'delete');
+
+  // Another campaign's store, likewise.
+  const theirs = join(dir, 'theirs.sqlite');
+  openNodeStore(theirs, '{"genesis":"theirs"}').close();
+  const t = new DatabaseSync(theirs);
+  t.exec('PRAGMA journal_mode = DELETE');
+  t.close();
+  const theirBytes = readFileSync(theirs);
+  throws(() => NodeStore.open(theirs, genesis), /another genesis/);
+  deepStrictEqual(readFileSync(theirs), theirBytes);
+  strictEqual(mode(theirs), 'delete');
+
+  // A file that isn't SQLite at all is refused and left as it was.
+  const junk = join(dir, 'junk.sqlite');
+  writeFileSync(junk, Buffer.alloc(4096, 0x5a));
+  throws(() => NodeStore.open(junk, genesis));
+  deepStrictEqual(readFileSync(junk), Buffer.alloc(4096, 0x5a));
+
+  // The store itself still opens under WAL and synchronous=FULL, new or reopened.
+  const ours = join(dir, 'ours.sqlite');
+  const created = openNodeStore(ours, genesis);
+  deepStrictEqual(created.settings(), { journalMode: 'wal', synchronous: 2 });
+  created.close();
+  const reopened = openNodeStore(ours, genesis);
+  deepStrictEqual(reopened.settings(), { journalMode: 'wal', synchronous: 2 });
   reopened.close();
 }));
