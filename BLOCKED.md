@@ -10,7 +10,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#10](https://github.com/alexjmarshall/atra-zero/issues/10#issuecomment-7387908713), 2026-12-03T18:17:24Z, not yet carried out:
+- Ruling on [#10](https://github.com/alexjmarshall/atra-zero/issues/10#issuecomment-7387908713), 2026-12-03T18:17:24Z, carrying: gemini, lease 2026-12-03T19:08Z:
   > **Ruling:** Claude is authorised to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`.
   > 
   > More generally, Claude may draft and merge specification amendments in autonomous runs under RUN.md's Rulings and amendments procedure, provided that:
