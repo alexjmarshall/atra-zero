@@ -21,8 +21,10 @@
 // the log before this store opens, opens this store under the same lock and holds it
 // until the store closes; the opening records its pending list. `NodeStore.open`
 // itself takes no lock, so tests can open a bare file, and must not be used to open
-// a generation. This store's own `tails()` reports none: it can't see a tail SQLite
-// has already dropped.
+// a generation. A bare store's `tails()` reports none: it can't see a tail SQLite
+// has already dropped. A store opened by `openGeneration` is given the inspector's
+// live pending list, so its `tails()`, through the port, reports what the opening
+// must record (A71), and stops reporting each once it is forgotten.
 import { DatabaseSync } from 'node:sqlite';
 import {
   checkNumbering,
@@ -78,10 +80,12 @@ export interface StoreSettings {
 export class NodeStore implements Store {
   readonly #db: DatabaseSync;
   readonly #genesis: string;
+  readonly #tails: (() => readonly TailReport[]) | undefined;
 
-  private constructor(db: DatabaseSync, genesis: string) {
+  private constructor(db: DatabaseSync, genesis: string, tails: (() => readonly TailReport[]) | undefined) {
     this.#db = db;
     this.#genesis = genesis;
+    this.#tails = tails;
   }
 
   /**
@@ -95,15 +99,18 @@ export class NodeStore implements Store {
    * check reads, in a read transaction, and only then are WAL and `synchronous=FULL`
    * applied (WAL is written into the database header, so a refused file is left in
    * its own journal mode, byte for byte).
+   *
+   * `tails`, when given, is the source of the reports `tails()` gives: the log
+   * inspector's pending list, read at each call (`openGeneration` passes it).
    */
-  static open(file: string, genesis: string): NodeStore {
+  static open(file: string, genesis: string, tails?: () => readonly TailReport[]): NodeStore {
     if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
     const db = new DatabaseSync(file);
     try {
       db.exec('PRAGMA foreign_keys = ON');
       if (NodeStore.#inspect(db, file, genesis) === 'store') {
         NodeStore.#settle(db);
-        return new NodeStore(db, genesis);
+        return new NodeStore(db, genesis, tails);
       }
       // A new database: settled, then the schema and line 0 created together in one
       // transaction, checked again inside it in case the file was written meanwhile.
@@ -121,7 +128,7 @@ export class NodeStore implements Store {
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
-      return new NodeStore(db, genesis);
+      return new NodeStore(db, genesis, tails);
     } catch (error) {
       db.close();
       throw error;
@@ -256,7 +263,8 @@ export class NodeStore implements Store {
   }
 
   async tails(): Promise<TailReport[]> {
-    return [];
+    if (this.#tails === undefined) return [];
+    return this.#tails().map((r) => Object.freeze({ identity: r.identity, bytes: r.bytes }));
   }
 
   /** The journal mode and synchronous level this connection runs under, for tests of pin 2. */
