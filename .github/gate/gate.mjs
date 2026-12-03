@@ -4,7 +4,8 @@
 //   - at least two distinct agents approve that exact commit, and
 //   - at least one of them wrote none of the milestone's engine code
 //     (commits since main that change source files under src/, by their
-//     "Agent:" trailer; test oracles live outside src/ and don't count).
+//     "Agent:" line; test oracles live outside src/ and don't count; an engine
+//     commit that names no agent fails the gate closed).
 // Approvals count by scope. A milestone's (`M0`) counts, and so does a review
 // task's whose id ends in letters (`M0.G`, `M0.R`): that is how a change to main
 // that isn't a milestone (a workflow fix, say) passes the same way. A build,
@@ -52,12 +53,16 @@ function engineAuthors(sha) {
   const base = git("merge-base", sha, "origin/main");
   // Engine code is source under src/; placeholders and notes there don't make an author.
   const code = ["ts", "mts", "cts", "tsx", "js", "mjs", "cjs"].map((ext) => `:(glob)src/**/*.${ext}`);
-  const log = git("log", "--no-merges", "--format=%H%x1f%(trailers:key=Agent,valueonly,separator=%x2c)%x1e", `${base}..${sha}`, "--", ...code);
+  // The author is the commit message's last "Agent:" line, read from the whole message
+  // rather than git's trailer block: a blank line inside the trailers would otherwise
+  // hide it. An engine commit naming no known agent makes its author "unknown".
+  const log = git("log", "--no-merges", "--format=%H%x1f%B%x1e", `${base}..${sha}`, "--", ...code);
   const authors = new Set();
   for (const rec of log.split("\x1e")) {
-    const [hash, trailer] = rec.trim().split("\x1f");
+    const [hash, body] = rec.trim().split("\x1f");
     if (!hash) continue;
-    const name = (trailer ?? "").trim().split(/[\s,(]/)[0].toLowerCase();
+    const named = [...(body ?? "").matchAll(/^Agent:[ \t]*([A-Za-z]+)/gim)].map((m) => m[1].toLowerCase());
+    const name = named.at(-1) ?? "";
     authors.add(AGENTS.has(name) ? name : "unknown");
   }
   return authors;
@@ -78,11 +83,16 @@ function judge(sha, approvals) {
   } catch {
     return { sha, state: "failure", description: "commit not found in the repository", branch: null };
   }
-  const independent = [...approvers].filter((a) => !authors.has(a));
+  // An engine commit whose author can't be read could be any approver's, so none is
+  // independent of it: the gate fails closed until the designer settles it.
+  const independent = authors.has("unknown") ? [] : [...approvers].filter((a) => !authors.has(a));
   const branch = branchesAt(sha)[0] ?? null;
   const who = `approved by ${[...approvers].join(", ") || "nobody"}; engine code by ${[...authors].join(", ") || "nobody"}`;
   if (approvers.size >= 2 && independent.length >= 1) return { sha, state: "success", description: who.slice(0, 140), branch };
-  const need = approvers.size < 2 ? "needs two approvals" : "needs one approval from a model with no engine code here";
+  const need =
+    approvers.size < 2 ? "needs two approvals"
+    : authors.has("unknown") ? "an engine commit names no agent"
+    : "needs one approval from a model with no engine code here";
   return { sha, state: approvers.size ? "failure" : "pending", description: `${need}: ${who}`.slice(0, 140), branch };
 }
 
