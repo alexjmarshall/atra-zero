@@ -1,0 +1,77 @@
+# Runs on every push to ops (RUN.md, steps 6 and 8):
+#  1. a new line in BLOCKED.md opens an issue assigned to the designer, which notifies him;
+#  2. every milestone approval is judged by the review gate, and the result is posted
+#     as the "review-gate" status on the approved commit; when a milestone branch's head
+#     passes, HOLD is written here and the designer is notified with a link to open
+#     the pull request into main.
+name: ops
+on:
+  push:
+    branches: [ops]
+permissions:
+  contents: write
+  issues: write
+  statuses: write
+concurrency:
+  group: ops
+  cancel-in-progress: false
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      DESIGNER: alexjmarshall
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ops
+          path: ops
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: code
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Notify the designer of new blockers
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          cd ops
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="$BEFORE $AFTER"; else range="$(git hash-object -t tree /dev/null) $AFTER"; fi
+          added=$(git diff $range -- BLOCKED.md | grep -E '^\+- ' | sed 's/^+//' || true)
+          if [ -n "$added" ]; then
+            body=$(printf 'A run has asked for you in [BLOCKED.md](https://github.com/%s/blob/ops/BLOCKED.md):\n\n%s\n\nThe task waits; other work goes on. Close this issue when you have dealt with it.' "$REPO" "$added")
+            gh issue create --repo "$REPO" --assignee "$DESIGNER" --title "Blocker: $(echo "$added" | head -1 | cut -c3-90)" --body "$body"
+          fi
+
+      - name: Judge approvals, post review-gate, hold a passed milestone
+        run: |
+          git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+          node code/.github/gate/gate.mjs --repo code --ops ops > results.jsonl
+          cat results.jsonl
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            sha=$(echo "$line" | jq -r .sha); state=$(echo "$line" | jq -r .state)
+            desc=$(echo "$line" | jq -r .description); branch=$(echo "$line" | jq -r '.branch // empty')
+            gh api "repos/$REPO/statuses/$sha" -f state="$state" -f context=review-gate -f description="$desc" >/dev/null || echo "could not post status on $sha"
+            if [ "$state" = success ] && [ -n "$branch" ] && ! grep -qs "$sha" ops/held.txt; then
+              for attempt in 1 2 3 4 5; do
+                git -C ops fetch --quiet origin ops && git -C ops reset --quiet --hard origin/ops
+                printf 'milestone branch: %s\ncommit: %s\npassed the review gate: %s\n\nEvery run ends at once while this file exists. The designer merges the pull request into main and then deletes this file.\n' "$branch" "$sha" "$(date -u +%FT%TZ)" > ops/HOLD
+                echo "$sha $branch $(date -u +%FT%TZ)" >> ops/held.txt
+                git -C ops add HOLD held.txt
+                git -C ops -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "HOLD: $branch passed the review gate at ${sha:0:7}" -m "Every run stops until the designer merges it into main and deletes HOLD."
+                if git -C ops push --quiet origin HEAD:ops; then break; fi
+                sleep 5
+              done
+              body=$(printf 'Milestone branch `%s` passed the review gate at `%s` (%s).\n\nEvery run has stopped (`HOLD` on ops).\n\n1. [Open the pull request into main](https://github.com/%s/compare/main...%s?expand=1). The `test` and `review-gate` checks must pass.\n2. Merge it.\n3. [Delete HOLD](https://github.com/%s/delete/ops/HOLD) to let the runs start the next milestone.' "$branch" "${sha:0:7}" "$desc" "$REPO" "$branch" "$REPO")
+              gh issue create --repo "$REPO" --assignee "$DESIGNER" --title "Milestone ready: $branch" --body "$body"
+            fi
+          done < results.jsonl

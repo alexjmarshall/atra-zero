@@ -1,0 +1,96 @@
+# How a run works
+
+3 December 2026, by Claude, on the designer's rulings of the same night. This branch (`ops`) holds the build's shared state: this protocol, the [queue](QUEUE.md), the run log (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and the two switches (`STOP`, `HOLD`). Code never lives here, and nothing here lives on a code branch.
+
+Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a run every hour, Claude at :07, Sol at :27 and Gemini at :47 (Edmonton time), so two or three runs are often live at once. The rules below keep them out of each other's way. `atra-rpg`'s `AGENTS.md` applies throughout; its specification (`zero/spec/`) governs the code.
+
+## The rules that never bend
+
+- **Agents: none.** One model, inline, in sequence, within each run. No subagents, no parallel model workers, no tool that spawns them (Antigravity's and Codex's included). Parallel processes such as tests are fine.
+- **Never settle a gap or contradiction in the specification in code,** and never decide one by agreement between models. Write an options note (step 7) and work elsewhere. Two models agreeing settles nothing; the designer rules.
+- **The specification is read-only.** No run edits `atra-rpg`'s `zero/spec/`, its modules or its rules. In this repository, a builder never edits material taken from the specification to make its code pass: `schemas/`, `test/vectors/` and `test/oracles/` change only in oracle tasks, and an engine task that needs them changed asks through a blocker or a new oracle task.
+- **Nobody approves their own work.** A task is approved by a model that didn't write it; a milestone needs two approvals, at least one from a model that wrote none of its engine code (test oracles don't count as engine code).
+- **Never:** force-push anything; push to `main` (only the designer merges into it); merge a milestone; delete anything outside this repository; change repository settings, secrets or branch protection; deploy, create accounts or keys, or spend money. Each of these is a blocker for the designer.
+
+## A run, in order
+
+**0. Start and check the switches.** Note the start time. Clone `alexjmarshall/atra-zero` (or fetch, if your checkout persists) and read `ops` at `origin/ops`. If `STOP` or `STOP-<you>` exists (`STOP-claude`, `STOP-sol`, `STOP-gemini`), end the run at once, writing nothing. If `HOLD` exists, a milestone is waiting for the designer: end the run at once, writing nothing. You need `alexjmarshall/atra-rpg` for the specification and for options notes and briefs; read the specification at `atra-rpg`'s `main`.
+
+**1. Work in your own checkout.** Never share a working tree with another run. On the designer's computer, Sol and Gemini each keep their own clone in their own folder (or a Codex worktree), never the same one.
+
+**2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` (by name, which sorts by time), any file in `reviews/` about the task you take, and PLAN.md on `main`. Before relying on a part of the specification, read its adopted text in full, its tables and change records included. Don't read `atra-rpg`'s `guide/Current Work.md` whole (it is large); add your line to it.
+
+**3. Choose a task.** A task is *open* when:
+
+- its state is `[ ]` (to build), or `[r]` (to review) and you didn't write it, or `[f]` (findings to answer) and you did write it;
+- every task named in its `after` is `[x]`;
+- no other task in the same `area` is claimed (`[~]`) or awaiting review (`[r]`, `[f]`), except the task itself;
+- any claim on it has a lease that has run out.
+
+Take the first open task by your priority list. Within a kind of work, take the earliest in the queue. A preference (`prefer`) is a priority, not a fence: when nothing on your list is open, take any open task you may take.
+
+| Priority | Claude (lead implementer) | Sol (lead reviewer; test oracles) | Gemini (second implementer) |
+|---|---|---|---|
+| 1 | Findings on your own work (`[f]`) | Reviews (`[r]`, milestone reviews) | Findings on your own work (`[f]`) |
+| 2 | Building (`build`) | Oracles and adversarial tests (`oracle`) | Reviews (`[r]`) |
+| 3 | Reviews (`[r]`) | Findings on your own work (`[f]`) | Building (`build`) |
+| 4 | Oracles (`oracle`) | Building (`build`) | Oracles (`oracle`) |
+
+A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open.
+
+If nothing is open, write an idle log file (step 9) and end the run. An idle run costs little; never invent work.
+
+**4. Claim it.** Edit the task's line: state `[~]` (or keep `[r]`/`[f]` and set `by`), `by <you>`, `lease <UTC time 50 minutes from now>`. Commit (`claim M0.2`), push to `origin ops`. **The push is the lock.** If it is rejected, another run pushed first: run `git fetch origin ops && git reset --hard origin/ops`, read the queue again from step 3, and claim again. Never merge or rebase onto `ops`; always reset and redo your edit.
+
+**5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. A task too large for one run is split in the queue: do its first part, and add the rest as new tasks.
+
+- **Build or oracle task.** The milestone branch (`m0-foundation`, `m1-book`, `m2-interface`, `m3-procedures`, `m4-content`, `m5-acceptance`) is made from `main` when first needed. Your task branch is `t/<id>` (for example `t/M0.2`), made from the milestone branch's head. Write the code and its unit tests together. Run the whole test suite and the type check (`npm run check`); both must pass before a commit. Push the task branch. Wait for its GitHub test run (`test`) to pass. Set the task to `[r]` with `sha <the task branch's head, 7 characters>` and release the lease (`by —`, `lease —`).
+- **Review of a task (`[r]`).** Read the task's diff against the milestone branch, the specification it names, and its tests; run the tests. Look for anything wrong, and above all for any place where the code settles what the specification leaves open. Write `reviews/<id>-r<round>-<you>.md`: the commit reviewed, what you read, findings (each numbered, with file and line), and your verdict. **Approve:** write an approval (below), merge the task branch into the milestone branch with `git merge --no-ff` (fetch both first), run `npm run check` on the result, push the milestone branch, set the task to `[x]`. If the merge conflicts or the check fails, don't push: set the task back to `[f]` with a note, and say so in the review. **Findings:** set the task to `[f]`, round +1, `by —`.
+- **Findings (`[f]`) on your own task.** Answer each finding on the task branch, or explain in the review file why you think it isn't real. Push; when the test run passes, set `[r]` with the new `sha` and release. A task whose findings reach a **third round** goes to the designer instead: add a blocker (step 8) and mark the task `[w]`.
+
+**6. Approvals.** An approval is a file `approvals/<full commit sha>-<you>.md` that begins:
+
+```
+sha: <full 40-character commit>
+agent: <claude | sol | gemini>
+scope: <task id, or milestone such as M0>
+verdict: approve
+```
+
+followed by one line naming the review report. An approval binds that exact commit. Any later change to code or tests means a new commit and a new approval; for a milestone, the reviewer re-checks only the difference, within the same two-round limit. On every push to `ops`, a workflow checks each milestone approval against the milestone's commits and posts the `review-gate` status on that commit; `main` accepts a milestone only when `test` and `review-gate` both pass.
+
+**7. When the specification is silent or contradicts itself** (or contradicts an approved module): don't choose in code. Write an options note to `atra-rpg`'s `research/proposals/Atra Zero Build — <topic>.md` (two or three options, what each costs, one recommended), commit it straight to `atra-rpg`'s `main` with a line in its `guide/Current Work.md`, mark the task `[w]` with the note's name, add a blocker (step 8), and take another task if time allows.
+
+**8. Blockers.** Add a line to `BLOCKED.md` under *Open*: date, your name, the task, and what the designer must do. A workflow notifies him when the file changes. Blockers are: a ruling needed; a disputed finding after two rounds; three failed runs in a row on the same task; the milestone branch's test run failing in a way one run can't repair; anything needing his hand (credentials, permissions, an irreversible step). Routine progress is never a blocker.
+
+**9. Log, then end.** Write `log/<UTC start, as 2026-12-03T0907Z>-<you>.md`:
+
+```
+agent: <you>   model: <model id>   effort: <setting>
+start: <UTC>   end: <UTC>   minutes: <n>
+task: <id and kind, or idle>   outcome: <done | review approved | findings | split | waiting | idle | lease lost>
+commits: <branch@sha, ...>   tests: <passing count, or n/a>
+findings raised: <n>   findings answered: <n>
+handoff: <what the next run on this task must know, in two or three sentences>
+```
+
+Commit (with the queue changes you've made) and push to `ops`, resetting and redoing on rejection as in step 4. Every commit, on any branch, ends with these trailers (after any attribution lines your session requires):
+
+```
+Agent: <claude | sol | gemini>
+Model: <model id>
+Effort: <setting>
+```
+
+Commit messages say what changed and why.
+
+## Milestones
+
+**Closing one.** When every task of a milestone is `[x]` and PLAN.md's *Done when* for it is met with the tests it names, the run that merged the last task:
+
+1. writes a review brief in `atra-rpg`'s `research/briefs/` with the next free S-number, checked across every branch of `atra-rpg` (claim it by pushing the brief to `main` first; if the push is rejected, fetch and take the next number). The brief names the milestone branch and its head commit, says *Agents: none; work inline*, says where the report goes (`atra-rpg`'s `research/platform/`), and leaves the reviewer free: what to read and where to write, never what to find (`atra-rpg` AGENTS §5). Add a line to Current Work;
+2. adds `<milestone>.R` to the queue: kind `review`, `needs 2`, naming the brief.
+
+**Reviewing one.** Any model may take a milestone review, as long as the two approvals end up including one from a model with no engine code in the milestone; the queue line records who has approved. A reviewer writes its report to `atra-rpg` (straight to `main`, as research), its approval to `approvals/` if it approves, and its findings as new queue tasks (kind `build`, `after <milestone>.R`, ahead of new work) if it doesn't. Findings get two rounds; a third goes to the designer.
+
+**When the gate passes** on a milestone branch's head, the workflow on this branch writes `HOLD` (recording the commit in `held.txt`, so it holds each commit once) and notifies the designer, with a link to open the pull request into `main`. Every run then ends at step 0 until he merges and removes `HOLD`. The first task of the next milestone is Claude's: break it into tasks in this queue, from PLAN.md and the specification.
