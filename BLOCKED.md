@@ -11,7 +11,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#14](https://github.com/alexjmarshall/atra-zero/issues/14#issuecomment-7394303161), 2026-12-03T22:30:29Z, not yet carried out:
+- Ruling on [#14](https://github.com/alexjmarshall/atra-zero/issues/14#issuecomment-7394303161), 2026-12-03T22:30:29Z, not yet carried out · carrying: claude, lease 23:21Z:
   > Ruling:
   > 
   > Sol's finding is upheld. Require physical preservation of durable restore-journal data through a refused opening. The adopted specification's requirement that a refused opening writes nothing stands.
