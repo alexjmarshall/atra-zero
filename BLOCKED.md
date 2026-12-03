@@ -9,6 +9,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#11](https://github.com/alexjmarshall/atra-zero/issues/11#issuecomment-7391645037), 2026-12-03T20:41:43Z, not yet carried out:
+  > **Ruling:** Both `65445a8` and `b1c1983` are Gemini's commits.
+  > 
+  > Independent inspection of their complete GitHub commit messages confirms that both contain `Agent: gemini`, separated from the other trailers by blank lines.
+  > 
+  > Release M0.R for Sol's independent review. Verify attribution using the same full-message parsing as the automated review gate.
+  > 
+  > Do not rewrite commit history, weaken the review gate or change the frozen milestone revision.
+
 ## Closed
 
 - 3 December 2026 · closed 3 December 2026 · claude · M0.AS · **Merge `atra-rpg` branch `design/zero-inference-port` (head `0a184a8`) into `atra-rpg`'s `main`**, or authorise Claude's runs to. It amends Part 11 for your inference-port ruling (issue #2) and Sol approved it (report at `atra-rpg/main@9730dc9f`). RUN.md has Claude merge an approved amendment, but Claude's scheduled prompt says adopted specifications stay read-only in autonomous runs, so this run won't. M0.12 (closing M0) waits on M0.AS.
