@@ -258,14 +258,101 @@ test('the fake transport sends one request at a time per sender, in order; other
   await tick();
   strictEqual(transport.waiting, 0);
 
-  // A failed item is final too: the next goes on, and the failure reaches its own caller only.
-  const failing = transport.arrive(request(relay, 'fails'));
-  const after = transport.arrive(request(relay, 'after'));
-  await rejects(failing, /engine fault/);
-  await tick();
-  deepStrictEqual(entered.slice(-2), ['fails', 'after']);
-  held.get('after')?.({ kind: 'reply', body: '{}' });
-  deepStrictEqual(await after, { kind: 'reply', body: '{}' });
+  deepStrictEqual(transport.line(relay), []);
   strictEqual(senderKey(relay) === senderKey(other), false);
   strictEqual(senderKey(relay), senderKey({ ...relay }));
+});
+
+test('the fake transport: a resend of the pending item reaches its worker; only a receipt makes an item final', async () => {
+  const transport = new FakeTransport();
+  const request = (token: string, generation = 1): Arrival => ({
+    kind: 'request',
+    sender: relay,
+    generation,
+    token,
+    operation: 'say',
+    payload: '{}',
+  });
+  const entered: string[] = [];
+  const held = new Map<string, ((answer: Answer) => void)[]>();
+  const answered = new Set<string>();
+  let fault: 'reject' | 'engine-fault' | null = null;
+  transport.serve({
+    arrive(arrival): Promise<Answer> {
+      if (arrival.kind === 'catch-up') return Promise.resolve({ kind: 'reply', body: '{"page":[]}' });
+      entered.push(`${arrival.kind}:${arrival.token}`);
+      if (arrival.kind === 'status') {
+        return Promise.resolve(
+          answered.has(arrival.token) ? { kind: 'reply', body: `{"token":"${arrival.token}"}` } : { kind: 'token', state: 'open' },
+        );
+      }
+      if (fault === 'reject') return Promise.reject(new Error('the answer was lost'));
+      if (fault === 'engine-fault') return Promise.resolve({ kind: 'status', status: 'engine-fault' });
+      return new Promise((resolve) => held.set(arrival.token, [...(held.get(arrival.token) ?? []), resolve]));
+    },
+    connected() {},
+  });
+  const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+  // P8-L3: the first call's answer is lost while it is still open; the resend of the
+  // same token reaches the engine to join its worker, and the next item still waits.
+  const first = transport.arrive(request('pay'));
+  const leave = transport.arrive(request('leave'));
+  await tick();
+  const resend = transport.arrive(request('pay'));
+  await tick();
+  deepStrictEqual(entered, ['request:pay', 'request:pay'], 'the resend is not held behind its own first call');
+  deepStrictEqual(transport.line(relay), ['pay', 'leave']);
+  for (const resolve of held.get('pay') ?? []) resolve({ kind: 'reply', body: '{"n":1}' });
+  deepStrictEqual(await first, { kind: 'reply', body: '{"n":1}' });
+  deepStrictEqual(await resend, { kind: 'reply', body: '{"n":1}' });
+  await tick();
+  deepStrictEqual(entered.slice(-1), ['request:leave'], 'the next goes once a receipt made the first final');
+  for (const resolve of held.get('leave') ?? []) resolve({ kind: 'reply', body: '{"n":2}' });
+  deepStrictEqual(await leave, { kind: 'reply', body: '{"n":2}' });
+  strictEqual(transport.waiting, 0);
+
+  // A final item's resend is not held, and holds nothing: it gets its receipt's reply.
+  const again = transport.arrive(request('pay'));
+  await tick();
+  deepStrictEqual(entered.slice(-1), ['request:pay']);
+  strictEqual(transport.waiting, 0);
+  for (const resolve of held.get('pay')?.slice(-1) ?? []) resolve({ kind: 'reply', body: '{"n":1}' });
+  deepStrictEqual(await again, { kind: 'reply', body: '{"n":1}' });
+
+  // engine-fault has no receipt: I pay stays pending, and I leave waits behind it.
+  fault = 'engine-fault';
+  deepStrictEqual(await transport.arrive(request('pay-2')), { kind: 'status', status: 'engine-fault' });
+  const leave2 = transport.arrive(request('leave-2'));
+  await tick();
+  deepStrictEqual(entered.slice(-1), ['request:pay-2'], 'nothing enters after a transport status');
+  deepStrictEqual(transport.line(relay), ['pay-2', 'leave-2']);
+
+  // Nor a failed call, a status question answered open, nor another generation's refusal.
+  fault = 'reject';
+  await rejects(transport.arrive(request('pay-2')), /lost/);
+  deepStrictEqual(await transport.arrive({ kind: 'status', sender: relay, generation: 1, token: 'pay-2' }), {
+    kind: 'token',
+    state: 'open',
+  });
+  fault = 'engine-fault';
+  await transport.arrive(request('pay-2', 2));
+  deepStrictEqual(await transport.arrive({ kind: 'catch-up', sender: relay, body: '{}' }), { kind: 'reply', body: '{"page":[]}' });
+  await tick();
+  deepStrictEqual(transport.line(relay), ['pay-2', 'leave-2']);
+  strictEqual(entered.includes('request:leave-2'), false);
+
+  // A status question answered with the reply makes it final: its receipt exists.
+  answered.add('pay-2');
+  deepStrictEqual(await transport.arrive({ kind: 'status', sender: relay, generation: 1, token: 'pay-2' }), {
+    kind: 'reply',
+    body: '{"token":"pay-2"}',
+  });
+  fault = null;
+  await tick();
+  deepStrictEqual(entered.slice(-1), ['request:leave-2'], 'the next goes once the first is final');
+  deepStrictEqual(transport.line(relay), ['leave-2']);
+  for (const resolve of held.get('leave-2') ?? []) resolve({ kind: 'reply', body: '{"n":3}' });
+  deepStrictEqual(await leave2, { kind: 'reply', body: '{"n":3}' });
+  strictEqual(transport.waiting, 0);
 });
