@@ -21,8 +21,8 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
-import { concatBytes, sha256, toHex, utf8 } from '../../core/hash.ts';
 import { readJson } from '../../core/strict-json.ts';
+import { anchorDigest, copyIdentity, FormatRefused, readPrefix, writePrefix } from '../../core/format.ts';
 import type { CommitPlan, Head, StoredCommit } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -52,7 +52,6 @@ export interface OpenedGeneration {
   readonly anchor: AnchorRecord | null;
 }
 
-const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 function fsyncFile(file: string): void {
   const fd = openSync(file, 'r+');
@@ -97,22 +96,9 @@ function isPlainObject(value: Json): value is { readonly [key: string]: Json } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Encodes a prefix (line 0 genesis and commits `1..N`) in Part 11's G4 campaign format. */
+/** Encodes a prefix (line 0 genesis and commits `1..N`) in Part 11's G4 campaign format (`core/format.ts`). */
 export function exportPrefixBytes(genesisText: string, commits: readonly StoredCommit[]): Uint8Array {
-  const genesis = readJson(genesisText);
-  const lines: string[] = [canonicalJson({ genesis })];
-  for (let i = 0; i < commits.length; i++) {
-    const c = commits[i]!;
-    if (c.commit !== i + 1) throw new RangeError(`commit gap exporting prefix at ${c.commit}`);
-    lines.push(
-      canonicalJson({
-        commit: c.commit,
-        entries: c.entries.map((e) => readJson(e.text)),
-        records: c.records.map((r) => readJson(r.text)),
-      }),
-    );
-  }
-  return utf8(lines.join('\n') + '\n');
+  return writePrefix(genesisText, commits);
 }
 
 /** Exports lines `0..upTo` from an open `NodeStore` in G4 format. */
@@ -123,83 +109,34 @@ export async function exportStorePrefix(store: NodeStore, upTo: number): Promise
   return exportPrefixBytes(genesis, commits);
 }
 
-/** Part 11 G4 copy identity: SHA-256 of `["atra-zero:copy", sourceGeneration, at]` + LF + prefix bytes. */
-export function copyIdentity(sourceGeneration: number, at: number, prefixBytes: Uint8Array): string {
-  const header = utf8(canonicalJson(['atra-zero:copy', sourceGeneration, at]) + '\n');
-  return toHex(sha256(concatBytes(header, prefixBytes)));
-}
-
-/** Part 11 G4 / A73 anchor digest: SHA-256 of `["atra-zero:prefix", generation, at]` + LF + prefix bytes. */
-export function anchorDigest(generation: number, at: number, prefixBytes: Uint8Array): string {
-  const header = utf8(canonicalJson(['atra-zero:prefix', generation, at]) + '\n');
-  return toHex(sha256(concatBytes(header, prefixBytes)));
-}
+export { anchorDigest, copyIdentity };
 
 export interface ParsedPrefix {
   readonly genesisText: string;
   readonly commits: readonly CommitPlan[];
 }
 
-/** Parses and validates G4 campaign format bytes strictly, refusing any non-canonical or malformed line. */
+/**
+ * Reads G4 campaign format bytes strictly (`core/format.ts`), as commit plans for a
+ * scratch store. G4 carries no commit row, so each plan's row is built here; what a
+ * row holds is the engine's to say (pin 1; the store port), and M1's writer replaces
+ * this one.
+ */
 export function parsePrefixBytes(bytes: Uint8Array): ParsedPrefix {
-  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
-    throw new BookDamaged('genesis', 'campaign copy carries a UTF-8 BOM');
-  }
-  let text: string;
+  let prefix;
   try {
-    text = utf8Decoder.decode(bytes);
-  } catch {
-    throw new BookDamaged('genesis', 'campaign copy is not valid UTF-8');
-  }
-  if (!text.endsWith('\n')) throw new BookDamaged('genesis', 'campaign copy does not end with a line feed');
-  const lines = text.slice(0, -1).split('\n');
-  if (lines.length === 0 || lines.some((line) => line.length === 0)) {
-    throw new BookDamaged('genesis', 'campaign copy contains an empty line');
-  }
-
-  let genesisObj: Json;
-  try {
-    genesisObj = readJson(lines[0]!);
+    prefix = readPrefix(bytes);
   } catch (error) {
-    throw new BookDamaged('genesis', `invalid genesis line: ${String(error)}`);
+    if (error instanceof FormatRefused) throw new BookDamaged(error.failed, error.message);
+    throw error;
   }
-  if (!isPlainObject(genesisObj) || !('genesis' in genesisObj) || Object.keys(genesisObj).length !== 1) {
-    throw new BookDamaged('genesis', 'line 0 must hold only {"genesis": ...}');
-  }
-  if (canonicalJson(genesisObj) !== lines[0]) {
-    throw new BookDamaged('genesis', 'line 0 is not in RFC 8785 canonical form');
-  }
-  const genesisText = canonicalJson(genesisObj.genesis);
-
-  const commits: CommitPlan[] = [];
-  let nextSeq = 1;
-  for (let i = 1; i < lines.length; i++) {
-    let parsed: Json;
-    try {
-      parsed = readJson(lines[i]!);
-    } catch (error) {
-      throw new BookDamaged('schema', `invalid commit line ${i}: ${String(error)}`);
-    }
-    if (!isPlainObject(parsed)) throw new BookDamaged('schema', `commit line ${i} must be an object`);
-    const keys = Object.keys(parsed);
-    if (keys.length !== 3 || parsed.commit !== i || !Array.isArray(parsed.entries) || !Array.isArray(parsed.records)) {
-      throw new BookDamaged('gap', `commit line ${i} has invalid commit number or fields`);
-    }
-    if (canonicalJson(parsed) !== lines[i]) {
-      throw new BookDamaged('schema', `commit line ${i} is not in RFC 8785 canonical form`);
-    }
-    const entries = parsed.entries.map((entry) => {
-      const explicitSeq = isPlainObject(entry) && typeof entry.seq === 'number' ? entry.seq : null;
-      const seq = explicitSeq ?? nextSeq;
-      if (seq !== nextSeq) throw new BookDamaged('gap', `entry sequence ${seq} expected ${nextSeq} in commit ${i}`);
-      nextSeq++;
-      return { seq, text: canonicalJson(entry) };
-    });
-    const records = parsed.records.map((record) => ({ text: canonicalJson(record) }));
-    const rowText = canonicalJson({ commit: i, entries: entries.length, records: records.length });
-    commits.push({ commit: i, row: { text: rowText }, entries, records });
-  }
-  return { genesisText, commits };
+  const commits = prefix.commits.map((c) => ({
+    commit: c.commit,
+    row: { text: canonicalJson({ commit: c.commit, entries: c.entries.length, records: c.records.length }) },
+    entries: c.entries,
+    records: c.records,
+  }));
+  return { genesisText: prefix.genesis, commits };
 }
 
 function generationDir(root: string, generation: number): string {
