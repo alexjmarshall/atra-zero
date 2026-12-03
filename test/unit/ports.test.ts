@@ -48,6 +48,27 @@ test('the memory store refuses a stale, gapped or empty plan, writing nothing', 
   }
 });
 
+test('the memory store refuses a plan with a hole or a non-object in its lists, writing nothing (M0 round 1, S6)', async () => {
+  const store = new MemoryStore(genesis);
+  await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+  const holeyRecords: unknown[] = [];
+  holeyRecords.length = 1;
+  const holeyEntries: unknown[] = [entry(2)];
+  holeyEntries.length = 2;
+  const refused = [
+    { commit: 2, row: row(2), entries: [], records: holeyRecords },
+    { commit: 2, row: row(2), entries: holeyEntries, records: [] },
+    { commit: 2, row: row(2), entries: [entry(2)], records: [null] },
+    { commit: 2, row: row(2), entries: [entry(2)], records: { length: 1, 0: record(0) } },
+    { commit: 2.5, row: row(2), entries: [entry(2)], records: [] },
+  ] as unknown as CommitPlan[];
+  for (const plan of refused) {
+    await rejects(store.commit(plan), (e: unknown) => e instanceof PlanRefused && e instanceof WriteFailed);
+    deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  }
+  deepStrictEqual((await store.commits(1, 1)).length, 1);
+});
+
 test('the memory store keeps what it was given, not the caller\'s arrays', async () => {
   const store = new MemoryStore(genesis);
   const entries = [entry(1)];
@@ -86,6 +107,25 @@ test('a plan is taken whole at the call: write, await, write leaves nothing writ
   const refused = store.commit({ commit: 1, row: row(1), entries: [entry(2)], records: [] });
   await rejects(refused, PlanRefused);
   deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+});
+
+test('a plan whose getter commits another is refused as stale: the head is read after the copy (M0.F1.1 round 1)', async () => {
+  const store = new MemoryStore(genesis);
+  let inner: Promise<unknown> | undefined;
+  const outer = {
+    commit: 1,
+    get row() {
+      // Caller code run while the store copies the plan: it commits first.
+      inner ??= store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+      return { text: '{"outer":true}' };
+    },
+    entries: [entry(1)],
+    records: [],
+  } as CommitPlan;
+  await rejects(store.commit(outer), PlanRefused);
+  await inner;
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  deepStrictEqual(await store.commits(1, 1), [{ commit: 1, row: row(1), entries: [entry(1)], records: [] }]);
 });
 
 test('the fake clock moves only when told, back as well as forward', () => {

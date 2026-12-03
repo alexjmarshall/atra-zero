@@ -113,24 +113,63 @@ export interface Store {
 }
 
 /**
- * Checks a plan against the store's head (its last commit and the book's last entry)
- * and returns a frozen copy, so nothing the caller does after the call can change
- * what is written (pin 1). Every adapter checks with this, before it writes
- * anything; a plan it refuses commits nothing.
+ * Takes a plan whole, at the call and before any transaction, into frozen values the
+ * adapter owns (pin 1): every field is read once, and the arrays are walked by index
+ * with no method of theirs called, so a later change by the caller, or code the
+ * caller attached to the plan, can't reach the write. Refuses a plan whose shape is
+ * wrong: a number that isn't a whole commit, an array that isn't an array or has a
+ * hole in it (an empty slot would otherwise be skipped and commit nothing in its
+ * place), an entry or record that isn't an object, or text missing. Numbering against
+ * the head is `checkNumbering`'s, under the adapter's writer lock.
  */
-export function checkPlan(plan: CommitPlan, head: Head): StoredCommit {
-  if (plan.commit !== head.commit + 1) throw new PlanRefused(`commit ${plan.commit} is not the head ${head.commit} plus one`);
-  if (plan.entries.length === 0 && plan.records.length === 0) throw new PlanRefused(`commit ${plan.commit} has nothing to write`);
-  if (typeof plan.row?.text !== 'string' || plan.row.text === '') throw new PlanRefused(`commit ${plan.commit} has no row`);
-  const row = Object.freeze({ text: plan.row.text });
-  const entries = plan.entries.map((e, i) => {
-    if (e.seq !== head.seq + 1 + i) throw new PlanRefused(`entry ${e.seq} in commit ${plan.commit} should be ${head.seq + 1 + i}`);
-    if (typeof e.text !== 'string' || e.text === '') throw new PlanRefused(`entry ${e.seq} has no text`);
-    return Object.freeze({ seq: e.seq, text: e.text });
+export function snapshotPlan(plan: CommitPlan): StoredCommit {
+  if (typeof plan !== 'object' || plan === null) throw new PlanRefused('a plan must be an object');
+  const commit: unknown = plan.commit;
+  if (!Number.isSafeInteger(commit) || (commit as number) < 1) throw new PlanRefused(`commit ${String(commit)} is not a commit number`);
+  const n = commit as number;
+  const rowIn: unknown = plan.row;
+  const rowText: unknown = typeof rowIn === 'object' && rowIn !== null ? (rowIn as StoredRow).text : undefined;
+  if (typeof rowText !== 'string' || rowText === '') throw new PlanRefused(`commit ${n} has no row`);
+  const entries = dense(plan.entries, `the entries of commit ${n}`, (e: { readonly seq?: unknown; readonly text?: unknown }, i) => {
+    const seq: unknown = e.seq;
+    const text: unknown = e.text;
+    if (!Number.isSafeInteger(seq)) throw new PlanRefused(`entry ${i} of commit ${n} has no sequence`);
+    if (typeof text !== 'string' || text === '') throw new PlanRefused(`entry ${String(seq)} has no text`);
+    return Object.freeze({ seq: seq as number, text });
   });
-  const records = plan.records.map((r, i) => {
-    if (typeof r.text !== 'string' || r.text === '') throw new PlanRefused(`record ${i} of commit ${plan.commit} has no text`);
-    return Object.freeze({ text: r.text });
+  const records = dense(plan.records, `the records of commit ${n}`, (r: { readonly text?: unknown }, i) => {
+    const text: unknown = r.text;
+    if (typeof text !== 'string' || text === '') throw new PlanRefused(`record ${i} of commit ${n} has no text`);
+    return Object.freeze({ text });
   });
-  return Object.freeze({ commit: plan.commit, row, entries: Object.freeze(entries), records: Object.freeze(records) });
+  if (entries.length === 0 && records.length === 0) throw new PlanRefused(`commit ${n} has nothing to write`);
+  return Object.freeze({ commit: n, row: Object.freeze({ text: rowText }), entries, records });
+}
+
+/** Copies an array by index into a frozen dense array, refusing a non-array, a hole or a slot that isn't an object. */
+function dense<In extends object, Out>(list: unknown, what: string, take: (item: In, i: number) => Out): readonly Out[] {
+  if (!Array.isArray(list)) throw new PlanRefused(`${what} are not a list`);
+  const length = list.length;
+  const out: Out[] = [];
+  for (let i = 0; i < length; i++) {
+    if (!Object.hasOwn(list, i)) throw new PlanRefused(`${what} have no item ${i}`);
+    const item: unknown = list[i];
+    if (typeof item !== 'object' || item === null) throw new PlanRefused(`item ${i} of ${what} is not an object`);
+    out.push(take(item as In, i));
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * Checks a snapshot's numbering against the store's head (its last commit and the
+ * book's last entry): the commit is the head plus one, and the entries continue the
+ * book without a gap, so a stale or second writer is refused rather than interleaved.
+ * Reads only the snapshot, which the adapter owns, so it runs inside the adapter's
+ * write with no caller code. A plan it refuses commits nothing.
+ */
+export function checkNumbering(stored: StoredCommit, head: Head): void {
+  if (stored.commit !== head.commit + 1) throw new PlanRefused(`commit ${stored.commit} is not the head ${head.commit} plus one`);
+  stored.entries.forEach((e, i) => {
+    if (e.seq !== head.seq + 1 + i) throw new PlanRefused(`entry ${e.seq} in commit ${stored.commit} should be ${head.seq + 1 + i}`);
+  });
 }

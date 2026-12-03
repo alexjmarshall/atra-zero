@@ -25,7 +25,8 @@
 // has already dropped.
 import { DatabaseSync } from 'node:sqlite';
 import {
-  checkPlan,
+  checkNumbering,
+  snapshotPlan,
   WriteFailed,
   type CommitPlan,
   type Head,
@@ -174,19 +175,27 @@ export class NodeStore implements Store {
   }
 
   commit(plan: CommitPlan): Promise<Head> {
-    // Everything here runs at the call, synchronously: the plan is taken whole before
-    // anything else can run, and the transaction is closed before control returns.
+    // Everything here runs at the call, synchronously: the plan is taken whole into
+    // values this adapter owns before the transaction opens, so no caller code (a
+    // getter, an array's own method) runs inside it, and the transaction is closed
+    // before control returns.
     const db = this.#db;
     let stored: StoredCommit;
+    try {
+      stored = snapshotPlan(plan);
+    } catch (error) {
+      if (error instanceof WriteFailed) return Promise.reject(error);
+      return Promise.reject(new WriteFailed(`the plan could not be read and nothing was written: ${String(error)}`));
+    }
     let before: Head;
     try {
       db.exec('BEGIN IMMEDIATE');
     } catch (error) {
-      return Promise.reject(new WriteFailed(`the store could not begin commit ${plan?.commit}: ${String(error)}`));
+      return Promise.reject(new WriteFailed(`the store could not begin commit ${stored.commit}: ${String(error)}`));
     }
     try {
       before = this.#head();
-      stored = checkPlan(plan, before);
+      checkNumbering(stored, before);
       db.prepare('INSERT INTO commits (n, row) VALUES (?, ?)').run(stored.commit, stored.row.text);
       const entry = db.prepare('INSERT INTO entries (seq, commit_n, text) VALUES (?, ?, ?)');
       for (const e of stored.entries) entry.run(e.seq, stored.commit, e.text);
@@ -195,7 +204,7 @@ export class NodeStore implements Store {
     } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK');
       if (error instanceof WriteFailed) return Promise.reject(error);
-      return Promise.reject(new WriteFailed(`commit ${plan?.commit} failed and wrote nothing: ${String(error)}`));
+      return Promise.reject(new WriteFailed(`commit ${stored.commit} failed and wrote nothing: ${String(error)}`));
     }
     try {
       db.exec('COMMIT');
@@ -215,6 +224,14 @@ export class NodeStore implements Store {
         throw new RangeError(`no commits ${from} to ${to}; the head is ${head.commit}`);
       }
       const rows = db.prepare('SELECT n, row FROM commits WHERE n BETWEEN ? AND ? ORDER BY n').all(from, to) as { n: number; row: string }[];
+      // Every commit of the range, whole and in order (S2), or the store is damaged:
+      // a missing row is never skipped over or left to fail as an internal error (R2).
+      if (rows.length !== to - from + 1) {
+        throw new StoreDamaged(`the store is damaged: commits ${from} to ${to} have ${rows.length} rows, not ${to - from + 1}`);
+      }
+      rows.forEach((r, i) => {
+        if (r.n !== from + i) throw new StoreDamaged(`the store is damaged: commit ${from + i} is missing`);
+      });
       const entries = db.prepare('SELECT seq, commit_n, text FROM entries WHERE commit_n BETWEEN ? AND ? ORDER BY seq').all(from, to) as {
         seq: number;
         commit_n: number;
