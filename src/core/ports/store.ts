@@ -111,3 +111,26 @@ export interface Store {
   /** Tails discarded and not yet recorded by an opening (S3, A71); empty where none can be observed. */
   tails(): Promise<TailReport[]>;
 }
+
+/**
+ * Checks a plan against the store's head (its last commit and the book's last entry)
+ * and returns a frozen copy, so nothing the caller does after the call can change
+ * what is written (pin 1). Every adapter checks with this, before it writes
+ * anything; a plan it refuses commits nothing.
+ */
+export function checkPlan(plan: CommitPlan, head: Head): StoredCommit {
+  if (plan.commit !== head.commit + 1) throw new PlanRefused(`commit ${plan.commit} is not the head ${head.commit} plus one`);
+  if (plan.entries.length === 0 && plan.records.length === 0) throw new PlanRefused(`commit ${plan.commit} has nothing to write`);
+  if (typeof plan.row?.text !== 'string' || plan.row.text === '') throw new PlanRefused(`commit ${plan.commit} has no row`);
+  const row = Object.freeze({ text: plan.row.text });
+  const entries = plan.entries.map((e, i) => {
+    if (e.seq !== head.seq + 1 + i) throw new PlanRefused(`entry ${e.seq} in commit ${plan.commit} should be ${head.seq + 1 + i}`);
+    if (typeof e.text !== 'string' || e.text === '') throw new PlanRefused(`entry ${e.seq} has no text`);
+    return Object.freeze({ seq: e.seq, text: e.text });
+  });
+  const records = plan.records.map((r, i) => {
+    if (typeof r.text !== 'string' || r.text === '') throw new PlanRefused(`record ${i} of commit ${plan.commit} has no text`);
+    return Object.freeze({ text: r.text });
+  });
+  return Object.freeze({ commit: plan.commit, row, entries: Object.freeze(entries), records: Object.freeze(records) });
+}

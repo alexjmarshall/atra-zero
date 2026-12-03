@@ -1,0 +1,147 @@
+import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { NodeStore, openNodeStore } from '../../src/adapters/node/store.ts';
+import { PlanRefused, WriteFailed, type CommitPlan } from '../../src/core/ports/store.ts';
+
+const genesis = '{"genesis":{}}';
+const entry = (seq: number) => ({ seq, text: `{"seq":${seq}}` });
+const record = (n: number) => ({ text: `{"n":${n}}` });
+// A row the test builds as the engine would; its fields are illustrative, not the engine's.
+const row = (n: number) => ({ text: `{"commit":${n},"prepared":"by the engine"}` });
+
+function withDir(fn: (dir: string) => Promise<void>): () => Promise<void> {
+  return async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'atra-store-'));
+    try {
+      await fn(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+}
+
+test('the local store: numbering, order, as-of reads, and all of it after reopening', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
+  strictEqual(await store.genesis(), genesis);
+  deepStrictEqual(await store.head(), { commit: 0, seq: 0 });
+  deepStrictEqual(await store.commits(1, 0), []);
+  deepStrictEqual(await store.commit({ commit: 1, row: row(1), entries: [entry(1), entry(2)], records: [record(0)] }), { commit: 1, seq: 2 });
+  deepStrictEqual(await store.commit({ commit: 2, row: row(2), entries: [], records: [record(0), record(1)] }), { commit: 2, seq: 2 });
+  deepStrictEqual(await store.commit({ commit: 3, row: row(3), entries: [entry(3)], records: [] }), { commit: 3, seq: 3 });
+  const all = await store.commits(1, 3);
+  deepStrictEqual(all, [
+    { commit: 1, row: row(1), entries: [entry(1), entry(2)], records: [record(0)] },
+    { commit: 2, row: row(2), entries: [], records: [record(0), record(1)] },
+    { commit: 3, row: row(3), entries: [entry(3)], records: [] },
+  ]);
+  deepStrictEqual(await store.commits(2, 2), [all[1]]);
+  deepStrictEqual(await store.commits(4, 3), []);
+  await rejects(store.commits(1, 4), RangeError);
+  await rejects(store.commits(0, 1), RangeError);
+  strictEqual(Object.isFrozen(all[0]), true);
+  strictEqual(Object.isFrozen(all[0]?.entries), true);
+  deepStrictEqual(await store.tails(), []);
+  store.close();
+
+  const again = openNodeStore(file, genesis);
+  deepStrictEqual(await again.head(), { commit: 3, seq: 3 });
+  deepStrictEqual(await again.commits(1, 3), all);
+  again.close();
+}));
+
+test('the local store runs in WAL with synchronous=FULL (pin 2)', withDir(async (dir) => {
+  const store = openNodeStore(join(dir, 'store.sqlite'), genesis);
+  deepStrictEqual(store.settings(), { journalMode: 'wal', synchronous: 2 });
+  store.close();
+}));
+
+test('the local store refuses a stale, gapped or empty plan, writing nothing', withDir(async (dir) => {
+  const store = openNodeStore(join(dir, 'store.sqlite'), genesis);
+  await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+  const refused: CommitPlan[] = [
+    { commit: 1, row: row(1), entries: [entry(2)], records: [] },
+    { commit: 3, row: row(3), entries: [entry(2)], records: [] },
+    { commit: 2, row: row(2), entries: [entry(3)], records: [] },
+    { commit: 2, row: row(2), entries: [entry(2), entry(4)], records: [] },
+    { commit: 2, row: row(2), entries: [], records: [] },
+    { commit: 2, row: row(2), entries: [entry(2)], records: [{ text: '' }] },
+    { commit: 2, row: { text: '' }, entries: [entry(2)], records: [] },
+    { commit: 2, entries: [entry(2)], records: [] } as unknown as CommitPlan,
+  ];
+  for (const plan of refused) {
+    await rejects(store.commit(plan), (e: unknown) => e instanceof PlanRefused && e instanceof WriteFailed);
+    deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  }
+  deepStrictEqual((await store.commits(1, 1)).length, 1);
+  store.close();
+}));
+
+test('a failure inside the write is rolled back whole and rejected WriteFailed (pin 1)', withDir(async (dir) => {
+  const store = openNodeStore(join(dir, 'store.sqlite'), genesis);
+  await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+  // A record whose text the database can't bind fails after the commit row and the entries are written.
+  const plan = { commit: 2, row: row(2), entries: [entry(2), entry(3)], records: [record(0), { text: Symbol('x') }] } as unknown as CommitPlan;
+  await rejects(store.commit(plan), (e: unknown) => e instanceof WriteFailed);
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  await rejects(store.commits(2, 2), RangeError);
+  deepStrictEqual(await store.commit({ commit: 2, row: row(2), entries: [entry(2)], records: [] }), { commit: 2, seq: 2 });
+  store.close();
+}));
+
+test('a plan is taken whole at the call: write, await, write leaves nothing written late (pin 1)', withDir(async (dir) => {
+  const store = openNodeStore(join(dir, 'store.sqlite'), genesis);
+  const entries = [entry(1)];
+  const records = [record(0)];
+  const mutableRow = { text: row(1).text };
+  const pending = store.commit({ commit: 1, row: mutableRow, entries, records });
+  entries.push(entry(2));
+  records.push(record(1));
+  mutableRow.text = '{"late":true}';
+  await pending;
+  entries.push(entry(3));
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  deepStrictEqual(await store.commits(1, 1), [{ commit: 1, row: row(1), entries: [entry(1)], records: [record(0)] }]);
+  const refused = store.commit({ commit: 1, row: row(1), entries: [entry(2)], records: [] });
+  await rejects(refused, PlanRefused);
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  store.close();
+}));
+
+test('the local store keeps every text exactly as given, and builds none', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
+  const odd = { text: '{"z":1,"commit":1,"a":"\\u00e9 é 𝄞"}' };
+  await store.commit({ commit: 1, row: odd, entries: [{ seq: 1, text: '{"b":"Straßburg"}' }], records: [{ text: '{"k":"\\n"}' }] });
+  store.close();
+  const again = openNodeStore(file, genesis);
+  deepStrictEqual(await again.commits(1, 1), [{ commit: 1, row: odd, entries: [{ seq: 1, text: '{"b":"Straßburg"}' }], records: [{ text: '{"k":"\\n"}' }] }]);
+  again.close();
+}));
+
+test('a second writer on the same file is refused, not interleaved', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const a = openNodeStore(file, genesis);
+  const b = openNodeStore(file, genesis);
+  await a.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+  await rejects(b.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] }), PlanRefused);
+  deepStrictEqual(await b.head(), { commit: 1, seq: 1 });
+  await b.commit({ commit: 2, row: row(2), entries: [entry(2)], records: [] });
+  deepStrictEqual(await a.head(), { commit: 2, seq: 2 });
+  a.close();
+  b.close();
+}));
+
+test('a store holding another genesis record is refused at opening', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  openNodeStore(file, genesis).close();
+  throws(() => NodeStore.open(file, '{"genesis":"other"}'), /another genesis/);
+  throws(() => NodeStore.open(join(dir, 'new.sqlite'), ''), RangeError);
+  const db = new DatabaseSync(file);
+  strictEqual((db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode, 'wal');
+  db.close();
+}));

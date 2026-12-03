@@ -1,0 +1,208 @@
+// The local store: the store port on Node's built-in SQLite (Part 11, sections 6 and
+// 8; Part 8, S1 to S4).
+//
+// The book's entries and the ledger's records live in one database, with each
+// commit's own row, and are committed together. **A commit is a plan this adapter
+// writes in its own closed, synchronous transaction** (pin 1): the plan is checked
+// and copied at the call, then `BEGIN IMMEDIATE`, the inserts and `COMMIT` run with
+// no await between them, so no engine code runs inside the transaction and no
+// handle to the database leaves this file. **WAL with `synchronous=FULL`** (pin 2),
+// and `fullfsync` on macOS: `COMMIT` returning is the durable report, so the promise
+// resolves only after it. A store whose settings can't be confirmed refuses to open.
+//
+// A failure before `COMMIT` is rolled back and rejected `WriteFailed`: nothing was
+// committed. A failure of `COMMIT` itself has an outcome this adapter can't know (the
+// log may hold the commit, durable or not), so it rejects with that error, never
+// `WriteFailed`, and the engine takes it as a kill (A72).
+//
+// Torn tails: SQLite drops a torn log tail when it opens the file and says nothing.
+// Observing one is the log inspector's (pin 4), which runs before SQLite opens the
+// file; until it exists this store reports none, as S3 allows a store that observes
+// none to do.
+import { DatabaseSync } from 'node:sqlite';
+import {
+  checkPlan,
+  WriteFailed,
+  type CommitPlan,
+  type Head,
+  type Store,
+  type StoredCommit,
+  type TailReport,
+} from '../../core/ports/store.ts';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS genesis (
+  line INTEGER PRIMARY KEY CHECK (line = 0),
+  text TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS commits (
+  n INTEGER PRIMARY KEY CHECK (n >= 1),
+  row TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS entries (
+  seq INTEGER PRIMARY KEY CHECK (seq >= 1),
+  commit_n INTEGER NOT NULL REFERENCES commits (n),
+  text TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS entries_by_commit ON entries (commit_n, seq);
+CREATE TABLE IF NOT EXISTS records (
+  commit_n INTEGER NOT NULL REFERENCES commits (n),
+  i INTEGER NOT NULL CHECK (i >= 0),
+  text TEXT NOT NULL,
+  PRIMARY KEY (commit_n, i)
+) STRICT;
+`;
+
+/** The settings the store runs under, as SQLite reports them on this connection. */
+export interface StoreSettings {
+  readonly journalMode: string;
+  readonly synchronous: number;
+}
+
+export class NodeStore implements Store {
+  readonly #db: DatabaseSync;
+  readonly #genesis: string;
+
+  private constructor(db: DatabaseSync, genesis: string) {
+    this.#db = db;
+    this.#genesis = genesis;
+  }
+
+  /**
+   * Opens the store at `file`, creating it with `genesis` as line 0 if it holds
+   * nothing. An existing store must hold exactly that genesis record, or it is
+   * refused: this file is another campaign's.
+   */
+  static open(file: string, genesis: string): NodeStore {
+    if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
+    const db = new DatabaseSync(file);
+    try {
+      NodeStore.#settle(db);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.exec(SCHEMA);
+        const held = db.prepare('SELECT text FROM genesis WHERE line = 0').get() as { text: string } | undefined;
+        if (held === undefined) db.prepare('INSERT INTO genesis (line, text) VALUES (0, ?)').run(genesis);
+        else if (held.text !== genesis) throw new Error(`${file} holds another genesis record`);
+        db.exec('COMMIT');
+      } catch (error) {
+        if (db.isTransaction) db.exec('ROLLBACK');
+        throw error;
+      }
+      return new NodeStore(db, genesis);
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
+
+  /** Sets and confirms WAL with `synchronous=FULL` (and `fullfsync` on macOS), refusing a connection that won't take them. */
+  static #settle(db: DatabaseSync): void {
+    db.exec('PRAGMA foreign_keys = ON');
+    const mode = db.prepare('PRAGMA journal_mode = WAL').get() as { journal_mode: string };
+    if (mode.journal_mode !== 'wal') throw new Error(`the store would not take WAL: ${mode.journal_mode}`);
+    db.exec('PRAGMA synchronous = FULL');
+    if (process.platform === 'darwin') db.exec('PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1');
+    const sync = db.prepare('PRAGMA synchronous').get() as { synchronous: number };
+    if (sync.synchronous !== 2) throw new Error(`the store would not take synchronous=FULL: ${sync.synchronous}`);
+  }
+
+  async genesis(): Promise<string> {
+    return this.#genesis;
+  }
+
+  async head(): Promise<Head> {
+    return this.#head();
+  }
+
+  commit(plan: CommitPlan): Promise<Head> {
+    // Everything here runs at the call, synchronously: the plan is taken whole before
+    // anything else can run, and the transaction is closed before control returns.
+    const db = this.#db;
+    let stored: StoredCommit;
+    let before: Head;
+    try {
+      db.exec('BEGIN IMMEDIATE');
+    } catch (error) {
+      return Promise.reject(new WriteFailed(`the store could not begin commit ${plan?.commit}: ${String(error)}`));
+    }
+    try {
+      before = this.#head();
+      stored = checkPlan(plan, before);
+      db.prepare('INSERT INTO commits (n, row) VALUES (?, ?)').run(stored.commit, stored.row.text);
+      const entry = db.prepare('INSERT INTO entries (seq, commit_n, text) VALUES (?, ?, ?)');
+      for (const e of stored.entries) entry.run(e.seq, stored.commit, e.text);
+      const record = db.prepare('INSERT INTO records (commit_n, i, text) VALUES (?, ?, ?)');
+      stored.records.forEach((r, i) => record.run(stored.commit, i, r.text));
+    } catch (error) {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      if (error instanceof WriteFailed) return Promise.reject(error);
+      return Promise.reject(new WriteFailed(`commit ${plan?.commit} failed and wrote nothing: ${String(error)}`));
+    }
+    try {
+      db.exec('COMMIT');
+    } catch (error) {
+      // The outcome is unknown: not WriteFailed. The engine takes this as a kill.
+      return Promise.reject(error);
+    }
+    return Promise.resolve({ commit: stored.commit, seq: stored.entries.at(-1)?.seq ?? before.seq });
+  }
+
+  async commits(from: number, to: number): Promise<StoredCommit[]> {
+    const db = this.#db;
+    db.exec('BEGIN');
+    try {
+      const head = this.#head();
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from - 1 || to > head.commit) {
+        throw new RangeError(`no commits ${from} to ${to}; the head is ${head.commit}`);
+      }
+      const rows = db.prepare('SELECT n, row FROM commits WHERE n BETWEEN ? AND ? ORDER BY n').all(from, to) as { n: number; row: string }[];
+      const entries = db.prepare('SELECT seq, commit_n, text FROM entries WHERE commit_n BETWEEN ? AND ? ORDER BY seq').all(from, to) as {
+        seq: number;
+        commit_n: number;
+        text: string;
+      }[];
+      const records = db.prepare('SELECT commit_n, text FROM records WHERE commit_n BETWEEN ? AND ? ORDER BY commit_n, i').all(from, to) as {
+        commit_n: number;
+        text: string;
+      }[];
+      const out = rows.map((r) => ({
+        commit: r.n,
+        row: Object.freeze({ text: r.row }),
+        entries: [] as { seq: number; text: string }[],
+        records: [] as { text: string }[],
+      }));
+      for (const e of entries) out[e.commit_n - from]!.entries.push(Object.freeze({ seq: e.seq, text: e.text }));
+      for (const r of records) out[r.commit_n - from]!.records.push(Object.freeze({ text: r.text }));
+      return out.map((c) => Object.freeze({ ...c, entries: Object.freeze(c.entries), records: Object.freeze(c.records) }));
+    } finally {
+      db.exec('COMMIT');
+    }
+  }
+
+  async tails(): Promise<TailReport[]> {
+    return [];
+  }
+
+  /** The journal mode and synchronous level this connection runs under, for tests of pin 2. */
+  settings(): StoreSettings {
+    const mode = this.#db.prepare('PRAGMA journal_mode').get() as { journal_mode: string };
+    const sync = this.#db.prepare('PRAGMA synchronous').get() as { synchronous: number };
+    return Object.freeze({ journalMode: mode.journal_mode, synchronous: sync.synchronous });
+  }
+
+  close(): void {
+    if (this.#db.isOpen) this.#db.close();
+  }
+
+  #head(): Head {
+    const commit = (this.#db.prepare('SELECT coalesce(max(n), 0) AS n FROM commits').get() as { n: number }).n;
+    const seq = (this.#db.prepare('SELECT coalesce(max(seq), 0) AS seq FROM entries').get() as { seq: number }).seq;
+    return { commit, seq };
+  }
+}
+
+/** Opens the local store at `file` (the oracle's bridge, `test/support/node-store-driver.ts`, calls this). */
+export function openNodeStore(file: string, genesis: string): NodeStore {
+  return NodeStore.open(file, genesis);
+}
