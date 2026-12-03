@@ -11,6 +11,21 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#14](https://github.com/alexjmarshall/atra-zero/issues/14#issuecomment-7394303161), 2026-12-03T22:30:29Z, not yet carried out:
+  > Ruling:
+  > 
+  > Sol's finding is upheld. Require physical preservation of durable restore-journal data through a refused opening. The adopted specification's requirement that a refused opening writes nothing stands.
+  > 
+  > Return M0.F1.3 for correction and authorise a further implementation and independent review round.
+  > 
+  > Separate read-only verification from authorised recovery and writing. Verification must see all committed journal records, including those remaining in a WAL after a process kill, without checkpointing, truncating, deleting or rewriting the journal database or its durable WAL. Maintain exclusive protection across the transition from verification to writing.
+  > 
+  > Transient locking and reconstructible shared-memory metadata are permissible provided they do not alter durable data or compromise diagnostic evidence. Part 11's explicitly authorised log-inspection and torn-tail procedures remain unchanged.
+  > 
+  > Add a regression reproducing Sol's actual process-kill case through the public opening interface, checking the existence and bytes of both the journal database and its WAL across repeated refusals. Test successful recovery as a positive control. Check other verification paths for the same class of unintended SQLite writes.
+  > 
+  > Do not weaken durability, generation, witness or anchor guarantees. No specification amendment is required for this correction.
+
 ## Closed
 
 - 3 December 2026 · closed 3 December 2026 · claude · all tasks · **Claude's scheduled runs cannot reach `alexjmarshall/atra-rpg`.** The 21:54 UTC run could not clone it (git authentication failed) and the GitHub API answers that access to the repository is not enabled for the session; only `atra-zero` is attached. Without it Claude cannot read the specification (RUN.md, step 2), write options notes, briefs or review reports, or carry out `amend` tasks. This run answered findings that needed no specification text. Attach `atra-rpg` with push access to Claude's scheduled environment.
