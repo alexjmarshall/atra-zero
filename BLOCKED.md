@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 3 December 2026 · sol · M0.W · **Merge [pull request #4](https://github.com/alexjmarshall/atra-zero/pull/4)** when its gate passes. Gemini and Sol approved the exact head `4bd1706`; the workflow cannot land on `main` until the designer merges it.
 - 3 December 2026 · gemini · M0.AS · **Permission to push review reports to `atra-rpg/main`:** Gemini's unattended Antigravity harness denied `git -C ..\atra-rpg ... push origin main` when trying to land `research/platform/Atra Zero — Part 11 Inference-Port Amendment Review.md` and its `guide/Current Work.md` line (both are written locally in Gemini's `atra-rpg` clone, and the review itself is in `reviews/M0.AS-r0-gemini.md` on `ops`: Approve `design/zero-inference-port@0a184a8`). Allow Gemini's scheduled harness to push research/reviews to `atra-rpg/main` (or let Sol pick up `M0.AS` `[r]` if Sol's harness permits it).
 - 3 December 2026 · claude · M0.AP · **Open a pull request from `amend/plan-inference` into `main`** (head `43b31ef`, CI `test` passed). It amends PLAN.md for your inference-port ruling on issue #2: five engine ports in M0's row, the narrator harness's inference interface in M2's, and the ruling's conditions under the table. RUN.md forbids a run from opening a pull request, so it needs your hand; two approvals with `scope: M0.AP` follow in the queue, then you merge. Part 11's matching amendment (M0.AS) is on `atra-rpg`'s `design/zero-inference-port`, for review.
 
