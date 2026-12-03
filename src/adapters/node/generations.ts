@@ -267,20 +267,6 @@ function findGenerationRecords(commits: readonly StoredCommit[]): ExtractedGenRe
   return found;
 }
 
-function inferSourceGeneration(commits: readonly StoredCommit[]): number {
-  let latest = 1;
-  for (const c of commits) {
-    for (const r of c.records) {
-      const obj = parseRecordJson(r.text);
-      if (!obj) continue;
-      if ((obj.kind === 'generation' || obj.kind === 'opening') && typeof obj.generation === 'number') {
-        latest = obj.generation;
-      }
-    }
-  }
-  return latest;
-}
-
 function findOwedSessionCommits(
   commits: readonly StoredCommit[],
   generation: number,
@@ -468,12 +454,17 @@ async function openVerifiedGeneration(
       }
       ownGenCommit = lastGen.commit;
       const copiedCommits = commits.slice(0, ownGenCommit - 1);
-      const sourceGen =
-        pendingIntent?.sourceGeneration ??
-        journal.lookupCopy(expected.copy)?.sourceGeneration ??
-        inferSourceGeneration(copiedCommits);
+      const intentRow = pendingIntent ?? journal.intentFor(generation);
+      if (
+        !intentRow ||
+        intentRow.intent !== expected.intent ||
+        intentRow.copy !== expected.copy ||
+        intentRow.counter !== expected.counter
+      ) {
+        throw new BookDamaged('generation', `generation ${generation} intent is missing or mismatched in journal`);
+      }
       const copiedBytes = exportPrefixBytes(canonicalGenesis, copiedCommits);
-      const recomputed = copyIdentity(sourceGen, ownGenCommit - 1, copiedBytes);
+      const recomputed = copyIdentity(intentRow.sourceGeneration, ownGenCommit - 1, copiedBytes);
       if (recomputed !== expected.copy) {
         throw new BookDamaged('generation', `installed prefix digest ${recomputed} does not match copy ${expected.copy}`);
       }

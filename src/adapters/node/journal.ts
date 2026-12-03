@@ -287,6 +287,24 @@ export class NodeJournal {
     }
   }
 
+  /** Looks up the intent row for `generation`, or null if none exists. */
+  intentFor(generation: number): IntentRecord | null {
+    const row = this.#db
+      .prepare('SELECT generation, id, copy, counter, source_generation FROM intents WHERE generation = ?')
+      .get(generation) as
+      | { generation: number; id: string; copy: string; counter: number; source_generation: number }
+      | undefined;
+    return row
+      ? Object.freeze({
+          generation: row.generation,
+          intent: row.id,
+          copy: row.copy,
+          counter: row.counter,
+          sourceGeneration: row.source_generation,
+        })
+      : null;
+  }
+
   /** Looks up the witness row for `generation`, or null if none exists. */
   witnessFor(generation: number): WitnessRecord | null {
     const row = this.#db

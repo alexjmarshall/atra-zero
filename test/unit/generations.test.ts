@@ -262,3 +262,68 @@ test('A73: session anchors detect rollback and digest mismatches, owe missed anc
     }
   });
 });
+
+test('A73: witnessed generation reads sourceGeneration from its journal intent without guessing', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    {
+      const g1 = await openActive(root, genesis);
+      try {
+        for (let n = 1; n <= 3; n++) {
+          await g1.store.commit({
+            commit: n,
+            row: { text: `{"commit":${n}}` },
+            entries: [{ seq: n, text: `{"seq":${n}}` }],
+            records: [{ text: `{"n":${n}}` }],
+          });
+        }
+      } finally {
+        g1.store.close();
+        g1.journal.close();
+      }
+    }
+
+    const copy1 = await takeCheckedCopy(root, genesis, 3);
+    await restoreFromCopy(root, genesis, copy1);
+
+    // Export generation 2 at commit 2 (before its generation record at commit 4), uncatalogued, with explicit sourceGeneration.
+    let prefixBytes: Uint8Array;
+    {
+      const g2 = await openActive(root, genesis);
+      try {
+        strictEqual(g2.generation, 2);
+        prefixBytes = await exportStorePrefix(g2.store, 2);
+      } finally {
+        g2.store.close();
+        g2.journal.close();
+      }
+    }
+    const uncataloguedFile = join(root, 'uncatalogued-g2-at2.jsonl');
+    writeFileSync(uncataloguedFile, prefixBytes);
+    const id = copyIdentity(2, 2, prefixBytes);
+    await restoreFromCopy(root, genesis, { identity: id, file: uncataloguedFile, at: 2, sourceGeneration: 2 });
+
+    // Reopening a witnessed generation must succeed without guessing from copied lines or the copy catalogue.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const g3 = await openActive(root, genesis);
+      try {
+        strictEqual(g3.generation, 3);
+        strictEqual(g3.head.commit, 3);
+        strictEqual(g3.journal.intentFor(3)?.sourceGeneration, 2);
+      } finally {
+        g3.store.close();
+        g3.journal.close();
+      }
+    }
+
+    // Missing intent row for a witnessed generation refuses as generation damage.
+    const jdb = new DatabaseSync(join(root, 'journal.sqlite'));
+    jdb.exec('PRAGMA journal_mode = WAL');
+    jdb.prepare('DELETE FROM intents WHERE generation = 3').run();
+    jdb.close();
+    await rejects(
+      () => openActive(root, genesis),
+      (err: unknown) => err instanceof BookDamaged && err.failed === 'generation',
+    );
+  });
+});
