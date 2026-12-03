@@ -2,8 +2,8 @@
 // together (Part 8, sections 3, 4 and 18, S1 to S4; Part 11, section 8, pins 1 and 2).
 //
 // A commit is a plan the engine has fully built before it reaches the store: its
-// number, its entries and its ledger records, each already in canonical form,
-// hashed and checked. The adapter writes it in its own closed loop; no engine code
+// number, its entries, its ledger records and the commit's own row, each already in
+// canonical form, hashed and checked. The adapter writes it in its own closed loop; no engine code
 // runs inside a transaction, and no handle to the store's storage leaves the
 // adapter (pin 1). Its promise resolves only once the commit is durable, and
 // nothing about the commit may leave the engine before then (pin 2; *Written
@@ -25,6 +25,17 @@ export interface StoredRecord {
 }
 
 /**
+ * The commit's own row (pin 1), as stored: its RFC 8785 text, built, hashed and
+ * checked by the engine before the plan reaches the store. The store writes it
+ * and gives it back exactly as supplied; it never builds, parses, hashes or
+ * completes it, inside a transaction or out. What the row holds is the engine's
+ * to say, not this port's: Part 11 names the row without listing its fields.
+ */
+export interface StoredRow {
+  readonly text: string;
+}
+
+/**
  * A commit, fully built. `commit` must be the store's head plus one, and the
  * entries' sequences must continue the book's without a gap, so a stale or second
  * writer is refused rather than interleaved. A batch with its records, or records
@@ -32,11 +43,12 @@ export interface StoredRecord {
  */
 export interface CommitPlan {
   readonly commit: number;
+  readonly row: StoredRow;
   readonly entries: readonly StoredEntry[];
   readonly records: readonly StoredRecord[];
 }
 
-/** A durable commit, as the store presents it. */
+/** A durable commit, as the store presents it: the plan's number, row, entries and records, unchanged. */
 export type StoredCommit = CommitPlan;
 
 /** Where the store stands: its last durable commit and the book's last entry (0 for none). */
@@ -68,7 +80,7 @@ export class WriteFailed extends Error {
   }
 }
 
-/** A plan the store refuses as malformed: a wrong number, a gap, nothing to write. Commits nothing. */
+/** A plan the store refuses as malformed: a wrong number, a gap, nothing to write, a row or text missing. Commits nothing. */
 export class PlanRefused extends WriteFailed {
   constructor(message: string) {
     super(message);
