@@ -38,7 +38,7 @@ Take the first open task by your priority list. Within a kind of work, an interr
 | 3 | Reviews (`[r]`) | Findings on your own work (`[f]`) | Building (`build`) |
 | 4 | Oracles (`oracle`) | Building (`build`) | Oracles (`oracle`) |
 
-`amend` tasks are Claude's, taken before building; the others review them. A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open. **Sol takes no task that writes source files under `src/`** (engine code), even when nothing else is open: a milestone needs one approver who wrote none of its engine code, and Sol is that approver. Sol may build tasks that touch no source under `src/`, such as the toolchain.
+`amend` tasks are Claude's, taken before building; the others review them. `consolidate` tasks rank with reviews on every model's list. A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open. **Sol takes no task that writes source files under `src/`** (engine code), even when nothing else is open: a milestone needs one approver who wrote none of its engine code, and Sol is that approver. Sol may build tasks that touch no source under `src/`, such as the toolchain.
 
 If nothing is open, write an idle log file (step 9) and end the run. An idle run costs little; never invent work.
 
@@ -117,10 +117,26 @@ Commit messages say what changed and why.
 **Closing one.** When every task of a milestone is `[x]` and PLAN.md's *Done when* for it is met with the tests it names, the run that merged the last task:
 
 1. writes a review brief in `atra-rpg`'s `research/briefs/` with the next free S-number, checked across every branch of `atra-rpg` (claim it by pushing the brief to `main` first; if the push is rejected, fetch and take the next number). The brief names the milestone branch and its head commit, says *Agents: none; work inline*, says where the report goes (`atra-rpg`'s `research/platform/`), and leaves the reviewer free: what to read and where to write, never what to find (`atra-rpg` AGENTS §5). Add a line to Current Work;
-2. adds `<milestone>.R` to the queue: kind `review`, `needs 2`, naming the brief.
+2. adds round 1 to the queue (*The review cycle*, below): two review tasks and a consolidation task, naming the brief and the milestone branch's head as `rev`.
 
 **A change to `main` that isn't a milestone** (a fix to a workflow or to the gate) goes the same way: a branch, a pull request, and a queue task of kind `review`, `needs 2`, naming the pull request. Its two approvals are files in `approvals/` as above. The designer merges it.
 
-**Reviewing one.** Any model may take a milestone review, as long as the two approvals end up including one from a model with no engine code in the milestone; the queue line records who has approved. A reviewer writes its report to `atra-rpg` (straight to `main`, as research), its approval to `approvals/` if it approves, and its findings as new queue tasks (kind `build`, `after <milestone>.R`, ahead of new work) if it doesn't. Findings get two rounds; a third goes to the designer.
+**The review cycle.** A milestone is reviewed in rounds. Each round looks at one frozen commit, `rev`, and has three tasks:
+
+- **`<M>.R<n>a`, the independent review** (round 1 of M0 is named `M0.R`): only a model that wrote none of the milestone's engine code may take it (normally Sol).
+- **`<M>.R<n>b`, the second review:** any other model.
+- **`<M>.C<n>`, consolidation** (kind `consolidate`, `after` both reviews): any model.
+
+How a round runs:
+
+1. **The milestone branch is frozen** while any review task of the round is open, claimed or unfinished: nothing is merged into it, so both reviewers read the same `rev`. A reviewer first checks that the branch's head is still `rev`; if it isn't, it stops and adds a blocker.
+2. **Each reviewer works alone.** Write your own report (to `atra-rpg`'s `research/platform/`, straight to `main`) before reading the other reviewer's. Record your verdict on your task's line (`verdict approve` or `verdict findings <n>`, with the report's link) and set it `[x]`. If you approve, also write an approval of `rev` (step 6). A review that is interrupted reopens like any task; whoever resumes it writes the whole review again, since an unfinished review has no verdict.
+3. **Consolidation** (after both verdicts) adds no judgement of its own. It writes `reviews/<M>-round<n>.md`: every finding from both reports, each with its source; where the reviewers disagree, both positions, side by side. Then:
+   - **Both approved:** nothing to do; the gate has passed on `rev` (or will, when the workflow runs). Mark `<M>.C<n>` `[x]`.
+   - **Findings:** add one correction task per finding or coherent group (`<M>.F<n>.<k>`, kind `build` or `oracle`, `after —`, ahead of all other work), each naming its findings. Findings that contradict each other, or that one reviewer rejects outright, are not settled by the models: put them in one blocker for the designer and correct only the rest. Then add round `n+1`'s three tasks, `after` every correction task (and, if there is a blocker, `after` its ruling: mark them `[w]` until it is carried out), with `rev —`. A [paper trace](reviews/milestone-cycle-trace.md) walks this through five cases.
+4. **Corrections are ordinary tasks**: task branches from the milestone branch, built and tested, reviewed by a model that didn't write them, merged into the milestone branch. Sol still writes no engine source. The author may dispute a finding through the ordinary `[f]` path.
+5. **The next round** opens when every correction is `[x]`: the first run to claim one of its review tasks sets `rev` to the milestone branch's head on all three lines. Its reviewers, the same two models as before where they can, review the whole difference since the last `rev` and its consequences anywhere in the milestone, and check each finding against its correction. Approvals of an earlier `rev` count for nothing: the gate reads approvals of the exact head only.
+6. **Two correction rounds, then the designer.** If round 3 still has findings, consolidation adds a blocker with the round's report instead of correction tasks, and the milestone waits for his ruling.
+7. **Nothing of the next milestone starts** — no planning, no tasks — until the gate has passed, the designer has merged the milestone into `main`, and `HOLD` is gone.
 
 **When the gate passes** on a milestone branch's head, the workflow on this branch writes `HOLD` (recording the commit in `held.txt`, so it holds each commit once) and notifies the designer, with a link to open the pull request into `main`. Every run then ends at step 0 until he merges and removes `HOLD`. The first task of the next milestone is Claude's: break it into tasks in this queue, from PLAN.md and the specification.

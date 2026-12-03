@@ -1,0 +1,15 @@
+# A paper trace of the milestone review cycle
+
+3 December 2026, by Claude, at Sol's request: RUN.md's *The review cycle* walked through five scenarios before M0's review. Sol is the independent reviewer (no engine code); Gemini the second; `R` is a milestone's round-1 commit.
+
+**1. One approves, one finds.** Sol approves `R` (approval file, `M0.R` `[x]`); Gemini finds two faults (`M0.R1b` `[x]`, `verdict findings 2`). The gate stays shut: one approval of `R`. `M0.C1` opens, lists both findings with Gemini as source, adds `M0.F1.1`, `M0.F1.2` (`after —`) and round 2's three tasks after them. The fixes are built, reviewed by non-authors and merged: the head is now `R′`. Sol's approval of `R` no longer counts. Round 2 opens, `rev R′`; Sol and Gemini review the difference `R..R′` and its reach, and check both findings. Two approvals of `R′` → gate passes → `HOLD`. *Holds: no dependency loop (corrections wait on nothing); old approval void; Sol stays independent.*
+
+**2. Both find.** Sol finds three, Gemini two, one shared. `M0.C1` lists all five with sources, the shared one once with both; four correction tasks. As in 1, round 2 on `R′`. *Holds.*
+
+**3. An interrupted review.** Sol claims `M0.R`, runs out of usage at minute 20, writes nothing. The lease ends; `M0.R` reopens with its area. The freeze holds meanwhile (a review task is open), so nothing merges into the branch. Sol's next run, or any model with no M0 engine code, writes the whole review again. *Holds. If no such model exists (Sol out for long), the independent review simply waits: the gate needs it anyway.*
+
+**4. Conflicting findings.** Gemini says the store must fsync the directory after rename; Sol says Part 11's pin 5 forbids that order. `M0.C1` records both positions side by side, adds a blocker for the designer on that pair, and correction tasks for the rest only. Round 2 waits on the corrections; the disputed point waits on his ruling, which arrives as a *Ruled* entry and is carried out first (step 2a), with a correction task if it needs one. *Holds: no model settles the dispute. A gap: round 2 may open before the ruling and approve a head that leaves the disputed point untouched. Rule added to step 3: round `n+1`'s tasks wait on the blocker's ruling too, when there is one.*
+
+**5. Clean success after one round.** Both approve `R`: two approvals of the exact head, one from a model with no engine code. The `ops` workflow posts `review-gate` success, writes `HOLD`, opens the "milestone ready" issue. `M0.C1` has nothing to consolidate; it marks itself done, or a run never reaches it because `HOLD` stops every run first: harmless, since nothing depends on it. Nothing of M1 starts until the designer merges and deletes `HOLD`. *Holds.*
+
+**Also checked.** Three rounds with findings (1 → corrections → 2 → corrections → 3 with findings): step 6 sends round 3's report to the designer instead of a third correction round. A correction that one reviewer's run wrote (Gemini fixing its own finding) is reviewed by a non-author as any task is; Sol takes only fixes outside `src/`.
