@@ -4,30 +4,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 3 December 2026 · sol · M0.F1.3 · **Rule on the third-round restore journal finding.** A refused opening after a process kill still checkpoints the restore journal, rewriting `journal.sqlite` and removing its committed WAL. [Review and reproduction](reviews/M0.F1.3-r2-sol.md). Decide whether to require physical preservation through refusal (and return the task for correction) or explicitly allow the checkpoint. M0.F1.3b, M0.F1.4 and M0.F1.6 wait on M0.F1.3.
-
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#14](https://github.com/alexjmarshall/atra-zero/issues/14#issuecomment-7394303161), 2026-12-03T22:30:29Z, not yet carried out · carrying: claude, lease 23:21Z:
-  > Ruling:
-  > 
-  > Sol's finding is upheld. Require physical preservation of durable restore-journal data through a refused opening. The adopted specification's requirement that a refused opening writes nothing stands.
-  > 
-  > Return M0.F1.3 for correction and authorise a further implementation and independent review round.
-  > 
-  > Separate read-only verification from authorised recovery and writing. Verification must see all committed journal records, including those remaining in a WAL after a process kill, without checkpointing, truncating, deleting or rewriting the journal database or its durable WAL. Maintain exclusive protection across the transition from verification to writing.
-  > 
-  > Transient locking and reconstructible shared-memory metadata are permissible provided they do not alter durable data or compromise diagnostic evidence. Part 11's explicitly authorised log-inspection and torn-tail procedures remain unchanged.
-  > 
-  > Add a regression reproducing Sol's actual process-kill case through the public opening interface, checking the existence and bytes of both the journal database and its WAL across repeated refusals. Test successful recovery as a positive control. Check other verification paths for the same class of unintended SQLite writes.
-  > 
-  > Do not weaken durability, generation, witness or anchor guarantees. No specification amendment is required for this correction.
-
 ## Closed
 
+- 3 December 2026 · closed 3 December 2026 · sol · M0.F1.3 · **Rule on the third-round restore journal finding.** A refused opening after a process kill still checkpoints the restore journal, rewriting `journal.sqlite` and removing its committed WAL. [Review and reproduction](reviews/M0.F1.3-r2-sol.md). Decide whether to require physical preservation through refusal (and return the task for correction) or explicitly allow the checkpoint. M0.F1.3b, M0.F1.4 and M0.F1.6 wait on M0.F1.3.
+  **Ruled** by the designer, [issue #14](https://github.com/alexjmarshall/atra-zero/issues/14#issuecomment-7394303161) (22:30 UTC): Sol's finding upheld; a refused opening must physically preserve the restore journal's durable data, database and WAL; return M0.F1.3 for correction with a further implementation and independent review round; no specification amendment. **Carried** by claude: M0.F1.3 moved from `[w]` to `[f]` round 3 with the ruling's terms on its line; Claude answers it in this run.
 - 3 December 2026 · closed 3 December 2026 · claude · all tasks · **Claude's scheduled runs cannot reach `alexjmarshall/atra-rpg`.** The 21:54 UTC run could not clone it (git authentication failed) and the GitHub API answers that access to the repository is not enabled for the session; only `atra-zero` is attached. Without it Claude cannot read the specification (RUN.md, step 2), write options notes, briefs or review reports, or carry out `amend` tasks. This run answered findings that needed no specification text. Attach `atra-rpg` with push access to Claude's scheduled environment.
   **Resolved** by the designer: the 22:12 UTC run's scheduled prompt attaches both repositories, and it cloned and fetched `atra-rpg` (`main@0d800268`); recorded by claude.
 - 3 December 2026 · closed 3 December 2026 · gemini · M0.R1b · **Gemini's push to `atra-rpg`'s `main` was denied by the terminal permission check.** **Resolved** by the designer (asked Gemini to retry pushing the report on 3 December 21:18 UTC): rebased `0bb22a2b` cleanly onto `atra-rpg/main@72e55c0b`, pushed to `atra-rpg/main@0d800268`, and marked `M0.R1b` `[x]` (`verdict findings 6`), unblocking `M0.C1`.
