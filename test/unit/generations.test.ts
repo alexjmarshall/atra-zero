@@ -451,3 +451,60 @@ test('pin 4 at generation opening: damaged WAL header fails closed and releases 
     lockGeneration(g1Dir).release();
   });
 });
+
+test('pin 4 live session: write, anchor, and checked copy succeed under the held lock while competing openers are refused', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const g1Dir = join(root, 'g1');
+    const opened = await openActive(root, genesis);
+    let anchorCommit1;
+    let copyCommit1;
+    try {
+      await opened.store.commit({
+        commit: 1,
+        row: { text: '{"commit":1}' },
+        entries: [{ seq: 1, text: '{"seq":1,"text":"session"}' }],
+        records: [{ text: '{"kind":"session","commit":1}' }],
+      });
+
+      // Competing standalone openers and helpers still refuse while the live lock is held.
+      await rejects(() => openActive(root, genesis), GenerationLocked);
+      await rejects(() => openGeneration(root, genesis, 1), GenerationLocked);
+      await rejects(() => anchorSession(root, genesis, 1, 1), GenerationLocked);
+      await rejects(() => takeCheckedCopy(root, genesis, 1), GenerationLocked);
+
+      // Anchor and checked copy succeed on the already-open generation under the held lock.
+      anchorCommit1 = await opened.anchorSession(1);
+      strictEqual(anchorCommit1.generation, 1);
+      strictEqual(anchorCommit1.commit, 1);
+      copyCommit1 = await opened.takeCheckedCopy(1);
+      strictEqual(copyCommit1.sourceGeneration, 1);
+      strictEqual(copyCommit1.at, 1);
+
+      throws(() => lockGeneration(g1Dir), GenerationLocked, 'lock remains held after anchor and copy');
+    } finally {
+      opened.close();
+    }
+
+    await rejects(() => opened.anchorSession(1), /has been closed/);
+    await rejects(() => opened.takeCheckedCopy(1), /has been closed/);
+
+    const reopened = await openActive(root, genesis);
+    try {
+      deepStrictEqual(reopened.head, { commit: 1, seq: 1 });
+      deepStrictEqual(reopened.anchor, anchorCommit1);
+      strictEqual(reopened.journal.lookupCopy(copyCommit1.identity)?.at, 1);
+    } finally {
+      reopened.close();
+    }
+
+    await restoreFromCopy(root, genesis, copyCommit1);
+    const restored = await openActive(root, genesis);
+    try {
+      strictEqual(restored.generation, 2);
+      strictEqual(restored.head.commit, 2);
+    } finally {
+      restored.close();
+    }
+  });
+});

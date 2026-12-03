@@ -12,6 +12,7 @@ import {
   existsSync,
   fsyncSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -59,6 +60,10 @@ export interface OpenedGeneration {
   readonly pendingTails: readonly TailReport[];
   /** Forgets pending tail reports once the opening's commit is durable, under the held lock. */
   forgetRecordedTails(identities: readonly string[]): void;
+  /** Anchors a durable session commit in the restore journal under the held lock (A73). */
+  anchorSession(commit: number): Promise<AnchorRecord>;
+  /** Takes and verifies a checked copy through `at` under the held lock (S6, G4). */
+  takeCheckedCopy(at: number): Promise<CheckedCopy>;
   /** Closes the store, releases the generation lock, and closes the journal. */
   close(): void;
 }
@@ -468,6 +473,13 @@ async function openVerifiedGeneration(
       currentAnchor = journal.recordAnchor(generation, commit, digest);
     }
 
+    let closed = false;
+    const ensureOpen = (): void => {
+      if (closed || storeClosed) {
+        throw new Error(`generation ${generation} has been closed`);
+      }
+    };
+
     return {
       generation,
       store,
@@ -477,9 +489,21 @@ async function openVerifiedGeneration(
       anchor: currentAnchor,
       pendingTails: inspected.pending,
       forgetRecordedTails(identities: readonly string[]): void {
+        ensureOpen();
         inspected.forgetRecorded(identities);
       },
+      async anchorSession(commit: number): Promise<AnchorRecord> {
+        ensureOpen();
+        const digest = await computeAnchorDigest(store, generation, commit);
+        return journal.recordAnchor(generation, commit, digest);
+      },
+      async takeCheckedCopy(at: number): Promise<CheckedCopy> {
+        ensureOpen();
+        return verifyAndWriteCheckedCopy(root, store, journal, generation, at);
+      },
       close(): void {
+        if (closed) return;
+        closed = true;
         try {
           store.close();
         } finally {
@@ -493,27 +517,31 @@ async function openVerifiedGeneration(
   }
 }
 
-/**
- * Exports a prefix through commit `at` from the active generation, verifies it by
- * importing into a scratch store, writes it durably, and catalogues its identity.
- */
-export async function takeCheckedCopy(root: string, genesis: string, at: number): Promise<CheckedCopy> {
-  const opened = await openActive(root, genesis);
-  let bytes: Uint8Array;
-  let sourceGeneration: number;
-  try {
-    if (at < 0 || at > opened.head.commit) {
-      throw new RangeError(`cannot copy commit ${at}; head is ${opened.head.commit}`);
-    }
-    sourceGeneration = opened.generation;
-    bytes = await exportStorePrefix(opened.store, at);
-  } finally {
-    opened.close();
+async function computeAnchorDigest(store: NodeStore, generation: number, commit: number): Promise<string> {
+  const head = await store.head();
+  if (commit < 1 || commit > head.commit) {
+    throw new RangeError(`cannot anchor commit ${commit}; head is ${head.commit}`);
   }
+  const prefixBytes = await exportStorePrefix(store, commit);
+  return anchorDigest(generation, commit, prefixBytes);
+}
 
+async function verifyAndWriteCheckedCopy(
+  root: string,
+  store: NodeStore,
+  journal: NodeJournal,
+  sourceGeneration: number,
+  at: number,
+): Promise<CheckedCopy> {
+  const head = await store.head();
+  if (at < 0 || at > head.commit) {
+    throw new RangeError(`cannot copy commit ${at}; head is ${head.commit}`);
+  }
+  const bytes = await exportStorePrefix(store, at);
   const parsed = parsePrefixBytes(bytes);
-  const scratchDir = join(root, 'copies', `check-${process.pid}-${Date.now()}`);
-  mkdirSync(scratchDir, { recursive: true });
+  const copiesDir = join(root, 'copies');
+  mkdirSync(copiesDir, { recursive: true });
+  const scratchDir = mkdtempSync(join(copiesDir, 'check-'));
   try {
     const scratch = NodeStore.open(join(scratchDir, 'store.sqlite'), parsed.genesisText);
     try {
@@ -530,16 +558,23 @@ export async function takeCheckedCopy(root: string, genesis: string, at: number)
   }
 
   const identity = copyIdentity(sourceGeneration, at, bytes);
-  const copyFile = join(root, 'copies', `copy-${identity.slice(0, 16)}.jsonl`);
+  const copyFile = join(copiesDir, `copy-${identity.slice(0, 16)}.jsonl`);
   writeFileDurable(copyFile, bytes);
-
-  const journal = NodeJournal.open(journalPath(root));
-  try {
-    journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
-  } finally {
-    journal.close();
-  }
+  journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
   return { identity, file: copyFile, at, sourceGeneration };
+}
+
+/**
+ * Exports a prefix through commit `at` from the active generation, verifies it by
+ * importing into a scratch store, writes it durably, and catalogues its identity.
+ */
+export async function takeCheckedCopy(root: string, genesis: string, at: number): Promise<CheckedCopy> {
+  const opened = await openActive(root, genesis);
+  try {
+    return await opened.takeCheckedCopy(at);
+  } finally {
+    opened.close();
+  }
 }
 
 /**
@@ -654,17 +689,12 @@ export async function anchorSession(
 ): Promise<AnchorRecord> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
   const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
-  let prefixBytes: Uint8Array;
+  let digest: string;
   try {
-    const head = await inspected.store.head();
-    if (commit < 1 || commit > head.commit) {
-      throw new RangeError(`cannot anchor commit ${commit}; head is ${head.commit}`);
-    }
-    prefixBytes = await exportStorePrefix(inspected.store, commit);
+    digest = await computeAnchorDigest(inspected.store, generation, commit);
   } finally {
     inspected.close();
   }
-  const digest = anchorDigest(generation, commit, prefixBytes);
   const journal = NodeJournal.open(journalPath(root));
   try {
     return journal.recordAnchor(generation, commit, digest);
