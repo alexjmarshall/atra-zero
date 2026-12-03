@@ -166,12 +166,17 @@ export function readWal(bytes: Uint8Array): WalReading {
 
   // The tear is this log instance's bytes after the committed end, and only those: it
   // runs over whole frames carrying the header's salts, and then over a last
-  // fragment that is too short to carry salts or carries the header's. It stops at the
-  // first frame with other salts, an earlier log's leftover (pin 4: told apart "by
-  // their salts"), so such frames are neither counted in its bytes nor hashed into
-  // its identity.
-  const ours = (at: number): boolean =>
-    length - at < FRAME_HEADER || (view.getUint32(at + 8) === salt1 && view.getUint32(at + 12) === salt2);
+  // fragment whose salts, as far as it holds them, are the header's. It stops at the
+  // first frame or fragment with another salt, an earlier log's leftover (pin 4: told
+  // apart "by their salts"), so such bytes are neither counted in its bytes nor hashed
+  // into its identity. A salt word is compared wherever the fragment holds all four of
+  // its bytes (the first from 12 bytes, both from 16), not only in a whole frame header.
+  const ours = (at: number): boolean => {
+    const left = length - at;
+    if (left >= 12 && view.getUint32(at + 8) !== salt1) return false;
+    if (left >= 16 && view.getUint32(at + 12) !== salt2) return false;
+    return true;
+  };
   let tail: Tail | null = null;
   if (committedEnd < length && ours(committedEnd)) {
     let end = committedEnd;

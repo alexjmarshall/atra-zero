@@ -217,6 +217,19 @@ test('a tear ends where an earlier log instance\'s frames begin: they are neithe
     strictEqual(readWal(oldFragment).tail?.report.bytes, frame);
     const ownFragment = Buffer.concat([head, current, bytes.subarray(end + frame, end + frame + 100)]);
     strictEqual(readWal(ownFragment).tail?.report.bytes, frame + 100);
+    // A fragment shorter than a frame header still carries salts from 12 and 16 bytes,
+    // and is told apart by them (M0.F1.2 round 1): with both old salts, or the first,
+    // it is not this instance's, after a current frame or alone after the committed end.
+    for (const n of [12, 16, 20, 23]) {
+      const old = leftover(1).subarray(0, n);
+      const after = readWal(Buffer.concat([head, current, old])).tail?.report;
+      deepStrictEqual(after, readWal(Buffer.concat([head, current])).tail?.report, `${n}-byte old fragment after a frame`);
+      strictEqual(readWal(Buffer.concat([head, old])).tail, null, `${n}-byte old fragment alone`);
+      const own = bytes.subarray(end + frame, end + frame + n);
+      strictEqual(readWal(Buffer.concat([head, current, own])).tail?.report.bytes, frame + n, `${n}-byte own fragment`);
+    }
+    // Eleven bytes hold no whole salt word, so they stay with this instance.
+    strictEqual(readWal(Buffer.concat([head, current, leftover(1).subarray(0, 11)])).tail?.report.bytes, frame + 11);
 
     // Inspected, the report names only the tear, and the cut still goes back to the committed end.
     writeFileSync(wal(dir), reused);
