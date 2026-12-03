@@ -2,7 +2,12 @@
 // and section 9, R3): its own SQLite file outside every generation directory,
 // holding the never-decreasing restore counter, intents, witnesses and session anchors.
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { GenerationLocked } from './log-inspector.ts';
 import { StoreDamaged } from './store.ts';
+
+/** SQLite's result code for a file it cannot open, which `mode=rw` returns for an absent one. */
+const SQLITE_CANTOPEN = 14;
 
 const JOURNAL_SCHEMA = `
 CREATE TABLE IF NOT EXISTS counter (
@@ -54,6 +59,17 @@ export class BookDamaged extends Error {
   }
 }
 
+/**
+ * Another opener holds the restore journal's lock. It is a `GenerationLocked`: a
+ * competing opener is refused the campaign however far it got before meeting the lock.
+ */
+export class JournalLocked extends GenerationLocked {
+  constructor(message: string) {
+    super(message);
+    this.name = 'JournalLocked';
+  }
+}
+
 export interface IntentRecord {
   readonly generation: number;
   readonly intent: string;
@@ -90,10 +106,20 @@ export interface JournalState {
 
 /** Persistent restore journal kept outside every generation's directory (S7, A73). */
 export class NodeJournal {
-  readonly #db: DatabaseSync;
+  /** The connection reads go through: read-only until a write is authorised, then the writer. */
+  #db: DatabaseSync;
+  #settled: boolean;
+  /** For `openExisting`: the journal's path, its read-only verifier, and its held lock. */
+  readonly #file: string | null;
+  readonly #reader: DatabaseSync | null;
+  readonly #lock: DatabaseSync | null;
 
-  private constructor(db: DatabaseSync) {
+  private constructor(db: DatabaseSync, settled: boolean, existing?: { file: string; lock: DatabaseSync }) {
     this.#db = db;
+    this.#settled = settled;
+    this.#file = existing?.file ?? null;
+    this.#reader = existing ? db : null;
+    this.#lock = existing?.lock ?? null;
   }
 
   /**
@@ -102,12 +128,77 @@ export class NodeJournal {
    * without altering the file's journal mode.
    */
   static open(file: string): NodeJournal {
+    return NodeJournal.#open(file);
+  }
+
+  /**
+   * Opens a journal that must already exist, as every opening of a published campaign
+   * does (Part 8, section 9 step 2; section 10): an empty database, such as a journal
+   * truncated to nothing, fails closed as `StoreDamaged` before anything is written
+   * to it, its journal mode included. Only a new campaign creates its journal (`open`).
+   * SQLite opens the file without create, so a path that vanishes after any caller's
+   * check stays absent (M0.F1.3 round 2).
+   *
+   * Verification is read-only (the designer's ruling on issue #14, M0.F1.3 round 3):
+   * the journal is read through a SQLite read-only connection, which sees every
+   * committed record, those still in a WAL a killed process left included, and never
+   * checkpoints, truncates, deletes or rewrites the database or its WAL, not even when
+   * it closes. Only the first write opens a read-write connection, settling the
+   * journal's write settings then. An exclusive lock on `<file>.lock` (an operating
+   * system lock SQLite holds, released by the kernel if the process dies, as the log
+   * inspector's) is taken before verification and held until `close`, so no other
+   * opener can write between what was verified and what is written. Another holder
+   * makes this throw `JournalLocked` at once.
+   */
+  static openExisting(file: string): NodeJournal {
+    const lock = NodeJournal.#takeLock(file);
+    try {
+      const db = NodeJournal.#openExistingOnly(file, 'ro');
+      try {
+        db.exec('PRAGMA foreign_keys = ON');
+        if (NodeJournal.#inspect(db, file) !== 'journal') {
+          throw new StoreDamaged(`${file} is not a restore journal: it is empty`);
+        }
+        return new NodeJournal(db, false, { file, lock });
+      } catch (error) {
+        db.close();
+        throw error;
+      }
+    } catch (error) {
+      NodeJournal.#release(lock);
+      throw error;
+    }
+  }
+
+  static #takeLock(file: string): DatabaseSync {
+    const lock = new DatabaseSync(`${file}.lock`);
+    try {
+      lock.exec('PRAGMA busy_timeout = 0');
+      lock.exec('BEGIN EXCLUSIVE');
+      return lock;
+    } catch (error) {
+      lock.close();
+      if (/locked|busy/i.test(String(error))) throw new JournalLocked(`${file} is locked by another opener`);
+      throw error;
+    }
+  }
+
+  static #release(lock: DatabaseSync): void {
+    try {
+      if (lock.isTransaction) lock.exec('ROLLBACK');
+    } finally {
+      lock.close();
+    }
+  }
+
+  static #open(file: string): NodeJournal {
     const db = new DatabaseSync(file);
     try {
       db.exec('PRAGMA foreign_keys = ON');
-      if (NodeJournal.#inspect(db, file) === 'journal') {
+      const found = NodeJournal.#inspect(db, file);
+      if (found === 'journal') {
         NodeJournal.#settle(db);
-        return new NodeJournal(db);
+        return new NodeJournal(db, true);
       }
       NodeJournal.#settle(db);
       db.exec('BEGIN IMMEDIATE');
@@ -122,7 +213,7 @@ export class NodeJournal {
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
-      return new NodeJournal(db);
+      return new NodeJournal(db, true);
     } catch (error) {
       db.close();
       throw error;
@@ -152,6 +243,44 @@ export class NodeJournal {
     }
     const row = db.prepare('SELECT v FROM counter WHERE k = 0').get() as { v: number } | undefined;
     if (row === undefined) throw new StoreDamaged(`${file} is damaged: missing counter row`);
+  }
+
+  /** Opens `file` through a `mode=ro` or `mode=rw` URI, neither of which creates it; absent is damage. */
+  static #openExistingOnly(file: string, mode: 'ro' | 'rw'): DatabaseSync {
+    const uri = pathToFileURL(file);
+    uri.searchParams.set('mode', mode);
+    try {
+      return new DatabaseSync(uri);
+    } catch (error) {
+      const errcode = (error as { errcode?: unknown }).errcode;
+      if (typeof errcode === 'number' && (errcode & 0xff) === SQLITE_CANTOPEN) {
+        throw new StoreDamaged(`${file} is not a restore journal: it is missing`);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Authorises writing: for a journal opened by `openExisting`, opens its read-write
+   * connection under the lock still held since verification, and settles the write
+   * settings there before the first write. Reads then go through the writer.
+   */
+  #writable(): void {
+    if (this.#settled) return;
+    if (this.#file !== null) {
+      const writer = NodeJournal.#openExistingOnly(this.#file, 'rw');
+      try {
+        writer.exec('PRAGMA foreign_keys = ON');
+        NodeJournal.#settle(writer);
+      } catch (error) {
+        writer.close();
+        throw error;
+      }
+      this.#db = writer;
+    } else {
+      NodeJournal.#settle(this.#db);
+    }
+    this.#settled = true;
   }
 
   static #settle(db: DatabaseSync): void {
@@ -202,6 +331,7 @@ export class NodeJournal {
 
   /** Witnesses generation 1 at campaign creation (Part 8, section 10 and B0). */
   witnessInitial(): WitnessRecord {
+    this.#writable();
     const db = this.#db;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -230,6 +360,7 @@ export class NodeJournal {
   /** Increments the restore counter and records a new restore intent in one durable commit. */
   reserveIntent(copyIdentity: string, sourceGeneration: number): IntentRecord {
     if (!/^[0-9a-f]{64}$/.test(copyIdentity)) throw new RangeError(`invalid copy identity: ${copyIdentity}`);
+    this.#writable();
     const db = this.#db;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -255,6 +386,7 @@ export class NodeJournal {
 
   /** Records a witness for an installed generation, idempotently if already witnessed identically. */
   recordWitness(intent: IntentRecord): WitnessRecord {
+    this.#writable();
     const db = this.#db;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -316,6 +448,7 @@ export class NodeJournal {
   /** Records a session anchor for `generation` at `commit` with its prefix `digest` (A73). */
   recordAnchor(generation: number, commit: number, digest: string): AnchorRecord {
     if (!/^[0-9a-f]{64}$/.test(digest)) throw new RangeError(`invalid anchor digest: ${digest}`);
+    this.#writable();
     const db = this.#db;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -348,6 +481,7 @@ export class NodeJournal {
 
   /** Records metadata for a checked copy so its source generation is preserved across processes. */
   recordCopy(entry: CopyCatalogEntry): void {
+    this.#writable();
     const db = this.#db;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -378,7 +512,13 @@ export class NodeJournal {
       : null;
   }
 
+  /** Closes the writer (if a write opened one), then the read-only verifier, then releases the lock. */
   close(): void {
-    if (this.#db.isOpen) this.#db.close();
+    try {
+      if (this.#db.isOpen) this.#db.close();
+      if (this.#reader !== null && this.#reader.isOpen) this.#reader.close();
+    } finally {
+      if (this.#lock !== null && this.#lock.isOpen) NodeJournal.#release(this.#lock);
+    }
   }
 }

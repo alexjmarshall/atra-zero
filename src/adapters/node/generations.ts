@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
-import { readJson } from '../../core/strict-json.ts';
+import { readJson, StrictJsonError } from '../../core/strict-json.ts';
 import { anchorDigest, copyIdentity, FormatRefused, readPrefix, writePrefix } from '../../core/format.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
@@ -177,13 +177,95 @@ function listInstalledGenerations(root: string): number[] {
   return out.sort((a, b) => a - b);
 }
 
-function parseRecordJson(text: string): { readonly [key: string]: Json } | null {
+/**
+ * Reads a ledger record an opening checks. A record that isn't strict JSON, or isn't
+ * an object, is damage, never skipped (Part 8, section 9 step 2; Part 11, pin 11):
+ * skipping a tampered *generation* record would let the opening succeed without it.
+ */
+function parseRecordJson(text: string, commit: number): { readonly [key: string]: Json } {
+  let parsed: Json;
   try {
-    const parsed = readJson(text);
-    return isPlainObject(parsed) ? parsed : null;
-  } catch {
-    return null;
+    parsed = readJson(text);
+  } catch (error) {
+    throw new BookDamaged('schema', `a ledger record of commit ${commit} is not strict JSON: ${String(error)}`);
   }
+  if (!isPlainObject(parsed)) throw new BookDamaged('schema', `a ledger record of commit ${commit} is not an object`);
+  return parsed;
+}
+
+/**
+ * Runs a check of the stored book, mapping what a damaged store throws (a missing
+ * row, text that isn't strict JSON, a gap in the numbering, a refused format) to
+ * `BookDamaged`, so an opening refuses with `book-damaged` and never with a raw error
+ * (Part 8, section 9 step 2 and section 19).
+ */
+function asDamage<T>(check: () => T): T {
+  try {
+    return check();
+  } catch (error) {
+    throw damage(error);
+  }
+}
+
+async function asDamageAsync<T>(check: () => Promise<T>): Promise<T> {
+  try {
+    return await check();
+  } catch (error) {
+    throw damage(error);
+  }
+}
+
+function damage(error: unknown): unknown {
+  if (error instanceof BookDamaged) return error;
+  if (error instanceof FormatRefused) return new BookDamaged(error.failed, error.message);
+  if (error instanceof StoreDamaged || error instanceof StrictJsonError) return new BookDamaged('schema', error.message);
+  if (error instanceof RangeError) return new BookDamaged('gap', error.message);
+  // SQLite's own corruption errors, met while reading a store whose schema was
+  // readable (a damaged data page), are damage too (M0.F1.3 round 1).
+  if (isSqliteDamage(error)) return new BookDamaged('schema', `the store is malformed: ${error.message}`);
+  return error;
+}
+
+/**
+ * Opens a published campaign's restore journal, which must already exist: a missing,
+ * empty, foreign or malformed journal is refused as `BookDamaged` and never created
+ * or rewritten (Part 8, section 9 step 2 and section 10, A73; M0.F1.3 round 1).
+ */
+function openJournal(root: string): NodeJournal {
+  const file = journalPath(root);
+  if (!existsSync(file)) throw new BookDamaged('generation', 'restore journal is missing');
+  try {
+    return NodeJournal.openExisting(file);
+  } catch (error) {
+    if (error instanceof StoreDamaged) throw new BookDamaged('generation', error.message);
+    if (isSqliteDamage(error)) throw new BookDamaged('generation', `restore journal is malformed: ${error.message}`);
+    throw error;
+  }
+}
+
+/**
+ * Runs a read or write of an opened journal, mapping corruption met there (a damaged
+ * table page behind a readable schema) to `BookDamaged`, as opening it does: no raw
+ * SQLite error escapes a public opening (Part 8, section 9 step 2 and section 19;
+ * M0.F1.3 round 2).
+ */
+function fromJournal<T>(action: () => T): T {
+  try {
+    return action();
+  } catch (error) {
+    if (error instanceof StoreDamaged) throw new BookDamaged('generation', error.message);
+    if (isSqliteDamage(error)) throw new BookDamaged('generation', `restore journal is malformed: ${error.message}`);
+    throw error;
+  }
+}
+
+/** SQLite's result codes for a file that is not a database, or a malformed one (SQLITE_CORRUPT, SQLITE_NOTADB). */
+const SQLITE_DAMAGE_CODES = new Set([11, 26]);
+
+function isSqliteDamage(error: unknown): error is Error {
+  if (!(error instanceof Error) || (error as { code?: unknown }).code !== 'ERR_SQLITE_ERROR') return false;
+  const errcode = (error as { errcode?: unknown }).errcode;
+  return typeof errcode === 'number' && SQLITE_DAMAGE_CODES.has(errcode & 0xff);
 }
 
 interface ExtractedGenRecord {
@@ -198,8 +280,8 @@ function findGenerationRecords(commits: readonly StoredCommit[]): ExtractedGenRe
   const found: ExtractedGenRecord[] = [];
   for (const c of commits) {
     for (const r of c.records) {
-      const obj = parseRecordJson(r.text);
-      if (!obj || obj.kind !== 'generation') continue;
+      const obj = parseRecordJson(r.text, c.commit);
+      if (obj.kind !== 'generation') continue;
       if (
         typeof obj.generation !== 'number' ||
         typeof obj.copy !== 'string' ||
@@ -229,8 +311,7 @@ function findOwedSessionCommits(
   const owed: number[] = [];
   for (const c of commits) {
     for (const r of c.records) {
-      const obj = parseRecordJson(r.text);
-      if (!obj) continue;
+      const obj = parseRecordJson(r.text, c.commit);
       if (obj.kind === 'admission' && obj.operation === 'session' && obj.generation === generation && typeof obj.token === 'string') {
         sessionTokens.add(obj.token);
       }
@@ -255,6 +336,9 @@ function openInspected(dir: string, canonicalGenesis: string): InspectedGenerati
     if (error instanceof StoreDamaged || error instanceof LogDamaged) {
       throw new BookDamaged('schema', error.message);
     }
+    if (isSqliteDamage(error)) {
+      throw new BookDamaged('schema', `the store is not a database, or is malformed: ${error.message}`);
+    }
     if (error instanceof Error && error.message.includes('another genesis record')) {
       throw new BookDamaged('genesis', error.message);
     }
@@ -271,7 +355,7 @@ export function createCampaign(root: string, genesis: string): void {
   mkdirSync(g1, { recursive: true });
   openInspected(g1, canonicalGenesis).close();
   fsyncDir(g1);
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = NodeJournal.open(journalPath(root)); // the only open that may create a journal
   try {
     journal.witnessInitial();
   } finally {
@@ -289,9 +373,9 @@ export function createCampaign(root: string, genesis: string): void {
 export async function openActive(root: string, genesis: string): Promise<OpenedGeneration> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = openJournal(root);
   try {
-    const state = journal.state();
+    const state = fromJournal(() => journal.state());
     const witness = state.latestWitness;
     if (!witness) throw new BookDamaged('generation', 'journal holds no witnessed generation');
     const intent = state.latestIntent;
@@ -336,9 +420,9 @@ export async function openActive(root: string, genesis: string): Promise<OpenedG
 export async function openGeneration(root: string, genesis: string, generation: number): Promise<OpenedGeneration> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = openJournal(root);
   try {
-    const state = journal.state();
+    const state = fromJournal(() => journal.state());
     const witness = state.latestWitness;
     if (!witness) throw new BookDamaged('generation', 'journal holds no witnessed generation');
     if (generation < witness.generation) {
@@ -396,8 +480,8 @@ async function openVerifiedGeneration(
   });
 
   try {
-    const head = await store.head();
-    const commits = head.commit === 0 ? [] : await store.commits(1, head.commit);
+    const head = await asDamageAsync(() => store.head());
+    const commits = head.commit === 0 ? [] : await asDamageAsync(() => store.commits(1, head.commit));
     const genRecords = findGenerationRecords(commits);
     for (let i = 1; i < genRecords.length; i++) {
       if (genRecords[i]!.generation <= genRecords[i - 1]!.generation) {
@@ -426,7 +510,7 @@ async function openVerifiedGeneration(
       }
       ownGenCommit = lastGen.commit;
       const copiedCommits = commits.slice(0, ownGenCommit - 1);
-      const intentRow = pendingIntent ?? journal.intentFor(generation);
+      const intentRow = pendingIntent ?? fromJournal(() => journal.intentFor(generation));
       if (
         !intentRow ||
         intentRow.intent !== expected.intent ||
@@ -435,18 +519,16 @@ async function openVerifiedGeneration(
       ) {
         throw new BookDamaged('generation', `generation ${generation} intent is missing or mismatched in journal`);
       }
-      const copiedBytes = exportPrefixBytes(canonicalGenesis, copiedCommits);
+      const copiedBytes = asDamage(() => exportPrefixBytes(canonicalGenesis, copiedCommits));
       const recomputed = copyIdentity(intentRow.sourceGeneration, ownGenCommit - 1, copiedBytes);
       if (recomputed !== expected.copy) {
         throw new BookDamaged('generation', `installed prefix digest ${recomputed} does not match copy ${expected.copy}`);
       }
     }
 
-    if (pendingIntent !== null) {
-      journal.recordWitness(pendingIntent);
-    }
-
-    const latestAnchor = journal.latestAnchor(generation);
+    // Every check runs before the journal is written: a refused opening writes nothing
+    // at all (Part 8, section 9 step 2, R2), its witness included.
+    const latestAnchor = fromJournal(() => journal.latestAnchor(generation));
     if (latestAnchor !== null) {
       if (head.commit < latestAnchor.commit) {
         throw new BookDamaged(
@@ -454,7 +536,7 @@ async function openVerifiedGeneration(
           `store head ${head.commit} is behind anchor commit ${latestAnchor.commit} for generation ${generation}`,
         );
       }
-      const prefixBytes = exportPrefixBytes(canonicalGenesis, commits.slice(0, latestAnchor.commit));
+      const prefixBytes = asDamage(() => exportPrefixBytes(canonicalGenesis, commits.slice(0, latestAnchor.commit)));
       const actualDigest = anchorDigest(generation, latestAnchor.commit, prefixBytes);
       if (actualDigest !== latestAnchor.digest) {
         throw new BookDamaged(
@@ -466,11 +548,18 @@ async function openVerifiedGeneration(
 
     const anchorFloor = Math.max(latestAnchor?.commit ?? 0, ownGenCommit);
     const owedCommits = findOwedSessionCommits(commits, generation, anchorFloor);
+    const owed = owedCommits.map((commit) => ({
+      commit,
+      digest: anchorDigest(generation, commit, asDamage(() => exportPrefixBytes(canonicalGenesis, commits.slice(0, commit)))),
+    }));
+
+    // Checked: now the journal is written, the witness first, then each owed anchor.
+    if (pendingIntent !== null) {
+      fromJournal(() => journal.recordWitness(pendingIntent));
+    }
     let currentAnchor = latestAnchor;
-    for (const commit of owedCommits) {
-      const prefixBytes = exportPrefixBytes(canonicalGenesis, commits.slice(0, commit));
-      const digest = anchorDigest(generation, commit, prefixBytes);
-      currentAnchor = journal.recordAnchor(generation, commit, digest);
+    for (const { commit, digest } of owed) {
+      currentAnchor = fromJournal(() => journal.recordAnchor(generation, commit, digest));
     }
 
     let closed = false;
@@ -485,7 +574,7 @@ async function openVerifiedGeneration(
       store,
       journal,
       head,
-      journalState: journal.state(),
+      journalState: fromJournal(() => journal.state()),
       anchor: currentAnchor,
       pendingTails: inspected.pending,
       forgetRecordedTails(identities: readonly string[]): void {
@@ -588,6 +677,8 @@ export async function restoreFromCopy(
   onStep?: (step: RestoreStep) => void,
 ): Promise<IntentRecord> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
+  // A missing journal is damage, and is never created here (Part 8, section 10, A73).
+  if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const bytes = readFileSync(copy.file);
   const parsed = parsePrefixBytes(bytes);
   if (parsed.genesisText !== canonicalGenesis) {
@@ -599,9 +690,9 @@ export async function restoreFromCopy(
 
   let sourceGeneration = copy.sourceGeneration;
   if (sourceGeneration === undefined) {
-    const journal = NodeJournal.open(journalPath(root));
+    const journal = openJournal(root);
     try {
-      sourceGeneration = journal.lookupCopy(copy.identity)?.sourceGeneration;
+      sourceGeneration = fromJournal(() => journal.lookupCopy(copy.identity))?.sourceGeneration;
     } finally {
       journal.close();
     }
@@ -615,9 +706,9 @@ export async function restoreFromCopy(
 
   let intent: IntentRecord;
   {
-    const journal = NodeJournal.open(journalPath(root));
+    const journal = openJournal(root);
     try {
-      intent = journal.reserveIntent(copy.identity, sourceGeneration);
+      intent = fromJournal(() => journal.reserveIntent(copy.identity, sourceGeneration));
     } finally {
       journal.close();
     }
@@ -666,7 +757,7 @@ export async function restoreFromCopy(
   onStep?.('after-rename');
 
   {
-    const journal = NodeJournal.open(journalPath(root));
+    const journal = openJournal(root);
     try {
       journal.recordWitness(intent);
     } finally {
@@ -688,15 +779,26 @@ export async function anchorSession(
   commit: number,
 ): Promise<AnchorRecord> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
-  const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
-  let digest: string;
+  // A missing journal is damage, never created here; and only the latest witnessed
+  // generation, the active one, takes an anchor: a superseded or unwitnessed one
+  // never does (Part 8, section 10, S7, A73).
+  if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
+  const journal = openJournal(root);
   try {
-    digest = await computeAnchorDigest(inspected.store, generation, commit);
-  } finally {
-    inspected.close();
-  }
-  const journal = NodeJournal.open(journalPath(root));
-  try {
+    const witnessed = journal.state().latestWitness;
+    if (witnessed === null || witnessed.generation !== generation) {
+      throw new BookDamaged(
+        'generation',
+        `generation ${generation} is not the latest witnessed generation (${witnessed === null ? 'none' : witnessed.generation})`,
+      );
+    }
+    const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
+    let digest: string;
+    try {
+      digest = await computeAnchorDigest(inspected.store, generation, commit);
+    } finally {
+      inspected.close();
+    }
     return journal.recordAnchor(generation, commit, digest);
   } finally {
     journal.close();
