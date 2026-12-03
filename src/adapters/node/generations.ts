@@ -220,7 +220,27 @@ function damage(error: unknown): unknown {
   if (error instanceof FormatRefused) return new BookDamaged(error.failed, error.message);
   if (error instanceof StoreDamaged || error instanceof StrictJsonError) return new BookDamaged('schema', error.message);
   if (error instanceof RangeError) return new BookDamaged('gap', error.message);
+  // SQLite's own corruption errors, met while reading a store whose schema was
+  // readable (a damaged data page), are damage too (M0.F1.3 round 1).
+  if (isSqliteDamage(error)) return new BookDamaged('schema', `the store is malformed: ${error.message}`);
   return error;
+}
+
+/**
+ * Opens a published campaign's restore journal, which must already exist: a missing,
+ * empty, foreign or malformed journal is refused as `BookDamaged` and never created
+ * or rewritten (Part 8, section 9 step 2 and section 10, A73; M0.F1.3 round 1).
+ */
+function openJournal(root: string): NodeJournal {
+  const file = journalPath(root);
+  if (!existsSync(file)) throw new BookDamaged('generation', 'restore journal is missing');
+  try {
+    return NodeJournal.openExisting(file);
+  } catch (error) {
+    if (error instanceof StoreDamaged) throw new BookDamaged('generation', error.message);
+    if (isSqliteDamage(error)) throw new BookDamaged('generation', `restore journal is malformed: ${error.message}`);
+    throw error;
+  }
 }
 
 /** SQLite's result codes for a file that is not a database, or a malformed one (SQLITE_CORRUPT, SQLITE_NOTADB). */
@@ -319,7 +339,7 @@ export function createCampaign(root: string, genesis: string): void {
   mkdirSync(g1, { recursive: true });
   openInspected(g1, canonicalGenesis).close();
   fsyncDir(g1);
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = NodeJournal.open(journalPath(root)); // the only open that may create a journal
   try {
     journal.witnessInitial();
   } finally {
@@ -337,7 +357,7 @@ export function createCampaign(root: string, genesis: string): void {
 export async function openActive(root: string, genesis: string): Promise<OpenedGeneration> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = openJournal(root);
   try {
     const state = journal.state();
     const witness = state.latestWitness;
@@ -384,7 +404,7 @@ export async function openActive(root: string, genesis: string): Promise<OpenedG
 export async function openGeneration(root: string, genesis: string, generation: number): Promise<OpenedGeneration> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = openJournal(root);
   try {
     const state = journal.state();
     const witness = state.latestWitness;
@@ -654,7 +674,7 @@ export async function restoreFromCopy(
 
   let sourceGeneration = copy.sourceGeneration;
   if (sourceGeneration === undefined) {
-    const journal = NodeJournal.open(journalPath(root));
+    const journal = openJournal(root);
     try {
       sourceGeneration = journal.lookupCopy(copy.identity)?.sourceGeneration;
     } finally {
@@ -670,7 +690,7 @@ export async function restoreFromCopy(
 
   let intent: IntentRecord;
   {
-    const journal = NodeJournal.open(journalPath(root));
+    const journal = openJournal(root);
     try {
       intent = journal.reserveIntent(copy.identity, sourceGeneration);
     } finally {
@@ -721,7 +741,7 @@ export async function restoreFromCopy(
   onStep?.('after-rename');
 
   {
-    const journal = NodeJournal.open(journalPath(root));
+    const journal = openJournal(root);
     try {
       journal.recordWitness(intent);
     } finally {
@@ -747,7 +767,7 @@ export async function anchorSession(
   // generation, the active one, takes an anchor: a superseded or unwitnessed one
   // never does (Part 8, section 10, S7, A73).
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const journal = NodeJournal.open(journalPath(root));
+  const journal = openJournal(root);
   try {
     const witnessed = journal.state().latestWitness;
     if (witnessed === null || witnessed.generation !== generation) {

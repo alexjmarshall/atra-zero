@@ -612,6 +612,62 @@ test('restore and a standalone anchor refuse a missing journal without creating 
   });
 });
 
+// M0.F1.3 round 1: a published campaign's journal is opened, never created or rewritten.
+test('a journal truncated to nothing is refused by opening, restore and a standalone anchor, and left byte for byte (M0.F1.3 round 1)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const o = await openActive(root, genesis);
+    try {
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+    } finally {
+      o.close();
+    }
+    const copy = await takeCheckedCopy(root, genesis, 1);
+    const journal = join(root, 'journal.sqlite');
+    for (const suffix of ['-wal', '-shm']) rmSync(journal + suffix, { force: true });
+    writeFileSync(journal, Buffer.alloc(0));
+    const damaged = (err: unknown) => err instanceof BookDamaged && err.failed === 'generation';
+    await rejects(() => openActive(root, genesis), damaged);
+    strictEqual(readFileSync(journal).length, 0, 'opening left the journal empty');
+    await rejects(() => openGeneration(root, genesis, 1), damaged);
+    strictEqual(readFileSync(journal).length, 0, 'opening a named generation left the journal empty');
+    await rejects(() => restoreFromCopy(root, genesis, copy), damaged);
+    strictEqual(readFileSync(journal).length, 0, 'restore left the journal empty');
+    await rejects(() => anchorSession(root, genesis, 1, 1), damaged);
+    strictEqual(readFileSync(journal).length, 0, 'anchoring left the journal empty');
+    ok(!existsSync(join(root, 'g2')), 'and no generation was installed');
+    throws(() => NodeJournal.openExisting(journal), StoreDamaged);
+    strictEqual(readFileSync(journal).length, 0);
+  });
+});
+
+test('SQLite corruption met reading a store whose schema is readable is book-damaged, not a raw error (M0.F1.3 round 1)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const o = await openActive(root, genesis);
+    try {
+      for (let c = 1; c <= 3; c++) {
+        await o.store.commit({ commit: c, row: { text: `{"commit":${c}}` }, entries: [{ seq: c, text: `{"seq":${c}}` }], records: [{ text: `{"n":${c}}` }] });
+      }
+    } finally {
+      o.close();
+    }
+    const file = join(root, 'g1', 'store.sqlite');
+    const db = new DatabaseSync(file);
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const { rootpage } = db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'commits'").get() as { rootpage: number };
+    const { page_size: pageSize } = db.prepare('PRAGMA page_size').get() as { page_size: number };
+    db.close();
+    for (const suffix of ['-wal', '-shm']) rmSync(file + suffix, { force: true });
+    const bytes = readFileSync(file);
+    ok(rootpage > 1, 'the commits table has a data page of its own');
+    bytes.fill(0, (rootpage - 1) * pageSize, rootpage * pageSize);
+    writeFileSync(file, bytes);
+    await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'schema');
+    lockGeneration(join(root, 'g1')).release();
+  });
+});
+
 test('a standalone anchor refuses a superseded or unwitnessed generation (M0 round 1, G4)', async () => {
   await withRoot(async (root) => {
     createCampaign(root, genesis);

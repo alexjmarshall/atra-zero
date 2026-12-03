@@ -102,13 +102,29 @@ export class NodeJournal {
    * without altering the file's journal mode.
    */
   static open(file: string): NodeJournal {
+    return NodeJournal.#open(file, true);
+  }
+
+  /**
+   * Opens a journal that must already exist, as every opening of a published campaign
+   * does (Part 8, section 9 step 2; section 10): an empty database, such as a journal
+   * truncated to nothing, fails closed as `StoreDamaged` before anything is written
+   * to it, its journal mode included. Only a new campaign creates its journal (`open`).
+   */
+  static openExisting(file: string): NodeJournal {
+    return NodeJournal.#open(file, false);
+  }
+
+  static #open(file: string, create: boolean): NodeJournal {
     const db = new DatabaseSync(file);
     try {
       db.exec('PRAGMA foreign_keys = ON');
-      if (NodeJournal.#inspect(db, file) === 'journal') {
+      const found = NodeJournal.#inspect(db, file);
+      if (found === 'journal') {
         NodeJournal.#settle(db);
         return new NodeJournal(db);
       }
+      if (!create) throw new StoreDamaged(`${file} is not a restore journal: it is empty`);
       NodeJournal.#settle(db);
       db.exec('BEGIN IMMEDIATE');
       try {
