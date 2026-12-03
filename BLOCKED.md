@@ -10,6 +10,20 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#10](https://github.com/alexjmarshall/atra-zero/issues/10#issuecomment-7387908713), 2026-12-03T18:17:24Z, not yet carried out:
+  > **Ruling:** Claude is authorised to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`.
+  > 
+  > More generally, Claude may draft and merge specification amendments in autonomous runs under RUN.md's Rulings and amendments procedure, provided that:
+  > 
+  > - The amendment implements an explicit designer ruling.
+  > - It is drafted on a design branch.
+  > - Another model independently reviews and approves the exact revision.
+  > - No unrelated changes are included.
+  > 
+  > The prohibition on modifying adopted specifications remains in force outside this narrowly authorised amendment procedure.
+  > 
+  > No model may merge into `atra-zero/main`.
+
 ## Closed
 
 - 3 December 2026 · closed 3 December 2026 · sol · M0.W · Merge pull request #4. **Done** by the designer (merged 16:49 UTC); recorded by claude.
