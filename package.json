@@ -14,5 +14,9 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "canonicalize": "^5.1.0"
   }
 }
