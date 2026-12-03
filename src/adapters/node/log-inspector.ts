@@ -37,9 +37,13 @@
 // **The lock** is an exclusive lock held by SQLite on a separate lock file in the
 // directory (`BEGIN EXCLUSIVE`), an operating-system lock the kernel releases when
 // the process dies, so a killed inspector never leaves a stale lock. It excludes
-// other inspectors and any opener that holds it; `lockGeneration` lets the opening
-// hold it across inspection and its own opening. The store itself doesn't take it:
-// the caller runs the inspector with no connection to the store open, as pin 4 says.
+// other inspectors and every other opener. **`openGeneration` is the opening:** it
+// takes the lock, inspects with no connection to the store open (pin 4), opens the
+// store under the same lock and holds it until the store closes, so no second opener
+// can inspect, or cut the tail of, a log between this inspection and this store, or
+// while this store is live. An opener that holds the lock already passes it to
+// `inspectHeld` and `forgetHeld`; `inspectGeneration` and `forgetRecorded` take and
+// release their own, for a caller holding none.
 //
 // Every step is synchronous, so a test's hook (`onStep`) runs while the lock is held.
 import { closeSync, existsSync, fsyncSync, ftruncateSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
@@ -49,6 +53,7 @@ import { canonicalJson } from '../../core/canonical.ts';
 import { sha256, toHex } from '../../core/hash.ts';
 import type { TailReport } from '../../core/ports/store.ts';
 import { readJson } from '../../core/strict-json.ts';
+import { NodeStore } from './store.ts';
 
 /** The store's file inside a generation's directory. */
 export const STORE_FILE = 'store.sqlite';
@@ -189,8 +194,12 @@ function tear(bytes: Uint8Array, offset: number, salts: string): Tail {
   };
 }
 
-/** A held lock on a generation's directory; release it once. */
+/** A lock on a generation's directory; held until released, and released once. */
 export interface GenerationLock {
+  /** The generation's directory the lock is on. */
+  readonly directory: string;
+  /** True until `release`. */
+  readonly held: boolean;
   release(): void;
 }
 
@@ -210,6 +219,10 @@ export function lockGeneration(directory: string): GenerationLock {
   }
   let held = true;
   return {
+    directory,
+    get held(): boolean {
+      return held;
+    },
     release(): void {
       if (!held) return;
       held = false;
@@ -229,37 +242,48 @@ export function lockGeneration(directory: string): GenerationLock {
  * pending list is damaged.
  */
 export function inspectGeneration(directory: string, onStep?: StepHook): readonly TailReport[] {
-  const step = onStep ?? (() => {});
   const lock = lockGeneration(directory);
   try {
-    step('locked');
-    const log = join(directory, STORE_FILE + '-wal');
-    const bytes = existsSync(log) ? readFileSync(log) : new Uint8Array(0);
-    const reading = readWal(bytes);
-    const pending = readPending(directory);
-    step('header-checked');
-    if (reading.tail === null) return pending;
-    step('tail-found');
-    const { report } = reading.tail;
-    let reports = pending;
-    if (!pending.some((r) => r.identity === report.identity)) {
-      reports = Object.freeze([...pending, report]);
-      writePending(directory, reports, step);
-    }
-    // The report is durable: cut the tail SQLite would drop, so no fragment of it
-    // outlives the next commit to be read as another tear.
-    const fd = openSync(log, 'r+');
-    try {
-      ftruncateSync(fd, reading.committedEnd);
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    step('tail-truncated');
-    return reports;
+    return inspectHeld(lock, onStep);
   } finally {
     lock.release();
   }
+}
+
+/**
+ * `inspectGeneration` under a lock the caller already holds, and keeps holding: the
+ * opening's inspection, so nothing can change the log between it and the store's
+ * opening. Throws if the lock has been released.
+ */
+export function inspectHeld(lock: GenerationLock, onStep?: StepHook): readonly TailReport[] {
+  mustHold(lock);
+  const step = onStep ?? (() => {});
+  const directory = lock.directory;
+  step('locked');
+  const log = join(directory, STORE_FILE + '-wal');
+  const bytes = existsSync(log) ? readFileSync(log) : new Uint8Array(0);
+  const reading = readWal(bytes);
+  const pending = readPending(directory);
+  step('header-checked');
+  if (reading.tail === null) return pending;
+  step('tail-found');
+  const { report } = reading.tail;
+  let reports = pending;
+  if (!pending.some((r) => r.identity === report.identity)) {
+    reports = Object.freeze([...pending, report]);
+    writePending(directory, reports, step);
+  }
+  // The report is durable: cut the tail SQLite would drop, so no fragment of it
+  // outlives the next commit to be read as another tear.
+  const fd = openSync(log, 'r+');
+  try {
+    ftruncateSync(fd, reading.committedEnd);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  step('tail-truncated');
+  return reports;
 }
 
 /**
@@ -268,20 +292,75 @@ export function inspectGeneration(directory: string, onStep?: StepHook): readonl
  * kill is harmless.
  */
 export function forgetRecorded(directory: string, identities: readonly string[], onStep?: StepHook): void {
-  const step = onStep ?? (() => {});
   const lock = lockGeneration(directory);
   try {
-    const pending = readPending(directory);
-    const keep = pending.filter((r) => !identities.includes(r.identity));
-    if (keep.length === pending.length) return;
-    if (keep.length === 0) unlinkSync(join(directory, PENDING_FILE));
-    else replaceFile(directory, PENDING_FILE, pendingText(keep), () => {});
-    step('pending-cleared');
-    syncDirectory(directory);
-    step('clear-dir-synced');
+    forgetHeld(lock, identities, onStep);
   } finally {
     lock.release();
   }
+}
+
+/** `forgetRecorded` under a lock the caller already holds, and keeps holding. */
+export function forgetHeld(lock: GenerationLock, identities: readonly string[], onStep?: StepHook): void {
+  mustHold(lock);
+  const step = onStep ?? (() => {});
+  const directory = lock.directory;
+  const pending = readPending(directory);
+  const keep = pending.filter((r) => !identities.includes(r.identity));
+  if (keep.length === pending.length) return;
+  if (keep.length === 0) unlinkSync(join(directory, PENDING_FILE));
+  else replaceFile(directory, PENDING_FILE, pendingText(keep), () => {});
+  step('pending-cleared');
+  syncDirectory(directory);
+  step('clear-dir-synced');
+}
+
+function mustHold(lock: GenerationLock): void {
+  if (!lock.held) throw new Error(`the lock on ${lock.directory} has been released`);
+}
+
+/** A generation opened under its lock: the store, the reports pending at its opening, and the lock. */
+export interface OpenedGeneration {
+  readonly store: NodeStore;
+  /** Every pending report, oldest first, for the opening to record in its `tails` (A71). */
+  readonly pending: readonly TailReport[];
+  /** Forgets reports the opening has recorded, once its commit is durable, under the held lock. */
+  forgetRecorded(identities: readonly string[], onStep?: StepHook): void;
+  /** Closes the store, then releases the lock. */
+  close(): void;
+}
+
+/**
+ * Opens the generation in `directory`: takes its lock (or throws `GenerationLocked`),
+ * inspects its log with no connection to the store open, then opens the store, and
+ * holds the one lock until `close`. Throws `LogDamaged` without opening the store, and
+ * releases the lock on any failure.
+ */
+export function openGeneration(directory: string, genesis: string, onStep?: StepHook): OpenedGeneration {
+  const lock = lockGeneration(directory);
+  let store: NodeStore;
+  let pending: readonly TailReport[];
+  try {
+    pending = inspectHeld(lock, onStep);
+    store = NodeStore.open(join(directory, STORE_FILE), genesis);
+  } catch (error) {
+    lock.release();
+    throw error;
+  }
+  return {
+    store,
+    pending,
+    forgetRecorded(identities: readonly string[], step?: StepHook): void {
+      forgetHeld(lock, identities, step);
+    },
+    close(): void {
+      try {
+        store.close();
+      } finally {
+        lock.release();
+      }
+    },
+  };
 }
 
 function readPending(directory: string): readonly TailReport[] {

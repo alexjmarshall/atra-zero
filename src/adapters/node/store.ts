@@ -16,10 +16,13 @@
 // `WriteFailed`, and the engine takes it as a kill (A72).
 //
 // Torn tails: SQLite drops a torn log tail when it opens the file and says nothing.
-// Observing one is the log inspector's (pin 4, `log-inspector.ts`), which the opening
-// runs on the generation's directory before this store opens, and whose pending list
-// the opening records. This store's own `tails()` reports none: it can't see a tail
-// SQLite has already dropped.
+// Observing one is the log inspector's (pin 4, `log-inspector.ts`). A generation is
+// opened through its `openGeneration`, which takes the generation's lock, inspects
+// the log before this store opens, opens this store under the same lock and holds it
+// until the store closes; the opening records its pending list. `NodeStore.open`
+// itself takes no lock, so tests can open a bare file, and must not be used to open
+// a generation. This store's own `tails()` reports none: it can't see a tail SQLite
+// has already dropped.
 import { DatabaseSync } from 'node:sqlite';
 import {
   checkPlan,

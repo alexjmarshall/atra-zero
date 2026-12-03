@@ -2,6 +2,7 @@
 // checks, the lock, the pending list and the cut tail. The crash tests are the
 // oracle's (test/oracles/inspector-crash.test.ts).
 import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +11,10 @@ import {
   forgetRecorded,
   GenerationLocked,
   inspectGeneration,
+  inspectHeld,
   lockGeneration,
   LogDamaged,
+  openGeneration,
   PENDING_FILE,
   readWal,
   STORE_FILE,
@@ -251,5 +254,90 @@ test('forgetting keeps the reports not yet recorded, in order, and ignores the u
     forgetRecorded(dir, [b.identity]);
     ok(!existsSync(join(dir, PENDING_FILE)), 'the last report forgotten removes the file');
     deepStrictEqual(inspectGeneration(dir), []);
+  });
+});
+
+/** Another process tries to take the generation's lock; returns the error's name, or 'locked' if it got it. */
+function otherProcessLocks(dir: string): string {
+  const adapter = new URL('../../src/adapters/node/log-inspector.ts', import.meta.url).href;
+  const script = `import { lockGeneration } from ${JSON.stringify(adapter)};
+try { lockGeneration(process.argv[1]).release(); console.log('locked'); }
+catch (e) { console.log(e.name); }`;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script, dir], { encoding: 'utf8' });
+  strictEqual(child.status, 0, child.stderr);
+  return child.stdout.trim();
+}
+
+test('the opening holds one lock from inspection through its store: no second opener gets in between', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    const end = await tornInSameLog(dir);
+    const expected = readWal(readFileSync(wal(dir))).tail!.report;
+    const steps: InspectorStep[] = [];
+    const opened = openGeneration(dir, genesis, (s) => steps.push(s));
+    try {
+      deepStrictEqual(opened.pending, [expected]);
+      strictEqual(steps[0], 'locked');
+      strictEqual(steps.at(-1), 'tail-truncated');
+      deepStrictEqual(await opened.store.head(), { commit: 1, seq: 1 }, 'the store opened on the inspected log');
+      strictEqual(readFileSync(wal(dir)).length, end);
+
+      // A second opener, in this process or another, is refused before it reads or
+      // writes anything, while this store is live and writing.
+      await opened.store.commit(await plan(opened.store, 1, 10));
+      const live = readFileSync(wal(dir));
+      throws(() => openGeneration(dir, genesis), GenerationLocked);
+      throws(() => inspectGeneration(dir), GenerationLocked);
+      throws(() => forgetRecorded(dir, [expected.identity]), GenerationLocked);
+      throws(() => lockGeneration(dir), GenerationLocked);
+      strictEqual(otherProcessLocks(dir), 'GenerationLocked');
+      deepStrictEqual(readFileSync(wal(dir)), live, 'the refused openers changed nothing in the log');
+
+      // The opening's record is durable: it forgets the report under the lock it holds.
+      opened.forgetRecorded([expected.identity]);
+      ok(!existsSync(join(dir, PENDING_FILE)), 'the report is forgotten');
+      throws(() => lockGeneration(dir), GenerationLocked, 'and the lock is still held');
+    } finally { opened.close(); }
+
+    strictEqual(otherProcessLocks(dir), 'locked', 'closed, the lock is released');
+    const again = openGeneration(dir, genesis);
+    try {
+      deepStrictEqual(again.pending, [], 'no second notice');
+      deepStrictEqual(await again.store.head(), { commit: 2, seq: 2 });
+    } finally { again.close(); }
+    again.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an opening refused for a damaged log opens no store and releases its lock', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    const live = sub(dir, 'live');
+    const store = openNodeStore(db(live), genesis);
+    try {
+      await store.commit(await plan(store, 1, 10));
+      snapshot(live, dir);
+    } finally { store.close(); }
+    const damaged = readFileSync(wal(dir));
+    damaged.writeUInt32BE(0x12345678, 0);
+    writeFileSync(wal(dir), damaged);
+    const before = readFileSync(db(dir));
+    throws(() => openGeneration(dir, genesis), LogDamaged);
+    deepStrictEqual(readFileSync(wal(dir)), damaged, 'the log is left as it is');
+    deepStrictEqual(readFileSync(db(dir)), before, 'and the store was never opened');
+    lockGeneration(dir).release();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('inspecting under a held lock keeps it held; a released lock is refused', () => {
+  withDir((dir) => {
+    const lock = lockGeneration(dir);
+    try {
+      deepStrictEqual(inspectHeld(lock), []);
+      ok(lock.held);
+      throws(() => lockGeneration(dir), GenerationLocked);
+    } finally { lock.release(); }
+    strictEqual(lock.held, false);
+    throws(() => inspectHeld(lock), /released/);
   });
 });
