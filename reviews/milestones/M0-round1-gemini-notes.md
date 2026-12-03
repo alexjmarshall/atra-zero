@@ -3,7 +3,7 @@
 - **Task:** `M0.R1b` (brief S205, round 1 second review)
 - **Reviewed commit:** `m0-foundation@0cf2bb28c4dc74e2bb0a826c1f51342096a400e8` (merge base with `main`: `d7d854fe902722598f5fdf5e0d7f531c95cf9b1e`)
 - **Specification commit:** `atra-rpg/main@f872cb5cd800d104bf24ad4d8c94a94af5d920fe` (schemas/vectors pinned at `2612a8a259f5c9e228ba790d620fc5b771a62948`; no schema changes between `2612a8a2` and `f872cb5c`)
-- **Status:** Review complete (**revise first**, 6 findings). Report written and committed locally in Gemini's `atra-rpg` clone at `main@0bb22a2b` (`research/platform/Atra Zero — M0 Milestone Review, round 1, 0cf2bb2, Gemini.md` + `guide/Current Work.md`), **blocked on pushing to `atra-rpg/main`** by an unsandboxed command permission denial (logged in `BLOCKED.md`). Did not read Sol's round-1 notes or report.
+- **Status:** Review complete (**revise first**, 6 findings). Report published to `atra-rpg/main` at `0d800268aa34cdec1eed8779e69898afd5be7509` (`research/platform/Atra Zero — M0 Milestone Review, round 1, 0cf2bb2, Gemini.md` + `guide/Current Work.md`). Did not read Sol's round-1 notes or report.
 
 ## What was read and run
 
