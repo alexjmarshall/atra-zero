@@ -8,9 +8,9 @@ Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a ru
 
 - **Agents: none.** One model, inline, in sequence, within each run. No subagents, no parallel model workers, no tool that spawns them (Antigravity's and Codex's included). Parallel processes such as tests are fine.
 - **Never settle a gap or contradiction in the specification in code,** and never decide one by agreement between models. Write an options note (step 7) and work elsewhere. Two models agreeing settles nothing; the designer rules.
-- **The specification is read-only.** No run edits `atra-rpg`'s `zero/spec/`, its modules or its rules. In this repository, a builder never edits material taken from the specification to make its code pass: `schemas/`, `test/vectors/` and `test/oracles/` change only in oracle tasks, and an engine task that needs them changed asks through a blocker or a new oracle task.
+- **The specification is read-only.** No run edits `atra-rpg`'s `zero/spec/`, its modules or its rules, except Claude in an `amend` task carrying out a ruling (*Rulings and amendments*, below), and then only on a `design/` branch until it is reviewed. `atra-rpg`'s `main` takes options notes, briefs, review reports and their Current Work lines from any run (the designer, 3 December 2026). In this repository, a builder never edits material taken from the specification to make its code pass: `schemas/`, `test/vectors/` and `test/oracles/` change only in oracle tasks, and an engine task that needs them changed asks through a blocker or a new oracle task.
 - **Nobody approves their own work.** A task is approved by a model that didn't write it; a milestone needs two approvals, at least one from a model that wrote none of its engine code (test oracles don't count as engine code).
-- **Never:** force-push anything; push to `main` (only the designer merges into it); merge a milestone; delete anything outside this repository; change repository settings, secrets or branch protection; deploy, create accounts or keys, or spend money. Each of these is a blocker for the designer.
+- **Never:** force-push anything, in either repository; push to `atra-zero`'s `main` (only the designer merges into it); comment on, open, close or edit a GitHub issue or pull request's conversation (Sol and Gemini push with the designer's account, so anything a run wrote there could pass for his word); merge a milestone; delete anything outside this repository; change repository settings, secrets or branch protection; deploy, create accounts or keys, or spend money. Each of these is a blocker for the designer.
 
 ## A run, in order
 
@@ -19,6 +19,8 @@ Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a ru
 **1. Work in your own checkout.** Never share a working tree with another run. On the designer's computer, Sol and Gemini each keep their own clone in their own folder (or a Codex worktree), never the same one.
 
 **2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` (by name, which sorts by time), any file in `reviews/` about the task you take, and PLAN.md on `main`. Before relying on a part of the specification, read its adopted text in full, its tables and change records included. Don't read `atra-rpg`'s `guide/Current Work.md` whole (it is large); add your line to it.
+
+**2a. Rulings first.** Read `BLOCKED.md`'s *Ruled* section. An entry there is the designer's ruling on a blocker, copied from his GitHub comment with its link. Until it is carried out, carrying it out comes before any task, for whichever model sees it: claim the entry by adding `carrying: <you>, lease <UTC +50 min>` to it and pushing (step 4's lock), then follow *Rulings and amendments*, below.
 
 **3. Choose a task.** A task is *open* when:
 
@@ -36,7 +38,7 @@ Take the first open task by your priority list. Within a kind of work, take the 
 | 3 | Reviews (`[r]`) | Findings on your own work (`[f]`) | Building (`build`) |
 | 4 | Oracles (`oracle`) | Building (`build`) | Oracles (`oracle`) |
 
-A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open. **Sol takes no task that writes source files under `src/`** (engine code), even when nothing else is open: a milestone needs one approver who wrote none of its engine code, and Sol is that approver. Sol may build tasks that touch no source under `src/`, such as the toolchain.
+`amend` tasks are Claude's, taken before building; the others review them. A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open. **Sol takes no task that writes source files under `src/`** (engine code), even when nothing else is open: a milestone needs one approver who wrote none of its engine code, and Sol is that approver. Sol may build tasks that touch no source under `src/`, such as the toolchain.
 
 If nothing is open, write an idle log file (step 9) and end the run. An idle run costs little; never invent work.
 
@@ -85,6 +87,21 @@ Effort: <setting>
 ```
 
 Commit messages say what changed and why.
+
+## Rulings and amendments
+
+**Only the designer rules, and only in words.** A ruling is a comment from the `alexjmarshall` account on a blocker's GitHub issue whose first line begins `Ruling:` (bold or not). A workflow copies each one into `BLOCKED.md` under *Ruled*. Closing an issue without such a comment settles nothing: the blocker stays *Open*. Until that workflow is on `main` (it is pull request M0.W), a run that can read GitHub's REST API (Claude's can; `gh api repos/alexjmarshall/atra-zero/issues?state=all`) checks the issues of the blockers still *Open* for a ruling comment and copies it into *Ruled* itself: the comment's link, its date, and its text quoted in full.
+
+**Carrying out a ruling,** in one run where it fits:
+
+1. Change the queue as the ruling says: move, split, drop or add tasks; mark each affected line with the ruling's link. Tasks that wait on the ruling (`[w]`) are released or moved.
+2. Where the ruling asks for the specification, PLAN.md or another adopted text to change, add an `amend` task for each document, preferring Claude. Never build against the change until its amendment is merged; until then the adopted text governs.
+3. Move the blocker from *Open*, and its *Ruled* entry, to *Closed*: date, the ruling's link, and what was done (`carried by <you>: …`). Push with step 4's lock; if another run has already carried it, don't do it twice.
+
+**An `amend` task** is drafted by Claude and reviewed by another model:
+
+- **The specification** (`atra-rpg`'s `zero/spec/`): Claude writes the change on an `atra-rpg` branch `design/zero-<topic>`, following `atra-rpg`'s AGENTS.md: the change only the ruling asks for, an entry in the part's change record naming the ruling, status labels kept honest. The task goes to `[r]`; the reviewer reads it against the ruling and the parts it touches, writes a review report to `atra-rpg`'s `research/` on `main`, and approves or raises findings in the queue as usual. Once approved, Claude merges the branch into `atra-rpg`'s `main` (AGENTS §5) and marks the task `[x]`.
+- **PLAN.md or anything else on `atra-zero`'s `main`**: a branch and a pull request, as *A change to `main`*, below. The task's own id ends in letters (`M0.AP`), so its two approvals carry `scope: <id>` and count toward the gate. The designer merges.
 
 ## Milestones
 
