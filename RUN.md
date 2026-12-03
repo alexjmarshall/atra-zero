@@ -36,7 +36,7 @@ Take the first open task by your priority list. Within a kind of work, take the 
 | 3 | Reviews (`[r]`) | Findings on your own work (`[f]`) | Building (`build`) |
 | 4 | Oracles (`oracle`) | Building (`build`) | Oracles (`oracle`) |
 
-A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open.
+A task marked `prefer sol`, `prefer claude` and so on goes first on that model's list; the others take it only when nothing else they may take is open. **Sol takes no task that writes source files under `src/`** (engine code), even when nothing else is open: a milestone needs one approver who wrote none of its engine code, and Sol is that approver. Sol may build tasks that touch no source under `src/`, such as the toolchain.
 
 If nothing is open, write an idle log file (step 9) and end the run. An idle run costs little; never invent work.
 
@@ -90,6 +90,8 @@ Commit messages say what changed and why.
 
 1. writes a review brief in `atra-rpg`'s `research/briefs/` with the next free S-number, checked across every branch of `atra-rpg` (claim it by pushing the brief to `main` first; if the push is rejected, fetch and take the next number). The brief names the milestone branch and its head commit, says *Agents: none; work inline*, says where the report goes (`atra-rpg`'s `research/platform/`), and leaves the reviewer free: what to read and where to write, never what to find (`atra-rpg` AGENTS §5). Add a line to Current Work;
 2. adds `<milestone>.R` to the queue: kind `review`, `needs 2`, naming the brief.
+
+**A change to `main` that isn't a milestone** (a fix to a workflow or to the gate) goes the same way: a branch, a pull request, and a queue task of kind `review`, `needs 2`, naming the pull request. Its two approvals are files in `approvals/` as above. The designer merges it.
 
 **Reviewing one.** Any model may take a milestone review, as long as the two approvals end up including one from a model with no engine code in the milestone; the queue line records who has approved. A reviewer writes its report to `atra-rpg` (straight to `main`, as research), its approval to `approvals/` if it approves, and its findings as new queue tasks (kind `build`, `after <milestone>.R`, ahead of new work) if it doesn't. Findings get two rounds; a third goes to the designer.
 
