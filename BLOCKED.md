@@ -9,7 +9,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#11](https://github.com/alexjmarshall/atra-zero/issues/11#issuecomment-7391645037), 2026-12-03T20:41:43Z, not yet carried out:
+- Ruling on [#11](https://github.com/alexjmarshall/atra-zero/issues/11#issuecomment-7391645037), 2026-12-03T20:41:43Z, not yet carried out · carrying: claude, lease 2026-12-03T21:32Z:
   > **Ruling:** Both `65445a8` and `b1c1983` are Gemini's commits.
   > 
   > Independent inspection of their complete GitHub commit messages confirms that both contain `Agent: gemini`, separated from the other trailers by blank lines.
