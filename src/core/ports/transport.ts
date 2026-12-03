@@ -92,17 +92,29 @@ export interface Transport {
   send(to: Sender, body: string): void;
 }
 
-/** Refuses a sender that isn't one (`crash:sender`): an unknown party, a bad campaign, or a player present on anyone but the relay or missing from it. */
+/** Refuses a sender that isn't one (`crash:sender`, closed): an unknown party, a bad campaign, a player that isn't a handle (`book:handle`), a player present on anyone but the relay or missing from it, or any other field. */
 export function checkSender(sender: Sender): Sender {
   const parties: readonly string[] = ['relay', 'narrator', 'steward', 'author', 'preparer'];
+  if (sender === null || typeof sender !== 'object' || Array.isArray(sender)) throw new RangeError('a sender is an object');
+  for (const key of Object.keys(sender)) {
+    if (key !== 'party' && key !== 'campaign' && key !== 'player') throw new RangeError(`a sender has no ${key}`);
+  }
   if (!parties.includes(sender.party)) throw new RangeError(`not a party: ${String(sender.party)}`);
   if (typeof sender.campaign !== 'string' || !/^[a-z0-9-]{1,64}$/.test(sender.campaign)) {
     throw new RangeError(`not a campaign: ${String(sender.campaign)}`);
   }
-  const hasPlayer = sender.player !== undefined;
+  const hasPlayer = 'player' in sender;
   if (sender.party === 'relay' && !hasPlayer) throw new RangeError("the relay's sender names its player");
   if (sender.party !== 'relay' && hasPlayer) throw new RangeError(`a ${sender.party} names no player`);
+  if (hasPlayer && (typeof sender.player !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(sender.player))) {
+    throw new RangeError(`not a handle: ${String(sender.player)}`);
+  }
   return sender;
+}
+
+/** A key naming one sender's credential, for keeping each sender's items in order. */
+export function senderKey(sender: Sender): string {
+  return JSON.stringify([sender.party, sender.campaign, sender.player ?? null]);
 }
 
 /** Whether two senders are the same credential's: party, campaign and, for the relay, player. */
