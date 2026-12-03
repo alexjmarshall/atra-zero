@@ -1,6 +1,6 @@
 # Sol's scheduled run
 
-**Where:** a Codex automation on the designer's computer. **Schedule:** every hour at :27 (America/Edmonton). **Project:** Sol's own clone of `atra-zero` (never Gemini's folder), on a worktree, with Sol's own `atra-rpg` clone beside it. **Sandbox:** workspace-write with network access. **Subagents:** none.
+**Where:** a Codex automation on the designer's computer. **Schedule:** every hour at :27 (America/Edmonton). **Project:** Sol's own clone of `atra-zero` (never Gemini's folder), on a worktree, with Sol's own `atra-rpg` clone beside it. **Model:** GPT-6.2 at medium reasoning effort, set in the automation (the designer, 3 December 2026; before that, GPT-6). **Sandbox:** workspace-write with network access. **Subagents:** none.
 
 The prompt, as the designer set it on 3 December 2026:
 
