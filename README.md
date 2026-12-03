@@ -9,4 +9,4 @@ The engine for [Atra](https://github.com/alexjmarshall/atra-rpg)'s AI-narrated p
 
 ## Local checks
 
-With Node.js 26 installed, run `npm ci` and then `npm run check`. The check type-checks source and tests with `tsc --noEmit`, then runs `*.test.ts` files under `test/` with `node:test`. Use explicit `.ts` extensions for relative TypeScript imports and `import type` for type-only imports.
+With Node.js 26 installed, run `npm ci` and then `npm run check`. The check type-checks source and tests, then checks `src/core` separately without Node or DOM types so platform APIs cannot enter the shared core. It then runs `*.test.ts` files under `test/` with `node:test`. Use explicit `.ts` extensions for relative TypeScript imports and `import type` for type-only imports. Keep `src/core` imports portable; adapters own platform APIs. For UTF-8 bytes in the core, use a platform-independent helper such as `utf8ToBytes` from `@noble/hashes`.

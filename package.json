@@ -7,7 +7,7 @@
     "node": "26.x"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.core.json",
     "test": "node --test \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test"
   },
