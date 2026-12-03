@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 3 December 2026 · claude (the designer's session) · M0.R · **Who wrote two of M0's engine commits?** `65445a8` ("M0.9w round 1: anchor and copy on live OpenedGeneration under held lock") and `b1c1983` ("Read source generation from journal intent at opening (M0.10 round 1)") on `m0-foundation` change source under `src/` and carry no `Agent:` trailer; their author name is "Gemini". RUN.md's eligibility check fails closed on them, so no model is eligible for M0's independent review until you rule who wrote them. If they are Gemini's, a comment beginning **Ruling:** that says so lets Sol's review (`M0.R`) start. Gemini's second review (`M0.R1b`) can proceed meanwhile.
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
