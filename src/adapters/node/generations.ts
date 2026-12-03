@@ -23,8 +23,13 @@ import { dirname, join } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
 import { readJson } from '../../core/strict-json.ts';
 import { anchorDigest, copyIdentity, FormatRefused, readPrefix, writePrefix } from '../../core/format.ts';
-import type { CommitPlan, Head, StoredCommit } from '../../core/ports/store.ts';
+import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
+import {
+  LogDamaged,
+  openGeneration as inspectAndOpenGeneration,
+  type OpenedGeneration as InspectedGeneration,
+} from './log-inspector.ts';
 import {
   BookDamaged,
   NodeJournal,
@@ -50,6 +55,12 @@ export interface OpenedGeneration {
   readonly head: Head;
   readonly journalState: JournalState;
   readonly anchor: AnchorRecord | null;
+  /** Pending torn-tail reports from the log inspector, oldest first, for the opening to record (A71). */
+  readonly pendingTails: readonly TailReport[];
+  /** Forgets pending tail reports once the opening's commit is durable, under the held lock. */
+  forgetRecordedTails(identities: readonly string[]): void;
+  /** Closes the store, releases the generation lock, and closes the journal. */
+  close(): void;
 }
 
 
@@ -232,6 +243,20 @@ function findOwedSessionCommits(
   return owed;
 }
 
+function openInspected(dir: string, canonicalGenesis: string): InspectedGeneration {
+  try {
+    return inspectAndOpenGeneration(dir, canonicalGenesis);
+  } catch (error) {
+    if (error instanceof StoreDamaged || error instanceof LogDamaged) {
+      throw new BookDamaged('schema', error.message);
+    }
+    if (error instanceof Error && error.message.includes('another genesis record')) {
+      throw new BookDamaged('genesis', error.message);
+    }
+    throw error;
+  }
+}
+
 /** Creates a new campaign root with generation 1 and its initial journal witness (B0, A73). */
 export function createCampaign(root: string, genesis: string): void {
   const canonicalGenesis = canonicalJson(readJson(genesis));
@@ -239,8 +264,7 @@ export function createCampaign(root: string, genesis: string): void {
   mkdirSync(join(root, 'copies'), { recursive: true });
   const g1 = generationDir(root, 1);
   mkdirSync(g1, { recursive: true });
-  const store = NodeStore.open(generationStorePath(root, 1), canonicalGenesis);
-  store.close();
+  openInspected(g1, canonicalGenesis).close();
   fsyncDir(g1);
   const journal = NodeJournal.open(journalPath(root));
   try {
@@ -349,16 +373,22 @@ async function openVerifiedGeneration(
   pendingIntent: IntentRecord | null,
   expectedWitness: WitnessRecord | null,
 ): Promise<OpenedGeneration> {
-  let store: NodeStore;
-  try {
-    store = NodeStore.open(generationStorePath(root, generation), canonicalGenesis);
-  } catch (error) {
-    if (error instanceof StoreDamaged) throw new BookDamaged('schema', error.message);
-    if (error instanceof Error && error.message.includes('another genesis record')) {
-      throw new BookDamaged('genesis', error.message);
-    }
-    throw error;
-  }
+  const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
+  const store = inspected.store;
+  const rawStoreClose = store.close.bind(store);
+  let storeClosed = false;
+  Object.defineProperty(store, 'close', {
+    configurable: true,
+    value(): void {
+      if (storeClosed) return;
+      storeClosed = true;
+      try {
+        rawStoreClose();
+      } finally {
+        inspected.close();
+      }
+    },
+  });
 
   try {
     const head = await store.head();
@@ -445,6 +475,17 @@ async function openVerifiedGeneration(
       head,
       journalState: journal.state(),
       anchor: currentAnchor,
+      pendingTails: inspected.pending,
+      forgetRecordedTails(identities: readonly string[]): void {
+        inspected.forgetRecorded(identities);
+      },
+      close(): void {
+        try {
+          store.close();
+        } finally {
+          journal.close();
+        }
+      },
     };
   } catch (error) {
     store.close();
@@ -467,8 +508,7 @@ export async function takeCheckedCopy(root: string, genesis: string, at: number)
     sourceGeneration = opened.generation;
     bytes = await exportStorePrefix(opened.store, at);
   } finally {
-    opened.store.close();
-    opened.journal.close();
+    opened.close();
   }
 
   const parsed = parsePrefixBytes(bytes);
@@ -613,16 +653,16 @@ export async function anchorSession(
   commit: number,
 ): Promise<AnchorRecord> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
-  const store = NodeStore.open(generationStorePath(root, generation), canonicalGenesis);
+  const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
   let prefixBytes: Uint8Array;
   try {
-    const head = await store.head();
+    const head = await inspected.store.head();
     if (commit < 1 || commit > head.commit) {
       throw new RangeError(`cannot anchor commit ${commit}; head is ${head.commit}`);
     }
-    prefixBytes = await exportStorePrefix(store, commit);
+    prefixBytes = await exportStorePrefix(inspected.store, commit);
   } finally {
-    store.close();
+    inspected.close();
   }
   const digest = anchorDigest(generation, commit, prefixBytes);
   const journal = NodeJournal.open(journalPath(root));
@@ -653,10 +693,10 @@ export function generationProbe(root: string): ProbeHandle {
   return {
     async seed(commits: number): Promise<void> {
       createCampaign(root, PROBE_GENESIS);
-      const store = NodeStore.open(generationStorePath(root, 1), PROBE_GENESIS);
+      const opened = await openActive(root, PROBE_GENESIS);
       try {
         for (let n = 1; n <= commits; n++) {
-          await store.commit({
+          await opened.store.commit({
             commit: n,
             row: { text: `{"commit":${n}}` },
             entries: [{ seq: n, text: `{"seq":${n}}` }],
@@ -664,7 +704,7 @@ export function generationProbe(root: string): ProbeHandle {
           });
         }
       } finally {
-        store.close();
+        opened.close();
       }
     },
     async takeCopy(at: number) {
@@ -685,8 +725,7 @@ export function generationProbe(root: string): ProbeHandle {
           latestWitnessGeneration: opened.journalState.latestWitness?.generation ?? 0,
         };
       } finally {
-        opened.store.close();
-        opened.journal.close();
+        opened.close();
       }
     },
   };
