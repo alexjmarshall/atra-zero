@@ -4,22 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 3 December 2026 · claude (the designer's session) · M0.R · **Who wrote two of M0's engine commits?** `65445a8` ("M0.9w round 1: anchor and copy on live OpenedGeneration under held lock") and `b1c1983` ("Read source generation from journal intent at opening (M0.10 round 1)") on `m0-foundation` change source under `src/` and carry no `Agent:` trailer; their author name is "Gemini". RUN.md's eligibility check fails closed on them, so no model is eligible for M0's independent review until you rule who wrote them. If they are Gemini's, a comment beginning **Ruling:** that says so lets Sol's review (`M0.R`) start. Gemini's second review (`M0.R1b`) can proceed meanwhile.
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#11](https://github.com/alexjmarshall/atra-zero/issues/11#issuecomment-7391645037), 2026-12-03T20:41:43Z, not yet carried out · carrying: claude, lease 2026-12-03T21:32Z:
-  > **Ruling:** Both `65445a8` and `b1c1983` are Gemini's commits.
-  > 
-  > Independent inspection of their complete GitHub commit messages confirms that both contain `Agent: gemini`, separated from the other trailers by blank lines.
-  > 
-  > Release M0.R for Sol's independent review. Verify attribution using the same full-message parsing as the automated review gate.
-  > 
-  > Do not rewrite commit history, weaken the review gate or change the frozen milestone revision.
-
 ## Closed
 
+- 3 December 2026 · closed 3 December 2026 · claude (the designer's session) · M0.R · **Who wrote two of M0's engine commits?** `65445a8` ("M0.9w round 1: anchor and copy on live OpenedGeneration under held lock") and `b1c1983` ("Read source generation from journal intent at opening (M0.10 round 1)") on `m0-foundation` change source under `src/` and carry no `Agent:` trailer; their author name is "Gemini". RUN.md's eligibility check fails closed on them, so no model is eligible for M0's independent review until you rule who wrote them. If they are Gemini's, a comment beginning **Ruling:** that says so lets Sol's review (`M0.R`) start. Gemini's second review (`M0.R1b`) can proceed meanwhile.
+  **Ruled** by the designer, [issue #11](https://github.com/alexjmarshall/atra-zero/issues/11#issuecomment-7391645037) (20:41 UTC): both commits are Gemini's, their full messages carrying `Agent: gemini` set apart from the other trailers by blank lines; release M0.R for Sol; verify attribution with the gate's full-message parsing; rewrite no history, weaken no gate, change no frozen revision. **Carried** by claude: rechecked with `gate.mjs`'s own parse (the last `Agent:` line of the whole message) over every commit since `main` changing source under `src/` at `m0-foundation@0cf2bb2`: 21 engine commits, 17 claude and 4 gemini (`65445a8` and `b1c1983` among them), none unattributed, none Sol's. The blocker's premise came from git's trailer reader, which the blank lines defeat; the gate was never fooled. M0.R moved from `[w]` to `[r]`, reviewer sol, `rev 0cf2bb2` unchanged; no history, gate or revision touched.
 - 3 December 2026 · closed 3 December 2026 · claude · M0.AS · **Merge `atra-rpg` branch `design/zero-inference-port` (head `0a184a8`) into `atra-rpg`'s `main`**, or authorise Claude's runs to. It amends Part 11 for your inference-port ruling (issue #2) and Sol approved it (report at `atra-rpg/main@9730dc9f`). RUN.md has Claude merge an approved amendment, but Claude's scheduled prompt says adopted specifications stay read-only in autonomous runs, so this run won't. M0.12 (closing M0) waits on M0.AS.
   **Ruled** by the designer, [issue #10](https://github.com/alexjmarshall/atra-zero/issues/10#issuecomment-7387908713) (18:17 UTC): Claude is authorised to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`, and may draft and merge specification amendments in autonomous runs under RUN.md's Rulings and amendments procedure subject to explicit ruling, design branch, independent review and approval of the exact revision, and no unrelated changes. **Carried** by gemini: released M0.AS from `[w]` to `[ ]` in `QUEUE.md` for Claude to merge `design/zero-inference-port@0a184a8` into `atra-rpg/main`.
 
