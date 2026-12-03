@@ -1,5 +1,6 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +9,7 @@ import { canonicalJson } from '../../src/core/canonical.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { openNodeStore, StoreDamaged } from '../../src/adapters/node/store.ts';
 import { GenerationLocked, lockGeneration, readWal } from '../../src/adapters/node/log-inspector.ts';
-import { BookDamaged, NodeJournal } from '../../src/adapters/node/journal.ts';
+import { BookDamaged, JournalLocked, NodeJournal } from '../../src/adapters/node/journal.ts';
 import {
   anchorDigest,
   anchorSession,
@@ -713,6 +714,109 @@ test('a refused opening leaves a journal in another journal mode byte for byte; 
       strictEqual((check.prepare('SELECT count(*) AS n FROM anchors').get() as { n: number }).n, 1);
     } finally {
       check.close();
+    }
+  });
+});
+
+// M0.F1.3 round 3 (Sol's r2 finding; the designer's ruling on issue #14): verification
+// is read-only, so a refusal after a process kill leaves the journal and its WAL as they were.
+async function killAfterIntent(root: string): Promise<void> {
+  const journalUrl = new URL('../../src/adapters/node/journal.ts', import.meta.url).href;
+  const script = [
+    `import { NodeJournal } from ${JSON.stringify(journalUrl)};`,
+    `const j = NodeJournal.openExisting(${JSON.stringify(join(root, 'journal.sqlite'))});`,
+    `const intent = j.reserveIntent('a'.repeat(64), 1);`,
+    `process.stdout.write('reserved ' + intent.generation + '\\n');`,
+    `setInterval(() => {}, 1000);`,
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  await new Promise<void>((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes('reserved 2\n')) resolve();
+    });
+    child.once('exit', () => reject(new Error(`child exited before reserving: ${out}`)));
+  });
+  child.kill('SIGKILL');
+  await exited;
+}
+
+test('a refused opening after a process kill leaves the journal and its committed WAL byte for byte, however often it refuses (M0.F1.3 round 3)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const journal = join(root, 'journal.sqlite');
+    const wal = journal + '-wal';
+    await killAfterIntent(root);
+    ok(existsSync(wal) && statSync(wal).size > 0, 'the killed writer left its commit in the WAL');
+    const image = join(root, 'g1', 'store.sqlite');
+    const aside = join(root, 'store.aside');
+    copyFileSync(image, aside);
+    rmSync(image);
+    const mainBefore = readFileSync(journal);
+    const walBefore = readFileSync(wal);
+    const refusals: (() => Promise<unknown>)[] = [
+      () => openActive(root, genesis),
+      () => openActive(root, genesis),
+      () => openGeneration(root, genesis, 1),
+      () => openActive(root, genesis),
+    ];
+    for (const refuse of refusals) {
+      await rejects(refuse, (err: unknown) => err instanceof BookDamaged && err.failed === 'generation');
+      ok(existsSync(journal) && existsSync(wal), 'the journal and its WAL are both still there');
+      deepStrictEqual(readFileSync(journal), mainBefore, 'the refusal left the journal database byte for byte');
+      deepStrictEqual(readFileSync(wal), walBefore, 'the refusal left the WAL byte for byte, not checkpointed');
+    }
+    // Other verification paths: a refused restore (its copy unknown, read through the
+    // read-only verifier) and a refused standalone anchor leave both files too.
+    const bogus = join(root, 'bogus.copy');
+    writeFileSync(bogus, 'not a copy');
+    await rejects(() => restoreFromCopy(root, genesis, { identity: 'b'.repeat(64), file: bogus, at: 0 }));
+    await rejects(() => anchorSession(root, genesis, 2, 1), (err: unknown) => err instanceof BookDamaged);
+    deepStrictEqual(readFileSync(journal), mainBefore, 'other refusals left the journal database');
+    deepStrictEqual(readFileSync(wal), walBefore, 'other refusals left the WAL');
+
+    // Positive control: with the image back, the opening succeeds, seeing the killed
+    // writer's committed intent (counter 2) that lives only in the WAL, and can write.
+    copyFileSync(aside, image);
+    const o = await openActive(root, genesis);
+    try {
+      strictEqual(o.generation, 1);
+      strictEqual(o.journalState.counter, 2, 'verification read the committed WAL record');
+      strictEqual(o.journalState.latestIntent?.generation, 2);
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+      await o.anchorSession(1);
+    } finally {
+      o.close();
+    }
+    const check = new DatabaseSync(journal, { readOnly: true });
+    try {
+      strictEqual((check.prepare('SELECT v FROM counter').get() as { v: number }).v, 2);
+      strictEqual((check.prepare('SELECT count(*) AS n FROM anchors').get() as { n: number }).n, 1, 'the recovered opening wrote its anchor');
+    } finally {
+      check.close();
+    }
+  });
+});
+
+test('a live opening holds the journal lock from verification into writing; a competing journal opener is refused (M0.F1.3 round 3)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const journal = join(root, 'journal.sqlite');
+    const first = NodeJournal.openExisting(journal);
+    try {
+      throws(() => NodeJournal.openExisting(journal), (err: unknown) => err instanceof JournalLocked && err instanceof GenerationLocked);
+      first.recordAnchor(1, 1, 'c'.repeat(64));
+      throws(() => NodeJournal.openExisting(journal), (err: unknown) => err instanceof JournalLocked);
+    } finally {
+      first.close();
+    }
+    const second = NodeJournal.openExisting(journal);
+    try {
+      strictEqual(second.latestAnchor(1)?.digest, 'c'.repeat(64));
+    } finally {
+      second.close();
     }
   });
 });
