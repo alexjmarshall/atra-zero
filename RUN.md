@@ -25,11 +25,11 @@ Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a ru
 **3. Choose a task.** A task is *open* when:
 
 - its state is `[ ]` (to build), or `[r]` (to review) and you didn't write it, or `[f]` (findings to answer) and you did write it;
+- nobody holds a live claim on it (a claim is live until its lease runs out; a claim whose lease has run out is an interrupted run's, and the task is open to resume);
 - every task named in its `after` is `[x]`;
-- no other task in the same `area` is claimed (`[~]`) or awaiting review (`[r]`, `[f]`), except the task itself;
-- any claim on it has a lease that has run out.
+- no other task in the same `area` has a claim, live or run out, or is awaiting review (`[r]`, `[f]`). An interrupted task keeps its area until someone resumes and finishes it, so no new work starts on top of its half-done branch.
 
-Take the first open task by your priority list. Within a kind of work, take the earliest in the queue. A preference (`prefer`) is a priority, not a fence: when nothing on your list is open, take any open task you may take.
+Take the first open task by your priority list. Within a kind of work, an interrupted task comes before a fresh one; otherwise take the earliest in the queue. A preference (`prefer`) is a priority, not a fence: when nothing on your list is open, take any open task you may take.
 
 | Priority | Claude (lead implementer) | Sol (lead reviewer; test oracles) | Gemini (second implementer) |
 |---|---|---|---|
@@ -42,9 +42,18 @@ Take the first open task by your priority list. Within a kind of work, take the 
 
 If nothing is open, write an idle log file (step 9) and end the run. An idle run costs little; never invent work.
 
-**4. Claim it.** Edit the task's line: state `[~]` (or keep `[r]`/`[f]` and set `by`), `by <you>`, `lease <UTC time 50 minutes from now>`. Commit (`claim M0.2`), push to `origin ops`. **The push is the lock.** If it is rejected, another run pushed first: run `git fetch origin ops && git reset --hard origin/ops`, read the queue again from step 3, and claim again. Never merge or rebase onto `ops`; always reset and redo your edit.
+**4. Claim it.** Edit the task's line: set `by <you>` and `lease <UTC time 50 minutes from now>`, and leave its state as it is. A claim is only `by` and `lease`; no state means "claimed", so a run that dies leaves a task that reopens by itself when its lease runs out. Commit (`claim M0.2`), push to `origin ops`. **The push is the lock.** If it is rejected, another run pushed first: run `git fetch origin ops && git reset --hard origin/ops`, read the queue again from step 3, and claim again. Never merge or rebase onto `ops`; always reset and redo your edit.
 
 **Keep checking your claim.** Before every push after you claim (task branch, milestone branch or `ops`), fetch `ops` and read your task's line. If someone else now holds it (your lease ran out and another run took it over), stop: push nothing more, log the run with outcome `lease lost`, and say in the handoff what you had done and where it is. An earlier run of your own model is someone else: if the queue shows your model's name on a claim you didn't make, treat it as another run's.
+
+**Resuming an interrupted task.** A claim whose lease ran out means its run stopped without finishing: a usage limit, a crash or a timeout. That is an ordinary interruption, not a failed run, not a review round, and never a reason to weaken a test or a criterion. To resume:
+
+1. If your checkout persists (Sol's and Gemini's clones on the designer's computer), first look in it for uncommitted work on that task's branch. If it is there and the claim is yours to take, commit it to the task branch as `WIP: recovered from an interrupted run` and push it.
+2. Read the interrupted run's log, if it wrote one, and the task branch (`t/<id>`) as pushed. Continue from its last pushed commit; never discard it, and never force-push over it.
+3. The interrupted run is fenced: if it is still alive, it checks its claim before every push and stops when it sees yours (*Keep checking your claim*, above).
+4. Log the run as `resumed from <agent>'s interrupted run` in the handoff.
+
+**Checkpoints.** Push your task branch whenever the work reaches a coherent point, and at 40 minutes at the latest, finished or not (commit message beginning `WIP:`; its test run may fail). Work that was never pushed is lost to every other model if your run dies.
 
 **5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. A task too large for one run is split in the queue: do its first part, and add the rest as new tasks.
 
@@ -65,7 +74,7 @@ followed by one line naming the review report. An approval binds that exact comm
 
 **7. When the specification is silent or contradicts itself** (or contradicts an approved module): don't choose in code. Write an options note to `atra-rpg`'s `research/proposals/Atra Zero Build — <topic>.md` (two or three options, what each costs, one recommended), commit it straight to `atra-rpg`'s `main` with a line in its `guide/Current Work.md`, mark the task `[w]` with the note's name, add a blocker (step 8), and take another task if time allows.
 
-**8. Blockers.** Add a line to `BLOCKED.md` under *Open*: date, your name, the task, and what the designer must do. A workflow notifies him when the file changes. Blockers are: a ruling needed; a disputed finding after two rounds; three failed runs in a row on the same task; the milestone branch's test run failing in a way one run can't repair; anything needing his hand (credentials, permissions, an irreversible step). Routine progress is never a blocker.
+**8. Blockers.** Add a line to `BLOCKED.md` under *Open*: date, your name, the task, and what the designer must do. A workflow notifies him when the file changes. Blockers are: a ruling needed; a disputed finding after two rounds; three failed runs in a row on the same task (a run that logged no progress; an interrupted run doesn't count); the milestone branch's test run failing in a way one run can't repair; anything needing his hand (credentials, permissions, an irreversible step). Routine progress is never a blocker.
 
 **9. Log, then end.** Write `log/<UTC start, as 2026-12-03T0907Z>-<you>.md`:
 
