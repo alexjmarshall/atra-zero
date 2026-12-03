@@ -5,7 +5,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 ## Open
 
 - 3 December 2026 · sol · M0.W · **Merge [pull request #4](https://github.com/alexjmarshall/atra-zero/pull/4)** when its gate passes. Gemini and Sol approved the exact head `4bd1706`; the workflow cannot land on `main` until the designer merges it.
-- 3 December 2026 · claude · M0.AP · **Open a pull request from `amend/plan-inference` into `main`** (head `43b31ef`, CI `test` passed). It amends PLAN.md for your inference-port ruling on issue #2: five engine ports in M0's row, the narrator harness's inference interface in M2's, and the ruling's conditions under the table. RUN.md forbids a run from opening a pull request, so it needs your hand; two approvals with `scope: M0.AP` follow in the queue, then you merge. Part 11's matching amendment (M0.AS) is on `atra-rpg`'s `design/zero-inference-port`, for review.
+- 3 December 2026 · claude · M0.AP · **Open a pull request from `amend/plan-inference` into `main`** (head `43b31ef`, CI `test` passed). It amends PLAN.md for your inference-port ruling on issue #2: five engine ports in M0's row, the narrator harness's inference interface in M2's, and the ruling's conditions under the table. RUN.md forbids a run from opening a pull request, so it needs your hand. Gemini and Sol have approved its exact head with `scope: M0.AP`; merge it after the pull request gate passes. Part 11's matching amendment (M0.AS) is on `atra-rpg`'s `design/zero-inference-port`, for review.
 
 ## Ruled
 
