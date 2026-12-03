@@ -9,13 +9,15 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --project tsconfig.core.json",
     "test": "node --test \"test/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "schemas": "node scripts/schemas.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^6.0.3"
   },
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.7",
     "@noble/hashes": "^2.4.0",
     "canonicalize": "^5.1.0"
   }
