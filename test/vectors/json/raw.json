@@ -1,0 +1,514 @@
+{
+  "source": {
+    "from": "zero/spec/11 Language and Runtime.md, section 7, read JSON strictly at every boundary",
+    "python": "3.13",
+    "rfc8785": "0.1.4",
+    "made by": "test/vectors/json/make_raw.py"
+  },
+  "cases": [
+    {
+      "name": "duplicate key",
+      "text": "{\"a\":1,\"a\":1}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "duplicate key, different values",
+      "text": "{\"a\":1,\"a\":2}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "duplicate key written once escaped",
+      "text": "{\"a\":1,\"\\u0061\":2}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "duplicate non-ASCII key, one escaped",
+      "text": "{\"\u00e9\":1,\"\\u00e9\":2}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "duplicate key in a nested object",
+      "text": "{\"x\":{\"b\":1,\"b\":1}}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "duplicate key in an object in an array",
+      "text": "[{\"k\":0},{\"k\":1,\"k\":2}]",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "duplicate empty key",
+      "text": "{\"\":1,\"\":2}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "keys differing in case are two keys",
+      "text": "{\"a\":1,\"A\":2}",
+      "verdict": "accept",
+      "canonical": "{\"A\":2,\"a\":1}"
+    },
+    {
+      "name": "composed and decomposed e-acute are two keys",
+      "text": "{\"\u00e9\":1,\"e\u0301\":2}",
+      "verdict": "accept",
+      "canonical": "{\"e\u0301\":2,\"\u00e9\":1}"
+    },
+    {
+      "name": "the same key in sibling objects",
+      "text": "[{\"a\":1},{\"a\":2}]",
+      "verdict": "accept",
+      "canonical": "[{\"a\":1},{\"a\":2}]"
+    },
+    {
+      "name": "__proto__ is an ordinary key",
+      "text": "{\"__proto__\":{\"x\":1},\"b\":2}",
+      "verdict": "accept",
+      "canonical": "{\"__proto__\":{\"x\":1},\"b\":2}"
+    },
+    {
+      "name": "__proto__ twice",
+      "text": "{\"__proto__\":1,\"__proto__\":2}",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "2^53 - 1",
+      "text": "9007199254740991",
+      "verdict": "accept",
+      "canonical": "9007199254740991"
+    },
+    {
+      "name": "2^53",
+      "text": "9007199254740992",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "2^53 + 1",
+      "text": "9007199254740993",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "-(2^53 - 1)",
+      "text": "-9007199254740991",
+      "verdict": "accept",
+      "canonical": "-9007199254740991"
+    },
+    {
+      "name": "-(2^53)",
+      "text": "-9007199254740992",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "a twenty-digit integer",
+      "text": "12345678901234567890",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "an unsafe integer inside an array",
+      "text": "[1,9007199254740993]",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "an unsafe integer as a value",
+      "text": "{\"n\":18446744073709551616}",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "negative zero integer",
+      "text": "-0",
+      "verdict": "accept",
+      "canonical": "0"
+    },
+    {
+      "name": "2^53 written with a fraction is a double",
+      "text": "9007199254740992.0",
+      "verdict": "accept",
+      "canonical": "9007199254740992"
+    },
+    {
+      "name": "2^53 + 1 written with a fraction rounds as a double",
+      "text": "9007199254740993.0",
+      "verdict": "accept",
+      "canonical": "9007199254740992"
+    },
+    {
+      "name": "a lone high surrogate, escaped",
+      "text": "\"\\ud800\"",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "a lone low surrogate, escaped",
+      "text": "\"\\udc00\"",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "a high surrogate followed by a letter",
+      "text": "\"\\ud800x\"",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "a pair reversed",
+      "text": "\"\\udc00\\ud800\"",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "a high surrogate at the end of a string",
+      "text": "\"abc\\udbff\"",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "a lone surrogate in a key",
+      "text": "{\"\\ud800\":1}",
+      "verdict": "refuse",
+      "refused by": "UnicodeEncodeError"
+    },
+    {
+      "name": "a lone surrogate inside an array",
+      "text": "[\"ok\",\"\\udfff\"]",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "a raw lone surrogate in a string",
+      "text": "\"\ud800\"",
+      "verdict": "refuse",
+      "refused by": "CanonicalizationError"
+    },
+    {
+      "name": "an escaped pair is one character",
+      "text": "\"\\ud83d\\ude00\"",
+      "verdict": "accept",
+      "canonical": "\"\ud83d\ude00\""
+    },
+    {
+      "name": "an escaped pair in capitals",
+      "text": "\"\\uD800\\uDC00\"",
+      "verdict": "accept",
+      "canonical": "\"\ud800\udc00\""
+    },
+    {
+      "name": "a raw astral character",
+      "text": "\"\ud83d\ude00\"",
+      "verdict": "accept",
+      "canonical": "\"\ud83d\ude00\""
+    },
+    {
+      "name": "a pair as a key",
+      "text": "{\"\\ud83d\\ude00\":1}",
+      "verdict": "accept",
+      "canonical": "{\"\ud83d\ude00\":1}"
+    },
+    {
+      "name": "NaN",
+      "text": "NaN",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "Infinity",
+      "text": "Infinity",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "-Infinity",
+      "text": "-Infinity",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "NaN in an array",
+      "text": "[1,NaN]",
+      "verdict": "refuse",
+      "refused by": "Refused"
+    },
+    {
+      "name": "an exponent past the largest double",
+      "text": "1e400",
+      "verdict": "refuse",
+      "refused by": "FloatDomainError"
+    },
+    {
+      "name": "a negative exponent past the largest double",
+      "text": "-1e400",
+      "verdict": "refuse",
+      "refused by": "FloatDomainError"
+    },
+    {
+      "name": "a mantissa past the largest double",
+      "text": "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "verdict": "refuse",
+      "refused by": "IntegerDomainError"
+    },
+    {
+      "name": "the largest double",
+      "text": "1.7976931348623157e308",
+      "verdict": "accept",
+      "canonical": "1.7976931348623157e+308"
+    },
+    {
+      "name": "lower-case exponent",
+      "text": "1e2",
+      "verdict": "accept",
+      "canonical": "100"
+    },
+    {
+      "name": "upper-case exponent",
+      "text": "1E2",
+      "verdict": "accept",
+      "canonical": "100"
+    },
+    {
+      "name": "signed exponent",
+      "text": "1e+2",
+      "verdict": "accept",
+      "canonical": "100"
+    },
+    {
+      "name": "negative exponent",
+      "text": "1e-2",
+      "verdict": "accept",
+      "canonical": "0.01"
+    },
+    {
+      "name": "fraction and exponent",
+      "text": "1.5e3",
+      "verdict": "accept",
+      "canonical": "1500"
+    },
+    {
+      "name": "zero exponent",
+      "text": "0e0",
+      "verdict": "accept",
+      "canonical": "0"
+    },
+    {
+      "name": "negative zero double",
+      "text": "-0.0",
+      "verdict": "accept",
+      "canonical": "0"
+    },
+    {
+      "name": "an exponent that underflows to zero",
+      "text": "1e-400",
+      "verdict": "accept",
+      "canonical": "0"
+    },
+    {
+      "name": "the smallest subnormal",
+      "text": "5e-324",
+      "verdict": "accept",
+      "canonical": "5e-324"
+    },
+    {
+      "name": "1e21 is written with an exponent",
+      "text": "1000000000000000000000.0",
+      "verdict": "accept",
+      "canonical": "1e+21"
+    },
+    {
+      "name": "0.1 + 0.2's double",
+      "text": "0.30000000000000004",
+      "verdict": "accept",
+      "canonical": "0.30000000000000004"
+    },
+    {
+      "name": "an exponent with no digits",
+      "text": "1e",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a signed exponent with no digits",
+      "text": "1e+",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "an exponent with no mantissa",
+      "text": "e1",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a fraction with no integer part",
+      "text": ".5",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a point with no fraction",
+      "text": "1.",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a leading zero",
+      "text": "01",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a negative leading zero",
+      "text": "-01",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a plus sign",
+      "text": "+1",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a lone minus",
+      "text": "-",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "hexadecimal",
+      "text": "0x10",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "whitespace around a value",
+      "text": " \t\n\r1 \n",
+      "verdict": "accept",
+      "canonical": "1"
+    },
+    {
+      "name": "a top-level string",
+      "text": "\"x\"",
+      "verdict": "accept",
+      "canonical": "\"x\""
+    },
+    {
+      "name": "literals",
+      "text": "[true,false,null]",
+      "verdict": "accept",
+      "canonical": "[true,false,null]"
+    },
+    {
+      "name": "escapes",
+      "text": "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f\"",
+      "verdict": "accept",
+      "canonical": "\"\\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f\""
+    },
+    {
+      "name": "a raw control character in a string",
+      "text": "\"\u0001\"",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a raw newline in a string",
+      "text": "\"a\nb\"",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a trailing comma in an array",
+      "text": "[1,]",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a trailing comma in an object",
+      "text": "{\"a\":1,}",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "single quotes",
+      "text": "'a'",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "an unquoted key",
+      "text": "{a:1}",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "text after the value",
+      "text": "[]x",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "two values",
+      "text": "1 2",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "empty text",
+      "text": "",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "only whitespace",
+      "text": "  ",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a truncated literal",
+      "text": "nul",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "an unknown escape",
+      "text": "\"\\x41\"",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a short unicode escape",
+      "text": "\"\\u00e\"",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "an unterminated string",
+      "text": "\"abc",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a comment",
+      "text": "[1/*c*/]",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    },
+    {
+      "name": "a byte-order mark",
+      "text": "\ufeff1",
+      "verdict": "refuse",
+      "refused by": "JSONDecodeError"
+    }
+  ]
+}
