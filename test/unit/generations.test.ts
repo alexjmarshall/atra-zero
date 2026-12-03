@@ -508,3 +508,138 @@ test('pin 4 live session: write, anchor, and checked copy succeed under the held
     }
   });
 });
+
+// M0 round 1, G2: an opening that refuses writes nothing to the journal, its witness included.
+test('a refused opening writes no witness: every check runs before the journal is written (M0 round 1, G2)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const o = await openActive(root, genesis);
+    try {
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+    } finally {
+      o.close();
+    }
+    const copy = await takeCheckedCopy(root, genesis, 1);
+    // g2 installed, its witness never written.
+    await restoreFromCopy(root, genesis, copy, (step) => {
+      if (step === 'after-rename') throw new Error('stop-before-witness');
+    }).catch(() => undefined);
+    // An anchor for g2 that its store can't match.
+    const j = NodeJournal.open(join(root, 'journal.sqlite'));
+    try {
+      strictEqual(j.state().latestWitness?.generation, 1);
+      j.recordAnchor(2, 1, 'f'.repeat(64));
+    } finally {
+      j.close();
+    }
+    const journalBefore = readFileSync(join(root, 'journal.sqlite'));
+    await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'anchor');
+    const after = NodeJournal.open(join(root, 'journal.sqlite'));
+    try {
+      strictEqual(after.state().latestWitness?.generation, 1, 'the refused opening wrote no witness for g2');
+    } finally {
+      after.close();
+    }
+    deepStrictEqual(readFileSync(join(root, 'journal.sqlite')), journalBefore, 'nor anything else');
+  });
+});
+
+// M0 round 1, G3: damage in what an opening reads is refused as book-damaged, never skipped or thrown raw.
+test('an opening refuses a ledger record that is not strict JSON or not an object, never skipping it (M0 round 1, G3)', async () => {
+  for (const text of ['{"kind":"generation","kind":"x"}', '["kind","generation"]']) {
+    await withRoot(async (root) => {
+      createCampaign(root, genesis);
+      const o = await openActive(root, genesis);
+      try {
+        await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [], records: [{ text }] });
+      } finally {
+        o.close();
+      }
+      await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'schema');
+    });
+  }
+});
+
+test('an opening refuses an anchored prefix it cannot export as book-damaged, not a raw error (M0 round 1, G3)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const o = await openActive(root, genesis);
+    try {
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+      await o.anchorSession(1);
+    } finally {
+      o.close();
+    }
+    const raw = new DatabaseSync(join(root, 'g1', 'store.sqlite'));
+    raw.exec(`UPDATE entries SET text = '{"seq":1,"seq":1}' WHERE seq = 1`);
+    raw.close();
+    await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'schema');
+  });
+});
+
+test('an opening refuses a store file that is not a database as book-damaged, leaving its bytes (M0 round 1, G3)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const file = join(root, 'g1', 'store.sqlite');
+    for (const suffix of ['-wal', '-shm']) rmSync(file + suffix, { force: true });
+    const garbage = Buffer.alloc(8192, 'not a database ');
+    writeFileSync(file, garbage);
+    await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'schema');
+    deepStrictEqual(readFileSync(file), garbage);
+    // The refusal released the generation's lock.
+    lockGeneration(join(root, 'g1')).release();
+  });
+});
+
+// M0 round 1, G4: a missing journal is never created; only the latest witnessed generation takes an anchor.
+test('restore and a standalone anchor refuse a missing journal without creating one (M0 round 1, G4)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const o = await openActive(root, genesis);
+    try {
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+    } finally {
+      o.close();
+    }
+    const copy = await takeCheckedCopy(root, genesis, 1);
+    const journal = join(root, 'journal.sqlite');
+    for (const suffix of ['', '-wal', '-shm']) rmSync(journal + suffix, { force: true });
+    await rejects(() => restoreFromCopy(root, genesis, copy), (err: unknown) => err instanceof BookDamaged && err.failed === 'generation');
+    ok(!existsSync(journal), 'restore created no journal');
+    await rejects(() => anchorSession(root, genesis, 1, 1), (err: unknown) => err instanceof BookDamaged && err.failed === 'generation');
+    ok(!existsSync(journal), 'anchoring created no journal');
+    ok(!existsSync(join(root, 'g2')) && !existsSync(join(root, 'g2.tmp')), 'and nothing was staged');
+  });
+});
+
+test('a standalone anchor refuses a superseded or unwitnessed generation (M0 round 1, G4)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const o = await openActive(root, genesis);
+    try {
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+    } finally {
+      o.close();
+    }
+    const copy = await takeCheckedCopy(root, genesis, 1);
+    await restoreFromCopy(root, genesis, copy);
+    // g3 installed but never witnessed.
+    await restoreFromCopy(root, genesis, copy, (step) => {
+      if (step === 'after-rename') throw new Error('stop-before-witness');
+    }).catch(() => undefined);
+    const journalBefore = readFileSync(join(root, 'journal.sqlite'));
+    await rejects(() => anchorSession(root, genesis, 1, 1), (err: unknown) => err instanceof BookDamaged && err.failed === 'generation');
+    await rejects(() => anchorSession(root, genesis, 3, 2), (err: unknown) => err instanceof BookDamaged && err.failed === 'generation');
+    deepStrictEqual(readFileSync(join(root, 'journal.sqlite')), journalBefore, 'no anchor was written');
+    const j = NodeJournal.open(join(root, 'journal.sqlite'));
+    try {
+      strictEqual(j.latestAnchor(1), null);
+      strictEqual(j.latestAnchor(3), null);
+    } finally {
+      j.close();
+    }
+    // The latest witnessed generation still takes one.
+    const anchor = await anchorSession(root, genesis, 2, 2);
+    strictEqual(anchor.generation, 2);
+  });
+});
