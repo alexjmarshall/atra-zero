@@ -673,6 +673,80 @@ test('SQLite corruption met reading a store whose schema is readable is book-dam
   });
 });
 
+// M0.F1.3 round 2 (Sol's r1 findings).
+test('opening an absent journal as existing refuses it and creates no file (M0.F1.3 round 2, finding 1)', async () => {
+  await withRoot(async (root) => {
+    const journal = join(root, 'journal.sqlite');
+    throws(() => NodeJournal.openExisting(journal), StoreDamaged);
+    ok(!existsSync(journal), 'no journal was created');
+    for (const suffix of ['-wal', '-shm', '-journal']) ok(!existsSync(journal + suffix), `no ${suffix} file was created`);
+  });
+});
+
+test('a refused opening leaves a journal in another journal mode byte for byte; a good one settles it to WAL (M0.F1.3 round 2, finding 2)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const journal = join(root, 'journal.sqlite');
+    const j = new DatabaseSync(journal);
+    strictEqual((j.prepare('PRAGMA journal_mode = DELETE').get() as { journal_mode: string }).journal_mode, 'delete');
+    j.close();
+    ok(!existsSync(journal + '-wal'), 'the journal left WAL');
+    const before = readFileSync(journal);
+    const image = join(root, 'g1', 'store.sqlite');
+    const aside = join(root, 'store.aside');
+    copyFileSync(image, aside);
+    rmSync(image);
+    await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'generation');
+    deepStrictEqual(readFileSync(journal), before, 'the refusal rewrote nothing, the journal mode included');
+    ok(!existsSync(journal + '-wal'), 'and left the journal out of WAL');
+    copyFileSync(aside, image);
+    const o = await openActive(root, genesis);
+    try {
+      await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+      await o.anchorSession(1);
+    } finally {
+      o.close();
+    }
+    const check = new DatabaseSync(journal);
+    try {
+      strictEqual((check.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode, 'wal', 'the first write settled WAL');
+      strictEqual((check.prepare('SELECT count(*) AS n FROM anchors').get() as { n: number }).n, 1);
+    } finally {
+      check.close();
+    }
+  });
+});
+
+for (const table of ['witnesses', 'anchors']) {
+  test(`corruption met reading the journal's ${table} is book-damaged, not a raw error (M0.F1.3 round 2, finding 3)`, async () => {
+    await withRoot(async (root) => {
+      createCampaign(root, genesis);
+      const o = await openActive(root, genesis);
+      try {
+        await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: [{ text: '{"n":1}' }] });
+        await o.anchorSession(1);
+      } finally {
+        o.close();
+      }
+      const file = join(root, 'journal.sqlite');
+      const db = new DatabaseSync(file);
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      const { rootpage } = db.prepare('SELECT rootpage FROM sqlite_schema WHERE name = ?').get(table) as { rootpage: number };
+      const { page_size: pageSize } = db.prepare('PRAGMA page_size').get() as { page_size: number };
+      db.close();
+      for (const suffix of ['-wal', '-shm']) rmSync(file + suffix, { force: true });
+      const bytes = readFileSync(file);
+      ok(rootpage > 1, `the ${table} table has a data page of its own`);
+      bytes.fill(0, (rootpage - 1) * pageSize, rootpage * pageSize);
+      writeFileSync(file, bytes);
+      const damaged = (err: unknown) => err instanceof BookDamaged && err.failed === 'generation';
+      await rejects(() => openActive(root, genesis), damaged);
+      await rejects(() => openGeneration(root, genesis, 1), damaged);
+      deepStrictEqual(readFileSync(file), bytes, 'the refusals wrote nothing to the journal');
+    });
+  });
+}
+
 test('a standalone anchor refuses a superseded or unwitnessed generation (M0 round 1, G4)', async () => {
   await withRoot(async (root) => {
     createCampaign(root, genesis);

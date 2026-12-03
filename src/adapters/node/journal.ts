@@ -2,7 +2,11 @@
 // and section 9, R3): its own SQLite file outside every generation directory,
 // holding the never-decreasing restore counter, intents, witnesses and session anchors.
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import { StoreDamaged } from './store.ts';
+
+/** SQLite's result code for a file it cannot open, which `mode=rw` returns for an absent one. */
+const SQLITE_CANTOPEN = 14;
 
 const JOURNAL_SCHEMA = `
 CREATE TABLE IF NOT EXISTS counter (
@@ -91,9 +95,11 @@ export interface JournalState {
 /** Persistent restore journal kept outside every generation's directory (S7, A73). */
 export class NodeJournal {
   readonly #db: DatabaseSync;
+  #settled: boolean;
 
-  private constructor(db: DatabaseSync) {
+  private constructor(db: DatabaseSync, settled: boolean) {
     this.#db = db;
+    this.#settled = settled;
   }
 
   /**
@@ -110,19 +116,24 @@ export class NodeJournal {
    * does (Part 8, section 9 step 2; section 10): an empty database, such as a journal
    * truncated to nothing, fails closed as `StoreDamaged` before anything is written
    * to it, its journal mode included. Only a new campaign creates its journal (`open`).
+   * SQLite opens the file read-write without create, so a path that vanishes after any
+   * caller's check stays absent (M0.F1.3 round 2). Its persistent settings (WAL) are
+   * left untouched until the first write, so an opening that refuses on what it reads
+   * rewrites nothing, the journal mode included.
    */
   static openExisting(file: string): NodeJournal {
     return NodeJournal.#open(file, false);
   }
 
   static #open(file: string, create: boolean): NodeJournal {
-    const db = new DatabaseSync(file);
+    const db = create ? new DatabaseSync(file) : NodeJournal.#openExistingOnly(file);
     try {
       db.exec('PRAGMA foreign_keys = ON');
       const found = NodeJournal.#inspect(db, file);
       if (found === 'journal') {
+        if (!create) return new NodeJournal(db, false);
         NodeJournal.#settle(db);
-        return new NodeJournal(db);
+        return new NodeJournal(db, true);
       }
       if (!create) throw new StoreDamaged(`${file} is not a restore journal: it is empty`);
       NodeJournal.#settle(db);
@@ -138,7 +149,7 @@ export class NodeJournal {
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
-      return new NodeJournal(db);
+      return new NodeJournal(db, true);
     } catch (error) {
       db.close();
       throw error;
@@ -168,6 +179,28 @@ export class NodeJournal {
     }
     const row = db.prepare('SELECT v FROM counter WHERE k = 0').get() as { v: number } | undefined;
     if (row === undefined) throw new StoreDamaged(`${file} is damaged: missing counter row`);
+  }
+
+  /** Opens `file` read-write through a `mode=rw` URI, which never creates it; absent is damage. */
+  static #openExistingOnly(file: string): DatabaseSync {
+    const uri = pathToFileURL(file);
+    uri.searchParams.set('mode', 'rw');
+    try {
+      return new DatabaseSync(uri);
+    } catch (error) {
+      const errcode = (error as { errcode?: unknown }).errcode;
+      if (typeof errcode === 'number' && (errcode & 0xff) === SQLITE_CANTOPEN) {
+        throw new StoreDamaged(`${file} is not a restore journal: it is missing`);
+      }
+      throw error;
+    }
+  }
+
+  /** Settles the journal's write settings before its first write on this connection. */
+  #writable(): void {
+    if (this.#settled) return;
+    NodeJournal.#settle(this.#db);
+    this.#settled = true;
   }
 
   static #settle(db: DatabaseSync): void {
@@ -219,6 +252,7 @@ export class NodeJournal {
   /** Witnesses generation 1 at campaign creation (Part 8, section 10 and B0). */
   witnessInitial(): WitnessRecord {
     const db = this.#db;
+    this.#writable();
     db.exec('BEGIN IMMEDIATE');
     try {
       const existing = db
@@ -247,6 +281,7 @@ export class NodeJournal {
   reserveIntent(copyIdentity: string, sourceGeneration: number): IntentRecord {
     if (!/^[0-9a-f]{64}$/.test(copyIdentity)) throw new RangeError(`invalid copy identity: ${copyIdentity}`);
     const db = this.#db;
+    this.#writable();
     db.exec('BEGIN IMMEDIATE');
     try {
       const current = (db.prepare('SELECT v FROM counter WHERE k = 0').get() as { v: number }).v;
@@ -272,6 +307,7 @@ export class NodeJournal {
   /** Records a witness for an installed generation, idempotently if already witnessed identically. */
   recordWitness(intent: IntentRecord): WitnessRecord {
     const db = this.#db;
+    this.#writable();
     db.exec('BEGIN IMMEDIATE');
     try {
       const existing = db
@@ -333,6 +369,7 @@ export class NodeJournal {
   recordAnchor(generation: number, commit: number, digest: string): AnchorRecord {
     if (!/^[0-9a-f]{64}$/.test(digest)) throw new RangeError(`invalid anchor digest: ${digest}`);
     const db = this.#db;
+    this.#writable();
     db.exec('BEGIN IMMEDIATE');
     try {
       const existing = db
@@ -365,6 +402,7 @@ export class NodeJournal {
   /** Records metadata for a checked copy so its source generation is preserved across processes. */
   recordCopy(entry: CopyCatalogEntry): void {
     const db = this.#db;
+    this.#writable();
     db.exec('BEGIN IMMEDIATE');
     try {
       db.prepare('INSERT OR IGNORE INTO copies (identity, source_generation, at, file) VALUES (?, ?, ?, ?)').run(

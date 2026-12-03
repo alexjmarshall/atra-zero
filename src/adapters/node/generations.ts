@@ -243,6 +243,22 @@ function openJournal(root: string): NodeJournal {
   }
 }
 
+/**
+ * Runs a read or write of an opened journal, mapping corruption met there (a damaged
+ * table page behind a readable schema) to `BookDamaged`, as opening it does: no raw
+ * SQLite error escapes a public opening (Part 8, section 9 step 2 and section 19;
+ * M0.F1.3 round 2).
+ */
+function fromJournal<T>(action: () => T): T {
+  try {
+    return action();
+  } catch (error) {
+    if (error instanceof StoreDamaged) throw new BookDamaged('generation', error.message);
+    if (isSqliteDamage(error)) throw new BookDamaged('generation', `restore journal is malformed: ${error.message}`);
+    throw error;
+  }
+}
+
 /** SQLite's result codes for a file that is not a database, or a malformed one (SQLITE_CORRUPT, SQLITE_NOTADB). */
 const SQLITE_DAMAGE_CODES = new Set([11, 26]);
 
@@ -359,7 +375,7 @@ export async function openActive(root: string, genesis: string): Promise<OpenedG
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
   try {
-    const state = journal.state();
+    const state = fromJournal(() => journal.state());
     const witness = state.latestWitness;
     if (!witness) throw new BookDamaged('generation', 'journal holds no witnessed generation');
     const intent = state.latestIntent;
@@ -406,7 +422,7 @@ export async function openGeneration(root: string, genesis: string, generation: 
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
   try {
-    const state = journal.state();
+    const state = fromJournal(() => journal.state());
     const witness = state.latestWitness;
     if (!witness) throw new BookDamaged('generation', 'journal holds no witnessed generation');
     if (generation < witness.generation) {
@@ -494,7 +510,7 @@ async function openVerifiedGeneration(
       }
       ownGenCommit = lastGen.commit;
       const copiedCommits = commits.slice(0, ownGenCommit - 1);
-      const intentRow = pendingIntent ?? journal.intentFor(generation);
+      const intentRow = pendingIntent ?? fromJournal(() => journal.intentFor(generation));
       if (
         !intentRow ||
         intentRow.intent !== expected.intent ||
@@ -512,7 +528,7 @@ async function openVerifiedGeneration(
 
     // Every check runs before the journal is written: a refused opening writes nothing
     // at all (Part 8, section 9 step 2, R2), its witness included.
-    const latestAnchor = journal.latestAnchor(generation);
+    const latestAnchor = fromJournal(() => journal.latestAnchor(generation));
     if (latestAnchor !== null) {
       if (head.commit < latestAnchor.commit) {
         throw new BookDamaged(
@@ -539,11 +555,11 @@ async function openVerifiedGeneration(
 
     // Checked: now the journal is written, the witness first, then each owed anchor.
     if (pendingIntent !== null) {
-      journal.recordWitness(pendingIntent);
+      fromJournal(() => journal.recordWitness(pendingIntent));
     }
     let currentAnchor = latestAnchor;
     for (const { commit, digest } of owed) {
-      currentAnchor = journal.recordAnchor(generation, commit, digest);
+      currentAnchor = fromJournal(() => journal.recordAnchor(generation, commit, digest));
     }
 
     let closed = false;
@@ -558,7 +574,7 @@ async function openVerifiedGeneration(
       store,
       journal,
       head,
-      journalState: journal.state(),
+      journalState: fromJournal(() => journal.state()),
       anchor: currentAnchor,
       pendingTails: inspected.pending,
       forgetRecordedTails(identities: readonly string[]): void {
@@ -676,7 +692,7 @@ export async function restoreFromCopy(
   if (sourceGeneration === undefined) {
     const journal = openJournal(root);
     try {
-      sourceGeneration = journal.lookupCopy(copy.identity)?.sourceGeneration;
+      sourceGeneration = fromJournal(() => journal.lookupCopy(copy.identity))?.sourceGeneration;
     } finally {
       journal.close();
     }
@@ -692,7 +708,7 @@ export async function restoreFromCopy(
   {
     const journal = openJournal(root);
     try {
-      intent = journal.reserveIntent(copy.identity, sourceGeneration);
+      intent = fromJournal(() => journal.reserveIntent(copy.identity, sourceGeneration));
     } finally {
       journal.close();
     }
