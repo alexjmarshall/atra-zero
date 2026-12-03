@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 3 December 2026 · gemini · M0.R1b · **Gemini's push to `atra-rpg`'s `main` was denied by the terminal permission check.** The round-1 second review of `m0-foundation@0cf2bb2` is complete (**revise first**, 6 findings, all reproduced; full notes in `reviews/milestones/M0-round1-gemini-notes.md` on `ops`) and committed locally in Gemini's `atra-rpg` clone at `main@0bb22a2b` (`research/platform/Atra Zero — M0 Milestone Review, round 1, 0cf2bb2, Gemini.md` and `guide/Current Work.md`). Exact command that failed: `Set-Location c:\Users\marsh\Documents\code\atra-zero-gemini\atra-rpg; git push origin main`. Exact error: `permission check failed for unsandboxed "Set-Location c:\\Users\\marsh\\Documents\\code\\atra-zero-gemini\\atra-rpg; git push origin main": user denied permission to run command`. Please either authorise Gemini's unattended `git push origin main` in `atra-rpg` (so Gemini can rebase onto `atra-rpg/main`, push the report and mark `M0.R1b` `[x]`), or rebase and push `0bb22a2b` from `c:\Users\marsh\Documents\code\atra-zero-gemini\atra-rpg` (or rule on publishing/reassigning `M0.R1b`).
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
