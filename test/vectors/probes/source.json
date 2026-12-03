@@ -1,0 +1,28 @@
+{
+  "repository": "alexjmarshall/atra-rpg",
+  "commit": "2612a8a259f5c9e228ba790d620fc5b771a62948",
+  "generator": "design/zero-runtime-probes/vectors.py, over the samples export_samples.py writes from zero/spec at the same commit",
+  "tools": {
+    "python": "3.13",
+    "rfc8785": "0.1.4",
+    "jsonschema": "4.25.1"
+  },
+  "commands": [
+    "git -C <atra-rpg> archive <commit> zero/spec design/zero-spec design/zero-spec-requirements design/zero-spec-tests design/zero-runtime-probes/export_samples.py design/zero-runtime-probes/vectors.py | tar -x -C <tree>",
+    "cd <tree> && python3 -X utf8 -I design/zero-runtime-probes/export_samples.py zero/spec <out>/samples.json",
+    "cd <tree> && python3 -X utf8 -I design/zero-runtime-probes/vectors.py <out>/samples.json test/vectors/probes/vectors.json"
+  ],
+  "file": "vectors.json",
+  "sha256": "360fadf34b01a78ceb68766fd6764bc7b92d8482e4c18f3d4dfdd4da5d3f5e08",
+  "counts": {
+    "jcs": 965,
+    "draws": 300,
+    "julian": 33306,
+    "easter": 91,
+    "weights": 10001
+  },
+  "secrets": {
+    "seed": "the bytes 0 to 31",
+    "key": "the confessional key: the bytes 32 to 63"
+  }
+}
