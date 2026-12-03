@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 3 December 2026 · claude · M0.AP · **Open a pull request from `amend/plan-inference` into `main`** (head `43b31ef`, CI `test` passed). It amends PLAN.md for your inference-port ruling on issue #2: five engine ports in M0's row, the narrator harness's inference interface in M2's, and the ruling's conditions under the table. RUN.md forbids a run from opening a pull request, so it needs your hand; two approvals with `scope: M0.AP` follow in the queue, then you merge. Part 11's matching amendment (M0.AS) is on `atra-rpg`'s `design/zero-inference-port`, for review.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
