@@ -1,0 +1,8 @@
+# Atra Zero
+
+The engine for [Atra](https://github.com/alexjmarshall/atra-rpg)'s AI-narrated play: the book, its writer, the narrator's tools, the scheduler, the knowledge service and the preparer's interface, built against **the Atra Zero engine specification** (`zero/spec/` in `atra-rpg`, approved and merged 3 December 2026).
+
+- **The specification governs.** Where this code and the specification disagree, the code is wrong. Schemas are generated from the specification's JSON blocks, pinned to the specification commit they came from.
+- **Language and runtime** (DD §18 item 3, chosen 3 December 2026, on Part 11): TypeScript; Node with SQLite locally; Cloudflare Workers with SQLite Durable Objects hosted.
+- **The plan** is [PLAN.md](PLAN.md): Phase 3 of the Atra Zero Roadmap, the vertical slice for P05's fortnight, in milestones M0 to M5.
+- `atra-engine` is the old engine, frozen as reference and test oracle. Nothing here imports it.
