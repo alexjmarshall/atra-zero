@@ -18,6 +18,12 @@
 // the preparer and the engine is the transport's, not the supervisor's, and is never
 // an exit (P5, case B). Reports that come before any listener is named are held and
 // delivered, in order, when one is.
+//
+// **The run's identity is taken once, at `start`:** its key, number, generation and
+// life are copied into a frozen value the supervisor owns, and that copy, never the
+// caller's object, goes to the launcher, keys the live map and names every report.
+// A caller that changes its object afterwards changes nothing the supervisor says
+// (pin 10: an exit names the life the process ran in).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { checkRun, type Run, type Supervisor, type SupervisorReport } from '../../core/ports/supervisor.ts';
 
@@ -39,6 +45,11 @@ interface Live {
   readonly child: ChildProcess;
 }
 
+/** Copies a run's four identity fields, each read once, into a frozen value the supervisor owns. */
+function snapshotRun(run: Run): Run {
+  return Object.freeze({ key: run.key, n: run.n, generation: run.generation, life: run.life });
+}
+
 function identity(run: Run): string {
   return JSON.stringify([run.key, run.n, run.generation, run.life]);
 }
@@ -53,8 +64,8 @@ export class NodeSupervisor implements Supervisor {
     this.#launch = launch;
   }
 
-  start(run: Run): void {
-    checkRun(run);
+  start(caller: Run): void {
+    const run = checkRun(snapshotRun(caller));
     const id = identity(run);
     if (this.#live.has(id)) throw new Error(`run ${id} is already started`);
     const launch = this.#launch(run);

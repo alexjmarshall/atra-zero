@@ -124,6 +124,52 @@ test('reports before a listener is named are held and delivered in order', async
   deepStrictEqual(reports.map((report) => [report.kind, report.run.n]), [['lost', 1], ['lost', 2]]);
 });
 
+test('an exit names the life the process ran in, whatever the caller does to its run object afterwards (M0 round 1, S7)', async () => {
+  const { supervisor, reports } = supervised('ignore');
+  const mutable = { key: '{"occasion":"test"}', n: 1, generation: 1, life: 1 };
+  supervisor.start(mutable);
+  const pid = supervisor.pid(run(1, 1));
+  ok(pid !== undefined, 'the live map is keyed by the identity taken at start');
+  // The caller reuses its object for the next life while the child still runs.
+  mutable.life = 2;
+  mutable.n = 7;
+  strictEqual(supervisor.pid(mutable), undefined, 'the changed object names no running process');
+  process.kill(pid, 'SIGKILL');
+  ok(await until(() => reports.length > 0));
+  deepStrictEqual(reports, [{ kind: 'exited', run: run(1, 1) }]);
+  ok(confirmsExit(reports[0]!, run(1, 1)));
+  ok(!confirmsExit(reports[0]!, run(7, 2)), 'nor does it confirm the life the object names now');
+  ok(Object.isFrozen(reports[0]!.run));
+});
+
+test('a held report keeps the identity taken at start until a listener is named (M0 round 1, S7)', async () => {
+  const launched: Run[] = [];
+  const supervisor = new NodeSupervisor((r) => {
+    launched.push(r);
+    return { command: '/nonexistent/atra-preparer', output: 'ignore' };
+  });
+  // A getter that answers differently each time is read once: the launcher, the check and the report agree.
+  let reads = 0;
+  const shifting = {
+    key: '{"occasion":"test"}',
+    n: 1,
+    generation: 1,
+    get life(): number {
+      reads += 1;
+      return reads;
+    },
+  };
+  supervisor.start(shifting);
+  strictEqual(reads, 1, 'life was read once');
+  await sleep(300);
+  const reports: SupervisorReport[] = [];
+  supervisor.onReport((report) => reports.push(report));
+  deepStrictEqual(reports, [{ kind: 'lost', run: run(1, 1) }]);
+  deepStrictEqual(launched, [run(1, 1)]);
+  ok(Object.isFrozen(launched[0]), 'the launcher is given the supervisor\'s own copy');
+  strictEqual(reads, 1);
+});
+
 for (const watch of ['watch', 'ignore'] as const) {
   test(`an engine killed: a preparer ${watch === 'watch' ? 'watching its pipe exits' : 'not watching lives on'}`, { skip: process.platform === 'win32' }, async () => {
     const child = spawn(process.execPath, [engine, watch], { stdio: ['ignore', 'pipe', 'inherit'] });
