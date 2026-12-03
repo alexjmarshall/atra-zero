@@ -81,12 +81,163 @@ test('the local store refuses a stale, gapped or empty plan, writing nothing', w
   store.close();
 }));
 
-test('a failure inside the write is rolled back whole and rejected WriteFailed (pin 1)', withDir(async (dir) => {
+test('a plan with a hole or a non-object in its lists is refused, and nothing is written (M0 round 1, S6)', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
+  await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [record(0)] });
+  const before = await store.commits(1, 1);
+  // A records array of length one whose only slot is empty: it once committed an empty batch.
+  const holeyRecords: unknown[] = [];
+  holeyRecords.length = 1;
+  const holeyEntries: unknown[] = [entry(2)];
+  holeyEntries.length = 2;
+  const refused = [
+    { commit: 2, row: row(2), entries: [], records: holeyRecords },
+    { commit: 2, row: row(2), entries: holeyEntries, records: [] },
+    { commit: 2, row: row(2), entries: [entry(2)], records: [undefined] },
+    { commit: 2, row: row(2), entries: [null], records: [] },
+    { commit: 2, row: row(2), entries: [entry(2)], records: { length: 1, 0: record(0) } },
+    { commit: '2', row: row(2), entries: [entry(2)], records: [] },
+    { commit: 2, row: row(2), entries: [{ seq: '2', text: '{"seq":2}' }], records: [] },
+    null,
+  ] as unknown as CommitPlan[];
+  for (const plan of refused) {
+    await rejects(store.commit(plan), (e: unknown) => e instanceof PlanRefused && e instanceof WriteFailed);
+    deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+    deepStrictEqual(await store.commits(1, 1), before);
+  }
+  store.close();
+  const raw = new DatabaseSync(file, { readOnly: true });
+  strictEqual((raw.prepare('SELECT count(*) AS n FROM commits').get() as { n: number }).n, 1);
+  strictEqual((raw.prepare('SELECT count(*) AS n FROM records').get() as { n: number }).n, 1);
+  raw.close();
+}));
+
+test('no caller code runs inside the write: the plan is read whole before the transaction opens (M0 round 1, S6)', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
+  // A second connection probes for the store's write lock each time caller code runs:
+  // if the store's transaction were open, BEGIN IMMEDIATE here would be refused.
+  const probe = new DatabaseSync(file, { timeout: 0 });
+  const inside: string[] = [];
+  const calls: string[] = [];
+  const watch = (what: string) => {
+    calls.push(what);
+    try {
+      probe.exec('BEGIN IMMEDIATE');
+      probe.exec('ROLLBACK');
+    } catch {
+      inside.push(what);
+    }
+  };
+  const spy = <T extends object>(target: T, name: string): T =>
+    new Proxy(target, {
+      get(t, key, receiver) {
+        watch(`${name}.${String(key)}`);
+        return Reflect.get(t, key, receiver);
+      },
+      has(t, key) {
+        watch(`${name} has ${String(key)}`);
+        return Reflect.has(t, key);
+      },
+      getOwnPropertyDescriptor(t, key) {
+        watch(`${name} own ${String(key)}`);
+        return Reflect.getOwnPropertyDescriptor(t, key);
+      },
+    });
+  // An array whose own methods would throw if the adapter called them.
+  class Trap<T> extends Array<T> {
+    override map(): never {
+      throw new Error('the adapter called the caller\'s map');
+    }
+    override forEach(): never {
+      throw new Error('the adapter called the caller\'s forEach');
+    }
+  }
+  const entries = Trap.from([spy(entry(1), 'entry 1'), spy(entry(2), 'entry 2')]) as Trap<{ seq: number; text: string }>;
+  const records = Trap.from([spy(record(0), 'record 0')]) as Trap<{ text: string }>;
+  const plan = spy({ commit: 1, row: spy(row(1), 'row'), entries: spy(entries, 'entries'), records: spy(records, 'records') }, 'plan');
+  deepStrictEqual(await store.commit(plan), { commit: 1, seq: 2 });
+  strictEqual(calls.length > 0, true);
+  deepStrictEqual(inside, []);
+  deepStrictEqual(await store.commits(1, 1), [{ commit: 1, row: row(1), entries: [entry(1), entry(2)], records: [record(0)] }]);
+
+  // A refused plan, checked against the head inside the write, also ran no caller code there, and left nothing.
+  calls.length = 0;
+  const stale = spy({ commit: 1, row: spy(row(1), 'row'), entries: spy([spy(entry(3), 'entry 3')], 'entries'), records: [] }, 'stale');
+  await rejects(store.commit(stale), PlanRefused);
+  strictEqual(calls.length > 0, true);
+  deepStrictEqual(inside, []);
+  deepStrictEqual(await store.head(), { commit: 1, seq: 2 });
+  probe.close();
+  store.close();
+}));
+
+test('a plan whose getter commits another is refused as stale, and only the inner plan is kept (M0.F1.1 round 1)', withDir(async (dir) => {
   const store = openNodeStore(join(dir, 'store.sqlite'), genesis);
+  let inner: Promise<unknown> | undefined;
+  const outer = {
+    commit: 1,
+    get row() {
+      inner ??= store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+      return { text: '{"outer":true}' };
+    },
+    entries: [entry(1)],
+    records: [],
+  } as CommitPlan;
+  await rejects(store.commit(outer), PlanRefused);
+  await inner;
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  deepStrictEqual(await store.commits(1, 1), [{ commit: 1, row: row(1), entries: [entry(1)], records: [] }]);
+  store.close();
+}));
+
+test('a range read over a missing commit row fails closed as damage, never a raw error or a gapped list (M0 round 1, G1)', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
   await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
-  // A record whose text the database can't bind fails after the commit row and the entries are written.
-  const plan = { commit: 2, row: row(2), entries: [entry(2), entry(3)], records: [record(0), { text: Symbol('x') }] } as unknown as CommitPlan;
-  await rejects(store.commit(plan), (e: unknown) => e instanceof WriteFailed);
+  await store.commit({ commit: 2, row: row(2), entries: [], records: [record(0)] });
+  await store.commit({ commit: 3, row: row(3), entries: [entry(2)], records: [record(0)] });
+  store.close();
+  // Damage from outside: commit 2's row and its records gone.
+  const raw = new DatabaseSync(file);
+  raw.exec('DELETE FROM records WHERE commit_n = 2; DELETE FROM commits WHERE n = 2');
+  raw.close();
+
+  // Commit 3 still has entries and records: this read once threw a raw TypeError.
+  const damaged = openNodeStore(file, genesis);
+  await rejects(damaged.commits(1, 3), StoreDamaged);
+  await rejects(damaged.commits(2, 2), StoreDamaged);
+  await rejects(damaged.commits(2, 3), StoreDamaged);
+  deepStrictEqual((await damaged.commits(1, 1)).length, 1);
+  deepStrictEqual((await damaged.commits(3, 3)).length, 1);
+  damaged.close();
+
+  // Commit 3 with no entries or records left: this read once returned [1, 3] without a word.
+  const bare = new DatabaseSync(file);
+  bare.exec('DELETE FROM records WHERE commit_n = 3; DELETE FROM entries WHERE commit_n = 3');
+  bare.close();
+  const gapped = openNodeStore(file, genesis);
+  await rejects(gapped.commits(1, 3), StoreDamaged);
+  gapped.close();
+}));
+
+test('a failure inside the write is rolled back whole and rejected WriteFailed (pin 1)', withDir(async (dir) => {
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
+  await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+  // A record whose text the database can't bind is now refused before the write opens
+  // (the plan is read whole first), and nothing is written.
+  const unbindable = { commit: 2, row: row(2), entries: [entry(2), entry(3)], records: [record(0), { text: Symbol('x') }] } as unknown as CommitPlan;
+  await rejects(store.commit(unbindable), (e: unknown) => e instanceof PlanRefused);
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  // A failure inside the write itself: the database refuses the second record's
+  // insert, after the commit row and the entries are written.
+  const raw = new DatabaseSync(file);
+  raw.exec(`CREATE TRIGGER refuse_second BEFORE INSERT ON records WHEN NEW.i = 1 BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+  raw.close();
+  const plan = { commit: 2, row: row(2), entries: [entry(2), entry(3)], records: [record(0), record(1)] };
+  await rejects(store.commit(plan), (e: unknown) => e instanceof WriteFailed && !(e instanceof PlanRefused));
   deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
   await rejects(store.commits(2, 2), RangeError);
   deepStrictEqual(await store.commit({ commit: 2, row: row(2), entries: [entry(2)], records: [] }), { commit: 2, seq: 2 });

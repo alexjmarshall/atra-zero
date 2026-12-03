@@ -389,6 +389,8 @@ test('pin 4 at generation opening: torn tail is reported, lock is held through l
       strictEqual(opened.generation, 1);
       deepStrictEqual(opened.head, { commit: torn.committed, seq: torn.committed });
       deepStrictEqual(opened.pendingTails, [{ identity: torn.expectedIdentity, bytes: torn.expectedBytes }]);
+      // The engine sees the same report through the store port alone (M0 round 1, S5 = G5).
+      deepStrictEqual(await opened.store.tails(), opened.pendingTails);
 
       // A second opener is refused while this opening holds the generation lock.
       await rejects(() => openActive(root, genesis), GenerationLocked);
@@ -402,7 +404,9 @@ test('pin 4 at generation opening: torn tail is reported, lock is held through l
         entries: [],
         records: [{ text: canonicalJson({ openingTails: opened.pendingTails.map((t) => t.identity) }) }],
       });
+      deepStrictEqual(await opened.store.tails(), opened.pendingTails, 'recorded but not yet forgotten: still pending');
       opened.forgetRecordedTails(opened.pendingTails.map((t) => t.identity));
+      deepStrictEqual(await opened.store.tails(), [], 'forgotten: the port reports it no more');
       throws(() => lockGeneration(g1Dir), GenerationLocked, 'lock stays held until close');
     } finally {
       opened.close();
@@ -412,6 +416,7 @@ test('pin 4 at generation opening: torn tail is reported, lock is held through l
     const reopened = await openActive(root, genesis);
     try {
       deepStrictEqual(reopened.pendingTails, []);
+      deepStrictEqual(await reopened.store.tails(), []);
       strictEqual(reopened.head.commit, torn.committed + 1);
     } finally {
       reopened.close();
