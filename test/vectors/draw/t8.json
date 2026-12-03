@@ -1,0 +1,181 @@
+{
+  "source": {
+    "repository": "alexjmarshall/atra-rpg",
+    "commit": "2612a8a259f5c9e228ba790d620fc5b771a62948",
+    "from": "zero/spec/04 The Scheduler and Draws.md, section 18, T8; design/zero-spec/check_spec.py, the draw vectors"
+  },
+  "secrets": {
+    "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "confessional key": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+  },
+  "cases": [
+    {
+      "name": "a test roll",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "roll",
+        "test"
+      ],
+      "below": 100,
+      "number": 47
+    },
+    {
+      "name": "a due step below 100",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "due",
+        2060
+      ],
+      "below": 100,
+      "number": 12
+    },
+    {
+      "name": "a due step on 0 · 0 · 1",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "due",
+        2060
+      ],
+      "weights": [
+        "0",
+        "0",
+        "1"
+      ],
+      "option": 2,
+      "r": 12
+    },
+    {
+      "name": "a due step on 3 · 0 · 1",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "due",
+        2060
+      ],
+      "weights": [
+        "3",
+        "0",
+        "1"
+      ],
+      "option": 2,
+      "r": 312
+    },
+    {
+      "name": "a due step on 1 · 0 · 1",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "due",
+        2060
+      ],
+      "weights": [
+        "1",
+        "0",
+        "1"
+      ],
+      "option": 2,
+      "r": 112
+    },
+    {
+      "name": "the watch in the street for Lienhart, 17 October, minute 1270",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "row",
+        "the watch in the street",
+        "lienhart",
+        "1495-10-17",
+        1270
+      ],
+      "weights": [
+        "1",
+        "2"
+      ],
+      "option": 1,
+      "r": 140
+    },
+    {
+      "name": "the night of 16 September",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "night",
+        "1495-09-16"
+      ],
+      "salt": "cf11885344e9db44f393ce4594febcc2"
+    },
+    {
+      "name": "the account",
+      "secret": "confessional key",
+      "key": [
+        "z1",
+        "account"
+      ],
+      "weights": [
+        "1",
+        "1"
+      ],
+      "option": 1,
+      "r": 190
+    },
+    {
+      "name": "the account's salt",
+      "secret": "confessional key",
+      "key": [
+        "z1",
+        "account"
+      ],
+      "salt": "39b4d726c71b2774c24fb8777b9b9a56"
+    },
+    {
+      "name": "a disputed night's rest for Lienhart, under the key",
+      "secret": "confessional key",
+      "key": [
+        "z1",
+        "night",
+        "1495-09-16",
+        "rest",
+        "lienhart"
+      ],
+      "weights": [
+        "3",
+        "1"
+      ],
+      "option": 0,
+      "r": 86
+    },
+    {
+      "name": "the same rest under the seed, which a disputed draw never uses",
+      "secret": "seed",
+      "key": [
+        "z1",
+        "night",
+        "1495-09-16",
+        "rest",
+        "lienhart"
+      ],
+      "weights": [
+        "3",
+        "1"
+      ],
+      "option": 0,
+      "r": 145
+    }
+  ],
+  "uniformity": {
+    "secret": "seed",
+    "keys": "[\"z1\", \"test\", n] for n from 0 to 5999",
+    "below": 6,
+    "counts": [
+      1051,
+      995,
+      1004,
+      987,
+      1018,
+      945
+    ]
+  }
+}
