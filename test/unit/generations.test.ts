@@ -1,12 +1,13 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { StoreDamaged } from '../../src/adapters/node/store.ts';
+import { openNodeStore, StoreDamaged } from '../../src/adapters/node/store.ts';
+import { GenerationLocked, lockGeneration, readWal } from '../../src/adapters/node/log-inspector.ts';
 import { BookDamaged, NodeJournal } from '../../src/adapters/node/journal.ts';
 import {
   anchorDigest,
@@ -325,5 +326,185 @@ test('A73: witnessed generation reads sourceGeneration from its journal intent w
       () => openActive(root, genesis),
       (err: unknown) => err instanceof BookDamaged && err.failed === 'generation',
     );
+  });
+});
+
+/** Writes a durable commit into `genDir` and appends a torn next commit of the same WAL instance. */
+async function appendTornCommit(genDir: string, scratchDir: string): Promise<{ committed: number; expectedIdentity: string; expectedBytes: number }> {
+  mkdirSync(scratchDir, { recursive: true });
+  for (const suffix of ['', '-wal']) {
+    const src = join(genDir, 'store.sqlite' + suffix);
+    if (existsSync(src)) copyFileSync(src, join(scratchDir, 'store.sqlite' + suffix));
+  }
+  const store = openNodeStore(join(scratchDir, 'store.sqlite'), genesis);
+  try {
+    const h1 = await store.head();
+    const c1 = h1.commit + 1;
+    await store.commit({
+      commit: c1,
+      row: { text: `{"commit":${c1}}` },
+      entries: [{ seq: h1.seq + 1, text: `{"seq":${h1.seq + 1}}` }],
+      records: [],
+    });
+    for (const suffix of ['', '-wal']) {
+      const src = join(scratchDir, 'store.sqlite' + suffix);
+      if (existsSync(src)) copyFileSync(src, join(genDir, 'store.sqlite' + suffix));
+    }
+    const walBefore = readFileSync(join(scratchDir, 'store.sqlite-wal'));
+    const c2 = c1 + 1;
+    await store.commit({
+      commit: c2,
+      row: { text: `{"commit":${c2}}` },
+      entries: Array.from({ length: 20 }, (_, i) => ({
+        seq: h1.seq + 2 + i,
+        text: JSON.stringify({ pad: 'x'.repeat(2000), i }),
+      })),
+      records: [],
+    });
+    const walAfter = readFileSync(join(scratchDir, 'store.sqlite-wal'));
+    ok(walAfter.length > walBefore.length + 64, 'torn commit produced WAL frames');
+    const tornWal = Buffer.concat([walBefore, walAfter.subarray(walBefore.length, walAfter.length - 37)]);
+    writeFileSync(join(genDir, 'store.sqlite-wal'), tornWal);
+    const tail = readWal(tornWal).tail;
+    ok(tail !== null, 'fixture has an observable torn tail');
+    return { committed: c1, expectedIdentity: tail.report.identity, expectedBytes: tail.report.bytes };
+  } finally {
+    store.close();
+    rmSync(scratchDir, { recursive: true, force: true });
+  }
+}
+
+test('pin 4 at generation opening: torn tail is reported, lock is held through life, and forgetting clears it', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const g1Dir = join(root, 'g1');
+    const torn = await appendTornCommit(g1Dir, join(root, 'scratch-g1'));
+
+    // takeCheckedCopy opens and inspects, cutting the tail without forgetting the report.
+    const copy = await takeCheckedCopy(root, genesis, torn.committed);
+    strictEqual(copy.at, torn.committed);
+
+    const opened = await openActive(root, genesis);
+    try {
+      strictEqual(opened.generation, 1);
+      deepStrictEqual(opened.head, { commit: torn.committed, seq: torn.committed });
+      deepStrictEqual(opened.pendingTails, [{ identity: torn.expectedIdentity, bytes: torn.expectedBytes }]);
+
+      // A second opener is refused while this opening holds the generation lock.
+      await rejects(() => openActive(root, genesis), GenerationLocked);
+      await rejects(() => openGeneration(root, genesis, 1), GenerationLocked);
+      throws(() => lockGeneration(g1Dir), GenerationLocked);
+
+      // Engine records the opening commit and then forgets the recorded report under the held lock.
+      await opened.store.commit({
+        commit: torn.committed + 1,
+        row: { text: `{"commit":${torn.committed + 1}}` },
+        entries: [],
+        records: [{ text: canonicalJson({ openingTails: opened.pendingTails.map((t) => t.identity) }) }],
+      });
+      opened.forgetRecordedTails(opened.pendingTails.map((t) => t.identity));
+      throws(() => lockGeneration(g1Dir), GenerationLocked, 'lock stays held until close');
+    } finally {
+      opened.close();
+    }
+
+    lockGeneration(g1Dir).release();
+    const reopened = await openActive(root, genesis);
+    try {
+      deepStrictEqual(reopened.pendingTails, []);
+      strictEqual(reopened.head.commit, torn.committed + 1);
+    } finally {
+      reopened.close();
+    }
+
+    // Restored generation g2 also runs pin 4 at its opening.
+    await restoreFromCopy(root, genesis, copy);
+    const g2Dir = join(root, 'g2');
+    const torn2 = await appendTornCommit(g2Dir, join(root, 'scratch-g2'));
+    const opened2 = await openGeneration(root, genesis, 2);
+    try {
+      strictEqual(opened2.generation, 2);
+      strictEqual(opened2.head.commit, torn2.committed);
+      deepStrictEqual(opened2.pendingTails, [{ identity: torn2.expectedIdentity, bytes: torn2.expectedBytes }]);
+      opened2.forgetRecordedTails([torn2.expectedIdentity]);
+    } finally {
+      opened2.close();
+    }
+  });
+});
+
+test('pin 4 at generation opening: damaged WAL header fails closed and releases its lock', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const g1Dir = join(root, 'g1');
+    await appendTornCommit(g1Dir, join(root, 'scratch-damaged'));
+    const walPath = join(g1Dir, 'store.sqlite-wal');
+    const damaged = readFileSync(walPath);
+    damaged.writeUInt32BE(0x12345678, 0);
+    writeFileSync(walPath, damaged);
+
+    await rejects(
+      () => openActive(root, genesis),
+      (err: unknown) => err instanceof BookDamaged && err.failed === 'schema',
+    );
+    deepStrictEqual(readFileSync(walPath), damaged, 'damaged log is left untouched');
+    lockGeneration(g1Dir).release();
+  });
+});
+
+test('pin 4 live session: write, anchor, and checked copy succeed under the held lock while competing openers are refused', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const g1Dir = join(root, 'g1');
+    const opened = await openActive(root, genesis);
+    let anchorCommit1;
+    let copyCommit1;
+    try {
+      await opened.store.commit({
+        commit: 1,
+        row: { text: '{"commit":1}' },
+        entries: [{ seq: 1, text: '{"seq":1,"text":"session"}' }],
+        records: [{ text: '{"kind":"session","commit":1}' }],
+      });
+
+      // Competing standalone openers and helpers still refuse while the live lock is held.
+      await rejects(() => openActive(root, genesis), GenerationLocked);
+      await rejects(() => openGeneration(root, genesis, 1), GenerationLocked);
+      await rejects(() => anchorSession(root, genesis, 1, 1), GenerationLocked);
+      await rejects(() => takeCheckedCopy(root, genesis, 1), GenerationLocked);
+
+      // Anchor and checked copy succeed on the already-open generation under the held lock.
+      anchorCommit1 = await opened.anchorSession(1);
+      strictEqual(anchorCommit1.generation, 1);
+      strictEqual(anchorCommit1.commit, 1);
+      copyCommit1 = await opened.takeCheckedCopy(1);
+      strictEqual(copyCommit1.sourceGeneration, 1);
+      strictEqual(copyCommit1.at, 1);
+
+      throws(() => lockGeneration(g1Dir), GenerationLocked, 'lock remains held after anchor and copy');
+    } finally {
+      opened.close();
+    }
+
+    await rejects(() => opened.anchorSession(1), /has been closed/);
+    await rejects(() => opened.takeCheckedCopy(1), /has been closed/);
+
+    const reopened = await openActive(root, genesis);
+    try {
+      deepStrictEqual(reopened.head, { commit: 1, seq: 1 });
+      deepStrictEqual(reopened.anchor, anchorCommit1);
+      strictEqual(reopened.journal.lookupCopy(copyCommit1.identity)?.at, 1);
+    } finally {
+      reopened.close();
+    }
+
+    await restoreFromCopy(root, genesis, copyCommit1);
+    const restored = await openActive(root, genesis);
+    try {
+      strictEqual(restored.generation, 2);
+      strictEqual(restored.head.commit, 2);
+    } finally {
+      restored.close();
+    }
   });
 });

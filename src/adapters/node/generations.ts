@@ -12,6 +12,7 @@ import {
   existsSync,
   fsyncSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -23,8 +24,13 @@ import { dirname, join } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
 import { readJson } from '../../core/strict-json.ts';
 import { anchorDigest, copyIdentity, FormatRefused, readPrefix, writePrefix } from '../../core/format.ts';
-import type { CommitPlan, Head, StoredCommit } from '../../core/ports/store.ts';
+import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
+import {
+  LogDamaged,
+  openGeneration as inspectAndOpenGeneration,
+  type OpenedGeneration as InspectedGeneration,
+} from './log-inspector.ts';
 import {
   BookDamaged,
   NodeJournal,
@@ -50,6 +56,16 @@ export interface OpenedGeneration {
   readonly head: Head;
   readonly journalState: JournalState;
   readonly anchor: AnchorRecord | null;
+  /** Pending torn-tail reports from the log inspector, oldest first, for the opening to record (A71). */
+  readonly pendingTails: readonly TailReport[];
+  /** Forgets pending tail reports once the opening's commit is durable, under the held lock. */
+  forgetRecordedTails(identities: readonly string[]): void;
+  /** Anchors a durable session commit in the restore journal under the held lock (A73). */
+  anchorSession(commit: number): Promise<AnchorRecord>;
+  /** Takes and verifies a checked copy through `at` under the held lock (S6, G4). */
+  takeCheckedCopy(at: number): Promise<CheckedCopy>;
+  /** Closes the store, releases the generation lock, and closes the journal. */
+  close(): void;
 }
 
 
@@ -232,6 +248,20 @@ function findOwedSessionCommits(
   return owed;
 }
 
+function openInspected(dir: string, canonicalGenesis: string): InspectedGeneration {
+  try {
+    return inspectAndOpenGeneration(dir, canonicalGenesis);
+  } catch (error) {
+    if (error instanceof StoreDamaged || error instanceof LogDamaged) {
+      throw new BookDamaged('schema', error.message);
+    }
+    if (error instanceof Error && error.message.includes('another genesis record')) {
+      throw new BookDamaged('genesis', error.message);
+    }
+    throw error;
+  }
+}
+
 /** Creates a new campaign root with generation 1 and its initial journal witness (B0, A73). */
 export function createCampaign(root: string, genesis: string): void {
   const canonicalGenesis = canonicalJson(readJson(genesis));
@@ -239,8 +269,7 @@ export function createCampaign(root: string, genesis: string): void {
   mkdirSync(join(root, 'copies'), { recursive: true });
   const g1 = generationDir(root, 1);
   mkdirSync(g1, { recursive: true });
-  const store = NodeStore.open(generationStorePath(root, 1), canonicalGenesis);
-  store.close();
+  openInspected(g1, canonicalGenesis).close();
   fsyncDir(g1);
   const journal = NodeJournal.open(journalPath(root));
   try {
@@ -349,16 +378,22 @@ async function openVerifiedGeneration(
   pendingIntent: IntentRecord | null,
   expectedWitness: WitnessRecord | null,
 ): Promise<OpenedGeneration> {
-  let store: NodeStore;
-  try {
-    store = NodeStore.open(generationStorePath(root, generation), canonicalGenesis);
-  } catch (error) {
-    if (error instanceof StoreDamaged) throw new BookDamaged('schema', error.message);
-    if (error instanceof Error && error.message.includes('another genesis record')) {
-      throw new BookDamaged('genesis', error.message);
-    }
-    throw error;
-  }
+  const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
+  const store = inspected.store;
+  const rawStoreClose = store.close.bind(store);
+  let storeClosed = false;
+  Object.defineProperty(store, 'close', {
+    configurable: true,
+    value(): void {
+      if (storeClosed) return;
+      storeClosed = true;
+      try {
+        rawStoreClose();
+      } finally {
+        inspected.close();
+      }
+    },
+  });
 
   try {
     const head = await store.head();
@@ -438,6 +473,13 @@ async function openVerifiedGeneration(
       currentAnchor = journal.recordAnchor(generation, commit, digest);
     }
 
+    let closed = false;
+    const ensureOpen = (): void => {
+      if (closed || storeClosed) {
+        throw new Error(`generation ${generation} has been closed`);
+      }
+    };
+
     return {
       generation,
       store,
@@ -445,6 +487,29 @@ async function openVerifiedGeneration(
       head,
       journalState: journal.state(),
       anchor: currentAnchor,
+      pendingTails: inspected.pending,
+      forgetRecordedTails(identities: readonly string[]): void {
+        ensureOpen();
+        inspected.forgetRecorded(identities);
+      },
+      async anchorSession(commit: number): Promise<AnchorRecord> {
+        ensureOpen();
+        const digest = await computeAnchorDigest(store, generation, commit);
+        return journal.recordAnchor(generation, commit, digest);
+      },
+      async takeCheckedCopy(at: number): Promise<CheckedCopy> {
+        ensureOpen();
+        return verifyAndWriteCheckedCopy(root, store, journal, generation, at);
+      },
+      close(): void {
+        if (closed) return;
+        closed = true;
+        try {
+          store.close();
+        } finally {
+          journal.close();
+        }
+      },
     };
   } catch (error) {
     store.close();
@@ -452,28 +517,31 @@ async function openVerifiedGeneration(
   }
 }
 
-/**
- * Exports a prefix through commit `at` from the active generation, verifies it by
- * importing into a scratch store, writes it durably, and catalogues its identity.
- */
-export async function takeCheckedCopy(root: string, genesis: string, at: number): Promise<CheckedCopy> {
-  const opened = await openActive(root, genesis);
-  let bytes: Uint8Array;
-  let sourceGeneration: number;
-  try {
-    if (at < 0 || at > opened.head.commit) {
-      throw new RangeError(`cannot copy commit ${at}; head is ${opened.head.commit}`);
-    }
-    sourceGeneration = opened.generation;
-    bytes = await exportStorePrefix(opened.store, at);
-  } finally {
-    opened.store.close();
-    opened.journal.close();
+async function computeAnchorDigest(store: NodeStore, generation: number, commit: number): Promise<string> {
+  const head = await store.head();
+  if (commit < 1 || commit > head.commit) {
+    throw new RangeError(`cannot anchor commit ${commit}; head is ${head.commit}`);
   }
+  const prefixBytes = await exportStorePrefix(store, commit);
+  return anchorDigest(generation, commit, prefixBytes);
+}
 
+async function verifyAndWriteCheckedCopy(
+  root: string,
+  store: NodeStore,
+  journal: NodeJournal,
+  sourceGeneration: number,
+  at: number,
+): Promise<CheckedCopy> {
+  const head = await store.head();
+  if (at < 0 || at > head.commit) {
+    throw new RangeError(`cannot copy commit ${at}; head is ${head.commit}`);
+  }
+  const bytes = await exportStorePrefix(store, at);
   const parsed = parsePrefixBytes(bytes);
-  const scratchDir = join(root, 'copies', `check-${process.pid}-${Date.now()}`);
-  mkdirSync(scratchDir, { recursive: true });
+  const copiesDir = join(root, 'copies');
+  mkdirSync(copiesDir, { recursive: true });
+  const scratchDir = mkdtempSync(join(copiesDir, 'check-'));
   try {
     const scratch = NodeStore.open(join(scratchDir, 'store.sqlite'), parsed.genesisText);
     try {
@@ -490,16 +558,23 @@ export async function takeCheckedCopy(root: string, genesis: string, at: number)
   }
 
   const identity = copyIdentity(sourceGeneration, at, bytes);
-  const copyFile = join(root, 'copies', `copy-${identity.slice(0, 16)}.jsonl`);
+  const copyFile = join(copiesDir, `copy-${identity.slice(0, 16)}.jsonl`);
   writeFileDurable(copyFile, bytes);
-
-  const journal = NodeJournal.open(journalPath(root));
-  try {
-    journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
-  } finally {
-    journal.close();
-  }
+  journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
   return { identity, file: copyFile, at, sourceGeneration };
+}
+
+/**
+ * Exports a prefix through commit `at` from the active generation, verifies it by
+ * importing into a scratch store, writes it durably, and catalogues its identity.
+ */
+export async function takeCheckedCopy(root: string, genesis: string, at: number): Promise<CheckedCopy> {
+  const opened = await openActive(root, genesis);
+  try {
+    return await opened.takeCheckedCopy(at);
+  } finally {
+    opened.close();
+  }
 }
 
 /**
@@ -613,18 +688,13 @@ export async function anchorSession(
   commit: number,
 ): Promise<AnchorRecord> {
   const canonicalGenesis = canonicalJson(readJson(genesis));
-  const store = NodeStore.open(generationStorePath(root, generation), canonicalGenesis);
-  let prefixBytes: Uint8Array;
+  const inspected = openInspected(generationDir(root, generation), canonicalGenesis);
+  let digest: string;
   try {
-    const head = await store.head();
-    if (commit < 1 || commit > head.commit) {
-      throw new RangeError(`cannot anchor commit ${commit}; head is ${head.commit}`);
-    }
-    prefixBytes = await exportStorePrefix(store, commit);
+    digest = await computeAnchorDigest(inspected.store, generation, commit);
   } finally {
-    store.close();
+    inspected.close();
   }
-  const digest = anchorDigest(generation, commit, prefixBytes);
   const journal = NodeJournal.open(journalPath(root));
   try {
     return journal.recordAnchor(generation, commit, digest);
@@ -653,10 +723,10 @@ export function generationProbe(root: string): ProbeHandle {
   return {
     async seed(commits: number): Promise<void> {
       createCampaign(root, PROBE_GENESIS);
-      const store = NodeStore.open(generationStorePath(root, 1), PROBE_GENESIS);
+      const opened = await openActive(root, PROBE_GENESIS);
       try {
         for (let n = 1; n <= commits; n++) {
-          await store.commit({
+          await opened.store.commit({
             commit: n,
             row: { text: `{"commit":${n}}` },
             entries: [{ seq: n, text: `{"seq":${n}}` }],
@@ -664,7 +734,7 @@ export function generationProbe(root: string): ProbeHandle {
           });
         }
       } finally {
-        store.close();
+        opened.close();
       }
     },
     async takeCopy(at: number) {
@@ -685,8 +755,7 @@ export function generationProbe(root: string): ProbeHandle {
           latestWitnessGeneration: opened.journalState.latestWitness?.generation ?? 0,
         };
       } finally {
-        opened.store.close();
-        opened.journal.close();
+        opened.close();
       }
     },
   };
