@@ -53,6 +53,17 @@ CREATE TABLE IF NOT EXISTS records (
 ) STRICT;
 `;
 
+/** The tables a store holds; an existing database without each of them is refused. */
+const TABLES = ['genesis', 'commits', 'entries', 'records'] as const;
+
+/** An existing database that isn't a whole store: opening fails closed and repairs nothing (Part 8, R2). */
+export class StoreDamaged extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StoreDamaged';
+  }
+}
+
 /** The settings the store runs under, as SQLite reports them on this connection. */
 export interface StoreSettings {
   readonly journalMode: string;
@@ -69,9 +80,11 @@ export class NodeStore implements Store {
   }
 
   /**
-   * Opens the store at `file`, creating it with `genesis` as line 0 if it holds
-   * nothing. An existing store must hold exactly that genesis record, or it is
-   * refused: this file is another campaign's.
+   * Opens the store at `file`, creating it with `genesis` as line 0 only if the
+   * database holds nothing at all. An existing database is never repaired (Part 8,
+   * R2 and section 9): it must hold this store's tables and exactly that genesis
+   * record, or opening fails closed and writes nothing. A missing genesis or table
+   * is damage, and a different genesis is another campaign's file.
    */
   static open(file: string, genesis: string): NodeStore {
     if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
@@ -80,10 +93,21 @@ export class NodeStore implements Store {
       NodeStore.#settle(db);
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.exec(SCHEMA);
-        const held = db.prepare('SELECT text FROM genesis WHERE line = 0').get() as { text: string } | undefined;
-        if (held === undefined) db.prepare('INSERT INTO genesis (line, text) VALUES (0, ?)').run(genesis);
-        else if (held.text !== genesis) throw new Error(`${file} holds another genesis record`);
+        const objects = db.prepare('SELECT count(*) AS n FROM sqlite_schema').get() as { n: number };
+        if (objects.n === 0) {
+          // A new database: the schema and line 0 are created together, in this one transaction.
+          db.exec(SCHEMA);
+          db.prepare('INSERT INTO genesis (line, text) VALUES (0, ?)').run(genesis);
+        } else {
+          const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[];
+          const names = new Set(tables.map((t) => t.name));
+          for (const table of TABLES) {
+            if (!names.has(table)) throw new StoreDamaged(`${file} is not a store, or is damaged: it has no ${table} table`);
+          }
+          const held = db.prepare('SELECT text FROM genesis WHERE line = 0').get() as { text: string } | undefined;
+          if (held === undefined) throw new StoreDamaged(`${file} is damaged: it has no genesis record`);
+          if (held.text !== genesis) throw new Error(`${file} holds another genesis record`);
+        }
         db.exec('COMMIT');
       } catch (error) {
         if (db.isTransaction) db.exec('ROLLBACK');

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { NodeStore, openNodeStore } from '../../src/adapters/node/store.ts';
+import { NodeStore, openNodeStore, StoreDamaged } from '../../src/adapters/node/store.ts';
 import { PlanRefused, WriteFailed, type CommitPlan } from '../../src/core/ports/store.ts';
 
 const genesis = '{"genesis":{}}';
@@ -144,4 +144,63 @@ test('a store holding another genesis record is refused at opening', withDir(asy
   const db = new DatabaseSync(file);
   strictEqual((db.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode, 'wal');
   db.close();
+}));
+
+test('an existing store missing its genesis or a table fails closed at opening, and is not repaired', withDir(async (dir) => {
+  const dump = (file: string) => {
+    const db = new DatabaseSync(file);
+    try {
+      const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
+      const genesisRows = tables.some((t) => (t as { name: string }).name === 'genesis')
+        ? db.prepare('SELECT count(*) AS n FROM genesis').get()
+        : null;
+      return JSON.stringify({ tables, genesisRows });
+    } finally {
+      db.close();
+    }
+  };
+
+  // Sol's case: a store with one commit, its genesis row deleted, reopened with the original genesis.
+  const file = join(dir, 'store.sqlite');
+  const store = openNodeStore(file, genesis);
+  deepStrictEqual(await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [record(1)] }), { commit: 1, seq: 1 });
+  store.close();
+  const db = new DatabaseSync(file);
+  db.exec('DELETE FROM genesis');
+  db.close();
+  const before = dump(file);
+  throws(() => NodeStore.open(file, genesis), StoreDamaged);
+  throws(() => NodeStore.open(file, genesis), /no genesis record/, 'refused again: the first refusal wrote nothing');
+  strictEqual(dump(file), before, 'no replacement genesis was written');
+
+  // An empty store (no commits) missing its genesis is damage too, not a new store.
+  const empty = join(dir, 'empty.sqlite');
+  openNodeStore(empty, genesis).close();
+  const e = new DatabaseSync(empty);
+  e.exec('DELETE FROM genesis');
+  e.close();
+  throws(() => NodeStore.open(empty, genesis), StoreDamaged);
+
+  // A missing table, and another program's database, are refused without creating anything.
+  const dropped = join(dir, 'dropped.sqlite');
+  openNodeStore(dropped, genesis).close();
+  const d = new DatabaseSync(dropped);
+  d.exec('DROP TABLE records');
+  d.close();
+  throws(() => NodeStore.open(dropped, genesis), /no records table/);
+  const foreign = join(dir, 'foreign.sqlite');
+  const f = new DatabaseSync(foreign);
+  f.exec('CREATE TABLE notes (x TEXT)');
+  f.close();
+  const foreignBefore = dump(foreign);
+  throws(() => NodeStore.open(foreign, genesis), StoreDamaged);
+  strictEqual(dump(foreign), foreignBefore, "another program's database is left as it was");
+
+  // A new, empty file is still created whole, and reopens.
+  const fresh = join(dir, 'fresh.sqlite');
+  openNodeStore(fresh, genesis).close();
+  const reopened = openNodeStore(fresh, genesis);
+  strictEqual(await reopened.genesis(), genesis);
+  deepStrictEqual(await reopened.head(), { commit: 0, seq: 0 });
+  reopened.close();
 }));
