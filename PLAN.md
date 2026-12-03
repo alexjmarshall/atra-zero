@@ -4,7 +4,7 @@
 
 ## Milestones
 
-Each milestone is built on its own branch (`m0-…` to `m5-…`) and merged to `main` only when its tests pass. Each owes the tests named, from Part 7's typed index (`zero/spec/ledger/index.json`) and its own part.
+Each milestone is built on its own branch (`m0-foundation` to `m5-acceptance`), task by task on task branches, and merged to `main` by the designer only when its tests pass and its review gate holds (below). Each owes the tests named, from Part 7's typed index (`zero/spec/ledger/index.json`) and its own part.
 
 | | What it builds | Done when |
 |---|---|---|
@@ -17,8 +17,18 @@ Each milestone is built on its own branch (`m0-…` to `m5-…`) and merged to `
 
 **The hosted adapter** (a Durable Object per campaign and its journal object; Part 11's pins) follows M1 and passes the same store tests. The Phase 3 gate needs only the local engine.
 
+## Who builds, and who checks
+
+*The designer's rulings, 3 December 2026.* Three models run the build, each starting a run every hour, twenty minutes apart. How a run works, the queue and the log live on the `ops` branch ([RUN.md](https://github.com/alexjmarshall/atra-zero/blob/ops/RUN.md), [QUEUE.md](https://github.com/alexjmarshall/atra-zero/blob/ops/QUEUE.md)).
+
+- **Claude** is lead implementer and owns the engine's architecture (the ports, the store, the book). **Gemini** is second implementer. **Sol** is lead reviewer and writes the test oracles: vectors, independent reference implementations, crash injection, the crash matrix, property and conformance tests, so the tests that judge the engine are not written by the model that wrote it. These are priorities, not fences: any model may take any open task it is allowed to.
+- **A task** joins its milestone branch when its GitHub test run passes and a model that didn't write it approves that exact commit.
+- **A milestone** enters `main` only through a pull request the designer merges, when the `test` check passes and the `review-gate` check holds: two approvals of the milestone branch's exact head, at least one from a model that wrote none of its engine code. Findings get two rounds, then go to the designer. When the gate passes, every run stops (`HOLD`) and the designer is notified.
+- **Measured, then adjusted:** each run logs its model, effort, minutes, findings, rework and idle runs; at the end of M0 and M1 Claude summarises them, and the designer may change the split.
+
 ## Rules for the build
 
 - **Part 11's twelve pins** (its section 8) are acceptance criteria, each with its named test.
 - **A gap or contradiction in the specification is never settled in code.** It is written up as an options note for the designer (in `atra-rpg`'s `research/proposals/`), and work goes on elsewhere until he rules.
-- **Agents: none by default** (`atra-rpg`'s AGENTS §5): one model works inline, in sequence. Parallel processes are fine.
+- **Agents: none** within any run (`atra-rpg`'s AGENTS §5): each model works inline, in sequence. The three models' overlapping runs are the designer's approved arrangement (AGENTS §5, 3 December 2026), not a licence for more. Parallel processes are fine.
+- **Test material taken from the specification** (`schemas/`, `test/vectors/`, `test/oracles/`) changes only in oracle tasks, never to make engine code pass.

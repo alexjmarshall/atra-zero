@@ -1,0 +1,37 @@
+# The review gate on pull requests into main (ops RUN.md, step 6). Posts the
+# "review-gate" status on the pull request's head commit. The same check runs
+# from the ops branch whenever an approval is pushed there.
+name: review-gate
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: code
+      - uses: actions/checkout@v4
+        with:
+          ref: ops
+          path: ops
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Judge the head commit and post review-gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+          result=$(node code/.github/gate/gate.mjs --repo code --ops ops --sha "$SHA")
+          echo "$result"
+          state=$(echo "$result" | jq -r .state); desc=$(echo "$result" | jq -r .description)
+          gh api "repos/${{ github.repository }}/statuses/$SHA" -f state="$state" -f context=review-gate -f description="$desc" >/dev/null

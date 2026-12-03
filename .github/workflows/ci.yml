@@ -1,0 +1,27 @@
+# The test run (ops RUN.md, step 5). Every code branch's commits must pass it;
+# main accepts only commits whose "test" check has passed.
+name: ci
+on:
+  push:
+    branches-ignore: [ops]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Install
+        run: |
+          if [ -f package.json ]; then
+            if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          fi
+      - name: Type check and tests (npm run check)
+        run: |
+          if [ -f package.json ]; then npm run check
+          else echo "No package.json yet (before M0.1): nothing to test."; fi
