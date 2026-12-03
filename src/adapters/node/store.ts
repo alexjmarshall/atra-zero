@@ -16,9 +16,10 @@
 // `WriteFailed`, and the engine takes it as a kill (A72).
 //
 // Torn tails: SQLite drops a torn log tail when it opens the file and says nothing.
-// Observing one is the log inspector's (pin 4), which runs before SQLite opens the
-// file; until it exists this store reports none, as S3 allows a store that observes
-// none to do.
+// Observing one is the log inspector's (pin 4, `log-inspector.ts`), which the opening
+// runs on the generation's directory before this store opens, and whose pending list
+// the opening records. This store's own `tails()` reports none: it can't see a tail
+// SQLite has already dropped.
 import { DatabaseSync } from 'node:sqlite';
 import {
   checkPlan,

@@ -1,0 +1,352 @@
+// The local log inspector (Part 11, section 8, pin 4; Part 8, S3 and A71).
+//
+// SQLite drops a torn or uncommitted tail of its write-ahead log when it opens the
+// file, and says nothing. This inspector runs **before** any connection to the store
+// opens, reads the log itself, and reports each tail SQLite would discard, so the
+// opening can record it in its `tails` and send its notice.
+//
+// In order, under an exclusive lock on the generation's directory:
+//
+// 1. **The header.** The page size is checked before anything is read as frames, then
+//    the header's checksum. A header that is whole but damaged fails closed: nothing
+//    is written, and the store must not be opened (SQLite would silently treat the
+//    whole log as empty). A log shorter than its header is a tear at offset 0.
+// 2. **The frames.** Each frame is valid while its salts match the header's and its
+//    checksum continues the chain, as SQLite's own recovery reads it. The log's
+//    committed end is the end of the last valid frame that commits.
+// 3. **The tail.** Bytes after the committed end are a tear when they belong to this
+//    log instance: a frame carrying the header's salts, or a fragment too short to be
+//    a frame header. Frames carrying other salts are an earlier log's leftovers,
+//    overwritten from the start when the log was reused, and are not a tear.
+// 4. **The pending list.** A tear's report is added to one file of pending reports,
+//    written as a temporary file, fsynced and renamed, with the directory fsynced. It
+//    is a list, because the opening that would record the first tear can itself be
+//    torn. Each report's identity names the log instance (its salts), the tear's
+//    offset and length, and a digest of its bytes, so a second tear is never taken
+//    for the first, and a tear seen again is never reported twice.
+// 5. **The tail cut away.** Only once its report is durable, the log is truncated to
+//    its committed end and fsynced. SQLite would discard those bytes anyway; cutting
+//    them stops the next commit, appended at the committed end, from leaving
+//    fragments of the old tear behind it that would read as a new one.
+//
+// The opening records every pending report (A71), and once its commit is durable it
+// calls `forgetRecorded`, which removes those reports by rename or unlink, with the
+// directory fsynced. A kill anywhere leaves either the report pending or the tear
+// still in the log to be found again with the same identity.
+//
+// **The lock** is an exclusive lock held by SQLite on a separate lock file in the
+// directory (`BEGIN EXCLUSIVE`), an operating-system lock the kernel releases when
+// the process dies, so a killed inspector never leaves a stale lock. It excludes
+// other inspectors and any opener that holds it; `lockGeneration` lets the opening
+// hold it across inspection and its own opening. The store itself doesn't take it:
+// the caller runs the inspector with no connection to the store open, as pin 4 says.
+//
+// Every step is synchronous, so a test's hook (`onStep`) runs while the lock is held.
+import { closeSync, existsSync, fsyncSync, ftruncateSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { canonicalJson } from '../../core/canonical.ts';
+import { sha256, toHex } from '../../core/hash.ts';
+import type { TailReport } from '../../core/ports/store.ts';
+import { readJson } from '../../core/strict-json.ts';
+
+/** The store's file inside a generation's directory. */
+export const STORE_FILE = 'store.sqlite';
+/** The pending reports, a list written by temporary file, fsync and rename. */
+export const PENDING_FILE = 'tail-reports.json';
+/** The lock file; SQLite holds the lock on it. */
+export const LOCK_FILE = 'inspector.lock';
+
+const WAL_HEADER = 32;
+const FRAME_HEADER = 24;
+const WAL_VERSION = 3007000;
+
+/** The steps the inspector stops at, in order, for crash tests (the oracle's bridge names them). */
+export type InspectorStep =
+  | 'locked'
+  | 'header-checked'
+  | 'tail-found'
+  | 'pending-temp-written'
+  | 'pending-temp-synced'
+  | 'pending-renamed'
+  | 'pending-dir-synced'
+  | 'tail-truncated'
+  | 'pending-cleared'
+  | 'clear-dir-synced';
+
+export type StepHook = (step: InspectorStep) => void;
+
+/** The log, or the pending list, is damaged in a way no tear explains: the store must not open. */
+export class LogDamaged extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LogDamaged';
+  }
+}
+
+/** Another process (or another holder in this one) has the generation's lock. */
+export class GenerationLocked extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GenerationLocked';
+  }
+}
+
+/** A tail SQLite would discard: where it starts, how long it is, and its report. */
+export interface Tail {
+  readonly offset: number;
+  readonly report: TailReport;
+}
+
+/** What the log holds, as SQLite's recovery would read it. */
+export interface WalReading {
+  /** 0 when there is no whole header. */
+  readonly pageSize: number;
+  /** The header's two salts as 16 hex digits, or null when there is no whole header. */
+  readonly salts: string | null;
+  /** Valid frames up to the last commit. */
+  readonly committedFrames: number;
+  /** Where the committed log ends: SQLite keeps everything before and drops everything after. */
+  readonly committedEnd: number;
+  /** The tear after the committed end, if the bytes there belong to this log instance. */
+  readonly tail: Tail | null;
+}
+
+/**
+ * Reads a write-ahead log's bytes as SQLite's recovery would, writing nothing.
+ * Throws `LogDamaged` for a whole header that is damaged: a wrong magic number or
+ * version, a page size SQLite can't have (checked before any frame is read), or a
+ * checksum that doesn't match.
+ */
+export function readWal(bytes: Uint8Array): WalReading {
+  const length = bytes.length;
+  if (length === 0) return { pageSize: 0, salts: null, committedFrames: 0, committedEnd: 0, tail: null };
+  if (length < WAL_HEADER) {
+    // Torn while its header was written: nothing in it can be read, so SQLite reads
+    // the log as empty and the whole of it is the tear.
+    return { pageSize: 0, salts: null, committedFrames: 0, committedEnd: 0, tail: tear(bytes, 0, 'none') };
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const magic = view.getUint32(0);
+  if (magic !== 0x377f0682 && magic !== 0x377f0683) throw new LogDamaged(`the log's header is damaged: magic ${magic.toString(16)}`);
+  const bigEndian = (magic & 1) === 1;
+  const version = view.getUint32(4);
+  if (version !== WAL_VERSION) throw new LogDamaged(`the log's header is damaged: version ${version}`);
+  const pageSize = view.getUint32(8);
+  if (pageSize < 512 || pageSize > 65536 || (pageSize & (pageSize - 1)) !== 0) {
+    throw new LogDamaged(`the log's header is damaged: page size ${pageSize}`);
+  }
+  let [s0, s1] = checksum(view, 0, 24, bigEndian, 0, 0);
+  if (s0 !== view.getUint32(24) || s1 !== view.getUint32(28)) throw new LogDamaged("the log's header is damaged: its checksum doesn't match");
+  const salt1 = view.getUint32(16), salt2 = view.getUint32(20);
+  const salts = hex32(salt1) + hex32(salt2);
+
+  const frameSize = FRAME_HEADER + pageSize;
+  let offset = WAL_HEADER, frames = 0, committedFrames = 0, committedEnd = WAL_HEADER;
+  while (offset + frameSize <= length) {
+    if (view.getUint32(offset + 8) !== salt1 || view.getUint32(offset + 12) !== salt2) break;
+    if (view.getUint32(offset) === 0) break;
+    [s0, s1] = checksum(view, offset, 8, bigEndian, s0, s1);
+    [s0, s1] = checksum(view, offset + FRAME_HEADER, pageSize, bigEndian, s0, s1);
+    if (s0 !== view.getUint32(offset + 16) || s1 !== view.getUint32(offset + 20)) break;
+    offset += frameSize;
+    frames += 1;
+    if (view.getUint32(offset - frameSize + 4) !== 0) {
+      committedFrames = frames;
+      committedEnd = offset;
+    }
+  }
+
+  let tail: Tail | null = null;
+  if (committedEnd < length) {
+    const rest = length - committedEnd;
+    const ours = rest < FRAME_HEADER || (view.getUint32(committedEnd + 8) === salt1 && view.getUint32(committedEnd + 12) === salt2);
+    if (ours) tail = tear(bytes, committedEnd, salts);
+  }
+  return { pageSize, salts, committedFrames, committedEnd, tail };
+}
+
+/** SQLite's log checksum over `n` bytes (a multiple of 8) from `at`, continuing from `s0, s1`. */
+function checksum(view: DataView, at: number, n: number, bigEndian: boolean, s0: number, s1: number): [number, number] {
+  const little = !bigEndian;
+  for (let i = at; i < at + n; i += 8) {
+    s0 = (s0 + view.getUint32(i, little) + s1) >>> 0;
+    s1 = (s1 + view.getUint32(i + 4, little) + s0) >>> 0;
+  }
+  return [s0, s1];
+}
+
+function hex32(n: number): string {
+  return n.toString(16).padStart(8, '0');
+}
+
+function tear(bytes: Uint8Array, offset: number, salts: string): Tail {
+  const torn = bytes.subarray(offset);
+  const digest = toHex(sha256(torn)).slice(0, 16);
+  return {
+    offset,
+    report: Object.freeze({ identity: `wal:${salts}:${offset}+${torn.length}:${digest}`, bytes: torn.length }),
+  };
+}
+
+/** A held lock on a generation's directory; release it once. */
+export interface GenerationLock {
+  release(): void;
+}
+
+/**
+ * Takes the exclusive lock on a generation's directory, or throws `GenerationLocked`
+ * at once if anyone holds it. The kernel releases it if the process dies.
+ */
+export function lockGeneration(directory: string): GenerationLock {
+  const db = new DatabaseSync(join(directory, LOCK_FILE));
+  try {
+    db.exec('PRAGMA busy_timeout = 0');
+    db.exec('BEGIN EXCLUSIVE');
+  } catch (error) {
+    db.close();
+    if (/locked|busy/i.test(String(error))) throw new GenerationLocked(`${directory} is locked by another opener or inspector`);
+    throw error;
+  }
+  let held = true;
+  return {
+    release(): void {
+      if (!held) return;
+      held = false;
+      try {
+        if (db.isTransaction) db.exec('ROLLBACK');
+      } finally {
+        db.close();
+      }
+    },
+  };
+}
+
+/**
+ * Inspects the generation in `directory` before its store opens: reports a torn tail
+ * of its log, keeps the report pending, durably, and returns every pending report,
+ * oldest first. Throws `LogDamaged`, writing nothing, if the log's header or the
+ * pending list is damaged.
+ */
+export function inspectGeneration(directory: string, onStep?: StepHook): readonly TailReport[] {
+  const step = onStep ?? (() => {});
+  const lock = lockGeneration(directory);
+  try {
+    step('locked');
+    const log = join(directory, STORE_FILE + '-wal');
+    const bytes = existsSync(log) ? readFileSync(log) : new Uint8Array(0);
+    const reading = readWal(bytes);
+    const pending = readPending(directory);
+    step('header-checked');
+    if (reading.tail === null) return pending;
+    step('tail-found');
+    const { report } = reading.tail;
+    let reports = pending;
+    if (!pending.some((r) => r.identity === report.identity)) {
+      reports = Object.freeze([...pending, report]);
+      writePending(directory, reports, step);
+    }
+    // The report is durable: cut the tail SQLite would drop, so no fragment of it
+    // outlives the next commit to be read as another tear.
+    const fd = openSync(log, 'r+');
+    try {
+      ftruncateSync(fd, reading.committedEnd);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    step('tail-truncated');
+    return reports;
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * Forgets the pending reports whose identities an opening has recorded, once that
+ * opening's commit is durable. Identities not pending are ignored, so a retry after a
+ * kill is harmless.
+ */
+export function forgetRecorded(directory: string, identities: readonly string[], onStep?: StepHook): void {
+  const step = onStep ?? (() => {});
+  const lock = lockGeneration(directory);
+  try {
+    const pending = readPending(directory);
+    const keep = pending.filter((r) => !identities.includes(r.identity));
+    if (keep.length === pending.length) return;
+    if (keep.length === 0) unlinkSync(join(directory, PENDING_FILE));
+    else replaceFile(directory, PENDING_FILE, pendingText(keep), () => {});
+    step('pending-cleared');
+    syncDirectory(directory);
+    step('clear-dir-synced');
+  } finally {
+    lock.release();
+  }
+}
+
+function readPending(directory: string): readonly TailReport[] {
+  const file = join(directory, PENDING_FILE);
+  if (!existsSync(file)) return Object.freeze([]);
+  let parsed: unknown;
+  try {
+    parsed = readJson(readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new LogDamaged(`the pending tail reports are damaged: ${String(error)}`);
+  }
+  const list = (parsed as { reports?: unknown } | null)?.reports;
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length !== 1 || !Array.isArray(list)) {
+    throw new LogDamaged('the pending tail reports are damaged: not a list of reports');
+  }
+  return Object.freeze(
+    list.map((item: unknown) => {
+      const r = item as { identity?: unknown; bytes?: unknown } | null;
+      if (r === null || typeof r !== 'object' || Object.keys(r).length !== 2 || typeof r.identity !== 'string' || r.identity === '' || !Number.isSafeInteger(r.bytes) || (r.bytes as number) < 1) {
+        throw new LogDamaged('the pending tail reports are damaged: a report is malformed');
+      }
+      return Object.freeze({ identity: r.identity, bytes: r.bytes as number });
+    }),
+  );
+}
+
+function pendingText(reports: readonly TailReport[]): string {
+  return canonicalJson({ reports: reports.map((r) => ({ identity: r.identity, bytes: r.bytes })) }) + '\n';
+}
+
+function writePending(directory: string, reports: readonly TailReport[], step: StepHook): void {
+  replaceFile(directory, PENDING_FILE, pendingText(reports), step);
+  step('pending-renamed');
+  syncDirectory(directory);
+  step('pending-dir-synced');
+}
+
+/** Writes `name` whole by a temporary file, fsynced, then renamed over it. */
+function replaceFile(directory: string, name: string, text: string, step: StepHook): void {
+  const temp = join(directory, name + '.tmp');
+  const fd = openSync(temp, 'w');
+  try {
+    const data = Buffer.from(text, 'utf8');
+    let written = 0;
+    while (written < data.length) written += writeSync(fd, data, written, data.length - written);
+    step('pending-temp-written');
+    fsyncSync(fd);
+    step('pending-temp-synced');
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(temp, join(directory, name));
+}
+
+/**
+ * Fsyncs a directory, so a rename or unlink in it is durable. Windows can't open a
+ * directory for fsync from Node; there the step is skipped, as M0.10's generations
+ * skip it (NTFS journals the rename's metadata itself).
+ */
+function syncDirectory(directory: string): void {
+  if (process.platform === 'win32') return;
+  const fd = openSync(directory, 'r');
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
