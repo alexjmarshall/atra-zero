@@ -185,6 +185,108 @@ test('whole frames of a commit that never finished are a tear: SQLite drops them
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a tear ends where an earlier log instance\'s frames begin: they are neither counted nor hashed (M0 round 1, G6)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    const end = await tornInSameLog(dir);
+    const bytes = readFileSync(wal(dir));
+    const frame = 24 + bytes.readUInt32BE(8);
+    ok(bytes.length - end >= 3 * frame, 'the fixture has at least three whole uncommitted frames');
+    // One frame of this log instance, then two whole frames carrying other salts, as a
+    // reused log's leftovers from before its last reset would.
+    const current = bytes.subarray(end, end + frame);
+    const leftover = (i: number): Buffer => {
+      const f = Buffer.from(bytes.subarray(end + i * frame, end + (i + 1) * frame));
+      f.writeUInt32BE((f.readUInt32BE(8) ^ 0x5a5a5a5a) >>> 0, 8);
+      f.writeUInt32BE((f.readUInt32BE(12) ^ 0xa5a5a5a5) >>> 0, 12);
+      return f;
+    };
+    const head = bytes.subarray(0, end);
+    const reused = Buffer.concat([head, current, leftover(1), leftover(2)]);
+    const reading = readWal(reused);
+    strictEqual(reading.committedEnd, end);
+    strictEqual(reading.tail?.offset, end);
+    strictEqual(reading.tail?.report.bytes, frame, 'only the current instance\'s frame is the tear');
+    // Its identity is the identity of that frame alone, as if the leftovers were not there.
+    deepStrictEqual(reading.tail?.report, readWal(Buffer.concat([head, current])).tail?.report);
+
+    // A last fragment too short to carry salts belongs to this instance; a longer one with other salts does not.
+    const short = Buffer.concat([head, current, Buffer.alloc(10, 1)]);
+    strictEqual(readWal(short).tail?.report.bytes, frame + 10);
+    const oldFragment = Buffer.concat([head, current, leftover(1).subarray(0, 100)]);
+    strictEqual(readWal(oldFragment).tail?.report.bytes, frame);
+    const ownFragment = Buffer.concat([head, current, bytes.subarray(end + frame, end + frame + 100)]);
+    strictEqual(readWal(ownFragment).tail?.report.bytes, frame + 100);
+
+    // Inspected, the report names only the tear, and the cut still goes back to the committed end.
+    writeFileSync(wal(dir), reused);
+    deepStrictEqual(inspectGeneration(dir), [reading.tail!.report]);
+    strictEqual(readFileSync(wal(dir)).length, end);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a retry after a kill between the pending list\'s rename and its directory\'s fsync syncs the directory before the cut (M0 round 1, S3)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    const end = await tornInSameLog(dir);
+    const first: InspectorStep[] = [];
+    const killed = new Error('killed after the rename');
+    throws(
+      () => openGeneration(dir, genesis, (step) => {
+        first.push(step);
+        if (step === 'pending-renamed') throw killed;
+      }),
+      (e: unknown) => e === killed,
+    );
+    deepStrictEqual(first, ['locked', 'header-checked', 'tail-found', 'pending-temp-written', 'pending-temp-synced', 'pending-renamed']);
+    ok(existsSync(join(dir, PENDING_FILE)), 'the report is visible to the next opening');
+    ok(readFileSync(wal(dir)).length > end, 'and the tear is still in the log');
+
+    // The next opening finds the report already pending: it makes the directory durable, then cuts.
+    const second: InspectorStep[] = [];
+    const opened = openGeneration(dir, genesis, (step) => second.push(step));
+    try {
+      deepStrictEqual(second, ['locked', 'header-checked', 'tail-found', 'pending-dir-synced', 'tail-truncated']);
+      strictEqual(opened.pending.length, 1);
+      strictEqual(readFileSync(wal(dir)).length, end);
+    } finally { opened.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the store an opening hands the engine reports the pending tails through the port, live (M0 round 1, S5 = G5)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    await tornInSameLog(dir);
+    const opened = openGeneration(dir, genesis);
+    let identity: string;
+    try {
+      strictEqual(opened.pending.length, 1);
+      identity = opened.pending[0]!.identity;
+      deepStrictEqual(await opened.store.tails(), opened.pending, 'at opening');
+      // Not forgotten before the opening's commit is durable: the next opening still sees it.
+    } finally { opened.close(); }
+
+    const retry = openGeneration(dir, genesis);
+    try {
+      deepStrictEqual(await retry.store.tails(), [{ identity, bytes: retry.pending[0]!.bytes }], 'on retry, still pending');
+      retry.forgetRecorded(['unknown']);
+      deepStrictEqual((await retry.store.tails()).map((t) => t.identity), [identity], 'forgetting another identity changes nothing');
+      retry.forgetRecorded([identity]);
+      deepStrictEqual(await retry.store.tails(), [], 'after recording and forgetting');
+      deepStrictEqual(retry.pending.length, 1, 'the opening\'s own list is what it was at opening');
+    } finally { retry.close(); }
+
+    const after = openGeneration(dir, genesis);
+    try { deepStrictEqual(await after.store.tails(), []); }
+    finally { after.close(); }
+
+    // A bare store, opened without the inspector, can observe none.
+    const bare = openNodeStore(db(dir), genesis);
+    try { deepStrictEqual(await bare.tails(), []); }
+    finally { bare.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a log shorter than its header is a tear at offset 0', () => {
   const reading = readWal(new Uint8Array(10).fill(7));
   strictEqual(reading.committedEnd, 0);

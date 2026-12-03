@@ -15,9 +15,10 @@
 //    checksum continues the chain, as SQLite's own recovery reads it. The log's
 //    committed end is the end of the last valid frame that commits.
 // 3. **The tail.** Bytes after the committed end are a tear when they belong to this
-//    log instance: a frame carrying the header's salts, or a fragment too short to be
-//    a frame header. Frames carrying other salts are an earlier log's leftovers,
-//    overwritten from the start when the log was reused, and are not a tear.
+//    log instance: frames carrying the header's salts, and a last fragment too short
+//    to be a frame header. Frames carrying other salts are an earlier log's leftovers,
+//    overwritten from the start when the log was reused, and are not a tear, nor part
+//    of one: a tear ends where they begin.
 // 4. **The pending list.** A tear's report is added to one file of pending reports,
 //    written as a temporary file, fsynced and renamed, with the directory fsynced. It
 //    is a list, because the opening that would record the first tear can itself be
@@ -29,7 +30,8 @@
 //    them stops the next commit, appended at the committed end, from leaving
 //    fragments of the old tear behind it that would read as a new one.
 //
-// The opening records every pending report (A71), and once its commit is durable it
+// The opening records every pending report (A71): the store `openGeneration` opens
+// reports them through the store port's `tails()`. Once its commit is durable it
 // calls `forgetRecorded`, which removes those reports by rename or unlink, with the
 // directory fsynced. A kill anywhere leaves either the report pending or the tear
 // still in the log to be found again with the same identity.
@@ -162,11 +164,19 @@ export function readWal(bytes: Uint8Array): WalReading {
     }
   }
 
+  // The tear is this log instance's bytes after the committed end, and only those: it
+  // runs over whole frames carrying the header's salts, and then over a last
+  // fragment that is too short to carry salts or carries the header's. It stops at the
+  // first frame with other salts, an earlier log's leftover (pin 4: told apart "by
+  // their salts"), so such frames are neither counted in its bytes nor hashed into
+  // its identity.
+  const ours = (at: number): boolean =>
+    length - at < FRAME_HEADER || (view.getUint32(at + 8) === salt1 && view.getUint32(at + 12) === salt2);
   let tail: Tail | null = null;
-  if (committedEnd < length) {
-    const rest = length - committedEnd;
-    const ours = rest < FRAME_HEADER || (view.getUint32(committedEnd + 8) === salt1 && view.getUint32(committedEnd + 12) === salt2);
-    if (ours) tail = tear(bytes, committedEnd, salts);
+  if (committedEnd < length && ours(committedEnd)) {
+    let end = committedEnd;
+    while (end < length && ours(end)) end = Math.min(end + frameSize, length);
+    tail = tear(bytes, committedEnd, salts, end);
   }
   return { pageSize, salts, committedFrames, committedEnd, tail };
 }
@@ -185,8 +195,8 @@ function hex32(n: number): string {
   return n.toString(16).padStart(8, '0');
 }
 
-function tear(bytes: Uint8Array, offset: number, salts: string): Tail {
-  const torn = bytes.subarray(offset);
+function tear(bytes: Uint8Array, offset: number, salts: string, end = bytes.length): Tail {
+  const torn = bytes.subarray(offset, end);
   const digest = toHex(sha256(torn)).slice(0, 16);
   return {
     offset,
@@ -272,6 +282,12 @@ export function inspectHeld(lock: GenerationLock, onStep?: StepHook): readonly T
   if (!pending.some((r) => r.identity === report.identity)) {
     reports = Object.freeze([...pending, report]);
     writePending(directory, reports, step);
+  } else {
+    // A retry after a kill between the list's rename and its directory's fsync finds
+    // the report already visible but its name maybe not yet durable: make it durable
+    // before the tail, the other evidence of the tear, is cut away.
+    syncDirectory(directory);
+    step('pending-dir-synced');
   }
   // The report is durable: cut the tail SQLite would drop, so no fragment of it
   // outlives the next commit to be read as another tear.
@@ -321,6 +337,7 @@ function mustHold(lock: GenerationLock): void {
 
 /** A generation opened under its lock: the store, the reports pending at its opening, and the lock. */
 export interface OpenedGeneration {
+  /** The store, whose `tails()` gives the reports still pending: `pending`, less those forgotten since. */
   readonly store: NodeStore;
   /** Every pending report, oldest first, for the opening to record in its `tails` (A71). */
   readonly pending: readonly TailReport[];
@@ -340,9 +357,13 @@ export function openGeneration(directory: string, genesis: string, onStep?: Step
   const lock = lockGeneration(directory);
   let store: NodeStore;
   let pending: readonly TailReport[];
+  // The live pending list the store's `tails()` reads through the port: the opening's
+  // reports, less each one forgotten under this lock.
+  let live: readonly TailReport[] = Object.freeze([]);
   try {
     pending = inspectHeld(lock, onStep);
-    store = NodeStore.open(join(directory, STORE_FILE), genesis);
+    live = pending;
+    store = NodeStore.open(join(directory, STORE_FILE), genesis, () => live);
   } catch (error) {
     lock.release();
     throw error;
@@ -352,6 +373,7 @@ export function openGeneration(directory: string, genesis: string, onStep?: Step
     pending,
     forgetRecorded(identities: readonly string[], step?: StepHook): void {
       forgetHeld(lock, identities, step);
+      live = Object.freeze(live.filter((r) => !identities.includes(r.identity)));
     },
     close(): void {
       try {
