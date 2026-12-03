@@ -173,6 +173,25 @@ test('no caller code runs inside the write: the plan is read whole before the tr
   store.close();
 }));
 
+test('a plan whose getter commits another is refused as stale, and only the inner plan is kept (M0.F1.1 round 1)', withDir(async (dir) => {
+  const store = openNodeStore(join(dir, 'store.sqlite'), genesis);
+  let inner: Promise<unknown> | undefined;
+  const outer = {
+    commit: 1,
+    get row() {
+      inner ??= store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+      return { text: '{"outer":true}' };
+    },
+    entries: [entry(1)],
+    records: [],
+  } as CommitPlan;
+  await rejects(store.commit(outer), PlanRefused);
+  await inner;
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  deepStrictEqual(await store.commits(1, 1), [{ commit: 1, row: row(1), entries: [entry(1)], records: [] }]);
+  store.close();
+}));
+
 test('a range read over a missing commit row fails closed as damage, never a raw error or a gapped list (M0 round 1, G1)', withDir(async (dir) => {
   const file = join(dir, 'store.sqlite');
   const store = openNodeStore(file, genesis);

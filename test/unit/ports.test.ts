@@ -109,6 +109,25 @@ test('a plan is taken whole at the call: write, await, write leaves nothing writ
   deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
 });
 
+test('a plan whose getter commits another is refused as stale: the head is read after the copy (M0.F1.1 round 1)', async () => {
+  const store = new MemoryStore(genesis);
+  let inner: Promise<unknown> | undefined;
+  const outer = {
+    commit: 1,
+    get row() {
+      // Caller code run while the store copies the plan: it commits first.
+      inner ??= store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [] });
+      return { text: '{"outer":true}' };
+    },
+    entries: [entry(1)],
+    records: [],
+  } as CommitPlan;
+  await rejects(store.commit(outer), PlanRefused);
+  await inner;
+  deepStrictEqual(await store.head(), { commit: 1, seq: 1 });
+  deepStrictEqual(await store.commits(1, 1), [{ commit: 1, row: row(1), entries: [entry(1)], records: [] }]);
+});
+
 test('the fake clock moves only when told, back as well as forward', () => {
   const clock = new FakeClock(1_000);
   strictEqual(clock.now(), 1_000);

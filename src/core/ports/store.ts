@@ -173,14 +173,3 @@ export function checkNumbering(stored: StoredCommit, head: Head): void {
     if (e.seq !== head.seq + 1 + i) throw new PlanRefused(`entry ${e.seq} in commit ${stored.commit} should be ${head.seq + 1 + i}`);
   });
 }
-
-/**
- * Takes a plan whole and checks it against the head: `snapshotPlan`, then
- * `checkNumbering`. For an adapter with no transaction to keep caller code out of
- * (the memory store); an adapter with one snapshots before it and checks numbering inside.
- */
-export function checkPlan(plan: CommitPlan, head: Head): StoredCommit {
-  const stored = snapshotPlan(plan);
-  checkNumbering(stored, head);
-  return stored;
-}
