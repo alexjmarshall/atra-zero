@@ -18,18 +18,30 @@
 //   fails the run as inconclusive. An outcome the *engine* can't know (A72) is a kill with
 //   the commit in the store, `present` or not.
 //
-// M1.22o adds the scripted parties, barriers, restarts and checkpoints. They name their own
-// boundaries (`party`, `copy`, `opening`) through `boundary`. A narrator's seed is M2's.
+// Part 2 adds:
+//
+// - **Parties** (`harness-parties.ts` has the scripted ones). Each is a process with a device.
+//   Killed, it keeps what its device holds, and starts again when next something reaches it.
+//   The preparer has one process a run, which the supervisor starts and stops.
+// - **The relay** stands between the tables and the engine, and holds nothing durable.
+// - **Barriers** hold the requests of the senders they name until each has sent one, then
+//   let them reach the engine together, in the order the schedule gives. Time stands still.
+// - **Restarts.** A kill that says how long the engine is down starts the next one by itself.
+// - **Checkpoints** (`harness-runs.ts` says when one is trusted), taken only where nothing is
+//   on its way. An engine can't be given back its memory, so one that needs it, or writes
+//   when it starts, has none that can be trusted.
+//
+// Copies and openings name their own boundaries through `boundary`.
 //
 // **Not decided here:** Part 8 lists a status question's delivery as a boundary, but
 // `crash:fault` has no name for that message. It is recorded by the text's name, and no
 // fault record can be placed there until the designer rules.
-import { canonicalJson } from '../../src/core/canonical.ts';
+import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Clock, WakeUps } from '../../src/core/ports/clock.ts';
 import type { Randomness } from '../../src/core/ports/randomness.ts';
 import { snapshotPlan, WriteFailed, type Head, type Store, type StoredCommit } from '../../src/core/ports/store.ts';
 import type { Run, Supervisor, SupervisorReport } from '../../src/core/ports/supervisor.ts';
-import { checkSender, type Answer, type Arrival, type Sender, type Stream, type Transport, type TransportHandler } from '../../src/core/ports/transport.ts';
+import { checkSender, sameSender, senderKey, type Answer, type Arrival, type Sender, type Stream, type Transport, type TransportHandler } from '../../src/core/ports/transport.ts';
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 
@@ -39,6 +51,10 @@ export type Input = { readonly at: number } & (
   | { readonly kind: 'connection'; readonly sender: Sender }
   | { readonly kind: 'report'; readonly report: SupervisorReport }
   | { readonly kind: 'clock step'; readonly by: number }
+  /** What a party does, in its own terms. */
+  | { readonly kind: 'party'; readonly party: string; readonly act: Json }
+  /** The next request of each of these senders is held, then all are released in this order. */
+  | { readonly kind: 'barrier'; readonly order: readonly Sender[] }
 );
 
 export type Tie = 'store' | 'time' | 'input';
@@ -46,7 +62,7 @@ export type Tie = 'store' | 'time' | 'input';
 export interface Schedule {
   /** Operational time when the run begins. */
   readonly start: number;
-  /** The run ends this many milliseconds after it begins. */
+  /** The run ends this many milliseconds after it begins, and as much later as the engine was down. */
   readonly until: number;
   /** The seed of the engine's random bytes, in decimal. */
   readonly seed: string;
@@ -58,6 +74,8 @@ export interface Schedule {
   readonly inputs: readonly Input[];
   /** In the order they happen. */
   readonly faults: readonly Fault[];
+  /** What a party's script says, by the party's name. */
+  readonly scripts?: { readonly [party: string]: Json };
 }
 
 export interface Boundary {
@@ -69,11 +87,19 @@ export interface Boundary {
 }
 
 /**
- * What happens at a boundary. `write failed` is for a commit in the store, `lost` for
- * a message sent, and `party killed` for killing a scripted party without killing the engine.
- * `present` says whether the commits in the store reach durable media.
+ * What happens at a boundary. `write failed` is for a commit in the store, `lost` for a
+ * message sent, and `party killed` for a party's own boundary. `present` says whether the
+ * commits in the store reach durable media. With `down`, another engine starts that many
+ * milliseconds later, its clock stepped by `step` meanwhile; without it, the run ends.
  */
-export type Verdict = 'go' | 'write failed' | 'lost' | 'party killed' | { readonly killed: true; readonly present: boolean };
+export type Verdict = 'go' | 'write failed' | 'lost' | 'party killed' | Killed;
+
+export interface Killed {
+  readonly killed: true;
+  readonly present: boolean;
+  readonly down?: number;
+  readonly step?: number;
+}
 
 export interface Fault {
   readonly boundary: Boundary;
@@ -102,21 +128,60 @@ export interface Ports {
   readonly randomness: Randomness;
 }
 
-/** The harness's own state at a checkpoint (Part 8, section 13). */
-export interface HarnessSnapshot {
-  readonly schedule: Schedule;
+/** A party outside the engine, which the schedule's inputs name by its place in `parties`. */
+export interface Party {
+  readonly party: 'table' | 'steward' | 'narrator' | 'preparer';
+  readonly sender: Sender;
+  readonly start: (desk: Desk) => Process;
+}
+
+/** A party's running process. What it holds in memory is lost when it is killed. */
+export interface Process {
+  act?(act: Json): Promise<void>;
+  /** A push, a notice or a preparer's request. */
+  receive?(message: string, body: string): Promise<void>;
+}
+
+/** What a party's process has. A killed process's calls never return. */
+export interface Desk {
+  readonly sender: Sender;
+  readonly script: Json;
+  /** The preparer's: the run its process is for. */
+  readonly run: Run | null;
+  /** What the device holds; null at first. */
+  saved(): Json;
+  /** Makes this what the device holds, then reaches the moment. */
+  save(state: Json, moment: string): Promise<void>;
+  reached(moment: string): Promise<void>;
+  /** Sends, and gives the answer. One lost either way never comes. */
+  send(arrival: Arrival, moment?: string): Promise<Answer>;
+  /** Tells the engine this party has connected. */
+  connect(): void;
+  wait(ms: number): Promise<void>;
+}
+
+interface Working {
+  readonly name: string;
+  readonly party: Party;
+  readonly run: Run | null;
+  alive: boolean;
+  process: Process;
+}
+
+/** A run stopped where nothing is on its way, as data. */
+export interface Checkpoint {
+  /** How many boundaries the run had reached. */
+  readonly boundaries: number;
   readonly elapsed: number;
   readonly stepped: number;
   readonly input: number;
   readonly commits: number;
-  readonly lastDue: number;
-  readonly boundaries: number;
   readonly lives: number;
-  readonly randomCalls: readonly number[];
-  readonly faults: readonly Fault[];
-  readonly events: readonly Observed[];
-  readonly alive: boolean;
   readonly wakeAt: number | null;
+  readonly random: readonly number[];
+  readonly devices: readonly (readonly [string, string])[];
+  readonly events: readonly Observed[];
+  readonly store: readonly StoredCommit[];
 }
 
 /** One engine process: what it has registered, and what the store hasn't yet reported to it. */
@@ -129,6 +194,8 @@ interface Life {
   readonly writes: { readonly due: number; readonly finish: () => Promise<void>; readonly plan: StoredCommit }[];
 }
 
+const soonest = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined ? b : b === undefined ? a : Math.min(a, b));
+
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
 export class Harness {
@@ -140,14 +207,14 @@ export class Harness {
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
   readonly #faults: Fault[] = [];
+  /** For what no party here sends. Each party's process has its own connection. */
   readonly #transport = new FakeTransport();
+  readonly #engines: TransportHandler;
   readonly #randomness: Randomness;
-  readonly #randomCalls: number[] = [];
-  readonly #listeners = new Set<(event: Observed) => void>();
   #life: Life | null = null;
   /** The living engine's handler, once it listens. */
   #listening: TransportHandler | null = null;
-  /** Releases each arrival held until an engine listens, in order. */
+  /** Releases each arrival and connection held until an engine listens, in order. */
   readonly #held: (() => void)[] = [];
   #lives = 0;
   #boundaries = 0;
@@ -156,7 +223,22 @@ export class Harness {
   #stepped = 0;
   #input = 0;
   #lastDue = 0;
-  #restoredWakeAt: number | null = null;
+  #until: number;
+  readonly #parties: { readonly [name: string]: Party };
+  readonly #working: Working[] = [];
+  /** What each party's device holds, in canonical form. */
+  readonly #devices = new Map<string, string>();
+  /** Changes when the relay is killed, and what it was carrying is lost. */
+  #relay = 1;
+  /** What parties wait for, in order of time. */
+  readonly #later: { readonly due: number; readonly happen: () => void }[] = [];
+  #barrier: { readonly order: readonly string[]; readonly held: ((() => void) | undefined)[] } | null = null;
+  #restart: Killed | null = null;
+  #resumed: Checkpoint | null;
+  /** Arrivals not yet answered. */
+  #open = 0;
+  /** How many bytes the engine has asked for, each time. */
+  readonly #random: number[] = [];
   #failure: { readonly error: unknown } | null = null;
 
   constructor(of: {
@@ -167,8 +249,9 @@ export class Harness {
     readonly engine: (ports: Ports) => void | Promise<void>;
     /** Asked at each boundary where the schedule has no fault. */
     readonly decide?: (boundary: Boundary) => Verdict;
-    /** Restores the harness from a captured checkpoint. */
-    readonly from?: HarnessSnapshot;
+    readonly parties?: { readonly [name: string]: Party };
+    /** Goes on from here. The store must hold what the checkpoint's did. */
+    readonly from?: Checkpoint;
   }) {
     this.#schedule = JSON.parse(canonicalJson(of.schedule)) as Schedule; // what runs is what is recorded
     const { inputs, ties, latency, until } = this.#schedule;
@@ -179,34 +262,28 @@ export class Harness {
     this.#engine = of.engine;
     this.#decide = of.decide ?? (() => 'go');
     this.#randomness = new SeededRandomness(BigInt(this.#schedule.seed));
-    if (of.from !== undefined) {
-      const snap = structuredClone(of.from);
-      this.#elapsed = snap.elapsed;
-      this.#stepped = snap.stepped;
-      this.#input = snap.input;
-      this.#commits = snap.commits;
-      this.#lastDue = snap.lastDue;
-      this.#boundaries = snap.boundaries;
-      this.#lives = snap.lives;
-      this.#restoredWakeAt = snap.wakeAt;
-      this.#faults.push(...snap.faults);
-      this.events.push(...snap.events);
-      for (const n of snap.randomCalls) {
-        this.#randomness.bytes(n);
-        this.#randomCalls.push(n);
-      }
+    this.#until = until;
+    this.#parties = of.parties ?? {};
+    this.#resumed = of.from === undefined ? null : structuredClone(of.from);
+    if (this.#resumed !== null) {
+      const { boundaries, elapsed, stepped, input, commits, lives, random, devices, events } = this.#resumed;
+      [this.#boundaries, this.#elapsed, this.#stepped, this.#input, this.#commits, this.#lives] = [boundaries, elapsed, stepped, input, commits, lives];
+      for (const n of random) this.#bytes(n);
+      for (const [name, held] of devices) this.#devices.set(name, held);
+      this.events.push(...events);
     }
     // One handler for every engine, so what the transport holds outlives the one it was sent to.
-    this.#transport.serve({
+    this.#engines = {
       connected: (sender) => {
-        if (this.#listening === null) throw new Error('no engine is listening');
-        this.#listening.connected(sender);
+        const tell = (): void => void (this.#listening === null ? this.#held.push(tell) : this.#listening.connected(sender));
+        tell();
       },
       arrive: async (arrival) => {
         while (this.#listening === null) await new Promise<void>((resolve) => this.#held.push(resolve));
         return this.#listening.arrive(arrival);
       },
-    });
+    };
+    this.#transport.serve(this.#engines);
   }
 
   /** The schedule in canonical form, with each fault that has happened. */
@@ -231,82 +308,71 @@ export class Harness {
   /** Starts an engine, and lets it do all it can. */
   async start(): Promise<void> {
     if (this.#life !== null) throw new Error('an engine is running');
-    const life: Life = { number: ++this.#lives, alive: true, wakeAt: null, wake: () => undefined, report: () => undefined, writes: [] };
+    const resumed = this.#resumed;
+    this.#resumed = this.#restart = null;
+    const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: () => undefined, writes: [] };
     this.#life = life;
     this.#watch(life, (async () => this.#engine(this.#ports(life)))());
     await this.#settle();
   }
 
-  /** Resumes the same engine life from a restored checkpoint without incrementing the life counter. */
-  async resumeFromCheckpoint(): Promise<void> {
-    if (this.#life !== null) throw new Error('an engine is running');
-    if (this.#lives < 1) throw new Error('checkpoint has no started engine life');
-    const life: Life = { number: this.#lives, alive: true, wakeAt: this.#restoredWakeAt, wake: () => undefined, report: () => undefined, writes: [] };
-    this.#restoredWakeAt = null;
-    this.#life = life;
-    this.#watch(life, (async () => this.#engine(this.#ports(life)))());
-    await this.#settle();
+  /**
+   * Starts an engine if none runs, and plays the schedule until it ends or the engine is
+   * killed for good. `between` is called after each event, once all it causes has happened.
+   */
+  async run(between?: () => Promise<void>): Promise<void> {
+    if (this.#life === null && this.#restart === null) await this.start();
+    for (;;) {
+      if (this.#life !== null) {
+        if (!(await this.#step())) return;
+        await this.#settle();
+      } else {
+        if (this.#restart === null) return;
+        const { down = 0, step = 0 } = this.#restart;
+        this.#elapsed += down;
+        this.#until += down;
+        this.#stepped += step;
+        await this.start();
+      }
+      await between?.();
+    }
   }
 
-  /** Restarts a killed engine after optional operational downtime and clock step (Part 8, section 13). */
-  async restart(of: { readonly downMs?: number; readonly stepMs?: number } = {}): Promise<void> {
-    if (this.#life !== null) throw new Error('an engine is running');
-    const downMs = of.downMs ?? 0;
-    const stepMs = of.stepMs ?? 0;
-    if (!Number.isSafeInteger(downMs) || downMs < 0) throw new RangeError(`invalid downtime: ${downMs}`);
-    if (!Number.isSafeInteger(stepMs)) throw new RangeError(`invalid clock step: ${stepMs}`);
-    this.#elapsed += downMs;
-    this.#stepped += stepMs;
-    await this.start();
+  /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
+  arrive(arrival: Arrival, by: FakeTransport = this.#transport): Promise<Answer> {
+    this.#open++;
+    const go = (): Promise<Answer> => by.arrive(arrival);
+    const answer = (arrival.kind === 'request' ? this.#stage(senderKey(arrival.sender), go) : null) ?? go();
+    const closed = (): void => void this.#open--;
+    void answer.then(closed, closed);
+    return answer;
   }
 
-  /** Advances one scheduled event and settles; returns false when no step remains or the engine is dead. */
-  async step(): Promise<boolean> {
-    if (this.#life === null) return false;
-    const moved = await this.#step();
-    if (moved) await this.#settle();
-    return moved;
+  /** What each party's device holds. */
+  get devices(): { readonly [name: string]: Json } {
+    return Object.fromEntries([...this.#devices].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, held]) => [name, JSON.parse(held) as Json]));
   }
 
-  /** Captures the harness's state for a checkpoint (Part 8, section 13). */
-  snapshot(): HarnessSnapshot {
+  /** The run as it stands, or null if anything is on its way or a fault has happened. */
+  async checkpoint(): Promise<Checkpoint | null> {
+    const life = this.#life;
+    const still = life !== null && life.writes.length + this.#open + this.#later.length + this.#held.length + this.#faults.length === 0;
+    // A preparer's process can't be given back its memory.
+    if (!still || this.#barrier !== null || this.#working.some((w) => w.run !== null)) return null;
+    const { commit } = await this.#store.head();
     return structuredClone({
-      schedule: this.#schedule,
+      boundaries: this.#boundaries,
       elapsed: this.#elapsed,
       stepped: this.#stepped,
       input: this.#input,
       commits: this.#commits,
-      lastDue: this.#lastDue,
-      boundaries: this.#boundaries,
       lives: this.#lives,
-      randomCalls: this.#randomCalls,
-      faults: this.#faults,
+      wakeAt: life.wakeAt,
+      random: this.#random,
+      devices: [...this.#devices],
       events: this.events,
-      alive: this.#life !== null,
-      wakeAt: this.#life?.wakeAt ?? null,
+      store: commit === 0 ? [] : await this.#store.commits(1, commit),
     });
-  }
-
-  /** Subscribes to observed events as they are recorded. Returns an unsubscribe function. */
-  onObserved(listener: (event: Observed) => void): () => void {
-    this.#listeners.add(listener);
-    return () => void this.#listeners.delete(listener);
-  }
-
-  /** Notifies the listening engine that a party connected or reconnected. */
-  connect(sender: Sender): void {
-    this.#transport.connect(sender);
-  }
-
-  /** Starts an engine if none runs, and plays the schedule until it ends or the engine is killed. */
-  async run(): Promise<void> {
-    if (this.#life === null) await this.start();
-    while (this.#life !== null && (await this.#step())) await this.#settle();
-  }
-
-  /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
-  arrive(arrival: Arrival): Promise<Answer> {
-    return this.#transport.arrive(arrival);
   }
 
   /** Records a boundary a party, a copy or an opening reaches, and gives what happens there. */
@@ -317,10 +383,10 @@ export class Harness {
     if (fault !== undefined && canonicalJson(fault.boundary) !== canonicalJson(boundary)) this.#refuse(`boundary ${boundary.ordinal} isn't the one the schedule faults`);
     const verdict = fault?.verdict ?? this.#decide(boundary);
     if (verdict === 'write failed' && boundary.moment !== 'in the store') this.#refuse(`no write to fail at boundary ${boundary.ordinal}`);
-    if (verdict === 'lost' && boundary.moment !== 'sent' && boundary.class !== 'party') this.#refuse(`no message to lose at boundary ${boundary.ordinal}`);
+    if (verdict === 'lost' && !['sent', 'outbox sent', 'submission sent', 'seed asked'].includes(boundary.moment)) this.#refuse(`no message to lose at boundary ${boundary.ordinal}`);
     if (verdict === 'party killed' && boundary.class !== 'party') this.#refuse(`no party to kill at boundary ${boundary.ordinal}`);
     if (verdict !== 'go') this.#faults.push({ boundary, verdict });
-    if (typeof verdict === 'object') this.#kill(verdict.present);
+    if (typeof verdict === 'object') this.#kill(verdict);
     return verdict;
   }
 
@@ -332,19 +398,21 @@ export class Harness {
   }
 
   #observe(what: Observed extends infer O ? (O extends Observed ? Omit<O, 'at' | 'engine'> : never) : never): void {
-    const event = { at: this.now, engine: this.#lives, ...what } as Observed;
-    this.events.push(event);
-    for (const listener of this.#listeners) listener(event);
+    this.events.push({ at: this.now, engine: this.#lives, ...what } as Observed);
   }
 
-  #kill(present: boolean): void {
+  #kill(killed: Killed): void {
     const life = this.#life;
     if (life === null) return;
     life.alive = false;
     this.#life = null;
     this.#listening = null;
+    this.#lastDue = 0;
+    if (killed.down !== undefined) this.#restart = killed;
+    // A preparer's process exits when its supervisor's engine does.
+    for (const working of [...this.#working]) if (working.run !== null) this.#end(working);
     // Whole commits, in order (S2, S3). The store is told before anything else can happen.
-    if (present) for (const write of life.writes) this.#watch(null, this.#write(write.plan));
+    if (killed.present) for (const write of life.writes) this.#watch(null, this.#write(write.plan));
     life.writes.length = 0;
   }
 
@@ -380,16 +448,32 @@ export class Harness {
     const due: Record<Tie, number | undefined> = {
       store: life.writes[0]?.due,
       time: life.wakeAt === null ? undefined : Math.max(this.#elapsed, life.wakeAt - this.#schedule.start - this.#stepped),
-      input: this.#schedule.inputs[this.#input]?.at,
+      input: soonest(this.#schedule.inputs[this.#input]?.at, this.#later[0]?.due),
     };
     let next: Tie | null = null;
     for (const tie of this.#schedule.ties) {
-      if (due[tie] !== undefined && due[tie] <= this.#schedule.until && (next === null || due[tie] < due[next]!)) next = tie;
+      if (due[tie] !== undefined && due[tie] <= this.#until && (next === null || due[tie] < due[next]!)) next = tie;
+    }
+    if (this.#barrier !== null && (next === null || due[next]! > this.#elapsed)) {
+      // A write may be all a sender waits for, and it finishes while time stands still.
+      if (life.writes.length > 0) {
+        await life.writes[0]!.finish();
+        return true;
+      }
+      // Some sender will never send, and time can't pass until the rest are let go.
+      if (this.#faults.length === 0) this.#refuse('a barrier was not reached by every sender it names');
+      this.#release();
+      return true;
     }
     if (next === null) return false;
     this.#elapsed = Math.max(this.#elapsed, due[next]!);
     if (next === 'store') await life.writes[0]!.finish();
-    else if (next === 'input') this.#give(life, this.#schedule.inputs[this.#input++]!);
+    else if (next === 'input') {
+      // The schedule's inputs come first at one instant.
+      const input = this.#schedule.inputs[this.#input];
+      if (input !== undefined && input.at === due.input) this.#give(life, this.#schedule.inputs[this.#input++]!);
+      else this.#later.shift()!.happen();
+    }
     else {
       life.wakeAt = null;
       this.boundary({ class: 'time', moment: 'deadline' });
@@ -402,24 +486,140 @@ export class Harness {
     if (input.kind === 'clock step') this.#stepped += input.by;
     else if (input.kind === 'connection') this.#transport.connect(input.sender);
     else if (input.kind === 'arrival') this.#watch(life, this.arrive(input.arrival));
-    else {
-      this.#observe({ kind: 'report', report: input.report });
-      this.boundary({ class: 'supervisor', moment: input.report.kind === 'exited' ? 'exited' : 'disconnected' });
-      if (life.alive) life.report(input.report);
+    else if (input.kind === 'report') this.#report(life, input.report);
+    else if (input.kind === 'barrier') {
+      if (this.#barrier !== null) this.#refuse('one barrier at a time');
+      this.#barrier = { order: input.order.map(senderKey), held: input.order.map(() => undefined) };
+    } else {
+      const party = this.#parties[input.party];
+      if (party === undefined || party.party === 'preparer') return this.#refuse(`no party to act: ${input.party}`);
+      const { process } = this.#process(input.party, party);
+      this.#watch(null, (async () => process.act?.(input.act))());
     }
+  }
+
+  #report(life: Life, report: SupervisorReport): void {
+    this.#observe({ kind: 'report', report });
+    this.boundary({ class: 'supervisor', moment: report.kind === 'exited' ? 'exited' : 'disconnected' });
+    if (life.alive) life.report(report);
+  }
+
+  /** Holds a request at the barrier, if it is waiting for one from this sender. */
+  #stage(sender: string, go: () => Promise<Answer>): Promise<Answer> | null {
+    const barrier = this.#barrier;
+    const place = barrier === null ? -1 : barrier.order.findIndex((key, i) => key === sender && barrier.held[i] === undefined);
+    if (barrier === null || place === -1) return null;
+    const answer = new Promise<Answer>((resolve) => (barrier.held[place] = () => resolve(go())));
+    if (!barrier.held.includes(undefined)) this.#release();
+    return answer;
+  }
+
+  #release(): void {
+    const { held } = this.#barrier!;
+    this.#barrier = null;
+    for (const release of held) release?.();
+  }
+
+  #happen(ms: number, happen: () => void): void {
+    const due = this.#elapsed + ms;
+    const after = this.#later.findIndex((l) => l.due > due);
+    this.#later.splice(after === -1 ? this.#later.length : after, 0, { due, happen });
+  }
+
+  /** A party's process, started if it isn't running. */
+  #process(name: string, party: Party): Working {
+    return this.#working.find((w) => w.name === name) ?? this.#begin(name, party, null);
+  }
+
+  #begin(name: string, party: Party, run: Run | null): Working {
+    const working: Working = { name, party, run, alive: true, process: {} };
+    this.#working.push(working);
+    working.process = party.start(this.#desk(working));
+    return working;
+  }
+
+  #end(working: Working): void {
+    working.alive = false;
+    this.#working.splice(this.#working.indexOf(working), 1);
+  }
+
+  /** Gives what the engine sent to the party it was for. */
+  #deliver(to: Sender, message: string, body: string): void {
+    for (const [name, party] of Object.entries(this.#parties)) {
+      if (!sameSender(party.sender, to)) continue;
+      const reached = party.party === 'preparer' ? this.#working.filter((w) => w.name === name) : [this.#process(name, party)];
+      // The engine has gone on before any party can act on it.
+      for (const working of reached) this.#watch(null, Promise.resolve().then(() => (working.alive ? working.process.receive?.(message, body) : undefined)));
+    }
+  }
+
+  /** Whether a party goes on past its moment, and its message with it. */
+  #reach(working: Working, moment: string): boolean {
+    if (!working.alive) return false;
+    const verdict = this.boundary({ class: 'party', party: working.party.party, moment });
+    if (verdict !== 'party killed') return verdict !== 'lost' && working.alive; // a preparer ends with its engine
+    const life = this.#life;
+    const { run } = working;
+    this.#end(working);
+    if (run !== null && life !== null) this.#happen(0, () => life.alive && this.#report(life, { kind: 'exited', run }));
+    return false;
+  }
+
+  /** The same for the relay, which holds nothing to start again from. */
+  #relays(moment: string): boolean {
+    const verdict = this.boundary({ class: 'party', party: 'relay', moment });
+    if (verdict === 'party killed') this.#relay++;
+    return verdict !== 'party killed' && verdict !== 'lost';
+  }
+
+  #desk(working: Working): Desk {
+    const { name, party } = working;
+    const connection = new FakeTransport();
+    connection.serve(this.#engines);
+    const sending = async (arrival: Arrival, moment?: string): Promise<Answer> => {
+      const relayed = party.sender.party === 'relay';
+      if (!working.alive) return never();
+      if (moment !== undefined && !(this.#reach(working, moment) && (!relayed || this.#relays(moment)))) return never();
+      const relay = this.#relay;
+      const answer = await this.arrive(arrival, connection);
+      if (relayed && relay !== this.#relay) return never();
+      if (answer.kind === 'reply') {
+        if (relayed && !this.#relays('answer received')) return never();
+        if (!this.#reach(working, 'answer received')) return never();
+      }
+      return working.alive ? answer : never();
+    };
+    return {
+      sender: party.sender,
+      script: this.#schedule.scripts?.[name] ?? null,
+      run: working.run,
+      saved: () => JSON.parse(this.#devices.get(name) ?? 'null') as Json,
+      save: async (state, moment) => {
+        if (!working.alive) return never();
+        this.#devices.set(name, canonicalJson(state));
+        if (!this.#reach(working, moment)) return never();
+      },
+      reached: async (moment) => (this.#reach(working, moment) ? undefined : never()),
+      send: (arrival, moment) => {
+        const answer = sending(arrival, moment);
+        this.#watch(null, answer);
+        return answer.catch(() => never());
+      },
+      connect: () => void (working.alive && connection.connect(party.sender)),
+      wait: (ms) => new Promise((resolve) => this.#happen(ms, () => working.alive && resolve())),
+    };
+  }
+
+  #bytes(n: number): Uint8Array {
+    this.#random.push(n);
+    return this.#randomness.bytes(n);
   }
 
   #ports(life: Life): Ports {
     const living = <T>(work: () => Promise<T>): Promise<T> => (life.alive ? work().then((value) => (life.alive ? value : never<T>())) : never<T>());
     const store = this.#store;
     return {
-      randomness: {
-        bytes: (n) => {
-          if (!life.alive) return new Uint8Array(n);
-          this.#randomCalls.push(n);
-          return this.#randomness.bytes(n);
-        },
-      },
+      randomness: { bytes: (n) => (life.alive ? this.#bytes(n) : new Uint8Array(n)) },
       store: {
         genesis: () => living(() => store.genesis()),
         head: () => living(() => store.head()),
@@ -434,8 +634,16 @@ export class Harness {
         onWake: (listener) => void (life.wake = listener),
       },
       supervisor: {
-        start: (run) => life.alive && this.#observe({ kind: 'run', run, change: 'start' }),
-        stop: (run) => life.alive && this.#observe({ kind: 'run', run, change: 'stop' }),
+        start: (run) => {
+          if (!life.alive) return;
+          this.#observe({ kind: 'run', run, change: 'start' });
+          for (const [name, party] of Object.entries(this.#parties)) if (party.party === 'preparer') this.#begin(name, party, structuredClone(run));
+        },
+        stop: (run) => {
+          if (!life.alive) return;
+          this.#observe({ kind: 'run', run, change: 'stop' });
+          for (const working of [...this.#working]) if (working.run !== null && canonicalJson(working.run) === canonicalJson(run)) this.#end(working);
+        },
         onReport: (listener) => void (life.report = listener),
       },
       transport: {
@@ -488,6 +696,7 @@ export class Harness {
     // Once the transport has it, a kill of the engine no longer stops it.
     const received = this.boundary({ class: 'send', moment: 'sent', message }) !== 'lost';
     this.#observe({ kind: received ? 'delivery' : 'lost', to, message, ...(token === undefined ? {} : { token }), body });
+    if (received && typeof body === 'string') this.#deliver(to, message, body);
     return received;
   }
 

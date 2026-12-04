@@ -1,453 +1,256 @@
-// The conformance harness, part 2 controls (M1.22o; Part 7, section 5; Part 8, sections 12 and 13):
-// scripted relay, narrator, preparer, steward and tables; barriers staging two requests in each
-// order; restarts with downtime and clock steps; lost replies, failed writes and kills at any
-// boundary; and checkpoints trusted only once a fault-free resume equals the uninterrupted run.
-import { deepStrictEqual, notDeepStrictEqual, ok, strictEqual } from 'node:assert';
+// The controls of the conformance harness's second part (M1.22o): parties, barriers, restarts
+// and checkpoints, on a made-up engine that is right and on broken ones.
+import { deepStrictEqual, notDeepStrictEqual, ok, rejects, strictEqual } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { canonicalJson } from '../../src/core/canonical.ts';
+import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { WriteFailed } from '../../src/core/ports/store.ts';
+import { confirmsExit, type Run } from '../../src/core/ports/supervisor.ts';
 import type { Answer, Arrival, Sender } from '../../src/core/ports/transport.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { Harness, type Boundary, type Input, type Ports, type Schedule, type Verdict } from '../support/harness.ts';
-import {
-  RequestBarrier,
-  ScriptedNarrator,
-  ScriptedPreparer,
-  ScriptedRelay,
-  ScriptedSteward,
-  pairOrders,
-  restoreStore,
-  runFaultWithCheckpoint,
-  runWithFault,
-  snapshotStore,
-  stagePair,
-  verifyCheckpoint,
-  type Checkpoint,
-  type FaultRecord,
-  type RunComparison,
-} from '../support/harness-parties.ts';
+import type { Boundary, Fault, Input, Party, Ports, Schedule } from '../support/harness.ts';
+import { narrator, outbox, preparer, submissionToken, type Item, type Scripted, type SenderAct } from '../support/harness-parties.ts';
+import { faulted, faultOf, orders, play, rehearse, resumes, trace, type FaultRecord, type Outcome, type Scenario } from '../support/harness-runs.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const campaign = 'p05';
-const lienhart: Sender = { party: 'relay', campaign, player: 'lienhart' };
-const stewardSender: Sender = { party: 'steward', campaign };
-const preparerSender: Sender = { party: 'preparer', campaign };
+const senders = {
+  alex: { party: 'relay', campaign, player: 'alex' },
+  bea: { party: 'relay', campaign, player: 'bea' },
+  steward: { party: 'steward', campaign },
+  narrator: { party: 'narrator', campaign },
+  preparer: { party: 'preparer', campaign },
+} as const satisfies Record<string, Sender>;
+const parties: Record<string, Party> = {
+  alex: outbox('table', senders.alex),
+  bea: outbox('table', senders.bea),
+  steward: outbox('steward', senders.steward),
+  narrator: narrator(senders.narrator),
+  preparer: preparer(senders.preparer),
+};
+const key = '["finding",1]';
 
-/** Store-backed test engine: writes each request once, answers resends from the store, serves catch-ups and notices. */
-function makeEngine(opts: { readonly volatileCounter?: boolean; readonly sendPreparerRequestOnConnect?: boolean } = {}): (ports: Ports) => void {
-  return (ports: Ports) => {
-    const { store, clock, transport, randomness } = ports;
+interface Held {
+  readonly kind: 'receipt' | 'run' | 'failed';
+  readonly token?: string;
+  readonly operation?: string;
+  readonly answer?: string;
+}
+
+/**
+ * Writes each request once with its receipt, and answers from the store. Once the steward
+ * releases the finding, runs the preparer until it submits one or has failed twice.
+ */
+function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening'): (ports: Ports) => void {
+  return ({ store, clock, transport, supervisor, randomness }) => {
     let queue: Promise<unknown> = Promise.resolve();
-    let inMemoryCounter = 0;
-
-    const handle = async (arrival: Arrival): Promise<Answer> => {
-      if (arrival.kind === 'catch-up') {
-        const head = await store.head();
-        const commits = head.commit > 0 ? await store.commits(1, head.commit) : [];
-        const events = commits.map((c) => ({ commit: c.commit, body: c.records[0]?.text ?? '{}' }));
-        return { kind: 'reply', body: canonicalJson(events) };
-      }
-      const head = await store.head();
-      const commits = head.commit > 0 ? await store.commits(1, head.commit) : [];
-      const found = commits.find((c) => c.records[0]?.text.includes(`"token":"${arrival.token}"`));
-      if (arrival.kind === 'status') {
-        if (found !== undefined) return { kind: 'reply', body: found.records[0]!.text };
-        return { kind: 'token', state: 'unknown' };
-      }
-      if (found !== undefined) return { kind: 'reply', body: found.records[0]!.text };
-      const extra = opts.volatileCounter ? { seq: ++inMemoryCounter } : {};
-      const text = canonicalJson({
-        token: arrival.token,
-        operation: arrival.operation,
-        at: clock.now(),
-        random: [...randomness.bytes(2)],
-        ...extra,
-      });
-      await store.commit({ commit: head.commit + 1, row: { text: '{}' }, entries: [], records: [{ text }] });
-      return { kind: 'reply', body: text };
+    let counted = 0;
+    let current: Run | null = null;
+    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+      if (broken === 'no queue') return work();
+      const done = queue.then(work);
+      queue = done.catch(() => undefined);
+      return done;
     };
-
-    transport.serve({
-      connected: (sender) => {
-        if (sender.party === 'steward') transport.send(sender, 'notice: connected');
-        if (opts.sendPreparerRequestOnConnect && sender.party === 'preparer') {
-          transport.send(preparerSender, canonicalJson({ occasion: 1, attempt: 1 }));
+    const records = async (): Promise<Held[]> => (await store.commits(1, (await store.head()).commit)).map((c) => JSON.parse(c.records[0]!.text) as Held);
+    const write = async (record: object): Promise<string> => {
+      const text = canonicalJson(record as Json);
+      await store.commit({ commit: (await store.head()).commit + 1, row: { text: '{}' }, entries: [], records: [{ text }] });
+      return text;
+    };
+    /** For the engine's own writes, which it must make in the end. */
+    const insist = async (record: object): Promise<void> => {
+      for (;;) {
+        try {
+          return void (await write(record));
+        } catch (error) {
+          if (!(error instanceof WriteFailed)) throw error;
         }
-      },
-      arrive: async (arrival) => {
-        const answer = queue.then(() => handle(arrival));
-        queue = answer.catch(() => undefined);
-        return answer.catch((error: unknown) => {
+      }
+    };
+    const ask = (): void => {
+      transport.send(senders.preparer, canonicalJson({ run: { ...current! } }));
+      void clock.arm(clock.now() + 30_000);
+    };
+    const prepare = async (): Promise<void> => {
+      const held = await records();
+      const n = held.filter((r) => r.kind === 'failed').length + 1;
+      const owed = held.some((r) => r.operation === 'release') && !held.some((r) => r.operation === 'finding' && r.answer === 'wrote');
+      if (!owed || n > 2) return;
+      const run = { key, n, generation: 1, life: held.filter((r) => r.kind === 'run').length + 1 };
+      await insist({ kind: 'run', run });
+      current = run;
+      supervisor.start(run);
+      ask();
+    };
+    const answer = async (arrival: Arrival): Promise<Answer> => {
+      if (arrival.kind === 'catch-up') return { kind: 'reply', body: '[]' };
+      const found = (await records()).find((r) => r.token === arrival.token);
+      if (found !== undefined) return { kind: 'reply', body: canonicalJson(found as unknown as Json) };
+      if (arrival.kind === 'status') return { kind: 'token', state: 'unknown' };
+      const { token, operation, payload } = arrival;
+      const refused = payload.includes('refuse');
+      const count = broken === 'counts in memory' ? { count: ++counted } : {};
+      const body = await write({ kind: 'receipt', token, operation, answer: refused ? 'refused' : 'wrote', random: [...randomness.bytes(2)], ...count });
+      if (operation === 'release') await prepare();
+      if (operation === 'finding' && !refused) {
+        current = null;
+        await clock.disarm();
+      }
+      return { kind: 'reply', body };
+    };
+    clock.onWake(() => void (current !== null && ask()));
+    supervisor.onReport((report) => {
+      if (current === null || !confirmsExit(report, current)) return;
+      current = null;
+      void inTurn(async () => {
+        await insist({ kind: 'failed', run: report.run });
+        await prepare();
+      });
+    });
+    if (broken === 'writes at opening') void inTurn(() => insist({ kind: 'opened' }));
+    void inTurn(prepare);
+    transport.serve({
+      connected: () => undefined,
+      arrive: (arrival) =>
+        inTurn(() => answer(arrival)).catch((error: unknown) => {
           if (error instanceof WriteFailed) return { kind: 'status', status: 'engine-fault' } as const;
           throw error;
-        });
-      },
+        }),
     });
   };
 }
 
-const baseSchedule = (overrides: Partial<Schedule> = {}): Schedule => ({
+const act = (at: number, party: string, what: SenderAct | Omit<Extract<SenderAct, { do: 'submit' }>, 'do'>): Input => ({ at, kind: 'party', party, act: what as unknown as Json });
+const submit = (at: number, party: string, name: string, operation = 'message', payload: Json = {}): Input => act(at, party, { do: 'submit', token: `token-${name}-000000`, operation, payload });
+const connect = (at: number, party: string): Input => act(at, party, { do: 'connect' });
+const submission = (n: number, ordinal: number, payload: Json = {}): Scripted => ({ key, n, ordinal, after: 2_000, operation: 'finding', payload });
+
+const schedule: Schedule = {
   start: 1_000_000,
-  until: 300_000,
-  seed: '42',
-  latency: [0, 0, 0, 0],
+  until: 600_000,
+  seed: '7',
+  latency: [5, 5, 5],
   ties: ['store', 'time', 'input'],
-  inputs: [],
+  inputs: [
+    { at: 0, kind: 'barrier', order: [senders.alex, senders.bea] },
+    submit(0, 'alex', 'pay'),
+    submit(0, 'alex', 'leave', 'message', { say: 'refuse this' }),
+    submit(0, 'bea', 'look'),
+    act(1_000, 'narrator', { token: 'token-call-000000', operation: 'cite', payload: {} }),
+    submit(2_000, 'steward', 'release', 'release'),
+    // Every queue drains: each sender connects again once any one fault is over.
+    ...[200_000, 400_000].flatMap((at) => ['alex', 'bea', 'steward'].map((party) => connect(at, party))),
+  ],
   faults: [],
-  ...overrides,
-});
+  scripts: { preparer: [submission(1, 1, 'refuse'), submission(1, 2), submission(2, 1)] as unknown as Json },
+};
+const scenario: Scenario = { schedule, engine: engine(), parties };
 
-function validateFaultRecord(record: FaultRecord): void {
-  const verdict = schemas.validate('urn:atra:zero:crash:fault', record);
-  ok(verdict.valid, `expected valid crash:fault: ${JSON.stringify(verdict)}`);
+const held = ({ store }: Outcome): Held[] => store.map((c) => JSON.parse(c.records[0]!.text) as Held);
+const tokens = (outcome: Outcome): string[] => held(outcome).flatMap((r) => (r.token === undefined ? [] : [r.token]));
+const states = ({ devices }: Outcome): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(devices).map(([name, items]) => [name, (items as unknown as Item[]).map((i) => `${i.operation} ${i.state}`)]));
+const settled = { alex: ['message taken', 'message refused'], bea: ['message taken'], steward: ['release taken'] };
+
+/** Every fault the specification puts at a boundary, as `crash:fault` names it. */
+function faults(boundary: Boundary): FaultRecord[] {
+  const of = (fault: FaultRecord['fault'], process: string, more: Partial<FaultRecord> = {}): FaultRecord => ({ id: `fault-${boundary.ordinal}`, case: 'P8-L3', trace: 'clean', boundary, fault, process, ...more });
+  const inStore = boundary.moment === 'in the store';
+  const kills = (inStore ? [{ present: true }, { present: false }] : [{}]).flatMap((present) => [of('killed', 'engine', present), of('killed', 'engine', { ...present, down: 120, step: -60 })]);
+  return [
+    ...kills,
+    ...(inStore ? [of('write failed', 'store')] : []),
+    ...(boundary.moment === 'sent' ? [of('lost', 'transport', { direction: 'from engine' })] : []),
+    ...(['outbox sent', 'submission sent'].includes(boundary.moment) ? [of('lost', 'transport', { direction: 'to engine' })] : []),
+    ...(boundary.class === 'party' ? [of('party killed', boundary.party!)] : []),
+  ];
 }
 
-test('all five scripted parties record schema-valid party boundaries and survive party kills and lost sends', async () => {
-  const store = new MemoryStore('{}');
-  let dropFirstTableSend = true;
-  let killPreparerOnSend = true;
-  const harness = new Harness({
-    schedule: baseSchedule(),
-    store,
-    engine: makeEngine({ sendPreparerRequestOnConnect: true }),
-    decide: (b): Verdict => {
-      if (b.class === 'party' && b.party === 'table' && b.moment === 'outbox sent' && dropFirstTableSend) {
-        dropFirstTableSend = false;
-        return 'lost';
-      }
-      if (b.class === 'party' && b.party === 'preparer' && b.moment === 'submission sent' && killPreparerOnSend) {
-        killPreparerOnSend = false;
-        return 'party killed';
-      }
-      return 'go';
-    },
-  });
-  await harness.start();
-
-  const relay = new ScriptedRelay({ campaign, players: ['lienhart'], harness });
-  const table = relay.table('lienhart');
-  const steward = new ScriptedSteward({ campaign, harness });
-  const narrator = new ScriptedNarrator({ campaign, harness });
-  const preparer = new ScriptedPreparer({
-    campaign,
-    harness,
-    script: [{ token: 'prep-tok-0001', operation: 'submit', payload: { item: 'card-1' } }],
-  });
-
-  // Table submits, first send is lost (to engine), second succeeds, then catch-up applies event.
-  const item = table.submit('message', { text: 'I pay Kirchner.' });
-  ok(item !== null);
-  strictEqual((await table.sendNext()).outcome, 'lost');
-  strictEqual((await store.head()).commit, 0, 'lost send never reached the engine');
-  strictEqual((await table.sendNext()).outcome, 'settled');
-  strictEqual((await store.head()).commit, 1);
-  await table.catchUp({ stream: 'book' }, 'c1');
-  strictEqual(table.cursor, 'c1');
-  strictEqual(table.events.length, 1);
-
-  // Relay forwards a request directly under the relay party boundary.
-  const forwarded = await relay.forward('lienhart', {
-    kind: 'request',
-    sender: lienhart,
-    generation: 1,
-    token: 'relay-tok-0001',
-    operation: 'aside',
-    payload: canonicalJson({ text: 'OOC note' }),
-  });
-  ok(typeof forwarded === 'object' && forwarded.kind === 'reply');
-
-  // Steward connects (receives notice), submits and settles a steward operation.
-  steward.connect();
-  deepStrictEqual(steward.notices, ['notice: connected']);
-  steward.submit('release', { occasion: 1 });
-  strictEqual((await steward.sendNext()).outcome, 'settled');
-
-  // Narrator asks for seed and sends a request.
-  strictEqual(narrator.askSeed(), 'asked');
-  const narReply = await narrator.send('next', { step: 1 }, 'nar-tok-0001');
-  ok(typeof narReply === 'object' && narReply.kind === 'reply');
-
-  // Preparer receives a request, is killed on its first submission send (engine stays alive!), restarts and delivers.
-  harness.connect(preparerSender);
-  strictEqual(preparer.received.length, 1);
-  strictEqual(await preparer.submitNext(), 'killed');
-  strictEqual(preparer.alive, false);
-  strictEqual(harness.alive, true, 'party kill must not kill the engine');
-  strictEqual(preparer.position, 0, 'script position did not advance on killed send');
-  preparer.restart();
-  const prepReply = await preparer.submitNext();
-  ok(typeof prepReply === 'object' && prepReply.kind === 'reply');
-  strictEqual(preparer.position, 1);
-
-  // Every recorded party boundary validates against crash:fault.
-  const partyBoundaries = harness.trace.filter((b) => b.class === 'party');
-  const seenParties = new Set(partyBoundaries.map((b) => b.party));
-  deepStrictEqual([...seenParties].sort(), ['narrator', 'preparer', 'relay', 'steward', 'table']);
-  for (const boundary of partyBoundaries) {
-    validateFaultRecord({
-      id: `party-${boundary.ordinal}`,
-      case: 'P8-L3',
-      trace: 'clean',
-      boundary,
-      fault: 'party killed',
-      process: boundary.party as FaultRecord['process'],
-    });
-  }
-
-  steward.dispose();
-  preparer.dispose();
+test('the scripted parties play a schedule, one item at a time, and it replays from its record', async () => {
+  const clean = await play(scenario);
+  deepStrictEqual(states(clean), settled);
+  strictEqual(clean.recorded, canonicalJson(schedule as unknown as Json));
+  deepStrictEqual(await play({ ...scenario, schedule: JSON.parse(clean.recorded) as Schedule }), clean);
+  const run = { key, n: 1, generation: 1, life: 1 };
+  deepStrictEqual(tokens(clean).slice(-2), [submissionToken(run, 1), submissionToken(run, 2)]);
+  deepStrictEqual([...new Set(trace(clean).flatMap((b) => b.party ?? []))].sort(), ['narrator', 'preparer', 'relay', 'steward', 'table']);
 });
 
-test('barriers stage two concurrent requests at once and release them in each deterministic order', async () => {
-  const runOrder = async (order: 1 | 2): Promise<{ readonly released: readonly number[]; readonly commitTokens: readonly string[] }> => {
-    const store = new MemoryStore('{}');
-    const harness = new Harness({ schedule: baseSchedule(), store, engine: makeEngine() });
-    await harness.start();
-    const relay = new ScriptedRelay({ campaign, players: ['lienhart'], harness });
-    const table = relay.table('lienhart');
-    const steward = new ScriptedSteward({ campaign, harness });
-    table.submit('message', { text: 'first sender' }, 'tok-table-0001');
-    steward.submit('correction', { note: 'second sender' }, 'tok-steward-0001');
-
-    const staged = await stagePair(() => table.sendNext(), () => steward.sendNext(), order);
-    const commits = await store.commits(1, (await store.head()).commit);
-    const commitTokens = commits.map((c) => (JSON.parse(c.records[0]!.text) as { token: string }).token);
-    steward.dispose();
-    return { released: staged.released, commitTokens };
-  };
-
-  const first = await runOrder(1);
-  const second = await runOrder(2);
-  deepStrictEqual(first.released, [0, 1]);
-  deepStrictEqual(second.released, [1, 0]);
-  deepStrictEqual(first.commitTokens, ['tok-table-0001', 'tok-steward-0001']);
-  deepStrictEqual(second.commitTokens, ['tok-steward-0001', 'tok-table-0001']);
-
-  // Schedule-level pairOrders stages two inputs at the same instant in both orders.
-  const inputA: Input = {
-    at: 100,
-    kind: 'arrival',
-    arrival: { kind: 'request', sender: lienhart, generation: 1, token: 'pair-a-0001', operation: 'message', payload: '{}' },
-  };
-  const inputB: Input = {
-    at: 100,
-    kind: 'arrival',
-    arrival: { kind: 'request', sender: stewardSender, generation: 1, token: 'pair-b-0001', operation: 'release', payload: '{}' },
-  };
-  const [order1, order2] = pairOrders(inputA, inputB);
-  const tokensFor = async (inputs: readonly Input[]): Promise<string[]> => {
-    const store = new MemoryStore('{}');
-    const harness = new Harness({ schedule: baseSchedule({ inputs }), store, engine: makeEngine() });
-    await harness.run();
-    const commits = await store.commits(1, (await store.head()).commit);
-    return commits.map((c) => (JSON.parse(c.records[0]!.text) as { token: string }).token);
-  };
-  deepStrictEqual(await tokensFor(order1), ['pair-a-0001', 'pair-b-0001']);
-  deepStrictEqual(await tokensFor(order2), ['pair-b-0001', 'pair-a-0001']);
-
-  // RequestBarrier rejects invalid configurations.
-  let threw = false;
-  try {
-    new RequestBarrier([0, 0]);
-  } catch {
-    threw = true;
+test('a barrier lets requests reach the engine together, in each order', async () => {
+  const each = orders(schedule);
+  strictEqual(each.length, 2);
+  const first = [];
+  for (const one of each) {
+    const outcome = await play({ ...scenario, schedule: one });
+    deepStrictEqual(states(outcome), settled);
+    const arrived = outcome.events.filter((e) => e.kind === 'arrival' && e.arrival.kind === 'request').slice(0, 2);
+    const commit = outcome.events.findIndex((e) => e.kind === 'commit');
+    ok(arrived.every((e) => outcome.events.indexOf(e) < commit), 'both arrive before either commits');
+    first.push(tokens(outcome)[0]);
   }
-  strictEqual(threw, true);
+  deepStrictEqual(first, ['token-pay-000000', 'token-look-000000']);
+  // An engine that takes requests as they come writes over itself, and only the barrier shows it.
+  const clashes = async (inputs: readonly Input[]): Promise<number> => {
+    const { events } = await play({ ...scenario, engine: engine('no queue'), schedule: { ...schedule, latency: [], inputs } });
+    return events.filter((e) => e.kind === 'delivery' && canonicalJson(e.body as Json).includes('engine-fault')).length;
+  };
+  ok((await clashes(schedule.inputs)) > 0);
+  strictEqual(await clashes(schedule.inputs.slice(1)), 0);
+  await rejects(play({ ...scenario, schedule: { ...schedule, inputs: schedule.inputs.slice(0, 3) } }), /not reached by every sender/);
 });
 
-test('restarts with downtime and clock steps, failed writes, lost replies, and kills at every boundary', async () => {
-  const inputs: readonly Input[] = [
-    { at: 0, kind: 'arrival', arrival: { kind: 'request', sender: lienhart, generation: 1, token: 'req-one-0001', operation: 'message', payload: '{}' } },
-    { at: 10_000, kind: 'arrival', arrival: { kind: 'request', sender: stewardSender, generation: 1, token: 'req-two-0001', operation: 'release', payload: '{}' } },
-  ];
-  const cleanStore = new MemoryStore('{}');
-  const cleanHarness = new Harness({ schedule: baseSchedule({ inputs }), store: cleanStore, engine: makeEngine() });
-  await cleanHarness.run();
-  const cleanTrace = cleanHarness.trace;
-
-  // 1. Kill at every boundary with downtime (30s) and clock step (-60s), then restart and drain remaining inputs.
-  for (const boundary of cleanTrace) {
-    const present = boundary.moment === 'in the store' ? true : undefined;
-    const record: FaultRecord = {
-      id: `kill-${boundary.ordinal}`,
-      case: 'P8-L1',
-      trace: 'clean',
-      boundary,
-      fault: 'killed',
-      process: 'engine',
-      ...(present === undefined ? {} : { present }),
-      down: 30,
-      step: -60,
-    };
-    validateFaultRecord(record);
-    const store = new MemoryStore('{}');
-    const { harness } = await runWithFault({
-      schedule: baseSchedule({ inputs }),
-      store,
-      engine: makeEngine(),
-      record,
-      afterRestart: async (h) => {
-        // Resend the first request after restart to ensure idempotent convergence.
-        await h.arrive(inputs[0]!.kind === 'arrival' ? inputs[0]!.arrival : (() => { throw new Error('unreachable'); })());
-      },
-    });
-    strictEqual(harness.alive, true, `engine restarted after boundary ${boundary.ordinal}`);
-    strictEqual((await store.head()).commit, 2, `both requests durable after recovery from boundary ${boundary.ordinal}`);
-    ok(harness.events.some((e) => e.engine === 2), `second engine life observed after boundary ${boundary.ordinal}`);
-    // Operational time moved forward by down (30_000ms) and stepped back by 60_000ms on restart.
-    const firstEngine2 = harness.events.find((e) => e.engine === 2);
-    ok(firstEngine2 !== undefined && firstEngine2.at < 1_000_000, 'clock step applied while down');
+test('after any fault at any boundary every queue drains, and nothing is written twice', async () => {
+  const { clean, checkpoints } = await rehearse(scenario);
+  ok(checkpoints.length > 0);
+  const finding = canonicalJson(clean.store.at(-1) as unknown as Json);
+  const seen = new Set<string>();
+  for (const boundary of trace(clean)) {
+    for (const record of faults(boundary)) {
+      const name = `${record.fault} at ${canonicalJson(boundary as unknown as Json)} ${record.present} ${record.down}`;
+      // The specification has no name yet for a status question's arrival (see `harness.ts`).
+      if (boundary.message !== 'status question') ok(schemas.validate('urn:atra:zero:crash:fault', record).valid, name);
+      const fault: Fault = faultOf(record);
+      const outcome = await faulted(scenario, fault);
+      deepStrictEqual(await faulted(scenario, fault, checkpoints), outcome, name);
+      strictEqual(outcome.alive, true, name);
+      deepStrictEqual(states(outcome), settled, name);
+      strictEqual(new Set(tokens(outcome)).size, tokens(outcome).length, name);
+      strictEqual(held(outcome).filter((r) => r.operation === 'finding' && r.answer === 'wrote').length, 1, name);
+      // Only the preparer's own death counts against its run, and only before it is done.
+      const done = clean.events.findIndex((e) => e.kind === 'commit' && canonicalJson(e.commit as unknown as Json) === finding);
+      const before = clean.events.findIndex((e) => e.kind === 'boundary' && e.boundary.ordinal === boundary.ordinal) < done;
+      strictEqual(held(outcome).filter((r) => r.kind === 'failed').length, record.process === 'preparer' && before ? 1 : 0, name);
+      seen.add(record.fault);
+    }
   }
-
-  // 2. Failed write at 'in the store': engine lives, commits nothing, replies with engine-fault.
-  const storeBoundary = cleanTrace.find((b) => b.class === 'store' && b.moment === 'in the store')!;
-  const failRecord: FaultRecord = {
-    id: 'write-fail-1',
-    case: 'P8-L9',
-    trace: 'clean',
-    boundary: storeBoundary,
-    fault: 'write failed',
-    process: 'store',
-    down: 0,
-  };
-  validateFaultRecord(failRecord);
-  const failStore = new MemoryStore('{}');
-  const failed = await runWithFault({ schedule: baseSchedule({ inputs: inputs.slice(0, 1) }), store: failStore, engine: makeEngine(), record: failRecord });
-  strictEqual(failed.harness.alive, true);
-  strictEqual((await failStore.head()).commit, 0);
-  const faultReply = failed.harness.events.find((e) => e.kind === 'delivery');
-  deepStrictEqual(faultReply?.kind === 'delivery' && faultReply.body, { kind: 'status', status: 'engine-fault' });
-
-  // 3. Lost reply at 'sent' (from engine): commit stays durable, resend returns the original reply.
-  const sendBoundary = cleanTrace.find((b) => b.class === 'send' && b.moment === 'sent' && b.message === 'reply')!;
-  const lostRecord: FaultRecord = {
-    id: 'lost-reply-1',
-    case: 'P8-L1',
-    trace: 'clean',
-    boundary: sendBoundary,
-    fault: 'lost',
-    process: 'transport',
-    direction: 'from engine',
-  };
-  validateFaultRecord(lostRecord);
-  const lostStore = new MemoryStore('{}');
-  const lostRun = await runWithFault({ schedule: baseSchedule({ inputs: inputs.slice(0, 1) }), store: lostStore, engine: makeEngine(), record: lostRecord });
-  strictEqual((await lostStore.head()).commit, 1);
-  ok(lostRun.harness.events.some((e) => e.kind === 'lost' && e.message === 'reply'));
-  const resend = await lostRun.harness.arrive(inputs[0]!.kind === 'arrival' ? inputs[0]!.arrival : (() => { throw new Error('unreachable'); })());
-  deepStrictEqual(resend, { kind: 'reply', body: (await lostStore.commits(1, 1))[0]!.records[0]!.text });
+  deepStrictEqual([...seen].sort(), ['killed', 'lost', 'party killed', 'write failed']);
 });
 
-test('checkpoints are trusted only when a fault-free resume equals the uninterrupted run exactly', async () => {
-  const inputs: readonly Input[] = [
-    { at: 0, kind: 'arrival', arrival: { kind: 'request', sender: lienhart, generation: 1, token: 'cp-req-0001', operation: 'message', payload: '{}' } },
-    { at: 5_000, kind: 'arrival', arrival: { kind: 'request', sender: stewardSender, generation: 1, token: 'cp-req-0002', operation: 'release', payload: '{}' } },
-  ];
-  const sched = baseSchedule({ inputs });
+test('a restart takes the time the engine was down, and steps its clock', async () => {
+  const clean = await play(scenario);
+  const boundary = trace(clean).find((b) => b.moment === 'request received')!; // the next engine starts the run again at once
+  const at = async (down: number, step: number): Promise<number> => {
+    const { events } = await faulted(scenario, { boundary, verdict: { killed: true, present: true, down, step } });
+    return events.find((e) => e.engine === 2)!.at - events.filter((e) => e.engine === 1).at(-1)!.at;
+  };
+  strictEqual(await at(0, 0), 0);
+  strictEqual(await at(30_000, 0), 30_000);
+  strictEqual(await at(30_000, 60_000), 90_000);
+  strictEqual(await at(120_000, -60_000), 60_000);
+});
 
-  interface PartySnap {
-    readonly preparerPosition: number;
+test('a checkpoint is trusted only if the run resumed from it equals the uninterrupted one', async () => {
+  const { clean, checkpoints } = await rehearse(scenario);
+  ok(checkpoints.length > 0);
+  for (const broken of ['counts in memory', 'writes at opening'] as const) {
+    const other = await rehearse({ ...scenario, engine: engine(broken) });
+    notDeepStrictEqual(other.clean, clean);
+    deepStrictEqual(other.checkpoints, [], broken);
   }
-
-  const runScenario = async (engineOpts: { readonly volatileCounter?: boolean } = {}, decide?: (b: Boundary) => Verdict): Promise<RunComparison<PartySnap>> => {
-    const store = new MemoryStore('{}');
-    const harness = new Harness({ schedule: sched, store, engine: makeEngine(engineOpts), ...(decide === undefined ? {} : { decide }) });
-    const preparer = new ScriptedPreparer({ campaign, harness, script: [{ token: 'p1', operation: 'submit', payload: {} }] });
-    await harness.run();
-    preparer.dispose();
-    return {
-      events: harness.events,
-      recorded: harness.recorded,
-      store: await snapshotStore(store),
-      parties: { preparerPosition: preparer.position },
-    };
-  };
-
-  // Capture a checkpoint after the first input settles (before the second input at t=5_000).
-  const captureAfterFirstInput = async (engineOpts: { readonly volatileCounter?: boolean } = {}): Promise<Checkpoint<PartySnap>> => {
-    const store = new MemoryStore('{}');
-    const harness = new Harness({ schedule: sched, store, engine: makeEngine(engineOpts) });
-    const preparer = new ScriptedPreparer({ campaign, harness, script: [{ token: 'p1', operation: 'submit', payload: {} }] });
-    await harness.start();
-    // Advance through input 0 and its commit completion.
-    ok(await harness.step());
-    ok(await harness.step());
-    const lastBoundary = harness.trace.at(-1)!;
-    const cp: Checkpoint<PartySnap> = {
-      ordinal: lastBoundary.ordinal,
-      boundary: lastBoundary,
-      harness: harness.snapshot(),
-      store: await snapshotStore(store),
-      parties: { preparerPosition: preparer.position },
-      trusted: false,
-    };
-    preparer.dispose();
-    return cp;
-  };
-
-  const resumeFrom = (engineOpts: { readonly volatileCounter?: boolean } = {}, decide?: (b: Boundary) => Verdict) =>
-    async (cp: Checkpoint<PartySnap>): Promise<RunComparison<PartySnap>> => {
-      const store = await restoreStore(cp.store);
-      const harness = new Harness({
-        schedule: cp.harness.schedule,
-        store,
-        engine: makeEngine(engineOpts),
-        from: cp.harness,
-        ...(decide === undefined ? {} : { decide }),
-      });
-      await harness.resumeFromCheckpoint();
-      await harness.run();
-      return {
-        events: harness.events,
-        recorded: harness.recorded,
-        store: await snapshotStore(store),
-        parties: structuredClone(cp.parties),
-      };
-    };
-
-  // 1. Positive control: store-backed engine + faithful checkpoint => trusted === true, exact equality.
-  const clean = await runScenario();
-  const rawCp = await captureAfterFirstInput();
-  const verified = await verifyCheckpoint({ checkpoint: rawCp, clean, resume: resumeFrom() });
-  strictEqual(verified.trusted, true, verified.reason);
-
-  // Injecting a fault after the trusted checkpoint uses the checkpoint and matches running from start.
-  const faultAtSecondWrite = (b: Boundary): Verdict => (b.ordinal > verified.checkpoint.ordinal && b.moment === 'in the store' ? 'write failed' : 'go');
-  const fromStart = await runScenario({}, faultAtSecondWrite);
-  const viaCheckpoint = await runFaultWithCheckpoint({
-    checkpoint: verified.checkpoint,
-    fromCheckpoint: resumeFrom({}, faultAtSecondWrite),
-    fromStart: () => runScenario({}, faultAtSecondWrite),
-  });
-  strictEqual(viaCheckpoint.usedCheckpoint, true);
-  deepStrictEqual(viaCheckpoint.result, fromStart);
-
-  // 2. Negative control: checkpoint missing randomness history fails verification and falls back to start.
-  const badCp: Checkpoint<PartySnap> = {
-    ...rawCp,
-    harness: { ...rawCp.harness, randomCalls: [] },
-  };
-  const badVerified = await verifyCheckpoint({ checkpoint: badCp, clean, resume: resumeFrom() });
-  strictEqual(badVerified.trusted, false);
-  ok(badVerified.reason?.includes('events'));
-  const fallback = await runFaultWithCheckpoint({
-    checkpoint: badVerified.checkpoint,
-    fromCheckpoint: async () => { throw new Error('must not run untrusted checkpoint'); },
-    fromStart: () => runScenario({}, faultAtSecondWrite),
-  });
-  strictEqual(fallback.usedCheckpoint, false);
-  deepStrictEqual(fallback.result, fromStart);
-
-  // 3. Negative control: engine with unpersisted in-memory state fails checkpoint verification.
-  const volatileClean = await runScenario({ volatileCounter: true });
-  const volatileCp = await captureAfterFirstInput({ volatileCounter: true });
-  const volatileVerified = await verifyCheckpoint({
-    checkpoint: volatileCp,
-    clean: volatileClean,
-    resume: resumeFrom({ volatileCounter: true }),
-  });
-  strictEqual(volatileVerified.trusted, false);
-  notDeepStrictEqual(volatileClean.store, clean.store);
+  const early = checkpoints.find((c) => c.random.length > 0 && c.random.length < 4)!;
+  strictEqual(await resumes(scenario, early, clean), true);
+  strictEqual(await resumes(scenario, { ...early, random: [] }, clean), false);
+  strictEqual(await resumes(scenario, { ...early, devices: [] }, clean), false);
+  strictEqual(await resumes(scenario, { ...early, stepped: 1 }, clean), false);
 });

@@ -1,0 +1,121 @@
+// Whole runs of the conformance harness (Part 8, sections 12 and 13): a scenario in each of
+// its orders, with a fault, and from a checkpoint.
+import { deepStrictEqual } from 'node:assert';
+import { canonicalJson, type Json } from '../../src/core/canonical.ts';
+import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
+
+export interface Scenario {
+  readonly schedule: Schedule;
+  readonly engine: (ports: Ports) => void | Promise<void>;
+  readonly parties?: { readonly [name: string]: Party };
+  /** A new store at the scenario's beginning. */
+  readonly store?: () => Store;
+}
+
+export interface Outcome {
+  readonly events: readonly Observed[];
+  readonly recorded: string;
+  readonly store: readonly StoredCommit[];
+  readonly devices: { readonly [name: string]: Json };
+  readonly alive: boolean;
+}
+
+export const trace = ({ events }: Outcome): Boundary[] => events.flatMap((e) => (e.kind === 'boundary' ? [e.boundary] : []));
+
+/** Plays a scenario, from a checkpoint if given one. */
+export async function play(scenario: Scenario, from?: Checkpoint, between?: (harness: Harness) => Promise<void>): Promise<Outcome> {
+  const { schedule, engine, parties = {} } = scenario;
+  const store = scenario.store?.() ?? new MemoryStore('{}');
+  for (const commit of from?.store ?? []) await store.commit(structuredClone(commit));
+  const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }) });
+  await harness.run(between === undefined ? undefined : () => between(harness));
+  const { commit } = await store.head();
+  return {
+    events: harness.events,
+    recorded: harness.recorded,
+    store: commit === 0 ? [] : await store.commits(1, commit),
+    devices: harness.devices,
+    alive: harness.alive,
+  };
+}
+
+/** The schedule in each order its barriers can release what they hold. */
+export function orders(schedule: Schedule): Schedule[] {
+  let all: Input[][] = [[]];
+  for (const input of schedule.inputs) {
+    const each = input.kind === 'barrier' ? permutations(input.order).map((order) => ({ ...input, order })) : [input];
+    all = all.flatMap((before) => each.map((next) => [...before, next]));
+  }
+  return all.map((inputs) => ({ ...schedule, inputs }));
+}
+
+function permutations<T>(of: readonly T[]): T[][] {
+  if (of.length < 2) return [[...of]];
+  return of.flatMap((first, i) => permutations(of.filter((_, j) => j !== i)).map((rest) => [first, ...rest]));
+}
+
+/**
+ * The clean run, and its checkpoints. One is trusted only if the run resumed from it with no
+ * fault equals the uninterrupted one exactly; if any doesn't, the scenario has none, and its
+ * faults are run from the start.
+ */
+export async function rehearse(scenario: Scenario): Promise<{ readonly clean: Outcome; readonly checkpoints: readonly Checkpoint[] }> {
+  if (scenario.schedule.faults.length > 0) throw new RangeError('a clean run has no faults');
+  const clean = await play(scenario);
+  const checkpoints: Checkpoint[] = [];
+  await play(scenario, undefined, async (harness) => {
+    const checkpoint = await harness.checkpoint();
+    if (checkpoint !== null) checkpoints.push(checkpoint);
+  });
+  for (const checkpoint of checkpoints) if (!(await resumes(scenario, checkpoint, clean))) return { clean, checkpoints: [] };
+  return { clean, checkpoints };
+}
+
+/** Whether the run resumed from a checkpoint, with no fault, equals the uninterrupted run. */
+export async function resumes(scenario: Scenario, checkpoint: Checkpoint, clean: Outcome): Promise<boolean> {
+  let resumed: Outcome;
+  try {
+    resumed = await play(scenario, checkpoint);
+  } catch {
+    return false;
+  }
+  try {
+    deepStrictEqual(resumed, clean);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Runs a scenario with one fault, from the last trusted checkpoint before it, or from the start. */
+export async function faulted(scenario: Scenario, fault: Fault, checkpoints: readonly Checkpoint[] = []): Promise<Outcome> {
+  const from = checkpoints.filter((c) => c.boundaries < fault.boundary.ordinal).at(-1);
+  const outcome = await play({ ...scenario, schedule: { ...scenario.schedule, faults: [fault] } }, from);
+  const { faults } = JSON.parse(outcome.recorded) as Schedule;
+  if (canonicalJson(faults as unknown as Json) !== canonicalJson([fault] as unknown as Json)) throw new Error(`no boundary ${fault.boundary.ordinal} to fault`);
+  return outcome;
+}
+
+/** A faulted run as the specification's `crash:fault` names it. */
+export interface FaultRecord {
+  readonly id: string;
+  readonly case: string;
+  readonly trace: string;
+  readonly boundary: Boundary;
+  readonly fault: 'killed' | 'power cut' | 'torn' | 'write failed' | 'lost' | 'party killed';
+  readonly process: string;
+  readonly direction?: 'to engine' | 'from engine';
+  readonly present?: boolean;
+  /** In seconds. */
+  readonly down?: number;
+  readonly step?: number;
+}
+
+/** What the harness does for a record. Cutting a write at a byte needs a store with bytes to cut. */
+export function faultOf({ boundary, fault, present = false, down = 0, step = 0 }: FaultRecord): Fault {
+  if (fault === 'torn') throw new RangeError("a torn write is the store's own test");
+  if (fault !== 'killed' && fault !== 'power cut') return { boundary, verdict: fault };
+  return { boundary, verdict: { killed: true, present, down: down * 1000, step: step * 1000 } };
+}
