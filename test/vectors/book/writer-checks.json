@@ -1,0 +1,495 @@
+{
+  "source": {
+    "repository": "alexjmarshall/atra-rpg",
+    "commit": "8d7a2c8d2acc8e884cdb3600802759f656719fda",
+    "parts": [
+      "Part 1 sections 4, 5 and 14",
+      "Part 4 section 11",
+      "Part 6 section 4"
+    ]
+  },
+  "players": {
+    "alex": "lienhart",
+    "bea": "veit"
+  },
+  "cases": [
+    {
+      "name": "said class owns the declaration",
+      "entry": {
+        "kind": "said",
+        "writer": "relay",
+        "class": {
+          "close": "alex"
+        },
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "player": "alex",
+          "character": "lienhart",
+          "text": "I set down the cup."
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z",
+        "request": "relay-alex-000001"
+      },
+      "fault": {
+        "path": [
+          "class",
+          "close"
+        ],
+        "replacement": "bea"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      }
+    },
+    {
+      "name": "said audience is the player's character",
+      "entry": {
+        "kind": "said",
+        "writer": "relay",
+        "class": {
+          "close": "alex"
+        },
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "player": "alex",
+          "character": "lienhart",
+          "text": "I set down the cup."
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z",
+        "request": "relay-alex-000001"
+      },
+      "fault": {
+        "path": [
+          "audience",
+          "present",
+          0,
+          "who"
+        ],
+        "replacement": "veit"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      }
+    },
+    {
+      "name": "whispered class owns the whisper",
+      "entry": {
+        "kind": "whispered",
+        "writer": "narrator",
+        "class": {
+          "close": "alex"
+        },
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "player": "alex",
+          "voice": "sense",
+          "text": "The cup is warm."
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "fault": {
+        "path": [
+          "class",
+          "close"
+        ],
+        "replacement": "bea"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      }
+    },
+    {
+      "name": "whispered audience is the player's character",
+      "entry": {
+        "kind": "whispered",
+        "writer": "narrator",
+        "class": {
+          "close": "alex"
+        },
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "player": "alex",
+          "voice": "sense",
+          "text": "The cup is warm."
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "fault": {
+        "path": [
+          "audience",
+          "present",
+          0,
+          "who"
+        ],
+        "replacement": "veit"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      }
+    },
+    {
+      "name": "aside class owns the aside",
+      "entry": {
+        "kind": "aside",
+        "writer": "relay",
+        "class": {
+          "close": "alex"
+        },
+        "audience": {
+          "none": true
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "from": "player",
+          "player": "alex",
+          "text": "May I check the rule?"
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z",
+        "request": "relay-alex-000001"
+      },
+      "fault": {
+        "path": [
+          "class",
+          "close"
+        ],
+        "replacement": "bea"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      }
+    },
+    {
+      "name": "span fields validate against the dispatched scheduler schema",
+      "entry": {
+        "kind": "world",
+        "writer": "engine",
+        "class": "patent",
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "what": "span",
+          "fields": {
+            "from": {
+              "day": "1495-09-16",
+              "minute": 540
+            },
+            "to": {
+              "day": "1495-09-16",
+              "minute": 570
+            },
+            "place": "steltz",
+            "company": [
+              {
+                "who": "lienhart"
+              }
+            ],
+            "way": 0,
+            "until": {
+              "form": "a span",
+              "at": {
+                "day": "1495-09-16",
+                "minute": 570
+              }
+            },
+            "ended": "arrived",
+            "nights": 0
+          }
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "fault": {
+        "path": [
+          "payload",
+          "fields",
+          "nights"
+        ],
+        "replacement": -1
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      },
+      "content": {
+        "path": "fields",
+        "schema": "urn:atra:zero:scheduler:span",
+        "faultSchemaValid": false
+      }
+    },
+    {
+      "name": "person record validates against the dispatched registration schema",
+      "entry": {
+        "kind": "prepared",
+        "writer": "preparer",
+        "class": "sealed",
+        "audience": {
+          "none": true
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "what": "person",
+          "record": {
+            "handle": "lienhart",
+            "names": [
+              "Lienhart"
+            ],
+            "sex": "man",
+            "estate": "burgher",
+            "home": "steltz",
+            "household": "lienharts-house",
+            "history": [
+              {
+                "day": "1495-09-15",
+                "line": "He opened his shop."
+              }
+            ],
+            "player": "alex",
+            "sheet": {
+              "person": "lienhart",
+              "faculties": {
+                "Intellect": 7,
+                "Command": 7,
+                "Ardour": 7,
+                "Sense": 7,
+                "Desire": 7,
+                "Wit": 7,
+                "Vigour": 7
+              },
+              "arts": []
+            }
+          }
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "fault": {
+        "path": [
+          "payload",
+          "record",
+          "home"
+        ],
+        "replacement": 1
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      },
+      "content": {
+        "path": "record",
+        "schema": "urn:atra:zero:record:person",
+        "faultSchemaValid": false
+      }
+    },
+    {
+      "name": "history lines precede the entry",
+      "entry": {
+        "kind": "prepared",
+        "writer": "preparer",
+        "class": "sealed",
+        "audience": {
+          "none": true
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "what": "person",
+          "record": {
+            "handle": "lienhart",
+            "names": [
+              "Lienhart"
+            ],
+            "sex": "man",
+            "estate": "burgher",
+            "home": "steltz",
+            "household": "lienharts-house",
+            "history": [
+              {
+                "day": "1495-09-15",
+                "line": "He opened his shop."
+              }
+            ],
+            "player": "alex",
+            "sheet": {
+              "person": "lienhart",
+              "faculties": {
+                "Intellect": 7,
+                "Command": 7,
+                "Ardour": 7,
+                "Sense": 7,
+                "Desire": 7,
+                "Wit": 7,
+                "Vigour": 7
+              },
+              "arts": []
+            }
+          }
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "fault": {
+        "path": [
+          "payload",
+          "record",
+          "history",
+          0,
+          "day"
+        ],
+        "replacement": "1495-09-16"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      },
+      "content": {
+        "path": "record",
+        "schema": "urn:atra:zero:record:person",
+        "faultSchemaValid": true
+      }
+    },
+    {
+      "name": "a player character's sheet names him",
+      "entry": {
+        "kind": "prepared",
+        "writer": "preparer",
+        "class": "sealed",
+        "audience": {
+          "none": true
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "what": "person",
+          "record": {
+            "handle": "lienhart",
+            "names": [
+              "Lienhart"
+            ],
+            "sex": "man",
+            "estate": "burgher",
+            "home": "steltz",
+            "household": "lienharts-house",
+            "history": [
+              {
+                "day": "1495-09-15",
+                "line": "He opened his shop."
+              }
+            ],
+            "player": "alex",
+            "sheet": {
+              "person": "lienhart",
+              "faculties": {
+                "Intellect": 7,
+                "Command": 7,
+                "Ardour": 7,
+                "Sense": 7,
+                "Desire": 7,
+                "Wit": 7,
+                "Vigour": 7
+              },
+              "arts": []
+            }
+          }
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "fault": {
+        "path": [
+          "payload",
+          "record",
+          "sheet",
+          "person"
+        ],
+        "replacement": "veit"
+      },
+      "expected": {
+        "original": "commit",
+        "changed": "refuse-without-book-write"
+      },
+      "content": {
+        "path": "record",
+        "schema": "urn:atra:zero:record:person",
+        "faultSchemaValid": true
+      }
+    }
+  ]
+}
