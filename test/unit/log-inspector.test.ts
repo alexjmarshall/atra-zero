@@ -20,9 +20,17 @@ import {
   STORE_FILE,
   type InspectorStep,
 } from '../../src/adapters/node/log-inspector.ts';
+import { DurabilityUnsupported } from '../../src/adapters/node/durability.ts';
 import { openNodeStore, type NodeStore } from '../../src/adapters/node/store.ts';
+import { asHost } from '../support/host.ts';
 
 const genesis = '{"campaign":"inspector-unit"}';
+
+// What this host's directory barrier is reported as: a barrier only where one runs
+// (Part 11, section 19); Windows runs these tests under the opt-in and has none.
+const barrier = process.platform === 'win32' ? 'unsupported' : 'synced';
+const pendingDir = `pending-dir-${barrier}` as const;
+const clearDir = `clear-dir-${barrier}` as const;
 
 function withDir(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
@@ -128,7 +136,7 @@ test('a torn commit in the same log is one tear, at the committed end, then cut 
     const steps: InspectorStep[] = [];
     const reports = inspectGeneration(dir, (s) => steps.push(s));
     deepStrictEqual(reports, [reading.tail!.report]);
-    deepStrictEqual(steps, ['locked', 'header-checked', 'tail-found', 'pending-temp-written', 'pending-temp-synced', 'pending-renamed', 'pending-dir-synced', 'tail-truncated']);
+    deepStrictEqual(steps, ['locked', 'header-checked', 'tail-found', 'pending-temp-written', 'pending-temp-synced', 'pending-renamed', pendingDir, 'tail-truncated']);
     strictEqual(readFileSync(wal(dir)).length, end, 'the log is cut to its committed end');
     deepStrictEqual(readFileSync(wal(dir)), torn.subarray(0, end), 'and nothing before it changes');
     deepStrictEqual(inspectGeneration(dir), reports, 'seen again, it is still the one report');
@@ -259,7 +267,7 @@ test('a retry after a kill between the pending list\'s rename and its directory\
     const second: InspectorStep[] = [];
     const opened = openGeneration(dir, genesis, (step) => second.push(step));
     try {
-      deepStrictEqual(second, ['locked', 'header-checked', 'tail-found', 'pending-dir-synced', 'tail-truncated']);
+      deepStrictEqual(second, ['locked', 'header-checked', 'tail-found', pendingDir, 'tail-truncated']);
       strictEqual(opened.pending.length, 1);
       strictEqual(readFileSync(wal(dir)).length, end);
     } finally { opened.close(); }
@@ -362,7 +370,7 @@ test('forgetting keeps the reports not yet recorded, in order, and ignores the u
     writeFileSync(join(dir, PENDING_FILE), JSON.stringify({ reports: [a, b] }));
     const steps: InspectorStep[] = [];
     forgetRecorded(dir, [a.identity, 'not-pending'], (s) => steps.push(s));
-    deepStrictEqual(steps, ['pending-cleared', 'clear-dir-synced']);
+    deepStrictEqual(steps, ['pending-cleared', clearDir]);
     deepStrictEqual(inspectGeneration(dir), [b]);
     forgetRecorded(dir, ['not-pending']);
     deepStrictEqual(inspectGeneration(dir), [b], 'nothing recorded, nothing forgotten');
@@ -455,4 +463,57 @@ test('inspecting under a held lock keeps it held; a released lock is refused', (
     strictEqual(lock.held, false);
     throws(() => inspectHeld(lock), /released/);
   });
+});
+
+// Part 11, section 19: a directory barrier that didn't run is never reported as one
+// that did, and a Windows host without the opt-in refuses before writing anything.
+
+test('section 19: a POSIX host reports its directory barriers as performed', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    await tornInSameLog(dir);
+    const steps: InspectorStep[] = [];
+    const reports = inspectGeneration(dir, (s) => steps.push(s));
+    ok(steps.includes('pending-dir-synced'));
+    ok(!steps.some((s) => s.endsWith('-unsupported')));
+    const cleared: InspectorStep[] = [];
+    forgetRecorded(dir, reports.map((r) => r.identity), (s) => cleared.push(s));
+    deepStrictEqual(cleared, ['pending-cleared', 'clear-dir-synced']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('section 19: on Windows under the opt-in, a skipped directory sync is reported as unsupported, never as synced', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    const end = await tornInSameLog(dir);
+    await asHost('win32', true, () => {
+      const steps: InspectorStep[] = [];
+      const reports = inspectGeneration(dir, (s) => steps.push(s));
+      deepStrictEqual(steps, ['locked', 'header-checked', 'tail-found', 'pending-temp-written', 'pending-temp-synced', 'pending-renamed', 'pending-dir-unsupported', 'tail-truncated']);
+      strictEqual(reports.length, 1);
+      strictEqual(readFileSync(wal(dir)).length, end, 'integrity is unchanged: the tear is reported, then cut');
+      const cleared: InspectorStep[] = [];
+      forgetRecorded(dir, reports.map((r) => r.identity), (s) => cleared.push(s));
+      deepStrictEqual(cleared, ['pending-cleared', 'clear-dir-unsupported']);
+    });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('section 19: on Windows without the opt-in, the inspector refuses before it touches the generation', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atra-inspector-unit-'));
+  try {
+    await tornInSameLog(dir);
+    const before = readFileSync(wal(dir));
+    await asHost('win32', false, () => {
+      const steps: InspectorStep[] = [];
+      throws(() => inspectGeneration(dir, (s) => steps.push(s)), DurabilityUnsupported);
+      throws(() => openGeneration(dir, genesis, (s) => steps.push(s)), DurabilityUnsupported);
+      throws(() => forgetRecorded(dir, ['any'], (s) => steps.push(s)), DurabilityUnsupported);
+      throws(() => lockGeneration(dir), DurabilityUnsupported);
+      deepStrictEqual(steps, [], 'not even the lock is taken');
+    });
+    deepStrictEqual(readFileSync(wal(dir)), before, 'the torn log is untouched');
+    ok(!existsSync(join(dir, PENDING_FILE)), 'no report is written');
+    ok(!existsSync(join(dir, 'inspector.lock')), 'no lock file is created');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

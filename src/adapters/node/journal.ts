@@ -3,6 +3,7 @@
 // holding the never-decreasing restore counter, intents, witnesses and session anchors.
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { requireDurableHost } from './durability.ts';
 import { GenerationLocked } from './log-inspector.ts';
 import { StoreDamaged } from './store.ts';
 
@@ -128,6 +129,7 @@ export class NodeJournal {
    * without altering the file's journal mode.
    */
   static open(file: string): NodeJournal {
+    requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
     return NodeJournal.#open(file);
   }
 
@@ -151,6 +153,7 @@ export class NodeJournal {
    * makes this throw `JournalLocked` at once.
    */
   static openExisting(file: string): NodeJournal {
+    requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
     const lock = NodeJournal.#takeLock(file);
     try {
       const db = NodeJournal.#openExistingOnly(file, 'ro');

@@ -43,6 +43,7 @@ import {
   openGeneration as inspectAndOpenGeneration,
   type OpenedGeneration as InspectedGeneration,
 } from './log-inspector.ts';
+import { requireDurableHost, syncDirectory } from './durability.ts';
 import {
   BookDamaged,
   NodeJournal,
@@ -106,14 +107,13 @@ function fsyncFile(file: string): void {
   }
 }
 
+/**
+ * Pin 5's barrier after a rename. Where the host has none (Windows, admitted only
+ * under the development and test opt-in, Part 11, section 19), nothing runs and
+ * nothing claims it ran: the generations report no directory-sync step.
+ */
 function fsyncDir(dir: string): void {
-  if (process.platform === 'win32') return;
-  const fd = openSync(dir, 'r');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
+  syncDirectory(dir);
 }
 
 function writeFileDurable(file: string, bytes: Uint8Array): void {
@@ -381,6 +381,7 @@ function openInspected(dir: string, canonicalGenesis: string, create = false): I
 
 /** Creates a new campaign root with generation 1 and its initial journal witness (B0, A73). */
 export function createCampaign(root: string, genesis: string): void {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const canonicalGenesis = canonicalJson(readJson(genesis));
   mkdirSync(root, { recursive: true });
   mkdirSync(join(root, 'copies'), { recursive: true });
@@ -404,6 +405,7 @@ export function createCampaign(root: string, genesis: string): void {
  * session anchor before returning.
  */
 export async function openActive(root: string, genesis: string): Promise<OpenedGeneration> {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const canonicalGenesis = canonicalJson(readJson(genesis));
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
@@ -451,6 +453,7 @@ export async function openActive(root: string, genesis: string): Promise<OpenedG
  * witness or latest intent, or behind its anchor).
  */
 export async function openGeneration(root: string, genesis: string, generation: number): Promise<OpenedGeneration> {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const canonicalGenesis = canonicalJson(readJson(genesis));
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
@@ -865,6 +868,7 @@ async function verifyAndWriteCheckedCopy(
  * is kept, and catalogues its identity (`OpenedGeneration.takeCheckedCopy`).
  */
 export async function takeCheckedCopy(root: string, genesis: string, at: number, options?: CopyOptions): Promise<CheckedCopy> {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const opened = await openActive(root, genesis);
   try {
     return await opened.takeCheckedCopy(at, options);
@@ -883,6 +887,7 @@ export async function restoreFromCopy(
   copy: { readonly identity: string; readonly file: string; readonly at: number; readonly sourceGeneration?: number },
   onStep?: (step: RestoreStep) => void,
 ): Promise<IntentRecord> {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const canonicalGenesis = canonicalJson(readJson(genesis));
   // A missing journal is damage, and is never created here (Part 8, section 10, A73).
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
@@ -985,6 +990,7 @@ export async function anchorSession(
   generation: number,
   commit: number,
 ): Promise<AnchorRecord> {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const canonicalGenesis = canonicalJson(readJson(genesis));
   // A missing journal is damage, never created here; and only the latest witnessed
   // generation, the active one, takes an anchor: a superseded or unwitnessed one
