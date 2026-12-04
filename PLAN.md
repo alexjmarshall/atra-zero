@@ -18,9 +18,15 @@ Each milestone is built on its own branch (`m0-foundation` to `m5-acceptance`), 
 **Mechanisms and cases** *(the designer's [ruling](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245), 4 December 2026)*. Many of the specification's cases start from fixtures or use tools that a later milestone builds. So M1, M2 and M3 each close on two things:
 
 - **Mechanism tests.** Each rule the milestone builds is tested on a small made-up campaign. The expected results come from the specification, independently of the engine. The campaign may simplify what leads up to a test, never what the test requires.
-- **Complete cases.** A case runs whole at the earliest milestone where everything it needs exists, not left for M5. **Passing a mechanism test never counts as passing the case.**
+- **Complete cases.** A case runs whole at the earliest milestone where everything it needs exists, not left for M5. So does each member of a family (one case repeated over a list), even if the others must wait. **Passing a mechanism test never counts as passing the case.**
 
-**A coverage manifest keeps count.** It is a machine-readable file keyed to Part 7's typed index. For each case it records its mechanism tests, what it still needs, the milestone that will run it, and whether it has passed. Each of these milestones' gates checks that the manifest is complete and that nothing due has been missed.
+**A coverage manifest keeps count.** It is a machine-readable file with a row for every check in Part 7's typed index, whatever its kind. Each row records the check's mechanism tests, what it still needs, the milestone that will run it, and whether it has passed.
+
+- **A family** lists every member, each with its own record, and passes only when all of them have.
+- **An invariant** is checked on every book the tests write and everything delivered from it, from the milestone that builds what it reads.
+- **An audit** waits for a run with a real narrator, and gates where Part 7 says it does.
+
+Each of these milestones' gates checks that no check or family member is missing from the manifest, and that nothing due has been missed.
 
 The milestone reviews, the Phase 3 gate and the specification's guarantees are unchanged.
 
