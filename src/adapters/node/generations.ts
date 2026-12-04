@@ -36,7 +36,8 @@ import {
   writePrefix,
   type FormatCommit,
 } from '../../core/format.ts';
-import { admitGenesis, type Genesis } from '../../core/genesis.ts';
+import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
+import type { Randomness } from '../../core/ports/randomness.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -397,6 +398,17 @@ export function createCampaign(root: string, genesis: Genesis): void {
     journal.close();
   }
   fsyncDir(root);
+}
+
+/**
+ * Creates a play campaign, making its two secrets (Part 4, section 7; Part 8, B0), and
+ * gives its genesis record. A root that already holds a store keeps that store's secrets
+ * and is refused: its campaign is opened with its own record.
+ */
+export function createPlayCampaign(root: string, randomness: Randomness): string {
+  const genesis = newPlayGenesis(randomness);
+  createCampaign(root, genesis);
+  return genesis;
 }
 
 /**
@@ -1049,7 +1061,8 @@ export interface ProbeHandle {
   }>;
 }
 
-const PROBE_GENESIS = '{"campaign":"p3"}';
+/** The probe's own two secrets, which no campaign uses. */
+const PROBE_GENESIS = `{"confessional_key":"${'c0'.repeat(32)}","seed":"${'5e'.repeat(32)}"}`;
 
 /** Bridge for `test/support/generation-driver.ts` (M0.10o). */
 export function generationProbe(root: string): ProbeHandle {

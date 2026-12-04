@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BookDamaged } from '../../src/adapters/node/journal.ts';
-import { anchorSession, createCampaign, openActive, openGeneration, restoreFromCopy, takeCheckedCopy } from '../../src/adapters/node/generations.ts';
+import { anchorSession, createCampaign, createPlayCampaign, openActive, openGeneration, restoreFromCopy, takeCheckedCopy } from '../../src/adapters/node/generations.ts';
 import { ConformanceGenesis } from '../../src/conformance/genesis.ts';
 import { admitGenesis, GenesisRefused, newPlayGenesis, playSecrets } from '../../src/core/genesis.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
@@ -78,7 +78,8 @@ test('P7-I13: every campaign entry point refuses each record, and writes nothing
     createCampaign(join(root, 'play'), play);
     const copy = await takeCheckedCopy(join(root, 'play'), play, 0);
     const before = readdirSync(join(root, 'play'), { recursive: true }).sort();
-    for (const [name, record] of Object.entries(refused)) {
+    const incomplete = { 'no secrets': {}, 'no confessional key': { seed: a }, 'no seed': { confessional_key: b } };
+    for (const [name, record] of Object.entries({ ...refused, ...incomplete })) {
       const text = JSON.stringify(record);
       throws(() => createCampaign(join(root, 'new'), text), GenesisRefused, name);
       strictEqual(existsSync(join(root, 'new')), false, name);
@@ -89,6 +90,22 @@ test('P7-I13: every campaign entry point refuses each record, and writes nothing
       await rejects(anchorSession(join(root, 'play'), text, 1, 1), GenesisRefused, name);
     }
     deepStrictEqual(readdirSync(join(root, 'play'), { recursive: true }).sort(), before);
+  });
+});
+
+test('creating a campaign makes its secrets once: creating it again is refused, and keeps them', async () => {
+  await withRoot(async (root) => {
+    const random = new SeededRandomness(11n);
+    const campaign = join(root, 'campaign');
+    const genesis = createPlayCampaign(campaign, random);
+    throws(() => createPlayCampaign(campaign, random), (e) => e instanceof BookDamaged && e.failed === 'genesis');
+    const opened = await openActive(campaign, genesis);
+    try {
+      strictEqual(await opened.store.genesis(), genesis);
+    } finally {
+      opened.close();
+    }
+    notStrictEqual(createPlayCampaign(join(root, 'another'), random), genesis);
   });
 });
 
