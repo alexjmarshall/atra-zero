@@ -10,6 +10,13 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#44](https://github.com/alexjmarshall/atra-zero/issues/44#issuecomment-7420796413), 2026-12-04T18:42:06Z, not yet carried out:
+  > Ruling: Uphold the round 3 finding and return M1.22o for a focused correction and another independent review.
+  > 
+  > Within a live engine life, hold inputs only for their own unavailable receiving port. Deliver reports held before supervisor registration in their original report order when onReport registers, independently of transport readiness, as NodeSupervisor does. Transport arrivals held before serve remain held until serve and preserve their own delivery order. There is no cross-port FIFO obligation for inputs held solely by separate unregistered ports in a live life: order them by actual eligible handover, not by the earlier external schedule timestamp. Do not backdate eligibility or let a later report overtake an earlier live-life report awaiting the same listener. Preserve Part 8 section 8's writer ordering, including timer priority at an exact eligibility tie.
+  > 
+  > Distinguish this live-life buffering from the existing mixed FIFO of inputs held during downtime; preserve that FIFO and original run identity, including the remainder after a second kill during drainage. Do not reclassify downtime items merely because a life has restarted. Keep ruling #40's live report delivery and store-failure controls. Add the reported +2 arrival/+5 confirmation/+10 registration/+50 deadline case and its no-arrival control: confirmation at +10, no timeout, transport arrival only once served. Add multiple pre-registration reports followed by a later live report, the reverse readiness order, exact deadline tie and kill during registration drainage; check no duplicate delivery or stale-life confirmation. Preserve the existing downtime mixed-order and second-kill tests. Run full checks and obtain independent approval of the corrected exact revision before integration. This settles the harness implementation decision only, not any change to the adopted game or writer rules.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · claude · M1.BHM · [Ruling #41](https://github.com/alexjmarshall/atra-zero/issues/41#issuecomment-7420204396)
