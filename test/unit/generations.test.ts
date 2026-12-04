@@ -882,3 +882,169 @@ test('a standalone anchor refuses a superseded or unwitnessed generation (M0 rou
     strictEqual(anchor.generation, 2);
   });
 });
+
+// M0.F1.3b (M0 round 1, S1, and the designer's ruling on issue #14): an opening never
+// creates or recreates a generation's store, and a refused opening leaves the store's
+// database and its WAL byte for byte.
+
+function storeFiles(root: string, generation = 1): { db: string; wal: string; shm: string } {
+  const db = join(root, `g${generation}`, 'store.sqlite');
+  return { db, wal: db + '-wal', shm: db + '-shm' };
+}
+
+const isSchemaDamage = (err: unknown): boolean => err instanceof BookDamaged && err.failed === 'schema';
+
+test('an opening refuses an empty unanchored store image, never creating a store in its place (M0.F1.3b, S1)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const { db, wal, shm } = storeFiles(root);
+    for (const f of [wal, shm]) rmSync(f, { force: true });
+    writeFileSync(db, new Uint8Array(0));
+    const refusals: (() => Promise<unknown>)[] = [
+      () => openActive(root, genesis),
+      () => openGeneration(root, genesis, 1),
+      () => anchorSession(root, genesis, 1, 1),
+      () => openActive(root, genesis),
+    ];
+    for (const refuse of refusals) {
+      await rejects(refuse, isSchemaDamage);
+      strictEqual(statSync(db).size, 0, 'the refusal left the empty image empty: no schema, no genesis written');
+      ok(!existsSync(wal), 'the refusal created no WAL');
+      lockGeneration(join(root, 'g1')).release();
+    }
+    // A store file that never existed is refused too, and not created.
+    rmSync(db);
+    await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged);
+    ok(!existsSync(db), 'the refusal did not create the store');
+    // The journal was left alone: still one witness, no anchor.
+    const j = new DatabaseSync(join(root, 'journal.sqlite'), { readOnly: true });
+    try {
+      strictEqual((j.prepare('SELECT count(*) AS n FROM anchors').get() as { n: number }).n, 0);
+    } finally {
+      j.close();
+    }
+  });
+});
+
+test('an opening refuses an empty or rolled-back store image behind an anchor, leaving its bytes (M0.F1.3b, S1)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const { db, wal, shm } = storeFiles(root);
+    const before = join(root, 'head0.image');
+    {
+      const o = await openActive(root, genesis);
+      o.close();
+    }
+    copyFileSync(db, before); // a whole store at head 0, closed cleanly (no WAL)
+    {
+      const o = await openActive(root, genesis);
+      try {
+        await o.store.commit({
+          commit: 1,
+          row: { text: '{"commit":1}' },
+          entries: [{ seq: 1, text: '{"seq":1}' }],
+          records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
+        });
+        await o.anchorSession(1);
+      } finally {
+        o.close();
+      }
+    }
+    // The empty image behind the anchor.
+    for (const f of [wal, shm]) rmSync(f, { force: true });
+    writeFileSync(db, new Uint8Array(0));
+    await rejects(() => openActive(root, genesis), isSchemaDamage);
+    await rejects(() => openGeneration(root, genesis, 1), isSchemaDamage);
+    strictEqual(statSync(db).size, 0, 'the empty image is still empty');
+    ok(!existsSync(wal));
+    // The rolled-back image (head 0) behind the anchor at commit 1.
+    copyFileSync(before, db);
+    const image = readFileSync(db);
+    for (let i = 0; i < 3; i++) {
+      await rejects(() => openActive(root, genesis), (err: unknown) => err instanceof BookDamaged && err.failed === 'anchor');
+      deepStrictEqual(readFileSync(db), image, 'the refusal left the rolled-back image byte for byte');
+      ok(!existsSync(wal) || statSync(wal).size === 0, 'the refusal wrote nothing to a WAL');
+    }
+    lockGeneration(join(root, 'g1')).release();
+  });
+});
+
+async function killAfterStoreCommit(root: string): Promise<void> {
+  const generationsUrl = new URL('../../src/adapters/node/generations.ts', import.meta.url).href;
+  const records = [sessionAdmission(1, 1, 'tok_session_000001'), sessionReceipt(1, 1, 'tok_session_000001')];
+  const script = [
+    `import { openActive } from ${JSON.stringify(generationsUrl)};`,
+    `const o = await openActive(${JSON.stringify(root)}, ${JSON.stringify(genesis)});`,
+    `await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: ${JSON.stringify(records)}.map((text) => ({ text })) });`,
+    `await o.anchorSession(1);`,
+    `process.stdout.write('anchored\\n');`,
+    `setInterval(() => {}, 1000);`,
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  await new Promise<void>((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes('anchored\n')) resolve();
+    });
+    child.once('exit', () => reject(new Error(`child exited before anchoring: ${out}`)));
+  });
+  child.kill('SIGKILL');
+  await exited;
+}
+
+function setAnchorDigest(root: string, digest: string): string {
+  const j = new DatabaseSync(join(root, 'journal.sqlite'));
+  try {
+    const held = (j.prepare('SELECT digest FROM anchors WHERE generation = 1 AND commit_n = 1').get() as { digest: string }).digest;
+    j.prepare('UPDATE anchors SET digest = ? WHERE generation = 1 AND commit_n = 1').run(digest);
+    return held;
+  } finally {
+    j.close();
+  }
+}
+
+test("a refused opening after a process kill leaves the generation's store and its committed WAL byte for byte (M0.F1.3b, ruling #14)", async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const { db, wal } = storeFiles(root);
+    await killAfterStoreCommit(root);
+    ok(existsSync(wal) && statSync(wal).size > 0, "the killed writer left its commit in the store's WAL");
+    const good = setAnchorDigest(root, '0'.repeat(64));
+    const dbBefore = readFileSync(db);
+    const walBefore = readFileSync(wal);
+    const refusals: (() => Promise<unknown>)[] = [
+      () => openActive(root, genesis),
+      () => openActive(root, genesis),
+      () => openGeneration(root, genesis, 1),
+      () => openActive(root, genesis),
+    ];
+    for (const refuse of refusals) {
+      await rejects(refuse, (err: unknown) => err instanceof BookDamaged && err.failed === 'anchor');
+      ok(existsSync(db) && existsSync(wal), 'the store and its WAL are both still there');
+      deepStrictEqual(readFileSync(db), dbBefore, 'the refusal left the store database byte for byte');
+      deepStrictEqual(readFileSync(wal), walBefore, 'the refusal left the store WAL byte for byte, not checkpointed');
+    }
+
+    // Positive control: with the anchor put right, the opening succeeds, reading the
+    // killed writer's commit from the WAL alone, and can commit again.
+    setAnchorDigest(root, good);
+    const o = await openActive(root, genesis);
+    try {
+      strictEqual(o.head.commit, 1, 'verification read the committed store WAL');
+      strictEqual(o.anchor?.commit, 1);
+      const h = await o.store.commit({ commit: 2, row: { text: '{"commit":2}' }, entries: [], records: [{ text: '{"n":2}' }] });
+      strictEqual(h.commit, 2);
+      deepStrictEqual(o.store.settings(), { journalMode: 'wal', synchronous: 2 }, 'the first commit settled the writer');
+    } finally {
+      o.close();
+    }
+    const check = new DatabaseSync(db, { readOnly: true });
+    try {
+      strictEqual((check.prepare('SELECT max(n) AS n FROM commits').get() as { n: number }).n, 2);
+    } finally {
+      check.close();
+    }
+  });
+});
