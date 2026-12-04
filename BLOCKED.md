@@ -15,6 +15,17 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091), 2026-12-04T09:04:57Z, not yet carried out:
+  > Ruling: Option A approved.
+  > 
+  > Generate both independent 256-bit campaign secrets at campaign creation, using the existing cryptographic randomness requirements. Persist them in the immutable genesis record before registration begins.
+  > 
+  > Preserve the existing timing of registration draws, including the confessional account. Only the generation of the two secrets moves to campaign creation.
+  > 
+  > Neither secret is regenerated on registration refusal, retry, reopening, restoration or rules upgrade. Preserve all existing confidentiality requirements and the separation between conformance and play builds.
+  > 
+  > Amend Parts 4 and 6 to reconcile them with Part 8. Verify creation, failed registration and retry, reopening, copying and restoration, including the existing B0 durability requirements.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.13 · **Rule on the occasion key for a blind correction.** Part 1 requires its salt, and Part 4 does not name its key. Choose A or B in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/9e4b76ee397de8bcd2415e674dc34688d7738394/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Key%20for%20Blind%20Corrections.md).
