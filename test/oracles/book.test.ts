@@ -1,10 +1,26 @@
-import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BatchRefused, buildBatch, ChainReader, emptyBook, type ChainHead, type ChainReport, type EntryDraft } from '../../src/core/book.ts';
+import {
+  canReadEntry, deliverEntry, extractNarrowings, filterBySchema, isInAudience,
+  isValidNarrowing, narrowAudience, presentAudience, type Audience, type BookEntry, type Reader,
+} from '../../src/core/audience.ts';
+import { BatchRefused, buildBatch, ChainReader, emptyBook, type ChainHead, type ChainReport, type EntryClass, type EntryDraft } from '../../src/core/book.ts';
+import type { Json } from '../../src/core/canonical.ts';
 import type { StoredEntry } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { speechSpans } from '../../src/core/speech.ts';
+
+const readers = {
+  narrator: { role: 'narrator' },
+  preparer: { role: 'preparer' },
+  engine: { role: 'engine' },
+  alex: { role: 'player', player: 'alex', character: 'lienhart' },
+  bea: { role: 'player', player: 'bea', character: 'veit' },
+  steward: { role: 'steward', player: 'steward', character: 'dorle' },
+} as const satisfies Record<string, Reader>;
+
+type ReaderName = keyof typeof readers;
 
 interface BookVectors {
   readonly book: {
@@ -34,15 +50,36 @@ interface BookVectors {
   readonly speech: readonly { readonly text: string; readonly spans: readonly string[] }[];
   readonly audience: {
     readonly shapes: readonly { readonly audience: unknown; readonly valid: boolean }[];
-    readonly reads: readonly { readonly name: string; readonly entry: unknown }[];
-    readonly fields: readonly { readonly schema: string; readonly input: unknown }[];
+    readonly reads: readonly {
+      readonly name: string;
+      readonly entry: BookEntry;
+      readonly allowed: readonly ReaderName[];
+    }[];
+    readonly fields: readonly {
+      readonly schema: string;
+      readonly input: Json;
+      readonly class: EntryClass;
+      readonly field: readonly string[];
+      readonly allowed: readonly ReaderName[];
+      readonly denied: readonly ReaderName[];
+    }[];
     readonly writes: readonly {
       readonly name: string;
-      readonly company: unknown;
-      readonly expected: unknown;
-      readonly previous?: unknown;
+      readonly company: Extract<Audience, { present: unknown }>;
+      readonly exclude: readonly string[];
+      readonly expected: Audience;
+      readonly previous?: Audience;
     }[];
-    readonly narrowing: { readonly entry: unknown; readonly correction: unknown; readonly invalidWidening: unknown };
+    readonly narrowing: {
+      readonly entry: BookEntry;
+      readonly correction: BookEntry;
+      readonly invalidWidening: BookEntry;
+      readonly readers: readonly {
+        readonly asOf: number;
+        readonly allowedPlayers: readonly ReaderName[];
+      }[];
+      readonly storedAudience: Audience;
+    };
   };
 }
 
@@ -132,4 +169,74 @@ test('Part 1 audience schemas agree with the checked projection fixtures', () =>
   for (const fixture of [entry, correction, invalidWidening]) {
     strictEqual(schemas.validate('urn:atra:zero:book:entry', fixture).valid, true);
   }
+});
+
+for (const { name, entry, allowed } of audience.reads) {
+  test(`Part 1 audience oracle: ${name}`, () => {
+    for (const [label, reader] of Object.entries(readers)) {
+      const expected = allowed.some((who) => who === label);
+      strictEqual(canReadEntry(entry, reader), expected, label);
+      strictEqual(deliverEntry(entry, reader, { schemas }) !== undefined, expected, label);
+    }
+  });
+}
+
+function fieldAt(value: Json | undefined, path: readonly string[]): Json | undefined {
+  for (const component of path) {
+    if (value === null || typeof value !== 'object') return undefined;
+    value = (value as Readonly<Record<string, Json>>)[component];
+  }
+  return value;
+}
+
+for (const { schema, input, class: baseClass, field, allowed, denied } of audience.fields) {
+  test(`Part 1 field oracle: ${schema} / ${field.join('.')}`, () => {
+    const expected = fieldAt(input, field);
+    for (const label of allowed) {
+      const output = filterBySchema(input, schema, schemas, readers[label], { baseClass });
+      deepStrictEqual(fieldAt(output, field), expected, label);
+    }
+    for (const label of denied) {
+      const output = filterBySchema(input, schema, schemas, readers[label], { baseClass });
+      strictEqual(fieldAt(output, field), undefined, label);
+    }
+  });
+}
+
+for (const { name, company, exclude, expected, previous } of audience.writes) {
+  test(`Part 1 written audience oracle: ${name}`, () => {
+    const written = presentAudience(company.present);
+    const retained = company.present.map((party) => 'who' in party ? party.who : party.crowd)
+      .filter((handle) => !exclude.includes(handle));
+    const projected = narrowAudience(written, retained);
+    deepStrictEqual(projected, expected);
+    if (previous !== undefined && 'present' in previous) {
+      const previousNames = new Set(previous.present.flatMap((party) => 'who' in party ? [party.who] : []));
+      const laterNames = company.present.flatMap((party) =>
+        'who' in party && !previousNames.has(party.who) ? [party.who] : []);
+      for (const name of laterNames) {
+        strictEqual(isInAudience(previous, name), false);
+        strictEqual(isInAudience(projected, name), true);
+      }
+    }
+  });
+}
+
+test('Part 1 narrowing changes fresh reads from its own position and refuses widening', () => {
+  const { entry, correction, invalidWidening, readers: cuts, storedAudience } = audience.narrowing;
+  const narrowings = extractNarrowings([correction]);
+  for (const { asOf, allowedPlayers } of cuts) {
+    for (const label of ['alex', 'bea', 'steward'] as const) {
+      const expected = allowedPlayers.includes(label);
+      const options = { asOf, narrowings, schemas };
+      strictEqual(canReadEntry(entry, readers[label], options), expected, `${label} at ${asOf}`);
+      strictEqual(deliverEntry(entry, readers[label], options) !== undefined, expected, `${label} at ${asOf}`);
+    }
+  }
+  const [narrowing] = narrowings;
+  const [widening] = extractNarrowings([invalidWidening]);
+  ok(narrowing && widening);
+  strictEqual(isValidNarrowing(entry.audience, narrowing.to), true);
+  strictEqual(isValidNarrowing(entry.audience, widening.to), false);
+  deepStrictEqual(entry.audience, storedAudience);
 });
