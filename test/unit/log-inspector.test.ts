@@ -218,26 +218,47 @@ test('a tear ends where an earlier log instance\'s frames begin: they are neithe
     // Its identity is the identity of that frame alone, as if the leftovers were not there.
     deepStrictEqual(reading.tail?.report, readWal(Buffer.concat([head, current])).tail?.report);
 
-    // A last fragment too short to carry salts belongs to this instance; a longer one with other salts does not.
-    const short = Buffer.concat([head, current, Buffer.alloc(10, 1)]);
-    strictEqual(readWal(short).tail?.report.bytes, frame + 10);
+    // A last fragment too short to carry any salt byte (<= 8 bytes) belongs to this instance;
+    // a longer one with any differing salt byte does not.
+    const short = Buffer.concat([head, current, Buffer.alloc(8, 1)]);
+    strictEqual(readWal(short).tail?.report.bytes, frame + 8);
     const oldFragment = Buffer.concat([head, current, leftover(1).subarray(0, 100)]);
     strictEqual(readWal(oldFragment).tail?.report.bytes, frame);
     const ownFragment = Buffer.concat([head, current, bytes.subarray(end + frame, end + frame + 100)]);
     strictEqual(readWal(ownFragment).tail?.report.bytes, frame + 100);
-    // A fragment shorter than a frame header still carries salts from 12 and 16 bytes,
-    // and is told apart by them (M0.F1.2 round 1): with both old salts, or the first,
-    // it is not this instance's, after a current frame or alone after the committed end.
-    for (const n of [12, 16, 20, 23]) {
+    // A fragment shorter than a frame header is compared byte-by-byte across every salt
+    // byte it holds (offsets 8..15 against header bytes 16..23; M0.F2.2): 9–11 bytes
+    // hold a prefix of salt1, 13–15 bytes hold salt1 and a prefix of salt2, and 12/16+
+    // hold whole salt words. Any differing byte excludes it, after a current frame or alone.
+    for (const n of [9, 10, 11, 12, 16, 20, 23]) {
       const old = leftover(1).subarray(0, n);
       const after = readWal(Buffer.concat([head, current, old])).tail?.report;
       deepStrictEqual(after, readWal(Buffer.concat([head, current])).tail?.report, `${n}-byte old fragment after a frame`);
       strictEqual(readWal(Buffer.concat([head, old])).tail, null, `${n}-byte old fragment alone`);
       const own = bytes.subarray(end + frame, end + frame + n);
-      strictEqual(readWal(Buffer.concat([head, current, own])).tail?.report.bytes, frame + n, `${n}-byte own fragment`);
+      strictEqual(readWal(Buffer.concat([head, current, own])).tail?.report.bytes, frame + n, `${n}-byte own fragment after a frame`);
+      strictEqual(readWal(Buffer.concat([head, own])).tail?.report.bytes, n, `${n}-byte own fragment alone`);
     }
-    // Eleven bytes hold no whole salt word, so they stay with this instance.
-    strictEqual(readWal(Buffer.concat([head, current, leftover(1).subarray(0, 11)])).tail?.report.bytes, frame + 11);
+    // Partial second salt (13–15 bytes): salt1 matches, only the visible prefix of salt2 differs.
+    const oldSalt2 = Buffer.from(bytes.subarray(end + frame, end + frame + 16));
+    oldSalt2.writeUInt32BE((oldSalt2.readUInt32BE(12) ^ 0xa5a5a5a5) >>> 0, 12);
+    for (const n of [13, 14, 15]) {
+      const old = oldSalt2.subarray(0, n);
+      deepStrictEqual(readWal(Buffer.concat([head, current, old])).tail?.report, readWal(Buffer.concat([head, current])).tail?.report, `${n}-byte old salt2 fragment after a frame`);
+      strictEqual(readWal(Buffer.concat([head, old])).tail, null, `${n}-byte old salt2 fragment alone`);
+      const own = bytes.subarray(end + frame, end + frame + n);
+      strictEqual(readWal(Buffer.concat([head, current, own])).tail?.report.bytes, frame + n, `${n}-byte own salt2 fragment after a frame`);
+      strictEqual(readWal(Buffer.concat([head, own])).tail?.report.bytes, n, `${n}-byte own salt2 fragment alone`);
+    }
+    // A single differing byte at any salt offset (8..15) excludes a fragment of length offset + 1.
+    for (let pos = 8; pos < 16; pos += 1) {
+      const oneByteOff = Buffer.from(bytes.subarray(end + frame, end + frame + pos + 1));
+      oneByteOff[pos] = oneByteOff[pos]! ^ 0x01;
+      strictEqual(readWal(Buffer.concat([head, oneByteOff])).tail, null, `single differing salt byte at offset ${pos}`);
+    }
+    // Eight bytes hold no salt bytes at all, so they stay with this instance.
+    strictEqual(readWal(Buffer.concat([head, current, leftover(1).subarray(0, 8)])).tail?.report.bytes, frame + 8);
+    strictEqual(readWal(Buffer.concat([head, leftover(1).subarray(0, 8)])).tail?.report.bytes, 8);
 
     // Inspected, the report names only the tear, and the cut still goes back to the committed end.
     writeFileSync(wal(dir), reused);
