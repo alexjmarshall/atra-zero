@@ -707,7 +707,7 @@ async function readBackCopy(
   sourceGeneration: number,
   at: number,
   chunkCommits: number,
-  chunkBytes: number,
+  buffer: Buffer,
 ): Promise<{ readonly identity: string; readonly rebuilt: string; readonly commits: number }> {
   const reader = new PrefixReader();
   const identity = copyIdentityDigest(sourceGeneration, at);
@@ -736,11 +736,10 @@ async function readBackCopy(
 
   const fd = openSync(file, 'r');
   try {
-    const buffer = Buffer.alloc(chunkBytes);
     let carry: Buffer = Buffer.alloc(0);
     let first = true;
     for (;;) {
-      const got = readSync(fd, buffer, 0, chunkBytes, null);
+      const got = readSync(fd, buffer, 0, buffer.length, null);
       if (got === 0) break;
       const chunk = buffer.subarray(0, got);
       identity.update(chunk);
@@ -801,6 +800,7 @@ async function verifyAndWriteCheckedCopy(
 ): Promise<CheckedCopy> {
   const chunkCommits = chunkBound(options.chunkCommits, COPY_CHUNK_COMMITS, 'chunkCommits');
   const chunkBytes = chunkBound(options.chunkBytes, COPY_CHUNK_BYTES, 'chunkBytes');
+  const readBuffer = Buffer.alloc(chunkBytes);
   const head = await store.head();
   if (!Number.isSafeInteger(at) || at < 0 || at > head.commit) {
     throw new RangeError(`cannot copy commit ${at}; head is ${head.commit}`);
@@ -821,38 +821,55 @@ async function verifyAndWriteCheckedCopy(
     }
     const copyFile = join(copiesDir, `copy-${identity.slice(0, 16)}.jsonl`);
     const check = async (file: string, scratchName: string) =>
-      asDamageAsync(() => readBackCopy(file, join(workDir, scratchName), sourceGeneration, at, chunkCommits, chunkBytes));
+      asDamageAsync(() => readBackCopy(file, join(workDir, scratchName), sourceGeneration, at, chunkCommits, readBuffer));
     const verified = (r: { identity: string; rebuilt: string; commits: number }): boolean =>
       r.identity === identity && r.rebuilt === identity && r.commits === at;
 
     // 2. A prior copy under this name that still verifies is kept, never replaced.
+    //    Operational failures during the prior check are not swallowed as corruption.
+    const hadPriorFile = existsSync(copyFile);
     let prior = false;
-    if (existsSync(copyFile)) {
+    if (hadPriorFile) {
       try {
         prior = verified(await check(copyFile, 'prior.sqlite'));
-      } catch {
+      } catch (error) {
+        if (!(error instanceof BookDamaged)) throw error;
         prior = false;
       }
     }
     if (!prior) {
-      // 3. Published: renamed into place, its directory fsynced.
-      renameSync(temp, copyFile);
+      // 3. Published where copies are kept: directly as `copyFile` when none exists,
+      //    or as a distinct sibling in `copies/` when a prior file already stands at
+      //    `copyFile`, so a failed retry never overwrites or deletes the retained copy.
+      const published = hadPriorFile
+        ? join(copiesDir, `copy-${identity.slice(0, 16)}.attempt-${process.pid}-${Date.now()}.jsonl`)
+        : copyFile;
+      renameSync(temp, published);
       fsyncDir(copiesDir);
       options.onStep?.('published');
-      // 4. Read back where it is kept, before it is catalogued.
+      // 4. Read back where it is kept, before it is catalogued or replaces any prior file.
       let result: { identity: string; rebuilt: string; commits: number };
       try {
-        result = await check(copyFile, 'readback.sqlite');
+        result = await check(published, 'readback.sqlite');
       } catch (error) {
-        rmSync(copyFile, { force: true });
+        rmSync(published, { force: true });
         throw error;
       }
       if (!verified(result)) {
-        rmSync(copyFile, { force: true });
+        rmSync(published, { force: true });
         throw new BookDamaged(
           'schema',
-          `the copy read back from ${copyFile} does not carry its identity: read ${result.identity}, rebuilt ${result.rebuilt}, ${result.commits} commits, expected ${identity} through ${at}`,
+          `the copy read back from ${published} does not carry its identity: read ${result.identity}, rebuilt ${result.rebuilt}, ${result.commits} commits, expected ${identity} through ${at}`,
         );
+      }
+      if (published !== copyFile) {
+        try {
+          renameSync(published, copyFile);
+          fsyncDir(copiesDir);
+        } catch (error) {
+          rmSync(published, { force: true });
+          throw error;
+        }
       }
     }
     // 5. Catalogued only once verified where it is kept.

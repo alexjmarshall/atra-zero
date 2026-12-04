@@ -1174,3 +1174,52 @@ test('a checked copy changed where it is kept, before cataloguing, is refused an
     await restoreFromCopy(root, genesis, good);
   });
 });
+
+test('a failed same-identity checked-copy retry preserves the prior verified copy and catalogue (M0.F2.1)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    const first = await takeCheckedCopy(root, genesis, 0);
+    const firstBytes = readFileSync(first.file);
+    ok(existsSync(first.file));
+    ok(catalogued(root, first.identity) !== null);
+
+    // 1. Operational read-back failure (unallocatable chunkBytes) on the same identity:
+    //    must reject without touching or deleting the retained verified copy.
+    await rejects(() => takeCheckedCopy(root, genesis, 0, { chunkBytes: Number.MAX_SAFE_INTEGER }), RangeError);
+    ok(existsSync(first.file), 'retained verified copy still exists on disk');
+    deepStrictEqual(readFileSync(first.file), firstBytes, 'retained verified copy is byte-identical');
+    ok(catalogued(root, first.identity) !== null, 'catalogue entry still matches the retained copy');
+
+    // 2. Retry when the file at the retained path fails verification and the new attempt
+    //    faults after publishing: the attempt is written to a distinct path and cleaned up,
+    //    without deleting the existing file at copyFile.
+    const damagedBytes = firstBytes.subarray(0, 10);
+    writeFileSync(first.file, damagedBytes);
+    let attemptPath: string | null = null;
+    await rejects(
+      () =>
+        takeCheckedCopy(root, genesis, 0, {
+          onStep: (step) => {
+            strictEqual(step, 'published');
+            const attempts = readdirSync(join(root, 'copies')).filter((f) => f.includes('.attempt-'));
+            strictEqual(attempts.length, 1, 'retry publishes to a distinct sibling before replacing');
+            attemptPath = join(root, 'copies', attempts[0]!);
+            writeFileSync(attemptPath, Buffer.from('corrupt-attempt'));
+          },
+        }),
+      BookDamaged,
+    );
+    ok(attemptPath !== null && !existsSync(attemptPath), 'failed attempt file was cleaned up');
+    ok(existsSync(first.file), 'existing file at the catalogued path was not deleted by the failed retry');
+    deepStrictEqual(readFileSync(first.file), damagedBytes, 'existing file was not overwritten before verification');
+
+    // 3. A clean retry verifies the sibling, atomically replaces the damaged file, leaves no
+    //    attempt file behind, and the copy restores cleanly.
+    const repaired = await takeCheckedCopy(root, genesis, 0);
+    strictEqual(repaired.identity, first.identity);
+    strictEqual(repaired.file, first.file);
+    deepStrictEqual(readFileSync(repaired.file), firstBytes);
+    strictEqual(readdirSync(join(root, 'copies')).filter((f) => f.includes('.attempt-')).length, 0);
+    await restoreFromCopy(root, genesis, repaired);
+  });
+});
