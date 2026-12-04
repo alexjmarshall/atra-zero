@@ -1,9 +1,9 @@
 {
   "repository": "alexjmarshall/atra-rpg",
-  "commit": "2612a8a259f5c9e228ba790d620fc5b771a62948",
+  "commit": "5de4d0d56fea6075b6756a86249c542dbc455396",
   "generator": "design/zero-runtime-probes/export_samples.py over zero/spec at the same commit",
   "tools": {
-    "python": "3.12",
+    "python": "3.13",
     "jsonschema": "4.25.1",
     "rfc8785": "0.1.4"
   },
@@ -12,12 +12,12 @@
     "cd <tree> && python3 -X utf8 -I design/zero-runtime-probes/export_samples.py zero/spec test/vectors/samples/samples.json"
   ],
   "file": "samples.json",
-  "sha256": "6a42d29b6ae1c29e29f78f424f8cea3e04a9184af54299673e3f5557defbf86c",
+  "sha256": "e1d73e2022ad53e1e6e249e69f11e7981d509f405ab8e135a782db1ecdbec9bf",
   "counts": {
     "schemas": 216,
-    "samples": 961,
-    "valid": 486,
-    "invalid": 475,
+    "samples": 971,
+    "valid": 492,
+    "invalid": 479,
     "schemasCovered": 192
   }
 }

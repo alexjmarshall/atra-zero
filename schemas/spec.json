@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "2612a8a259f5c9e228ba790d620fc5b771a62948",
+    "commit": "5de4d0d56fea6075b6756a86249c542dbc455396",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -2780,6 +2780,7 @@
         "generation",
         "seq",
         "token",
+        "operation",
         "payload",
         "state"
       ],
@@ -2800,6 +2801,18 @@
           "type": "string",
           "minLength": 16,
           "maxLength": 64
+        },
+        "operation": {
+          "enum": [
+            "message",
+            "aside",
+            "correction",
+            "session",
+            "close",
+            "release",
+            "acknowledgement"
+          ],
+          "description": "What the request asks for, as its admission will record it: fixed when submitted."
         },
         "payload": {
           "type": "object",
@@ -2891,6 +2904,40 @@
                       "wrote",
                       "operational"
                     ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "message",
+                  "aside"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sender": {
+                "properties": {
+                  "party": {
+                    "const": "relay"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "sender": {
+                "properties": {
+                  "party": {
+                    "const": "steward"
                   }
                 }
               }
