@@ -16,7 +16,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091), 2026-12-04T09:04:57Z, not yet carried out:
+- Ruling on [#24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091), 2026-12-04T09:04:57Z, not yet carried out; carrying: sol, lease 2026-12-04T09:58Z:
   > Ruling: Option A approved.
   > 
   > Generate both independent 256-bit campaign secrets at campaign creation, using the existing cryptographic randomness requirements. Persist them in the immutable genesis record before registration begins.
@@ -27,7 +27,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > Amend Parts 4 and 6 to reconcile them with Part 8. Verify creation, failed registration and retry, reopening, copying and restoration, including the existing B0 durability requirements.
 
-- Ruling on [#26](https://github.com/alexjmarshall/atra-zero/issues/26#issuecomment-7406842835), 2026-12-04T09:06:19Z, not yet carried out:
+- Ruling on [#26](https://github.com/alexjmarshall/atra-zero/issues/26#issuecomment-7406842835), 2026-12-04T09:06:19Z, not yet carried out; carrying: sol, lease 2026-12-04T09:58Z:
   > Ruling: Option A approved.
   > 
   > Add a required `operation` field to the persistent outbox item, using the existing operation vocabulary and restricting permitted operations according to the sender's role.
