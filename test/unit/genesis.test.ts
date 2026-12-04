@@ -1,6 +1,6 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -99,7 +99,7 @@ test('creating a campaign makes its secrets once: creating it again is refused, 
     const campaign = join(root, 'campaign');
     const genesis = createPlayCampaign(campaign);
     throws(() => createPlayCampaign(campaign), (e) => e instanceof BookDamaged && e.failed === 'genesis');
-    strictEqual(campaignGenesis(campaign), genesis, 'a caller that lost the record reads it back');
+    strictEqual(await campaignGenesis(campaign), genesis, 'a caller that lost the record reads it back');
     const opened = await openActive(campaign, genesis);
     try {
       strictEqual(await opened.store.genesis(), genesis);
@@ -123,11 +123,46 @@ test('a creation killed before its witness leaves no campaign, and creating it a
     strictEqual(killed.status, 77, killed.stderr);
     strictEqual(existsSync(campaign), false);
     strictEqual(readdirSync(root).length, 1, 'only what it had staged');
-    const neighbours = ['campaign.new-year', 'campaign-second'].map((name) => ({ name, genesis: createPlayCampaign(join(root, name)) }));
+    const [left] = readdirSync(root);
+    // Other campaigns, one of them named as a staged creation of this one would be.
+    const neighbours = ['.atra-new-campaign-ABC123', 'campaign-second'].map((name) => ({ name, genesis: createPlayCampaign(join(root, name)) }));
     const genesis = createPlayCampaign(campaign);
     (await openActive(campaign, genesis)).close();
-    deepStrictEqual(readdirSync(root).sort(), ['campaign', 'campaign-second', 'campaign.new-year'], 'what was staged is gone, and no other campaign');
-    for (const { name, genesis: own } of neighbours) strictEqual(campaignGenesis(join(root, name)), own);
+    deepStrictEqual(readdirSync(root).sort(), [...neighbours.map((n) => n.name), left, 'campaign'].sort(), 'nothing beside it is deleted');
+    for (const { name, genesis: own } of neighbours) strictEqual(await campaignGenesis(join(root, name)), own);
+  });
+});
+
+test('a campaign\'s record is never read from a generation its journal has not accepted', async () => {
+  await withRoot(async (root) => {
+    const [one, two] = [join(root, 'one'), join(root, 'two')];
+    const [first, second] = [createPlayCampaign(one), createPlayCampaign(two)];
+    const foreign = await takeCheckedCopy(two, second, 0);
+    const damaged = (e: unknown): boolean => e instanceof BookDamaged && e.failed === 'generation';
+    const plant = (generation: number): void => {
+      mkdirSync(join(one, `g${generation}`));
+      copyFileSync(join(two, 'g1', 'store.sqlite'), join(one, `g${generation}`, 'store.sqlite'));
+    };
+
+    plant(2); // neither an intent nor a witness
+    await rejects(campaignGenesis(one), damaged);
+    await rejects(restoreFromCopy(one, second, foreign), damaged);
+    deepStrictEqual(readdirSync(join(one, 'g2')), ['store.sqlite'], 'the foreign store is not opened');
+    rmSync(join(one, 'g2'), { recursive: true });
+    strictEqual(await campaignGenesis(one), first);
+
+    // An intent reserved generation 2, but what stands there isn't its installation.
+    const own = await takeCheckedCopy(one, first, 0);
+    await rejects(restoreFromCopy(one, first, own, (step) => { if (step === 'after-intent') throw new Error('stopped'); }), /stopped/);
+    plant(2);
+    await rejects(campaignGenesis(one), damaged);
+    await rejects(restoreFromCopy(one, second, foreign), damaged);
+    rmSync(join(one, 'g2'), { recursive: true });
+    strictEqual(await campaignGenesis(one), first);
+
+    // Once restored, its record is read from the generation the journal witnessed.
+    await restoreFromCopy(one, first, own);
+    strictEqual(await campaignGenesis(one), first);
   });
 });
 
@@ -148,18 +183,23 @@ test("a restore is refused where the record and the copy agree but are another c
     const store = join(one, 'g1', 'store.sqlite');
     for (const suffix of ['-wal', '-shm']) rmSync(store + suffix, { force: true });
     writeFileSync(store, Buffer.alloc(8192, 'not a database '));
-    await rejects(restoreFromCopy(one, second, foreign), damaged);
+    await rejects(restoreFromCopy(one, second, foreign), BookDamaged);
     await restoreFromCopy(one, first, own);
     (await openActive(one, first)).close();
   });
 });
 
-test('no source but the generations adapter and the conformance build creates a campaign from a record it is given', () => {
+test('no source but the conformance build creates a campaign from a record it is given', () => {
   const src = fileURLToPath(new URL('../../src/', import.meta.url));
   for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.ts') || file.startsWith('conformance') || file.endsWith('generations.ts')) continue;
-    strictEqual(/\bcreateCampaign\s*[(,}]/.test(readFileSync(join(src, file), 'utf8')), false, `${file} creates a campaign from a record`);
+    if (!file.endsWith('.ts') || file.startsWith('conformance')) continue;
+    // Its definition, and its name quoted in a comment, are all that may appear.
+    const uses = readFileSync(join(src, file), 'utf8').match(/(?<!`|export function )\bcreateCampaign\b/g);
+    strictEqual(uses, null, `${file} creates a campaign from a record`);
+    strictEqual(/\bbuildCampaign\b/.test(readFileSync(join(src, file), 'utf8')), file.endsWith('generations.ts'), file);
   }
+  const adapter = readFileSync(join(src, 'adapters', 'node', 'generations.ts'), 'utf8');
+  strictEqual(adapter.match(/\bbuildCampaign\(/g)?.length, 3, 'its definition, and the two creations');
 });
 
 test("a conformance campaign runs on play's code, and play can't open it or restore its copy", async () => {

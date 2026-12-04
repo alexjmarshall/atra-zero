@@ -138,7 +138,7 @@ export class NodeStore implements Store {
     }
   }
 
-  /** The genesis record the store at `file` holds, read as `openExisting` verifies: nothing is written. */
+  /** The genesis record the store at `file` holds, read as `openExisting` verifies: SQLite may touch its own sidecars, and nothing else is written. */
   static heldGenesis(file: string): string {
     const db = NodeStore.#openExistingOnly(file, 'ro');
     try {
