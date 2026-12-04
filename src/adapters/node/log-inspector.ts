@@ -55,6 +55,7 @@ import { canonicalJson } from '../../core/canonical.ts';
 import { sha256, toHex } from '../../core/hash.ts';
 import type { TailReport } from '../../core/ports/store.ts';
 import { readJson } from '../../core/strict-json.ts';
+import { requireDurableHost, syncDirectory } from './durability.ts';
 import { NodeStore } from './store.ts';
 
 /** The store's file inside a generation's directory. */
@@ -77,9 +78,11 @@ export type InspectorStep =
   | 'pending-temp-synced'
   | 'pending-renamed'
   | 'pending-dir-synced'
+  | 'pending-dir-unsupported'
   | 'tail-truncated'
   | 'pending-cleared'
-  | 'clear-dir-synced';
+  | 'clear-dir-synced'
+  | 'clear-dir-unsupported';
 
 export type StepHook = (step: InspectorStep) => void;
 
@@ -223,6 +226,7 @@ export interface GenerationLock {
  * at once if anyone holds it. The kernel releases it if the process dies.
  */
 export function lockGeneration(directory: string): GenerationLock {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const db = new DatabaseSync(join(directory, LOCK_FILE));
   try {
     db.exec('PRAGMA busy_timeout = 0');
@@ -291,8 +295,7 @@ export function inspectHeld(lock: GenerationLock, onStep?: StepHook): readonly T
     // A retry after a kill between the list's rename and its directory's fsync finds
     // the report already visible but its name maybe not yet durable: make it durable
     // before the tail, the other evidence of the tear, is cut away.
-    syncDirectory(directory);
-    step('pending-dir-synced');
+    step(syncDirectory(directory) === 'synced' ? 'pending-dir-synced' : 'pending-dir-unsupported');
   }
   // The report is durable: cut the tail SQLite would drop, so no fragment of it
   // outlives the next commit to be read as another tear.
@@ -332,8 +335,7 @@ export function forgetHeld(lock: GenerationLock, identities: readonly string[], 
   if (keep.length === 0) unlinkSync(join(directory, PENDING_FILE));
   else replaceFile(directory, PENDING_FILE, pendingText(keep), () => {});
   step('pending-cleared');
-  syncDirectory(directory);
-  step('clear-dir-synced');
+  step(syncDirectory(directory) === 'synced' ? 'clear-dir-synced' : 'clear-dir-unsupported');
 }
 
 function mustHold(lock: GenerationLock): void {
@@ -431,8 +433,7 @@ function pendingText(reports: readonly TailReport[]): string {
 function writePending(directory: string, reports: readonly TailReport[], step: StepHook): void {
   replaceFile(directory, PENDING_FILE, pendingText(reports), step);
   step('pending-renamed');
-  syncDirectory(directory);
-  step('pending-dir-synced');
+  step(syncDirectory(directory) === 'synced' ? 'pending-dir-synced' : 'pending-dir-unsupported');
 }
 
 /** Writes `name` whole by a temporary file, fsynced, then renamed over it. */
@@ -450,19 +451,4 @@ function replaceFile(directory: string, name: string, text: string, step: StepHo
     closeSync(fd);
   }
   renameSync(temp, join(directory, name));
-}
-
-/**
- * Fsyncs a directory, so a rename or unlink in it is durable. Windows can't open a
- * directory for fsync from Node; there the step is skipped, as M0.10's generations
- * skip it (NTFS journals the rename's metadata itself).
- */
-function syncDirectory(directory: string): void {
-  if (process.platform === 'win32') return;
-  const fd = openSync(directory, 'r');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
 }

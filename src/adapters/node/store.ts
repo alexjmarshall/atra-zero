@@ -33,6 +33,7 @@
 // and scratch stores create one, through `open`.
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { requireDurableHost } from './durability.ts';
 import {
   checkNumbering,
   snapshotPlan,
@@ -122,6 +123,7 @@ export class NodeStore implements Store {
    * was verified and the first commit. Until then `settings()` reports the verifier's.
    */
   static openExisting(file: string, genesis: string, tails?: () => readonly TailReport[]): NodeStore {
+    requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
     if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
     const db = NodeStore.#openExistingOnly(file, 'ro');
     try {
@@ -192,6 +194,7 @@ export class NodeStore implements Store {
    * inspector's pending list, read at each call (`openGeneration` passes it).
    */
   static open(file: string, genesis: string, tails?: () => readonly TailReport[]): NodeStore {
+    requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
     if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
     const db = new DatabaseSync(file);
     try {

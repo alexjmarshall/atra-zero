@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --project tsconfig.core.json",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --import ./test/support/durability-opt-in.ts --test \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "schemas": "node scripts/schemas.ts"
   },
