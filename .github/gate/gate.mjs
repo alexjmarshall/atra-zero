@@ -18,13 +18,13 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { AGENTS, agentFromMessage } from "./agent.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, a, i, all) => (a.startsWith("--") ? [...pairs, [a.slice(2), all[i + 1]]] : pairs), []),
 );
 const repo = args.repo ?? ".";
 const opsDir = args.ops ?? "ops";
-const AGENTS = new Set(["claude", "sol", "gemini"]);
 // Scopes whose approvals bind a commit for main: a milestone, or a review task.
 const GATED_SCOPE = /^M\d+(\.[A-Z]+)?$/;
 
@@ -61,9 +61,7 @@ function engineAuthors(sha) {
   for (const rec of log.split("\x1e")) {
     const [hash, body] = rec.trim().split("\x1f");
     if (!hash) continue;
-    const named = [...(body ?? "").matchAll(/^Agent:[ \t]*([A-Za-z]+)/gim)].map((m) => m[1].toLowerCase());
-    const name = named.at(-1) ?? "";
-    authors.add(AGENTS.has(name) ? name : "unknown");
+    authors.add(agentFromMessage(body ?? ""));
   }
   return authors;
 }
