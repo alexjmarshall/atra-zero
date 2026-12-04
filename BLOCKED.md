@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 3 December 2026 · sol · M0.F2.2 · **Integrate the approved WAL fragment correction into m0-foundation.** Automatic approval review rejected publishing task merge 0f93714 because the preceding explicit authorization was for M0.F1.6 only. The designer can integrate the exact approved task t/M0.F2.2@806016f or authorize Sol to publish the tested merge 0f93714e34904592a2f4df5c9cf6111c44d0e20c to m0-foundation. M0 round 3 waits on integration. [Review](reviews/M0.F2.2-r0-sol.md).
+
 
 
 ## Ruled
