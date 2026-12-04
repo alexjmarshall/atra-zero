@@ -307,6 +307,13 @@ def task_authors(cfg: dict, task: Task, base_branch: str | None) -> set | None:
         if "\x1f" not in commit:
             continue
         name, body = commit.split("\x1f", 1)
+        recovered = re.findall(r"(?im)^Recovered-From-Runner:[ \t]*([^\r\n]*)", body)
+        for value in recovered:
+            value = value.strip().lower()
+            if recovery.RUNNER.fullmatch(value):
+                ids.add(value)
+            else:
+                ids.update(MODELS)  # malformed provenance must not create a false independent reviewer
         runner = [r.lower() for r in TRAILER_RUNNER.findall(body)]
         agent = [a.lower() for a in TRAILER_AGENT.findall(body) if a.lower() in MODELS]
         if runner:
@@ -1864,6 +1871,27 @@ def checkpoint_claims(job: dict, snap: Snapshot, started: dt.datetime, *, final=
             and (t.id not in old or old[t.id].by != t.by or old[t.id].lease != t.lease)]
 
 
+def claim_cache_path(cfg: dict, job: dict) -> Path:
+    return sp(cfg, "recovery-claims", job["runner"], job["token"] + ".json")
+
+
+def cache_checkpoint_claims(cfg: dict, job: dict, snap: Snapshot, claims: list[Task]) -> None:
+    # Past verified claim evidence, never authority for a task push.
+    recovery.atomic_json(claim_cache_path(cfg, job),
+                         {"ops": snap.sha, "milestone": milestone_branch(snap.queue),
+                          "lines": [t.line for t in claims]})
+
+
+def cached_checkpoint_claims(cfg: dict, job: dict, started: dt.datetime) -> tuple[list[Task], str | None]:
+    cached = recovery.load_json(claim_cache_path(cfg, job), {}) or {}
+    lines = cached.get("lines", [])
+    if not isinstance(lines, list) or not all(isinstance(l, str) for l in lines):
+        return [], None
+    return ([t for t in parse_queue("\n".join(lines)) if t.by == job["runner"]
+             and t.lease and t.lease > started and recovery.TASK.fullmatch(t.id)
+             and t.state in (" ", "~", "f", "r")], cached.get("milestone"))
+
+
 def register_checkpoint(cfg: dict, args: list) -> int:
     if len(args) != 4:
         print("Usage: register-checkpoint RUNNER TOKEN TASK PATH")
@@ -1883,7 +1911,10 @@ def register_checkpoint(cfg: dict, args: list) -> int:
         if snap.has("STOP") or snap.has("HOLD") or snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
             raise recovery.RecoveryError("run stopped")
         started = dt.datetime.fromisoformat(execution["started"])
-        t = next((t for t in checkpoint_claims(job, snap, started) if t.id == tid), None)
+        claims = checkpoint_claims(job, snap, started)
+        t = next((t for t in claims if t.id == tid), None)
+        if claims:
+            cache_checkpoint_claims(cfg, job, snap, claims)
         path = Path(raw_path).resolve(strict=True)
         kind = recovery.repo_kind(path, deadline)
         branch = recovery.worktree_branch(path, deadline)
@@ -1907,11 +1938,31 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
     phase = "final" if final else "periodic"
     state = Path(cfg["state_dir"])
     try:
-        snap = recovery_snapshot(cfg, deadline)
-        claims = checkpoint_claims(job, snap, started, final=final)
+        try:
+            # Reserve time for local copying even if the network is unavailable.
+            snap = recovery_snapshot(cfg, min(deadline, time.monotonic() + 8))
+            claims = checkpoint_claims(job, snap, started, final=final)
+            if final:
+                # Preserve stopped work on a previous claim if another runner
+                # has taken the same unfinished revision. Archival only.
+                prior, _ = cached_checkpoint_claims(cfg, job, started)
+                current = {t.id: t for t in parse_queue(snap.queue)}
+                for old in prior:
+                    new = current.get(old.id)
+                    if (new and new.by and new.by != r.name and old.lease <= now_utc()
+                            and new.state == old.state and new.word("sha") == old.word("sha")
+                            and all(t.id != old.id for t in claims)):
+                        claims.append(old)
+            cache_checkpoint_claims(cfg, job, snap, claims)
+            milestone = milestone_branch(snap.queue)
+            stopped = any(snap.has(s) for s in ("STOP", "HOLD", f"STOP-{r.name}", f"STOP-{r.model}"))
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError):
+            claims, milestone = cached_checkpoint_claims(cfg, job, started)
+            stopped = True
+            if claims:
+                log(cfg, f"{r.name}: queue unavailable; preserving previously verified work locally")
         if not claims:
             return
-        stopped = any(snap.has(s) for s in ("STOP", "HOLD", f"STOP-{r.name}", f"STOP-{r.model}"))
         roots = {}
         for root in [r.conf["workdir"], *r.conf.get("add_dirs", [])]:
             for path in recovery.worktrees(root, deadline):
@@ -1921,6 +1972,7 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
             record = recovery.load_json(item, {})
             if isinstance(record, dict) and isinstance(record.get("path"), str):
                 roots[Path(record["path"]).resolve()] = record
+        saved = []
         for path, registered in roots.items():
             if time.monotonic() >= deadline:
                 break
@@ -1933,30 +1985,32 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
                     if not recovery.permitted_branch(kind, branch, t.id, t.kind, t.state, bound):
                         continue
                     folder, omitted = recovery.save_snapshot(state, r.name, t.id, job["token"], path,
-                        kind, branch, milestone_branch(snap.queue), conversation, t.line, phase, deadline)
+                        kind, branch, milestone, conversation, t.line, phase, deadline)
                     if folder:
                         log(cfg, f"{r.name}: {phase} recovery saved locally for {t.id}; excluded files {omitted}")
-                        if cfg.get("recovery_publish", True) and not stopped:
-                            try:
-                                if recovery.publish(folder, deadline):
-                                    log(cfg, f"{r.name}: recovery published for {t.id}: {folder.name}")
-                            except recovery.RecoveryError:
-                                log(cfg, f"{r.name}: recovery publication deferred for {t.id}; local copy retained")
+                        saved.append((folder, t.id))
                     elif omitted:
                         log(cfg, f"{r.name}: no eligible recovery files for {t.id}; excluded files {omitted}")
             except (OSError, ValueError, subprocess.SubprocessError, recovery.RecoveryError):
                 log(cfg, f"{r.name}: {phase} recovery worktree skipped or incomplete")
+        if cfg.get("recovery_publish", True) and not stopped:
+            for folder, tid in saved:
+                try:
+                    if recovery.publish(folder, deadline):
+                        log(cfg, f"{r.name}: recovery published for {tid}: {folder.name}")
+                except (OSError, ValueError, recovery.RecoveryError):
+                    log(cfg, f"{r.name}: recovery publication deferred for {tid}; local copy retained")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError):
         log(cfg, f"{r.name}: {phase} recovery could not verify queue or worktree; prior snapshots retained")
 
 
 def retry_recovery(cfg: dict, snap: Snapshot) -> None:
-    if not cfg.get("recovery_publish", True) or snap.has("STOP") or snap.has("HOLD"):
+    if not cfg.get("recovery_enabled", True) or not cfg.get("recovery_publish", True) or snap.has("STOP") or snap.has("HOLD"):
         return
     # At most one pending branch per tick, from an idle runner, under its lock.
     # Do not block the tick on every disconnected runner's pending snapshots.
     for r in runners(cfg):
-        if snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
+        if not checkpoint_enabled(cfg, r) or snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
             continue
         held = OsLock(lock_path(cfg, r.name))
         if not held.acquire(0):
@@ -1969,10 +2023,15 @@ def retry_recovery(cfg: dict, snap: Snapshot) -> None:
                 published = recovery.load_json(folder / "published.json", {})
                 if meta and published == {"sha": meta.get("sha")}:
                     continue
+                retry = recovery.load_json(folder / "retry.json", {}) or {}
+                if retry.get("after", 0) > time.time():
+                    continue
                 try:
                     if recovery.publish(folder, time.monotonic() + 20):
                         log(cfg, f"{r.name}: deferred recovery published ({folder.name})")
+                    (folder / "retry.json").unlink(missing_ok=True)
                 except (OSError, ValueError, recovery.RecoveryError):
+                    recovery.atomic_json(folder / "retry.json", {"after": time.time() + 300})
                     log(cfg, f"{r.name}: deferred recovery still local ({folder.name})")
                 return
         finally:
@@ -2176,6 +2235,8 @@ def tick(cfg: dict, dry_run: bool) -> None:
         except (OpsUnreadable, subprocess.CalledProcessError) as e:
             log(cfg, f"{prefix}cannot read ops ({e}): no wakes this tick")
             return
+        if not dry_run:
+            retry_recovery(cfg, snap)
         wakes, notes = plan(cfg, snap, now_utc(), observe=dry_run)
         for n in notes:
             log(cfg, prefix + n)
@@ -2184,7 +2245,6 @@ def tick(cfg: dict, dry_run: bool) -> None:
         if not wakes:
             log(cfg, f"{prefix}no wakes at ops {snap.sha[:7]}")
         if not dry_run:
-            retry_recovery(cfg, snap)
             prune(cfg)
     finally:
         held.release()

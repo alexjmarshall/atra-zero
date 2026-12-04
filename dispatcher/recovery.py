@@ -278,7 +278,7 @@ def save_snapshot(state, runner, task, token, path, kind, branch, milestone, con
             entries.extend(f"100644 {blob}\t{name}".encode("utf-8") + b"\0")
         git(bare, deadline, "update-index", "-z", "--index-info", data=bytes(entries), extra=env)
         tree = text(git(bare, deadline, "write-tree", extra=env))
-        args = ["commit-tree", tree] + (["-p", previous] if previous else [])
+        args = ["commit-tree", tree, "--no-gpg-sign"] + (["-p", previous] if previous else [])
         identity = {"GIT_AUTHOR_NAME": "Atra recovery", "GIT_AUTHOR_EMAIL": "recovery@localhost",
                     "GIT_COMMITTER_NAME": "Atra recovery", "GIT_COMMITTER_EMAIL": "recovery@localhost"}
         sha = text(git(bare, deadline, *args, data=(
