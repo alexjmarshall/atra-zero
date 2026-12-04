@@ -10,7 +10,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453), 2026-12-04T09:29:34Z, not yet carried out:
+- Ruling on [#29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453), 2026-12-04T09:29:34Z, not yet carried out (carrying: sol, lease 2026-12-04T10:58Z):
   > Ruling: Option A approved.
   > 
   > A submitted message refused for malformed quotation syntax must receive a durable refusal through the existing request ledger mechanism. Commit its admission and refusal receipt atomically, without writing anything into the fictional book.
