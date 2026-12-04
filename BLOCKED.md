@@ -34,6 +34,15 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
 
+- Ruling on [#35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389), 2026-12-04T16:47:22Z, not yet carried out:
+  > Ruling: Option A approved, under the designer's delegated technical authority.
+  > 
+  > Add the exact value `status question` to Part 8's `crash:fault` `boundary.message` vocabulary and the conditional enum for `class: arrive`, with `moment: arrived`. Keep it distinct from `status answer`, which remains a send boundary. Do not change the existing fault applicability rules or remove any required boundary.
+  > 
+  > A status question is read-only, but its arrival is an explicitly required §13 boundary and a distinct recovery observation; omitting it would weaken the matrix. Preserve §5 and §10 semantics: authenticated ownership, answered/open/unknown, waiting for an open request, restored admission handling, and no admission, receipt, write or duplicate action caused by the question itself.
+  > 
+  > Queue the narrowly scoped Part 8 amendment and independent schema/checker/oracle updates before the affected M1.25o cases. Include positive validation of the new arrival value, negative validation of it as a send value (and of `status answer` as an arrival), and trace-derived applicable crash/recovery coverage checking that no request is lost or duplicated and the eventual status is correct. Preserve the existing independent review and matrix coverage gates.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
