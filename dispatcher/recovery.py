@@ -297,7 +297,14 @@ def publish(folder, deadline):
     Check visibility on every attempt. A visibility race is still possible."""
     bare = folder / "objects.git"
     meta = load_json(folder / "meta.json", {}) or {}
-    ref, sha = meta.get("ref"), meta.get("sha")
+    # The local ref is authoritative even if a crash occurred between its
+    # update and writing metadata. Reconstruct the identity from the spool.
+    ref = f"refs/heads/recovery/{folder.parent.parent.name}/{folder.parent.parent.parent.name}/{folder.parent.name}/{folder.name}"
+    sha = text(git(bare, deadline, "rev-parse", "--verify", ref, optional=True))
+    if not sha:
+        raise RecoveryError("no durable local snapshot")
+    if meta.get("sha") != sha or meta.get("ref") != ref:
+        atomic_json(folder / "meta.json", {"ref": ref, "sha": sha})
     if not isinstance(ref, str) or not re.fullmatch(r"refs/heads/recovery/M\d+\.[A-Za-z0-9.]+/(?:claude-a|claude-b|sol|gemini)/[0-9a-f]{12}/(?:atra-zero|atra-rpg)-[0-9a-f]{20}", ref):
         raise RecoveryError("invalid local recovery ref")
     if not SHA.fullmatch(sha or "") or text(git(bare, deadline, "rev-parse", "--verify", ref)) != sha:
@@ -320,4 +327,4 @@ def publish(folder, deadline):
 
 
 def pending(state, runner):
-    return sorted((state / "recovery" / runner).glob("*/*/*/meta.json"))
+    return sorted(p.parent for p in (state / "recovery" / runner).glob("*/*/*/objects.git"))

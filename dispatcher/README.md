@@ -2,7 +2,7 @@
 
 Wakes Claude, Sol and Gemini when they have work, instead of every hour. It runs on the designer's computer, reads the queue on `ops` exactly as RUN.md's step 3 does, and starts each run in its own Windows Terminal tab. Follow-up work (findings on a task the model built, the next round of a review it did, an interrupted task of its own) continues the conversation that holds the context; new work starts a new conversation.
 
-It only decides whom to wake. Runs still claim through the queue, so leases, the claim check, recovery and the gate are unchanged, and the dispatcher writes nothing to either repository. **Runs never edit this folder.**
+It only decides whom to wake. Runs still claim through the queue, so leases, the claim check, recovery and the gate are unchanged, and the dispatcher never writes task branches, queue, approvals or main. It may publish separate recovery data refs to the private design repository. **Runs never edit this folder.**
 
 ## What it does on each tick
 
@@ -34,6 +34,22 @@ python dispatcher.py cooldown sol clear
 Pause the named runner and let its session finish before setting or clearing a cooldown. The timestamp must include a timezone offset. Unpause it afterward; other runners are unaffected. These commands do not clear quarantines, stop files, leases or per-task backoff.
 
 The wrapper saves a new conversation ID provisionally when the client reports it. While running and again on interruption it checks the actual remote queue against the pinned pre-wake queue. A unique new claim by this exact runner, with a lease made during the run, permits a recoverable association with the actual task (even if the model picked a different task than the wake). The interrupted claim record contains the exact queue line; only if that line is unchanged and the task is eligible again can the dispatcher resume the conversation. Within the existing work-kind and model-preference priorities, it favours that eligible interrupted work without overriding STOP, HOLD, area, authorship, lease or backoff rules. The resumed model must fetch and obtain a fresh claim, preserving any local work under RUN.md. If another runner has taken over, the interrupted association is not used. Successful published progress is still associated using the normal run log. Without a unique verified claim, a new conversation stays unconfirmed and can be inspected or resumed manually; Gemini's ID is only discoverable on exit. `python dispatcher.py sessions` displays both remembered conversations and interrupted claim records. This is best-effort recovery, not a guarantee that the provider retains a chat or that unpushed work survives loss of its working copy.
+
+## Structured results and recovery snapshots
+
+New dispatched runs must include the version-1 `results:` JSON line in RUN.md step 9. The dispatcher validates it, corroborates changes against the pinned pre-run queue, and distinguishes a candidate ready for review from a blocked run. Legacy logs without the field remain readable, including parenthetical task outcomes. A malformed structured field is unconfirmed, not silently replaced by prose.
+
+Recovery is enabled by default (`recovery_enabled: true`, `recovery_publish: true`, `checkpoint_minutes: 5`). An early checkpoint is attempted after one minute, then every five minutes, and a final attempt is made after the process tree stops, even on quota failure. Only a newly verified claim in the fetched queue and a matching task worktree qualify. Linked `t/<task>` worktrees are automatically discovered; explicitly register independent clones, ops review worktrees and design amendment branches using the command in the wake prompt. Unregistered design branches and detached checkouts are skipped. The registration is bound to the exact claim line and branch; re-register after a new claim. Snapshot operations are bounded, best-effort and may delay the wrapper's exit briefly; they never change the task branch, source index or working files.
+
+The public engine repo is **not** the backup destination. The local spool lives in `state/recovery/` in separate bare repositories. The dispatcher verifies `gh repo view alexjmarshall/atra-rpg --json visibility --jq .visibility` returns PRIVATE before each publication to its fixed HTTPS URL. Install and authenticate GitHub CLI; if unavailable or publication fails, snapshots stay local and later real ticks retry one pending branch from an idle runner. STOP/HOLD suppress publication; no automatic fallback to a public repository. Set `recovery_publish: false` for local-only backups. A repository becoming public later would expose its existing backups: keep it private.
+
+Each recovery ref is append-only, with a synthetic history containing `manifest.json` and `payload/<source path>`, not unpushed source commits or workflow files. There is no CI workflow in these trees. Compare the manifest base and source branch with the current task; apply useful files and explicit deletions manually under a new claim, preserving provenance. Never merge or cherry-pick a recovery ref. The snapshot includes working-tree versions and content from unpushed commits relative to a known remote ancestor; it does not preserve every staged or intermediate version, detached/unregistered worktrees, or unwritten reasoning. A live copy is not atomic across files; final snapshots after confirmed cleanup are more consistent. Strict path/text allowlists, size limits, symlink/reparse rejection and common-secret patterns reduce risk, but cannot recognise every possible credential. Exclusions are counted in the manifest. Do not store credentials in source files or notes.
+
+```powershell
+python dispatcher.py recovery
+```
+
+Inspect local pending/published backups. Recovery spools and remote recovery refs are **not** removed by ordinary transcript pruning; retain them until the task is complete and you have verified that they are no longer needed. Cleanup is deliberately manual in this first version (never delete unpublished recovery data). See RUN.md step 4 for the handoff procedure.
 
 ## Setting it up (Windows)
 
