@@ -1,0 +1,30 @@
+name: dispatcher tests
+on:
+  push:
+    branches: [dispatcher-recovery-v1]
+    paths:
+      - 'dispatcher/**'
+      - '.github/workflows/dispatcher-tests.yml'
+  pull_request:
+    branches: [ops]
+    paths:
+      - 'dispatcher/**'
+      - '.github/workflows/dispatcher-tests.yml'
+permissions:
+  contents: read
+jobs:
+  dispatcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run local Git and process tests (no model or remote credentials)
+        working-directory: dispatcher
+        run: python -m unittest test_dispatcher test_recovery -v

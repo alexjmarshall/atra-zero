@@ -28,7 +28,7 @@ MAX_FILES = 250
 TEXT_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".json", ".md", ".txt", ".yaml", ".yml", ".css", ".html", ".sql", ".jsonl"}
 SENSITIVE_NAME = re.compile(r"(?:^|[._-])(?:env|secrets?|credentials?|tokens?|passwords?|private[-_]?key|id_rsa|id_ed25519)(?:[._-]|$)", re.I)
 SENSITIVE_DATA = re.compile(rb"-----BEGIN [^\r\n]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:sk-ant-|sk-proj-)[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16}|https?://[^\s/@:]+:[^\s/@]+@|(?:password|api[_-]?key|access[_-]?token|client[_-]?secret)\s*['\"]?\s*[:=]\s*['\"][^'\"\r\n]{12,}['\"]", re.I)
-SAFE_ENV = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never",
+SAFE_ENV = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GH_PROMPT_DISABLED": "1",
             "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_REPLACE_OBJECTS": "1"}
 GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
@@ -253,11 +253,12 @@ def save_snapshot(state, runner, task, token, path, kind, branch, milestone, con
                 "source_repo": kind, "source_branch": branch, "source_head": head, "base": base,
                 "conversation": conversation if isinstance(conversation, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", conversation) else None,
                 "claim_sha256": hashlib.sha256(claim_line.encode("utf-8")).hexdigest(),
+                "claim_state": claim_line[3:4] if claim_line.startswith("- [") else None,
                 "files": sorted(payload), "deleted": deleted, "omitted_count": omitted,
                 "phase": phase, "captured_at": dt.datetime.now(dt.timezone.utc).isoformat()}
     # Deduplicate identical content without depending on wall clock or phase.
     fingerprint = hashlib.sha256(json.dumps({k: v for k, v in manifest.items()
-                        if k not in ("captured_at", "phase", "conversation")}, sort_keys=True).encode())
+                        if k != "captured_at"}, sort_keys=True).encode())
     for name, value in sorted(payload.items()):
         fingerprint.update(name.encode("utf-8") + b"\0" + hashlib.sha256(value).digest())
     fingerprint = fingerprint.hexdigest()
@@ -273,9 +274,21 @@ def save_snapshot(state, runner, task, token, path, kind, branch, milestone, con
     env = {"GIT_INDEX_FILE": idx}
     try:
         entries = bytearray()
-        for name, value in sorted(files.items()):
-            blob = text(git(bare, deadline, "hash-object", "-w", "--stdin", data=value))
-            entries.extend(f"100644 {blob}\t{name}".encode("utf-8") + b"\0")
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            ordered = sorted(files.items())
+            paths = []
+            for i, (_, value) in enumerate(ordered):
+                file = Path(tmp) / str(i)
+                file.write_bytes(value)
+                paths.append(os.fsencode(str(file)))
+            if any(b"\n" in p or b"\r" in p for p in paths):
+                raise RecoveryError("unsupported local spool path")
+            blobs = text(git(bare, deadline, "hash-object", "-w", "--no-filters", "--stdin-paths",
+                             data=b"\n".join(paths) + b"\n")).splitlines()
+            if len(blobs) != len(ordered) or not all(SHA.fullmatch(b) for b in blobs):
+                raise RecoveryError("invalid recovery blob list")
+            for (name, _), blob in zip(ordered, blobs):
+                entries.extend(f"100644 {blob}\t{name}".encode("utf-8") + b"\0")
         git(bare, deadline, "update-index", "-z", "--index-info", data=bytes(entries), extra=env)
         tree = text(git(bare, deadline, "write-tree", extra=env))
         args = ["commit-tree", tree, "--no-gpg-sign"] + (["-p", previous] if previous else [])
@@ -311,7 +324,7 @@ def publish(folder, deadline):
         raise RecoveryError("local recovery metadata disagrees with ref")
     if load_json(folder / "published.json", {}) == {"sha": sha}:
         return False
-    visibility = text(command(["gh", "repo", "view", "alexjmarshall/atra-rpg", "--json", "visibility", "--jq", ".visibility"], deadline))
+    visibility = text(command(["gh", "repo", "view", "github.com/alexjmarshall/atra-rpg", "--json", "visibility", "--jq", ".visibility"], deadline))
     if visibility != "PRIVATE":
         raise RecoveryError("recovery destination is not verified private")
     # Reject URL rewriting in either direction; do not accept a configured pushurl.

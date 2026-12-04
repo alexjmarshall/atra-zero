@@ -1532,9 +1532,16 @@ def structured_evidence(job: dict, snap: Snapshot, body: str) -> tuple[str | Non
     bad = (None, "invalid structured results", False)
     if len(lines) != 1 or len(lines[0]) > 32768:
         return bad
+    def unique_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate structured key")
+            obj[key] = value
+        return obj
     try:
-        data = json.loads(lines[0])
-    except (ValueError, TypeError):
+        data = json.loads(lines[0], object_pairs_hook=unique_keys)
+    except (ValueError, TypeError, RecursionError):
         return bad
     if (not isinstance(data, dict) or set(data) != {"version", "results"}
             or type(data["version"]) is not int or data["version"] != 1
@@ -1857,9 +1864,13 @@ def checkpoint_enabled(cfg: dict, r: Runner) -> bool:
 def recovery_snapshot(cfg: dict, deadline: float) -> Snapshot:
     # Fetch only ops, with bounded, noninteractive Git. Never use a stale
     # cached queue to infer a claim.
-    recovery.git(cfg["dispatcher_clone"], deadline, "fetch", "--quiet", "origin",
+    repo = cfg["dispatcher_clone"]
+    recovery.git(repo, deadline, "fetch", "--quiet", "origin",
                  "+refs/heads/ops:refs/remotes/origin/ops")
-    return snapshot(cfg)
+    sha = recovery.text(recovery.git(repo, deadline, "rev-parse", "origin/ops"))
+    root = set(recovery.text(recovery.git(repo, deadline, "ls-tree", "--name-only", sha)).split())
+    queue = recovery.git(repo, deadline, "show", f"{sha}:QUEUE.md").decode("utf-8")
+    return Snapshot(sha, root, queue, "", [], repo)
 
 
 def checkpoint_claims(job: dict, snap: Snapshot, started: dt.datetime, *, final=False) -> list[Task]:

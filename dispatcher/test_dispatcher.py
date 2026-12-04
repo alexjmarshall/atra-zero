@@ -603,6 +603,7 @@ class StructuredResults(Base):
         body = self.body(self.rows)
         for invalid in (body + "results: {}\n", body.replace('"version": 1', '"version": true'),
                         body.replace('"version": 1', '"version": 2'),
+                        body.replace('"version": 1', '"version": 2, "version": 1'),
                         self.body(self.rows + [self.rows[0]]),
                         body.replace("runner: claude-b", "runner: claude-a"),
                         body.replace('"work": "merge"', '"work": "guess"'),
@@ -649,6 +650,29 @@ class CheckpointClaims(Base):
         self.w.queue(line(" ", "M1.1", "oracle"), line(" ", "M1.2", "oracle", by="gemini",
                      lease="2026-12-04T13:50Z"))
         self.assertEqual(d.checkpoint_claims(job, self.w.snap(cfg), NOW, final=True), [])
+
+    def test_offline_final_checkpoint_saves_only_verified_task(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg(recovery_enabled=True, recovery_publish=True)
+        self.w.queue(line(" ", "M1.1", "oracle"))
+        job = {"runner": "sol", "task": "M1.1", "ops": self.w.snap(cfg).sha, "token": "abcdef012345"}
+        self.w.queue(line(" ", "M1.1", "oracle", by="sol", lease="2026-12-04T12:50Z"))
+        snap = self.w.snap(cfg)
+        d.cache_checkpoint_claims(cfg, job, snap, d.checkpoint_claims(job, snap, NOW, final=True))
+        self.w.git("switch", "-qc", "t/M1.1", "m1-book")
+        self.w.git("update-ref", "refs/remotes/origin/main", "main")
+        self.w.git("remote", "set-url", "origin", "https://github.com/alexjmarshall/atra-zero.git")
+        (self.w.work / "test").mkdir(exist_ok=True)
+        (self.w.work / "test" / "part.ts").write_text("export const partial = true;\n", encoding="utf-8")
+        runner = d.Runner("sol", "sol", {"workdir": str(self.w.work), "add_dirs": []})
+        with patch.object(d, "recovery_snapshot", side_effect=d.recovery.RecoveryError("offline")), \
+                patch.object(d.recovery, "publish") as publish:
+            d.checkpoint_pass(cfg, runner, job, NOW, "chat-id", final=True, budget=30)
+            publish.assert_not_called()
+        folders = d.recovery.pending(Path(cfg["state_dir"]), "sol")
+        self.assertEqual(len(folders), 1)
+        self.assertEqual(folders[0].parent.parent.name, "M1.1")
+        self.assertIn("test/part.ts", self.w.git("status", "--porcelain", "--untracked-files=all"))
 
     def test_recovered_authors_are_not_eligible_to_review(self):
         cfg = self.w.cfg()
