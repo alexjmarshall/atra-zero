@@ -1,6 +1,6 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert';
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -20,7 +20,9 @@ import {
   openGeneration,
   restoreFromCopy,
   takeCheckedCopy,
+  type CopyStep,
 } from '../../src/adapters/node/generations.ts';
+import { readPrefix, writePrefix } from '../../src/core/format.ts';
 
 const genesis = '{"campaign":"gen-unit"}';
 const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
@@ -1046,5 +1048,129 @@ test("a refused opening after a process kill leaves the generation's store and i
     } finally {
       check.close();
     }
+  });
+});
+
+// M0.F1.4 (M0 round 1, S2 and S8): a checked copy is read back and verified where it
+// is kept before it is catalogued, and every stage runs in bounded portions.
+
+async function seedCommits(root: string, count: number): Promise<void> {
+  const o = await openActive(root, genesis);
+  try {
+    for (let n = 1; n <= count; n++) {
+      await o.store.commit({
+        commit: n,
+        row: { text: `{"commit":${n}}` },
+        entries: [{ seq: n, text: `{"line":"entry ${n} \u00e9t\u00e9","seq":${n}}` }],
+        records: [{ text: `{"kind":"note","n":${n},"text":"${'x'.repeat(n * 7)}"}` }],
+      });
+    }
+  } finally {
+    o.close();
+  }
+}
+
+function catalogued(root: string, identity: string): unknown {
+  const j = new DatabaseSync(join(root, 'journal.sqlite'), { readOnly: true });
+  try {
+    return j.prepare('SELECT file FROM copies WHERE identity = ?').get(identity) ?? null;
+  } finally {
+    j.close();
+  }
+}
+
+test('a checked copy is exported, read back and rebuilt in bounded portions, its G4 bytes and identity unchanged (M0.F1.4, S8)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    await seedCommits(root, 7);
+    const o = await openActive(root, genesis);
+    let copy;
+    const reads: [number, number][] = [];
+    let whole: Uint8Array;
+    try {
+      const all = await o.store.commits(1, 7);
+      whole = writePrefix(canonicalJson(JSON.parse(genesis)), all);
+      const raw = o.store.commits.bind(o.store);
+      o.store.commits = async (from: number, to: number) => {
+        reads.push([from, to]);
+        return raw(from, to);
+      };
+      copy = await o.takeCheckedCopy(7, { chunkCommits: 2, chunkBytes: 37 });
+    } finally {
+      o.close();
+    }
+    ok(reads.length >= 4, `the store was read in several portions: ${JSON.stringify(reads)}`);
+    for (const [from, to] of reads) ok(to - from + 1 <= 2, `a store read of ${from} to ${to} exceeds the bound of 2 commits`);
+    const kept = readFileSync(copy.file);
+    ok(kept.length > 37 * 3, 'the copy spans several read-back portions');
+    deepStrictEqual(new Uint8Array(kept), whole, 'the copy is exactly the G4 prefix');
+    strictEqual(copy.identity, copyIdentity(1, 7, whole), 'the identity is the framed identity of those bytes');
+    strictEqual(readPrefix(kept).commits.length, 7);
+    ok(catalogued(root, copy.identity) !== null);
+
+    // The same copy taken with the default portions has the same bytes and identity;
+    // the verified copy already kept is reused, not replaced.
+    const again = await takeCheckedCopy(root, genesis, 7);
+    strictEqual(again.identity, copy.identity);
+    strictEqual(again.file, copy.file);
+    deepStrictEqual(readFileSync(again.file), kept);
+  });
+});
+
+test('a checked copy changed where it is kept, before cataloguing, is refused and never catalogued; a prior verified copy is kept (M0.F1.4, S2)', async () => {
+  await withRoot(async (root) => {
+    createCampaign(root, genesis);
+    await seedCommits(root, 4);
+    const prior = await takeCheckedCopy(root, genesis, 2);
+    const priorBytes = readFileSync(prior.file);
+
+    const faults: [string, (file: string) => void][] = [
+      ['a changed byte', (file) => {
+        const bytes = readFileSync(file);
+        const at = bytes.lastIndexOf(0x78); // an 'x' in the last record
+        bytes[at] = 0x79;
+        writeFileSync(file, bytes);
+      }],
+      ['a truncated tail', (file) => writeFileSync(file, readFileSync(file).subarray(0, -5))],
+      ['a lost last line', (file) => {
+        const bytes = readFileSync(file);
+        writeFileSync(file, bytes.subarray(0, bytes.lastIndexOf(0x0a, bytes.length - 2) + 1));
+      }],
+    ];
+    for (const [what, fault] of faults) {
+      let published: string | null = null;
+      const onStep = (step: CopyStep): void => {
+        strictEqual(step, 'published');
+        published = readdirSync(join(root, 'copies')).filter((f) => f.startsWith('copy-') && join(root, 'copies', f) !== prior.file)[0]!;
+        fault(join(root, 'copies', published));
+      };
+      await rejects(() => takeCheckedCopy(root, genesis, 4, { chunkCommits: 1, chunkBytes: 16, onStep }), BookDamaged, what);
+      ok(published !== null, `${what}: the fault was injected after publishing`);
+      ok(!existsSync(join(root, 'copies', published!)), `${what}: the unverified copy was removed`);
+      const j = new DatabaseSync(join(root, 'journal.sqlite'), { readOnly: true });
+      try {
+        strictEqual((j.prepare('SELECT count(*) AS n FROM copies').get() as { n: number }).n, 1, `${what}: nothing more was catalogued`);
+      } finally {
+        j.close();
+      }
+      deepStrictEqual(readFileSync(prior.file), priorBytes, `${what}: the prior verified copy is kept`);
+    }
+
+    // A prior verified copy of the same prefix is never replaced: the publish step
+    // doesn't run, and its bytes stay.
+    await takeCheckedCopy(root, genesis, 2, { onStep: () => { throw new Error('a verified copy was replaced'); } });
+    deepStrictEqual(readFileSync(prior.file), priorBytes);
+
+    // A damaged copy kept under the same name is not a verified one: it is replaced,
+    // read back, and the catalogue holds the good copy again.
+    writeFileSync(prior.file, priorBytes.subarray(0, 10));
+    const replaced = await takeCheckedCopy(root, genesis, 2);
+    strictEqual(replaced.identity, prior.identity);
+    deepStrictEqual(readFileSync(replaced.file), priorBytes);
+
+    // With no fault, the copy is checked where it is kept and catalogued.
+    const good = await takeCheckedCopy(root, genesis, 4, { chunkCommits: 1, chunkBytes: 16 });
+    ok(catalogued(root, good.identity) !== null);
+    await restoreFromCopy(root, genesis, good);
   });
 });

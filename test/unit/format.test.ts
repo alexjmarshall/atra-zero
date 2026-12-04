@@ -4,7 +4,7 @@
 import { deepStrictEqual, strictEqual, throws } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { anchorDigest, copyIdentity, FormatRefused, readPrefix, writePrefix, type FormatCommit } from '../../src/core/format.ts';
+import { anchorDigest, copyIdentity, copyIdentityDigest, FormatRefused, PrefixReader, PrefixWriter, readPrefix, writePrefix, type FormatCommit } from '../../src/core/format.ts';
 
 const genesis = '{ "secret": "sésame", "campaign": "g4" }';
 const commits: FormatCommit[] = [
@@ -85,4 +85,28 @@ test('G4: writing refuses commits out of turn and entries whose seq is not carri
   throws(() => writePrefix(genesis, [{ commit: 1, entries: [{ seq: 1, text: '{"seq":2}' }], records: [] }]), RangeError, 'text and store disagree');
   throws(() => writePrefix(genesis, [{ commit: 1, entries: [{ seq: 2, text: '{"seq":2}' }], records: [] }]), RangeError, 'not from 1');
   throws(() => writePrefix('{"a":1,"a":2}', []), SyntaxError, 'a genesis the strict reader refuses');
+});
+
+test('the line-at-a-time writer and reader, and the identity taken in portions, match the whole prefix (M0.F1.4)', () => {
+  const genesisText = '{"campaign":"portions","place":"Augsburg"}';
+  const commits = [1, 2, 3].map((n) => ({
+    commit: n,
+    entries: n === 2 ? [] : [{ seq: n === 1 ? 1 : 2, text: `{"seq":${n === 1 ? 1 : 2},"t":"é${n}"}` }],
+    records: [{ text: `{"n":${n}}` }],
+  }));
+  const whole = writePrefix(genesisText, commits);
+  const writer = new PrefixWriter(genesisText);
+  const lines = [writer.genesisLine, ...commits.map((c) => writer.line(c))];
+  deepStrictEqual(new TextEncoder().encode(lines.join('\n') + '\n'), whole);
+  const reader = new PrefixReader();
+  const read = lines.map((l) => reader.line(l)).filter((c) => c !== null);
+  deepStrictEqual(read, readPrefix(whole).commits);
+  strictEqual(reader.genesis, readPrefix(whole).genesis);
+  strictEqual(reader.commits, 3);
+  for (const size of [1, 5, 64, whole.length]) {
+    const digest = copyIdentityDigest(2, 3);
+    for (let i = 0; i < whole.length; i += size) digest.update(whole.subarray(i, i + size));
+    strictEqual(digest.hex(), copyIdentity(2, 3, whole), `portions of ${size}`);
+  }
+  throws(() => new PrefixReader().line('{"genesis":{} }'), FormatRefused);
 });
