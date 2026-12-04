@@ -9,7 +9,7 @@ export function openBlockers(markdown) {
 }
 
 export function issueMatches(issue, line) {
-  if (issue.pull_request || !issue.title?.startsWith('Blocker:')) return false;
+  if (issue.pull_request || issue.user?.login !== 'github-actions[bot]' || !issue.title?.startsWith('Blocker:')) return false;
   // Legacy bodies can contain several blockers; only the first owns the issue.
   // Match its full original line, never the truncated title or task id alone.
   const first = (issue.body ?? '').split(/\r?\n/).map(l => l.trimEnd()).find(l => l.startsWith('- '));
@@ -30,19 +30,23 @@ export function issuePayload(line, repo, designer) {
 
 export function reconcile(markdown, issues, api, repo, designer) {
   const actions = [];
+  const errors = [];
   for (const line of openBlockers(markdown)) {
-    const matches = issues.filter(issue => issueMatches(issue, line));
-    if (matches.some(issue => issue.state === 'open')) continue;
-    if (matches.some(issue => api.comments(issue.number).some(c => isRuling(c, designer)))) continue;
-    if (matches.length) {
-      // Reopen the oldest matching issue, preserving its discussion and number.
-      const issue = matches.reduce((a,b) => a.number < b.number ? a : b);
-      api.reopen(issue.number);
-      actions.push({kind:'reopened', number:issue.number});
-    } else {
-      const issue = api.create(issuePayload(line, repo, designer));
-      actions.push({kind:'created', number:issue.number});
+    try {
+      const matches = issues.filter(issue => issueMatches(issue, line));
+      if (matches.some(issue => issue.state === 'open')) continue;
+      if (matches.some(issue => api.comments(issue.number).some(c => isRuling(c, designer)))) continue;
+      if (matches.length) {
+        const issue = matches.reduce((a,b) => a.number < b.number ? a : b);
+        api.reopen(issue.number);
+        actions.push({kind:'reopened', number:issue.number});
+      } else {
+        const issue = api.create(issuePayload(line, repo, designer));
+        actions.push({kind:'created', number:issue.number});
+      }
+    } catch (error) {
+      errors.push(new Error(`Could not reconcile ${line}`, {cause: error}));
     }
   }
-  return actions;
+  return {actions, errors};
 }

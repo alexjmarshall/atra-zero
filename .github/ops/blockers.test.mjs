@@ -11,11 +11,11 @@ function fixture(issues = [], comments = {}) {
   const api = {
     comments: n => comments[n] ?? [],
     reopen: n => { issues.find(i => i.number === n).state = 'open'; },
-    create: payload => { const issue = {...payload, number: 100 + issues.length, state:'open'}; issues.push(issue); return issue; },
+    create: payload => { const issue = {...payload, number: 100 + issues.length, state:'open', user:{login:'github-actions[bot]'}}; issues.push(issue); return issue; },
   };
-  return {issues, run: markdown => reconcile(markdown, issues, api, repo, designer)};
+  return {issues, run: markdown => { const result = reconcile(markdown, issues, api, repo, designer); assert.equal(result.errors.length,0); return result.actions; }};
 }
-const existing = (line, number, state='open') => ({...issuePayload(line,repo,designer), number, state});
+const existing = (line, number, state='open') => ({...issuePayload(line,repo,designer), number, state, user:{login:'github-actions[bot]'}});
 
 test('parse only Open, deduplicate and refuse malformed section', () => {
   assert.deepEqual(openBlockers(doc(a,b,a)), [a,b]);
@@ -59,9 +59,11 @@ test('partial failure is safe to retry against freshly fetched issues', () => {
   const issues = [];
   const api = {comments:()=>[],reopen:()=>{},create:payload=>{
     if (payload.body.includes(b)) throw Error('API failed');
-    const issue={...payload,state:'open',number:31};issues.push(issue);return issue;
+    const issue={...payload,state:'open',number:31,user:{login:'github-actions[bot]'}};issues.push(issue);return issue;
   }};
-  assert.throws(()=>reconcile(doc(a,b),issues,api,repo,designer));
+  const result = reconcile(doc(a,b),issues,api,repo,designer);
+  assert.equal(result.actions.length,1);
+  assert.equal(result.errors.length,1);
   const f=fixture(issues);
   assert.equal(f.run(doc(a,b)).length,1);
   assert.equal(f.issues.length,2);
@@ -84,4 +86,45 @@ test('ignore blank bullets before the first real legacy blocker', () => {
   assert.equal(f.run(doc(a,b)).length, 1);
   assert.equal(f.run(doc(a,b)).length, 0);
   assert.equal(f.issues.length, 2);
+});
+
+test('a persistent first failure does not block later blockers; next retry converges', () => {
+  const issues = [];
+  let fail = true;
+  const api = {comments:()=>[],reopen:()=>{},create:payload=>{
+    if (fail && payload.body.includes(a)) throw Error('API failed');
+    const issue={...payload,state:'open',number:100+issues.length,user:{login:'github-actions[bot]'}};
+    issues.push(issue); return issue;
+  }};
+  const run = () => reconcile(doc(a,b,c),issues,api,repo,designer);
+  let result = run();
+  assert.equal(result.actions.length,2);
+  assert.equal(result.errors.length,1);
+  result = run();
+  assert.equal(result.actions.length,0);
+  assert.equal(result.errors.length,1);
+  fail = false;
+  result = run();
+  assert.equal(result.actions.length,1);
+  assert.equal(result.errors.length,0);
+  assert.equal(run().actions.length,0);
+});
+test('outsider issue cannot suppress a notification or supply a ruling', () => {
+  const outsider = {...existing(a,31),user:{login:'outsider'}};
+  const f = fixture([outsider,{...outsider,number:32,state:'closed'}],{
+    32:[{user:{login:designer},body:'Ruling: ignored outsider issue'}],
+  });
+  assert.equal(f.run(doc(a)).length,1);
+  assert.equal(f.run(doc(a)).length,0);
+  assert.equal(f.issues.length,3);
+});
+test('comment lookup failure on one blocker still permits another to be notified', () => {
+  const issues = [existing(a,31,'closed')];
+  const api = {comments:()=>{throw Error('read failed')},reopen:()=>{throw Error('must not reopen')},create:payload=>{
+    const issue={...payload,state:'open',number:32,user:{login:'github-actions[bot]'}};issues.push(issue);return issue;
+  }};
+  const result = reconcile(doc(a,b),issues,api,repo,designer);
+  assert.equal(result.actions.length,1);
+  assert.equal(result.errors.length,1);
+  assert.equal(issues[0].state,'closed');
 });
