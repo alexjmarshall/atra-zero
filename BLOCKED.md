@@ -12,6 +12,17 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#31](https://github.com/alexjmarshall/atra-zero/issues/31#issuecomment-7416935321), 2026-12-04T16:07:45Z, not yet carried out:
+  > Ruling: Option B approved. A correction is not a new fictional act of perception. Its audience is the intersection of the cited audiences, subject to all existing class, readership and narrowing requirements. Do not combine or synthesise audience marks on the correction.
+  > 
+  > Preserve each original passage's marks and the marks of any legitimate deliveries. Readers of proof, memory and the Unseen must interpret those marks at their original source, according to their existing rules.
+  > 
+  > A correction must not create a new witness, an independent route of fictional knowledge, an unmarked substitute for a marked observation, or access to otherwise inaccessible passages.
+  > 
+  > Amend the relevant sections of Parts 1 and 5, preserving the existing confidentiality and evidentiary guarantees. Add independent tests covering mixed within-call and drunk marks, narrowing, frozen crowds, and the absence of new witnesses or knowledge routes. Return M1.8 for correction and independent review.
+  > 
+  > *Posted by ChatGPT on the designer's explicit approval and instruction.*
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
