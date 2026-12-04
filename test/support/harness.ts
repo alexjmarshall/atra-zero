@@ -190,7 +190,7 @@ interface Life {
   alive: boolean;
   wakeAt: number | null;
   wake: () => void;
-  report: (report: SupervisorReport) => void;
+  report: ((report: SupervisorReport) => void) | null;
   readonly writes: { readonly due: number; readonly finish: () => Promise<void>; readonly plan: StoredCommit }[];
 }
 
@@ -214,8 +214,9 @@ export class Harness {
   #life: Life | null = null;
   /** The living engine's handler, once it listens. */
   #listening: TransportHandler | null = null;
-  /** Releases each arrival and connection held until an engine listens, in order. */
-  readonly #held: (() => void)[] = [];
+  /** Releases each held arrival, connection or supervisor report in order once its port is ready. */
+  readonly #held: { readonly kind: 'transport' | 'report'; readonly deliver: () => void }[] = [];
+  #draining = false;
   #lives = 0;
   #boundaries = 0;
   #commits = 0;
@@ -277,20 +278,16 @@ export class Harness {
     // One handler for every engine, so what the transport holds outlives the one it was sent to.
     this.#engines = {
       connected: (sender) => {
-        const tell = (): void => {
-          if (this.#listening === null) this.#held.push(tell);
-          else this.#listening.connected(sender);
-        };
-        tell();
+        if (this.#listening !== null && this.#held.length === 0) this.#listening.connected(sender);
+        else this.#held.push({ kind: 'transport', deliver: () => this.#listening!.connected(sender) });
       },
       arrive: (arrival) => {
-        if (this.#listening !== null) return this.#listening.arrive(arrival);
+        if (this.#listening !== null && this.#held.length === 0) return this.#listening.arrive(arrival);
         return new Promise<Answer>((resolve, reject) => {
-          const deliver = (): void => {
-            if (this.#listening === null) this.#held.push(deliver);
-            else void this.#listening.arrive(arrival).then(resolve, reject);
-          };
-          this.#held.push(deliver);
+          this.#held.push({
+            kind: 'transport',
+            deliver: () => void this.#listening!.arrive(arrival).then(resolve, reject),
+          });
         });
       },
     };
@@ -323,7 +320,7 @@ export class Harness {
     if (this.#failure !== null) throw this.#failure.error;
     const resumed = this.#resumed;
     this.#resumed = this.#restart = null;
-    const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: () => undefined, writes: [] };
+    const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, writes: [] };
     this.#life = life;
     this.#watch(life, (async () => this.#engine(this.#ports(life)))());
     await this.#settle();
@@ -533,11 +530,8 @@ export class Harness {
     else if (input.kind === 'arrival') this.#watch(life, this.arrive(input.arrival));
     else if (input.kind === 'report') {
       const report = structuredClone(input.report);
-      const tell = (): void => {
-        if (this.#listening === null || this.#life === null) this.#held.push(tell);
-        else this.#report(this.#life, report);
-      };
-      tell();
+      if (this.#life !== null && this.#life.report !== null) this.#report(this.#life, report);
+      else this.#held.push({ kind: 'report', deliver: () => this.#report(this.#life!, report) });
     }
     else if (input.kind === 'barrier') {
       if (this.#barrier !== null) this.#refuse('one barrier at a time');
@@ -553,7 +547,23 @@ export class Harness {
   #report(life: Life, report: SupervisorReport): void {
     this.#observe({ kind: 'report', report });
     this.boundary({ class: 'supervisor', moment: report.kind === 'exited' ? 'exited' : 'disconnected' });
-    if (life.alive) life.report(report);
+    if (life.alive) life.report?.(report);
+  }
+
+  #drainHeld(): void {
+    if (this.#draining) return;
+    this.#draining = true;
+    try {
+      while (this.#held.length > 0) {
+        const next = this.#held[0]!;
+        if (next.kind === 'transport') {
+          if (this.#listening === null) return;
+        } else if (this.#life === null || this.#life.report === null) return;
+        this.#held.shift()!.deliver();
+      }
+    } finally {
+      this.#draining = false;
+    }
   }
 
   /** Holds a request at the barrier, if it is waiting for one from this sender. */
@@ -696,13 +706,17 @@ export class Harness {
           this.#observe({ kind: 'run', run, change: 'stop' });
           for (const working of [...this.#working]) if (working.run !== null && canonicalJson(working.run) === canonicalJson(run)) this.#end(working);
         },
-        onReport: (listener) => void (life.report = listener),
+        onReport: (listener) => {
+          if (!life.alive) return;
+          life.report = listener;
+          this.#drainHeld();
+        },
       },
       transport: {
         serve: (handler) => {
           if (!life.alive) return;
           this.#listening = this.#handler(life, handler);
-          while (this.#listening !== null && this.#held.length > 0) this.#held.shift()!();
+          this.#drainHeld();
         },
         push: (reader, stream) => void this.#send(life, checkSender(reader), 'push', stream),
         send: (to, body) => void this.#send(life, checkSender(to), to.party === 'preparer' ? 'preparer request' : 'notice', body),

@@ -473,3 +473,180 @@ test('a backing-store WriteFailed during a present kill fails the run as inconcl
   strictEqual(starts, 1);
   strictEqual((await backing.head()).commit, 0);
 });
+
+test('a live supervisor listener receives scheduled reports before transport listens, with deadline tie order preserved', async () => {
+  const run1: Run = { key, n: 1, generation: 1, life: 1 };
+
+  const makeOpeningEngine = (log: string[]) => ({ clock, supervisor, transport }: Ports): void => {
+    let settled: 'confirmed-exit' | 'timed-out' | null = null;
+    const openTransport = (): void => {
+      log.push(`serve@${clock.now()}`);
+      transport.serve({ connected: () => undefined, arrive: async () => ({ kind: 'reply', body: '"ok"' }) });
+    };
+    supervisor.onReport((report) => {
+      log.push(`report@${clock.now()}:confirmed=${confirmsExit(report, run1)}`);
+      if (settled === null && confirmsExit(report, run1)) {
+        settled = 'confirmed-exit';
+        void clock.disarm();
+        openTransport();
+      }
+    });
+    clock.onWake(() => {
+      log.push(`deadline@${clock.now()}`);
+      if (settled === null) {
+        settled = 'timed-out';
+        openTransport();
+      }
+    });
+    supervisor.start(run1);
+    void clock.arm(clock.now() + 20);
+  };
+
+  // 10 ms confirmation beats 20 ms deadline before transport listens.
+  const earlierLog: string[] = [];
+  const earlierSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [{ at: 10, kind: 'report', report: { kind: 'exited', run: run1 } }],
+    faults: [],
+  };
+  const earlier = await play({ schedule: earlierSchedule, engine: makeOpeningEngine(earlierLog) });
+  deepStrictEqual(earlierLog, ['report@1000010:confirmed=true', 'serve@1000010']);
+  const reportEvent = earlier.events.find((e) => e.kind === 'report');
+  ok(reportEvent !== undefined);
+  strictEqual(reportEvent.at, earlierSchedule.start + 10);
+  strictEqual(earlier.events.some((e) => e.kind === 'boundary' && e.boundary.class === 'time'), false);
+
+  // Exact tie at 20 ms: deadline wins under ['store', 'time', 'input'].
+  const tieLog: string[] = [];
+  const tieSchedule: Schedule = {
+    ...earlierSchedule,
+    inputs: [{ at: 20, kind: 'report', report: { kind: 'exited', run: run1 } }],
+  };
+  const tied = await play({ schedule: tieSchedule, engine: makeOpeningEngine(tieLog) });
+  deepStrictEqual(tieLog, ['deadline@1000020', 'serve@1000020', 'report@1000020:confirmed=true']);
+  const deadlineIdx = tied.events.findIndex((e) => e.kind === 'boundary' && e.boundary.class === 'time');
+  const reportIdx = tied.events.findIndex((e) => e.kind === 'report');
+  ok(deadlineIdx !== -1 && reportIdx !== -1 && deadlineIdx < reportIdx);
+  strictEqual(tied.events[deadlineIdx]!.at, tieSchedule.start + 20);
+  strictEqual(tied.events[reportIdx]!.at, tieSchedule.start + 20);
+
+  // Opening after a kill with held ordinary traffic: live report still progresses before transport serves.
+  const run2: Run = { key, n: 1, generation: 1, life: 2 };
+  const phase2Log: string[] = [];
+  let lifeCount = 0;
+  const phase2Engine = ({ clock, supervisor, transport }: Ports): void => {
+    const myLife = ++lifeCount;
+    if (myLife === 1) {
+      transport.serve({ connected: () => undefined, arrive: async () => ({ kind: 'reply', body: '"ok"' }) });
+      return;
+    }
+    let settled = false;
+    supervisor.onReport((report) => {
+      phase2Log.push(`life2:report@${clock.now()}:runLife=${report.run.life}:confirmed=${confirmsExit(report, run2)}`);
+      if (!settled && confirmsExit(report, run2)) {
+        settled = true;
+        void clock.disarm();
+        transport.serve({
+          connected: () => undefined,
+          arrive: async (arrival) => {
+            phase2Log.push(`life2:arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+            return { kind: 'reply', body: '"ok"' };
+          },
+        });
+      }
+    });
+    clock.onWake(() => phase2Log.push(`life2:deadline@${clock.now()}`));
+    supervisor.start(run2);
+    void clock.arm(clock.now() + 20);
+  };
+  const phase2Schedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 0, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-kill-00000000', operation: 'say', payload: '"hi"' } },
+      { at: 10, kind: 'arrival', arrival: { kind: 'request', sender: senders.bea, generation: 1, token: 'token-held-00000000', operation: 'say', payload: '"wait"' } },
+      { at: 60, kind: 'report', report: { kind: 'exited', run: run2 } },
+    ],
+    faults: [{ boundary: { class: 'arrive', ordinal: 1, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } }],
+  };
+  await play({ schedule: phase2Schedule, engine: phase2Engine });
+  deepStrictEqual(phase2Log, [
+    'life2:report@1000060:runLife=2:confirmed=true',
+    'life2:arrive@1000060:token-held-00000000',
+  ]);
+});
+
+test('a second kill during held-queue drainage preserves remaining mixed inputs in order for the next life', async () => {
+  const staleRun: Run = { key, n: 1, generation: 1, life: 1 };
+  const schedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 0, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-kill-00000000', operation: 'say', payload: '"hi"' } },
+      { at: 10, kind: 'arrival', arrival: { kind: 'request', sender: senders.bea, generation: 1, token: 'token-first-0000000', operation: 'say', payload: '"first"' } },
+      { at: 20, kind: 'report', report: { kind: 'exited', run: staleRun } },
+      { at: 30, kind: 'connection', sender: senders.steward },
+      { at: 40, kind: 'arrival', arrival: { kind: 'request', sender: senders.steward, generation: 1, token: 'token-second-000000', operation: 'say', payload: '"second"' } },
+    ],
+    faults: [
+      { boundary: { class: 'arrive', ordinal: 1, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } },
+      { boundary: { class: 'arrive', ordinal: 2, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } },
+    ],
+  };
+
+  let lifeNumber = 0;
+  const callbacks: string[] = [];
+  const drainEngine = ({ supervisor, transport }: Ports): void => {
+    const myLife = ++lifeNumber;
+    const currentRun: Run = { key, n: 1, generation: 1, life: myLife };
+    supervisor.onReport((report) => {
+      const confirmed = confirmsExit(report, currentRun);
+      callbacks.push(`life${myLife}:report:${report.kind}:runLife=${report.run.life}:confirmed=${confirmed}`);
+    });
+    transport.serve({
+      connected: (sender) => callbacks.push(`life${myLife}:connected:${sender.party}`),
+      arrive: async (arrival) => {
+        callbacks.push(`life${myLife}:arrive:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+        return { kind: 'reply', body: '"ok"' };
+      },
+    });
+  };
+
+  const outcome = await play({ schedule, engine: drainEngine });
+  deepStrictEqual(callbacks, [
+    'life3:report:exited:runLife=1:confirmed=false',
+    'life3:connected:steward',
+    'life3:arrive:token-second-000000',
+  ]);
+  const life3Observed = outcome.events.flatMap((e) => {
+    if (e.engine !== 3) return [];
+    if (e.kind === 'report') {
+      strictEqual(e.at, schedule.start + 100);
+      return [`report:${e.report.kind}:runLife=${e.report.run.life}`];
+    }
+    if (e.kind === 'connection') {
+      strictEqual(e.at, schedule.start + 100);
+      return [`connection:${e.sender.party}`];
+    }
+    if (e.kind === 'arrival') {
+      strictEqual(e.at, schedule.start + 100);
+      return [`arrival:${e.arrival.kind === 'request' ? e.arrival.token : e.arrival.kind}`];
+    }
+    return [];
+  });
+  deepStrictEqual(life3Observed, [
+    'report:exited:runLife=1',
+    'connection:steward',
+    'arrival:token-second-000000',
+  ]);
+});
