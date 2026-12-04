@@ -4,10 +4,11 @@ import { deepStrictEqual, notDeepStrictEqual, ok, rejects, strictEqual } from 'n
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
-import { WriteFailed } from '../../src/core/ports/store.ts';
+import { WriteFailed, type Head, type StoredCommit } from '../../src/core/ports/store.ts';
 import { confirmsExit, type Run } from '../../src/core/ports/supervisor.ts';
 import type { Answer, Arrival, Sender } from '../../src/core/ports/transport.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { Boundary, Fault, Input, Party, Ports, Schedule } from '../support/harness.ts';
 import { narrator, outbox, preparer, submissionToken, type Item, type Scripted, type SenderAct } from '../support/harness-parties.ts';
 import { faulted, faultOf, orders, play, rehearse, resumes, trace, type FaultRecord, type Outcome, type Scenario } from '../support/harness-runs.ts';
@@ -133,10 +134,10 @@ const schedule: Schedule = {
   latency: [5, 5, 5],
   ties: ['store', 'time', 'input'],
   inputs: [
-    { at: 0, kind: 'barrier', order: [senders.alex, senders.bea] },
-    submit(0, 'alex', 'pay'),
-    submit(0, 'alex', 'leave', 'message', { say: 'refuse this' }),
-    submit(0, 'bea', 'look'),
+    { at: 10, kind: 'barrier', order: [senders.alex, senders.bea] },
+    submit(10, 'alex', 'pay'),
+    submit(10, 'alex', 'leave', 'message', { say: 'refuse this' }),
+    submit(10, 'bea', 'look'),
     act(1_000, 'narrator', { token: 'token-call-000000', operation: 'cite', payload: {} }),
     submit(2_000, 'steward', 'release', 'release'),
     // Every queue drains: each sender connects again once any one fault is over.
@@ -253,4 +254,121 @@ test('a checkpoint is trusted only if the run resumed from it equals the uninter
   strictEqual(await resumes(scenario, { ...early, random: [] }, clean), false);
   strictEqual(await resumes(scenario, { ...early, devices: [] }, clean), false);
   strictEqual(await resumes(scenario, { ...early, stepped: 1 }, clean), false);
+});
+
+test('recovery waits for delayed present commits in order and credits the killed life', async () => {
+  for (const present of [true, false] as const) {
+    let commitsCalled = 0;
+    let releaseGate: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => (releaseGate = resolve));
+    class DelayedStore extends MemoryStore {
+      override async commit(plan: StoredCommit): Promise<Head> {
+        commitsCalled++;
+        await gate;
+        return super.commit(plan);
+      }
+    }
+    let lives = 0;
+    let engine2Started = false;
+    let engine2Head: number | null = null;
+    const commitOrder: number[] = [];
+    class OrderedDelayedStore extends DelayedStore {
+      override async commit(plan: StoredCommit): Promise<Head> {
+        const head = await super.commit(plan);
+        commitOrder.push(plan.commit);
+        return head;
+      }
+    }
+    const delayedEngine = ({ store, transport }: Ports): void => {
+      const life = ++lives;
+      if (life === 1) {
+        void store.commit({ commit: 1, row: { text: '{}' }, entries: [], records: [{ text: '{"n":1}' }] });
+        void store.commit({ commit: 2, row: { text: '{}' }, entries: [], records: [{ text: '{"n":2}' }] });
+      } else {
+        engine2Started = true;
+        void store.head().then((head) => {
+          engine2Head = head.commit;
+          transport.serve({ connected: () => undefined, arrive: async () => ({ kind: 'reply', body: '{}' }) });
+        });
+      }
+    };
+    const fault: Fault = { boundary: { class: 'store', ordinal: 4, moment: 'in the store' }, verdict: { killed: true, present, down: 0 } };
+    const runSchedule: Schedule = { start: 1_000_000, until: 1_000, seed: '7', latency: [5, 5], ties: ['store', 'time', 'input'], inputs: [], faults: [fault] };
+    const running = play({ schedule: runSchedule, engine: delayedEngine, store: () => new OrderedDelayedStore('{}') });
+    for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve));
+    if (present) {
+      strictEqual(commitsCalled, 1, 'second write waits for first write to finish');
+      strictEqual(engine2Started, false, 'engine 2 must not open before the present commits are durable');
+    } else {
+      strictEqual(commitsCalled, 0);
+    }
+    releaseGate!();
+    const outcome = await running;
+    strictEqual(engine2Started, true);
+    strictEqual(engine2Head, present ? 2 : 0);
+    strictEqual(outcome.store.length, present ? 2 : 0);
+    deepStrictEqual(commitOrder, present ? [1, 2] : []);
+    const commitEvents = outcome.events.filter((e) => e.kind === 'commit');
+    strictEqual(commitEvents.length, present ? 2 : 0);
+    if (present) deepStrictEqual(commitEvents.map((e) => e.engine), [1, 1]);
+  }
+});
+
+test('a barrier preserves a prerequisite write latency and fails if time must stay held', async () => {
+  const base: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [30],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 0, kind: 'barrier', order: [senders.alex, senders.bea] },
+      submit(0, 'alex', 'pay'),
+      submit(0, 'bea', 'look'),
+    ],
+    faults: [],
+  };
+  await rejects(play({ schedule: base, engine: engine('writes at opening'), parties }), /not reached by every sender/);
+
+  const afterWrite: Schedule = {
+    ...base,
+    inputs: [
+      { at: 30, kind: 'barrier', order: [senders.alex, senders.bea] },
+      submit(30, 'alex', 'pay'),
+      submit(30, 'bea', 'look'),
+    ],
+  };
+  const firstTokens: string[] = [];
+  for (const one of orders(afterWrite)) {
+    const outcome = await play({ schedule: one, engine: engine('writes at opening'), parties });
+    const startupCommit = outcome.events.find((e) => e.kind === 'commit')!;
+    strictEqual(startupCommit.at, afterWrite.start + 30);
+    const arrivals = outcome.events.flatMap((e) => (e.kind === 'arrival' && e.arrival.kind === 'request' ? [{ at: e.at, token: e.arrival.token }] : []));
+    strictEqual(arrivals.length, 2);
+    deepStrictEqual(arrivals.map((e) => e.at), [afterWrite.start + 30, afterWrite.start + 30]);
+    firstTokens.push(arrivals[0]!.token);
+  }
+  deepStrictEqual(firstTokens, ['token-pay-000000', 'token-look-000000']);
+});
+
+test('independent party work runs on schedule during engine downtime and queues engine-bound traffic', async () => {
+  const downSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [submit(10, 'alex', 'during-downtime')],
+    faults: [{ boundary: { class: 'store', ordinal: 2, moment: 'in the store' }, verdict: { killed: true, present: true, down: 50 } }],
+  };
+  const outcome = await play({ schedule: downSchedule, engine: engine('writes at opening'), parties });
+  const durable = outcome.events.find((e) => e.kind === 'boundary' && e.boundary.party === 'table' && e.boundary.moment === 'outbox durable');
+  ok(durable !== undefined);
+  strictEqual(durable.at, downSchedule.start + 10);
+  strictEqual(durable.engine, 1);
+  const reached = outcome.events.find((e) => e.kind === 'arrival' && e.arrival.kind === 'request' && e.arrival.token === 'token-during-downtime-000000');
+  ok(reached !== undefined);
+  strictEqual(reached.at, downSchedule.start + 50);
+  strictEqual(reached.engine, 2);
+  deepStrictEqual(states(outcome), { alex: ['message taken'] });
 });

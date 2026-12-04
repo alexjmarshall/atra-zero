@@ -240,6 +240,8 @@ export class Harness {
   /** How many bytes the engine has asked for, each time. */
   readonly #random: number[] = [];
   #failure: { readonly error: unknown } | null = null;
+  /** Durable writes from a killed engine that must finish before another engine opens. */
+  #flushing: Promise<void> = Promise.resolve();
 
   constructor(of: {
     readonly schedule: Schedule;
@@ -308,6 +310,8 @@ export class Harness {
   /** Starts an engine, and lets it do all it can. */
   async start(): Promise<void> {
     if (this.#life !== null) throw new Error('an engine is running');
+    await this.#flushing;
+    if (this.#failure !== null) throw this.#failure.error;
     const resumed = this.#resumed;
     this.#resumed = this.#restart = null;
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: () => undefined, writes: [] };
@@ -329,8 +333,14 @@ export class Harness {
       } else {
         if (this.#restart === null) return;
         const { down = 0, step = 0 } = this.#restart;
-        this.#elapsed += down;
+        const restartAt = this.#elapsed + down;
         this.#until += down;
+        this.#restart = null;
+        while (this.#downStep(restartAt)) {
+          await this.#settle();
+          await between?.();
+        }
+        this.#elapsed = Math.max(this.#elapsed, restartAt);
         this.#stepped += step;
         await this.start();
       }
@@ -397,13 +407,15 @@ export class Harness {
     throw error;
   }
 
-  #observe(what: Observed extends infer O ? (O extends Observed ? Omit<O, 'at' | 'engine'> : never) : never): void {
-    this.events.push({ at: this.now, engine: this.#lives, ...what } as Observed);
+  #observe(what: Observed extends infer O ? (O extends Observed ? Omit<O, 'at' | 'engine'> : never) : never, engine = this.#lives, at = this.now): void {
+    this.events.push({ at, engine, ...what } as Observed);
   }
 
   #kill(killed: Killed): void {
     const life = this.#life;
     if (life === null) return;
+    const { number: engine } = life;
+    const at = this.now;
     life.alive = false;
     this.#life = null;
     this.#listening = null;
@@ -411,13 +423,23 @@ export class Harness {
     if (killed.down !== undefined) this.#restart = killed;
     // A preparer's process exits when its supervisor's engine does.
     for (const working of [...this.#working]) if (working.run !== null) this.#end(working);
-    // Whole commits, in order (S2, S3). The store is told before anything else can happen.
-    if (killed.present) for (const write of life.writes) this.#watch(null, this.#write(write.plan));
+    // Whole commits, in order (S2, S3). Selected durable writes finish before another engine opens.
+    const plans = killed.present ? life.writes.map((w) => w.plan) : [];
     life.writes.length = 0;
+    if (plans.length > 0) {
+      const work = this.#flushing.then(async () => {
+        for (const plan of plans) {
+          const head = await this.#write(plan, engine, at);
+          if (head instanceof WriteFailed) break;
+        }
+      });
+      this.#flushing = work.catch(() => undefined);
+      this.#watch(null, work);
+    }
   }
 
   /** Commits to the store beneath, or gives its refusal, which wrote nothing. */
-  async #write(plan: StoredCommit): Promise<Head | WriteFailed> {
+  async #write(plan: StoredCommit, engine = this.#lives, at = this.now): Promise<Head | WriteFailed> {
     let head: Head;
     try {
       head = await this.#store.commit(plan);
@@ -425,7 +447,7 @@ export class Harness {
       if (error instanceof WriteFailed) return error;
       throw new Error(`inconclusive: the store didn't say whether commit ${plan.commit} is durable`, { cause: error });
     }
-    this.#observe({ kind: 'commit', commit: plan });
+    this.#observe({ kind: 'commit', commit: plan }, engine, at);
     return head;
   }
 
@@ -438,8 +460,24 @@ export class Harness {
 
   /** Every promise the engine can settle is settled before an immediate runs. */
   async #settle(): Promise<void> {
-    await new Promise((resolve) => setImmediate(resolve));
-    if (this.#failure !== null) throw this.#failure.error;
+    for (;;) {
+      const flushing = this.#flushing;
+      await flushing;
+      await new Promise((resolve) => setImmediate(resolve));
+      if (this.#failure !== null) throw this.#failure.error;
+      if (this.#flushing === flushing) return;
+    }
+  }
+
+  /** Runs one external input or party timer due strictly before the engine restarts. */
+  #downStep(restartAt: number): boolean {
+    const input = this.#schedule.inputs[this.#input];
+    const dueInput = soonest(input?.at, this.#later[0]?.due);
+    if (dueInput === undefined || dueInput >= restartAt || dueInput > this.#until) return false;
+    this.#elapsed = Math.max(this.#elapsed, dueInput);
+    if (input !== undefined && input.at === dueInput) this.#give(null, this.#schedule.inputs[this.#input++]!);
+    else this.#later.shift()!.happen();
+    return true;
   }
 
   /** Moves to the next event and lets it happen; false once none is left. */
@@ -455,11 +493,6 @@ export class Harness {
       if (due[tie] !== undefined && due[tie] <= this.#until && (next === null || due[tie] < due[next]!)) next = tie;
     }
     if (this.#barrier !== null && (next === null || due[next]! > this.#elapsed)) {
-      // A write may be all a sender waits for, and it finishes while time stands still.
-      if (life.writes.length > 0) {
-        await life.writes[0]!.finish();
-        return true;
-      }
       // Some sender will never send, and time can't pass until the rest are let go.
       if (this.#faults.length === 0) this.#refuse('a barrier was not reached by every sender it names');
       this.#release();
@@ -482,11 +515,11 @@ export class Harness {
     return true;
   }
 
-  #give(life: Life, input: Input): void {
+  #give(life: Life | null, input: Input): void {
     if (input.kind === 'clock step') this.#stepped += input.by;
     else if (input.kind === 'connection') this.#transport.connect(input.sender);
     else if (input.kind === 'arrival') this.#watch(life, this.arrive(input.arrival));
-    else if (input.kind === 'report') this.#report(life, input.report);
+    else if (input.kind === 'report') { if (life !== null) this.#report(life, input.report); }
     else if (input.kind === 'barrier') {
       if (this.#barrier !== null) this.#refuse('one barrier at a time');
       this.#barrier = { order: input.order.map(senderKey), held: input.order.map(() => undefined) };
@@ -674,7 +707,7 @@ export class Harness {
         due: (this.#lastDue = Math.max(this.#lastDue, this.#elapsed + (this.#schedule.latency[this.#commits++] ?? 0))),
         finish: async (): Promise<void> => {
           life.writes.shift();
-          const head = await this.#write(stored);
+          const head = await this.#write(stored, life.number);
           if (head instanceof WriteFailed) return reject(head);
           this.boundary({ class: 'store', moment: 'reported' });
           if (life.alive) resolve(head);
