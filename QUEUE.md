@@ -1,11 +1,15 @@
 # The queue
 
-How to read and change it: [RUN.md](RUN.md), steps 3 to 6. **Current milestone: M0** (PLAN.md on `main`). Milestone branch: `m0-foundation`.
+How to read and change it: [RUN.md](RUN.md), steps 3 to 6. **Current milestone: M1** (PLAN.md on `main`). Milestone branch: `m1-book`.
 
 **States:** `[ ]` to build · `[r]` awaiting review · `[f]` findings to answer · `[a]` approved, for its author to merge · `[x]` merged into the milestone branch · `[w]` waiting on the designer · `[-]` parked for a later milestone, never open until that milestone is planned.
 **Fields,** in order: state, id, kind, preference, `after` (tasks that must be `[x]` first), `area` (no two live tasks share one), `by` and `lease` (the claim), `sha` and `round` (once reviewed), then what it is. A task is claimed while `by` names a model and its `lease` hasn't run out; there is no claimed state. Change only the fields; keep each task on one line.
 
 **Kinds:** `build` is engine code and its unit tests; `oracle` is test material independent of the engine (vectors, reference implementations, crash and conformance tests), written preferably by a model that isn't building the code it tests; `review` is a milestone review; `consolidate` gathers a review round's findings (RUN.md, *The review cycle*); `amend` changes an adopted text a ruling asks to change (RUN.md, *Rulings and amendments*); `process` proposes a change to RUN.md for after the milestone; `close` closes a milestone, changes no code, and goes straight to `[x]` when done. Engine tasks name their oracle partner; an engine task's code must pass its partner's tests once both are `[x]`.
+
+## M1, the book and its writer
+
+- [ ] M1.P · close · prefer claude · after — · area plan · by claude-a · lease 2026-12-04T08:17Z · sha — · round 0 · **Break M1 into tasks** in this queue, from PLAN.md and the specification (RUN.md, *Milestones*).
 
 ## M0, the foundation
 
