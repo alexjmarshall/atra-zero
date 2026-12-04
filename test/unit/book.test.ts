@@ -77,6 +77,29 @@ test('a batch with one entry refused is refused whole, naming the entry', () => 
   refused([{ ...world('span'), payload: { what: 'span', fields: {}, salt: '0'.repeat(32) } }], 0);
   refused([{ ...world('night'), class: 'blind' }], 0);
   refused([{ ...blind('night'), audience: { present: [{ who: 'lienhart' }] } }], 0);
+  // Canonical, but past what the strict reader takes back, in a payload or in a key.
+  refused([world('span'), { ...world('turn'), payload: { what: 'turn', fields: { value: 2 ** 53 } } }], 1);
+  refused([world('span'), { ...world('turn'), key: ['z1', 'turn', 2 ** 53] }], 1);
+});
+
+test('real time is UTC, in the builder and the reader', () => {
+  const build = (written: string) => buildBatch(emptyBook(genesis), [world('span')], { ...context, written }).entries;
+  throws(() => build('2026-12-04T10:00:00+02:00'), BatchRefused);
+  for (const written of ['2026-12-04T08:00:00Z', '2026-12-04T08:00:00.125Z', '2026-12-04T08:00:00+00:00']) {
+    ok(new ChainReader(genesis, schemas).read(build(written)).match, written);
+  }
+  const [entry] = build('2026-12-04T08:00:00Z');
+  const report = new ChainReader(genesis, schemas).read([changed(entry, { written: '2026-12-04T10:00:00+02:00' })]);
+  deepStrictEqual(report, { match: false, seq: 1, fault: 'written' });
+});
+
+test("a blind entry read back needs its key, in Part 4's form", () => {
+  const [entry] = buildBatch(emptyBook(genesis), [blind('night', '1495-09-16')], context).entries;
+  const { key: _, ...keyless } = parsed(entry);
+  const texts = [keyless, ...['arbitrary text', '["z2","night"]', '["z1"]', '["z1", "night"]', '{}'].map((key) => ({ ...keyless, key }))].map((e) => canonicalJson(e));
+  for (const text of texts) {
+    deepStrictEqual(new ChainReader(genesis, schemas).read([{ seq: 1, text }]), { match: false, seq: 1, fault: 'key' }, text);
+  }
 });
 
 test('a book reads back whole, at once or in portions', () => {
@@ -109,4 +132,22 @@ test('a reader that has found a mismatch keeps reporting it', () => {
   const reader = new ChainReader(genesis, schemas);
   const first = reader.read([a, c]);
   deepStrictEqual(reader.read([b, c]), first);
+});
+
+test('nothing is read past the first mismatch, and no report can change the reader', () => {
+  const [a, b, c] = book() as [StoredEntry, StoredEntry, StoredEntry];
+  function* damaged(): Generator<StoredEntry> {
+    yield c;
+    throw new Error('read past the mismatch');
+  }
+  const reader = new ChainReader(genesis, schemas);
+  const first = reader.read(damaged());
+  deepStrictEqual(first, { match: false, seq: 1, fault: 'gap' });
+  const untouched = { [Symbol.iterator]: (): Iterator<StoredEntry> => { throw new Error('touched'); } };
+  strictEqual(reader.read(untouched), first);
+
+  const sound = new ChainReader(genesis, schemas);
+  const report = sound.read([a]);
+  ok(report.match && Object.isFrozen(report) && Object.isFrozen(report.head) && Object.isFrozen(first));
+  ok(sound.read([b]).match);
 });

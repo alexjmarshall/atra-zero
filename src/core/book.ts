@@ -73,7 +73,39 @@ function digestOf(text: string): string {
 
 /** An empty book's head. Entry 1's `prev` is the digest of the genesis record, given in canonical form. */
 export function emptyBook(genesis: string): ChainHead {
-  return { seq: 0, digest: digestOf(genesis) };
+  return Object.freeze({ seq: 0, digest: digestOf(genesis) });
+}
+
+type EntryFault = 'text' | 'schema' | 'written' | 'key';
+
+/**
+ * Checks one entry's text by itself. The builder and the reader both use this, so a
+ * batch that can be built can be read back. The schema can't say that `written` is UTC,
+ * that a blind entry has its key, or that a key is in Part 4's form.
+ */
+function readEntry(text: string, schemas: SchemaSet): { readonly value: Json } | { readonly fault: EntryFault; readonly errors: readonly SchemaError[] } {
+  const fault = (name: EntryFault, errors: readonly SchemaError[] = []) => ({ fault: name, errors });
+  let value: Json;
+  try {
+    value = readJson(text);
+    if (canonicalJson(value) !== text) return fault('text');
+  } catch {
+    return fault('text');
+  }
+  const verdict = schemas.validate(ENTRY_SCHEMA, value);
+  if (!verdict.valid) return fault('schema', verdict.errors);
+  const entry = value as { readonly written: string; readonly class: Json; readonly key?: string };
+  if (!/(?:Z|[+-]00:00)$/i.test(entry.written)) return fault('written');
+  if (entry.key === undefined ? entry.class === 'blind' : !isKeyText(entry.key)) return fault('key');
+  return { value };
+}
+
+function isKeyText(text: string): boolean {
+  try {
+    return keyText(readJson(text) as unknown as DrawKey) === text;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -108,8 +140,8 @@ export function buildBatch(head: ChainHead, drafts: readonly EntryDraft[], conte
 
     const text = canonicalJson(entry);
     // The text is what will be stored, so the text is what is checked.
-    const verdict = context.schemas.validate(ENTRY_SCHEMA, JSON.parse(text));
-    if (!verdict.valid) throw new BatchRefused(index, `its schema refuses it: ${verdict.errors.at(-1)?.error ?? ''}`, verdict.errors);
+    const read = readEntry(text, context.schemas);
+    if ('fault' in read) throw new BatchRefused(index, `refused for its ${read.fault} ${read.errors.at(-1)?.error ?? ''}`.trimEnd(), read.errors);
     entries.push(Object.freeze({ seq, text }));
     at = { seq, digest: digestOf(text) };
   }
@@ -132,11 +164,13 @@ function payloadOf(draft: EntryDraft, index: number, secrets: Secrets): { readon
 /**
  * What is wrong with the first entry that fails:
  * `text`: not strict JSON in canonical form; `schema`: refused by its schema;
+ * `written`: a real time that isn't UTC;
+ * `key`: a blind entry without its key, or a key not in Part 4's form;
  * `gap`: not the next number; `prev`: not the digest of the entry before;
  * `batch`: neither begins a batch nor continues the one before;
  * `request`: a token on an entry that isn't its batch's first.
  */
-export type ChainFault = 'text' | 'schema' | 'gap' | 'prev' | 'batch' | 'request';
+export type ChainFault = EntryFault | 'gap' | 'prev' | 'batch' | 'request';
 
 export type ChainReport =
   | { readonly match: true; readonly head: ChainHead }
@@ -144,7 +178,7 @@ export type ChainReport =
 
 /**
  * Checks a book's entries in order, a portion at a time, so a long book needn't be
- * held whole. After a mismatch it reports that same mismatch for good.
+ * held whole. It reads nothing past the first mismatch, and reports that one for good.
  */
 export class ChainReader {
   readonly #schemas: SchemaSet;
@@ -158,31 +192,25 @@ export class ChainReader {
   }
 
   read(entries: Iterable<StoredEntry>): ChainReport {
+    if (this.#failed !== undefined) return this.#failed;
     for (const entry of entries) {
-      if (this.#failed !== undefined) break;
       const fault = this.#next(entry);
-      if (fault !== undefined) this.#failed = { match: false, seq: this.#head.seq + 1, fault };
+      if (fault !== undefined) return (this.#failed = Object.freeze({ match: false, seq: this.#head.seq + 1, fault }));
     }
-    return this.#failed ?? { match: true, head: this.#head };
+    return Object.freeze({ match: true, head: this.#head });
   }
 
   #next(stored: StoredEntry): ChainFault | undefined {
-    let value: unknown;
-    try {
-      value = readJson(stored.text);
-      if (canonicalJson(value) !== stored.text) return 'text';
-    } catch {
-      return 'text';
-    }
-    if (!this.#schemas.validate(ENTRY_SCHEMA, value).valid) return 'schema';
-    const entry = value as { seq: number; prev: string; batch: number; request?: string };
+    const read = readEntry(stored.text, this.#schemas);
+    if ('fault' in read) return read.fault;
+    const entry = read.value as { seq: number; prev: string; batch: number; request?: string };
     const seq = this.#head.seq + 1;
     if (stored.seq !== seq || entry.seq !== seq) return 'gap';
     if (entry.prev !== this.#head.digest) return 'prev';
     if (entry.batch !== seq && entry.batch !== this.#batch) return 'batch';
     if (entry.request !== undefined && entry.batch !== seq) return 'request';
     this.#batch = entry.batch;
-    this.#head = { seq, digest: digestOf(stored.text) };
+    this.#head = Object.freeze({ seq, digest: digestOf(stored.text) });
     return undefined;
   }
 }
