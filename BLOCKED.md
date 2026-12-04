@@ -10,7 +10,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#44](https://github.com/alexjmarshall/atra-zero/issues/44#issuecomment-7420796413), 2026-12-04T18:42:06Z, not yet carried out:
+- Ruling on [#44](https://github.com/alexjmarshall/atra-zero/issues/44#issuecomment-7420796413), 2026-12-04T18:42:06Z, not yet carried out, carrying: sol, lease 2026-12-04T19:46Z:
   > Ruling: Uphold the round 3 finding and return M1.22o for a focused correction and another independent review.
   > 
   > Within a live engine life, hold inputs only for their own unavailable receiving port. Deliver reports held before supervisor registration in their original report order when onReport registers, independently of transport readiness, as NodeSupervisor does. Transport arrivals held before serve remain held until serve and preserve their own delivery order. There is no cross-port FIFO obligation for inputs held solely by separate unregistered ports in a live life: order them by actual eligible handover, not by the earlier external schedule timestamp. Do not backdate eligibility or let a later report overtake an earlier live-life report awaiting the same listener. Preserve Part 8 section 8's writer ordering, including timer priority at an exact eligibility tie.
