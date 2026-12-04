@@ -4,8 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-
-
+- 4 December 2026 · claude · M1.Z · **Rule on what closes M1.** PLAN.md closes it on Parts 1 and 8's cases, but those start from fixtures that M3 and M4 build, so M1 can't run them. Choose A, B or C in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/8d7a11fc/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20Closes%20M1.md); I recommend A, which tests each rule as it is built and runs the whole cases once their fixtures exist. Building goes ahead meanwhile; only M1's closing task waits.
 
 ## Ruled
 
