@@ -36,6 +36,7 @@ import {
   writePrefix,
   type FormatCommit,
 } from '../../core/format.ts';
+import { admitGenesis, type Genesis } from '../../core/genesis.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -380,9 +381,9 @@ function openInspected(dir: string, canonicalGenesis: string, create = false): I
 }
 
 /** Creates a new campaign root with generation 1 and its initial journal witness (B0, A73). */
-export function createCampaign(root: string, genesis: string): void {
+export function createCampaign(root: string, genesis: Genesis): void {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   mkdirSync(root, { recursive: true });
   mkdirSync(join(root, 'copies'), { recursive: true });
   const g1 = generationDir(root, 1);
@@ -404,9 +405,9 @@ export function createCampaign(root: string, genesis: string): void {
  * latest intent, verifies the copied prefix and latest anchor, and writes any owed
  * session anchor before returning.
  */
-export async function openActive(root: string, genesis: string): Promise<OpenedGeneration> {
+export async function openActive(root: string, genesis: Genesis): Promise<OpenedGeneration> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
   try {
@@ -452,9 +453,9 @@ export async function openActive(root: string, genesis: string): Promise<OpenedG
  * journal (refusing any generation behind the latest witness, mismatched against its
  * witness or latest intent, or behind its anchor).
  */
-export async function openGeneration(root: string, genesis: string, generation: number): Promise<OpenedGeneration> {
+export async function openGeneration(root: string, genesis: Genesis, generation: number): Promise<OpenedGeneration> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
   try {
@@ -884,7 +885,7 @@ async function verifyAndWriteCheckedCopy(
  * Exports a prefix through commit `at` from the active generation, checks it where it
  * is kept, and catalogues its identity (`OpenedGeneration.takeCheckedCopy`).
  */
-export async function takeCheckedCopy(root: string, genesis: string, at: number, options?: CopyOptions): Promise<CheckedCopy> {
+export async function takeCheckedCopy(root: string, genesis: Genesis, at: number, options?: CopyOptions): Promise<CheckedCopy> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const opened = await openActive(root, genesis);
   try {
@@ -900,12 +901,12 @@ export async function takeCheckedCopy(root: string, genesis: string, at: number,
  */
 export async function restoreFromCopy(
   root: string,
-  genesis: string,
+  genesis: Genesis,
   copy: { readonly identity: string; readonly file: string; readonly at: number; readonly sourceGeneration?: number },
   onStep?: (step: RestoreStep) => void,
 ): Promise<IntentRecord> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   // A missing journal is damage, and is never created here (Part 8, section 10, A73).
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const bytes = readFileSync(copy.file);
@@ -1003,12 +1004,12 @@ export async function restoreFromCopy(
  */
 export async function anchorSession(
   root: string,
-  genesis: string,
+  genesis: Genesis,
   generation: number,
   commit: number,
 ): Promise<AnchorRecord> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   // A missing journal is damage, never created here; and only the latest witnessed
   // generation, the active one, takes an anchor: a superseded or unwitnessed one
   // never does (Part 8, section 10, S7, A73).
