@@ -20,6 +20,9 @@ const api = {
   reopen: number => gh([`repos/${REPO}/issues/${number}`, '--method', 'PATCH', '--input', '-'], JSON.stringify({state:'open'})),
   create: payload => gh([`repos/${REPO}/issues`, '--method', 'POST', '--input', '-'], JSON.stringify(payload)),
 };
-for (const action of reconcile(markdown, issues, api, REPO, DESIGNER)) {
+const {actions, errors} = reconcile(markdown, issues, api, REPO, DESIGNER);
+for (const action of actions) {
   console.log(`${action.kind} blocker issue #${action.number}`);
 }
+
+if (errors.length) throw new AggregateError(errors, 'Some blockers could not be reconciled');

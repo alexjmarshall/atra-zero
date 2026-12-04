@@ -13,7 +13,7 @@ permissions:
   issues: write
   statuses: write
 concurrency:
-  group: ops
+  group: ops-notifications-and-gate
   cancel-in-progress: false
 jobs:
   ops:
