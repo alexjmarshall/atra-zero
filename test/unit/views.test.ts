@@ -512,3 +512,269 @@ test('non-round-1 entries advance lastSeq without entering round 1 buckets, and 
   const playerThing = recordForReader(thing, { role: 'player', player: 'alex', character: 'lienhart' }, schemas);
   strictEqual(playerThing, undefined);
 });
+
+test('dated-entry is held from narrator and player in recordForReader until deliverHeldToNarrator (B7 / Part 6 §4)', () => {
+  const makeDatedBook = (act: string) =>
+    buildBook([
+      [
+        prepared('dated-entry', {
+          kind: 'act',
+          when: { day: '1495-09-29' },
+          who: 'lienhart',
+          prose: 'He prepares to betray Dorle at Michaelmas.',
+          options: [{ act, weights: { default: 2 }, effect: { nothing: true } }],
+        }),
+      ],
+    ]);
+
+  const viewA = buildRecordsView(makeDatedBook('He betrays Dorle.'), { schemas });
+  const viewB = buildRecordsView(makeDatedBook('He warns Dorle instead.'), { schemas });
+
+  const projA = recordForReader(viewA.datedEntries['1']!, { role: 'narrator' }, schemas);
+  const projB = recordForReader(viewB.datedEntries['1']!, { role: 'narrator' }, schemas);
+  strictEqual(projA, undefined);
+  strictEqual(projB, undefined);
+  deepStrictEqual(projA, projB);
+
+  // Player never sees a dated-entry even if deliverHeldToNarrator is passed.
+  strictEqual(
+    recordForReader(viewA.datedEntries['1']!, { role: 'player', player: 'alex', character: 'lienhart' }, schemas, {
+      deliverHeldToNarrator: true,
+    }),
+    undefined,
+  );
+
+  // Steward sees sealed dated-entry only when opened; narrator sees it only when deliverHeldToNarrator is explicitly set.
+  strictEqual(recordForReader(viewA.datedEntries['1']!, { role: 'steward' }, schemas), undefined);
+  const stewardProj = recordForReader(viewA.datedEntries['1']!, { role: 'steward' }, schemas, {
+    opened: true,
+  }) as Record<string, unknown>;
+  strictEqual(stewardProj.who, 'lienhart');
+  const deliveredNarrator = recordForReader(viewA.datedEntries['1']!, { role: 'narrator' }, schemas, {
+    deliverHeldToNarrator: true,
+  }) as Record<string, unknown>;
+  strictEqual(deliveredNarrator.who, 'lienhart');
+  strictEqual(deliveredNarrator.prose, 'He prepares to betray Dorle at Michaelmas.');
+});
+
+test('cachedRecordsView rejects asOf mismatching stamp.lastSeq on both cold and warm caches', () => {
+  const entries = buildBook([
+    [
+      prepared('community', { handle: 'augsburg', names: ['Augsburg'], kind: 'town' }),
+      prepared(
+        'bond',
+        {
+          id: 2,
+          bound: ['lienhart'],
+          to: ['house-zeller'],
+          what: { deed: 'deliver ink' },
+          term: 'on-demand',
+          rung: 'word',
+          origin: 1,
+          events: [{ seq: 2, what: 'struck' }],
+        },
+        { known_to: ['lienhart'] },
+      ),
+    ],
+    [
+      {
+        kind: 'correction',
+        writer: 'steward',
+        class: 'sealed',
+        audience: { none: true },
+        fiction: DAY,
+        payload: {
+          does: 'amend',
+          concerns: [2],
+          speaks_of: DAY,
+          text: 'Void bond 2.',
+          voids: [{ record: '2', why: 'Entered in error' }],
+        },
+      },
+    ],
+  ]);
+
+  const cache = new ViewCache<RecordsView>();
+  const stamp = { generation: 1, lastSeq: 3, release: '0.1.0' };
+
+  // Cold cache rejects asOf: 2 against stamp.lastSeq: 3.
+  throws(() => cachedRecordsView(cache, stamp, entries, { asOf: 2, schemas }), RangeError);
+
+  // Warm the cache at lastSeq: 3.
+  const warm = cachedRecordsView(cache, stamp, entries, { schemas });
+  strictEqual(warm.hit, false);
+  strictEqual(warm.value.lastSeq, 3);
+  strictEqual(warm.value.bonds['2']!.record.state, 'ended');
+
+  // Warm cache also rejects asOf: 2 against stamp.lastSeq: 3 (never returns the cached seq 3 view).
+  throws(() => cachedRecordsView(cache, stamp, entries, { asOf: 2, schemas }), RangeError);
+
+  // Matching explicit asOf: 3 hits the warm cache.
+  const hit = cachedRecordsView(cache, stamp, entries, { asOf: 3, schemas });
+  strictEqual(hit.hit, true);
+  strictEqual(hit.value.lastSeq, 3);
+});
+
+test('prepared people close kin inverses regardless of order and refuse missing, incompatible, duplicate, self, and cyclic kin (A62)', () => {
+  const person = (handle: string, kin?: readonly { readonly who: string; readonly as: string }[]) =>
+    prepared('person', {
+      handle,
+      names: [handle],
+      sex: 'man',
+      estate: 'master-craftsman',
+      home: 'zeller-shop',
+      household: 'house-zeller',
+      communities: ['strassburg'],
+      ...(kin !== undefined ? { kin } : {}),
+    });
+
+  // Forward reference + existing inverse + symmetric sibling: closed regardless of order.
+  const closedEntries = buildBook([
+    [
+      person('dorle', [{ who: 'hans', as: 'child' }]),
+      person('hans', [{ who: 'dorle', as: 'parent' }, { who: 'lienhart', as: 'sibling' }]),
+      person('lienhart'),
+    ],
+  ]);
+  const closed = buildRecordsView(closedEntries, { schemas });
+  deepStrictEqual(closed.people['dorle']!.record.kin, [{ who: 'hans', as: 'child' }]);
+  deepStrictEqual(closed.people['hans']!.record.kin, [
+    { who: 'dorle', as: 'parent' },
+    { who: 'lienhart', as: 'sibling' },
+  ]);
+  deepStrictEqual(closed.people['lienhart']!.record.kin, [{ who: 'hans', as: 'sibling' }]);
+
+  // Missing person handle refused.
+  const missing = buildBook([[person('dorle', [{ who: 'ghost', as: 'child' }])]]);
+  throws(() => buildRecordsView(missing, { schemas }), RecordViewError);
+
+  // Self-parent refused.
+  const selfParent = buildBook([[person('dorle', [{ who: 'dorle', as: 'parent' }])]]);
+  throws(() => buildRecordsView(selfParent, { schemas }), RecordViewError);
+
+  // Incompatible pair (parent and child, or parent and sibling) refused.
+  const incompat = buildBook([
+    [
+      person('dorle', [{ who: 'hans', as: 'parent' }]),
+      person('hans', [{ who: 'dorle', as: 'sibling' }]),
+    ],
+  ]);
+  throws(() => buildRecordsView(incompat, { schemas }), RecordViewError);
+
+  // 3-person descent cycle (A parent of B, B parent of C, C parent of A) refused.
+  const cycle = buildBook([
+    [
+      person('a', [{ who: 'b', as: 'child' }]),
+      person('b', [{ who: 'c', as: 'child' }]),
+      person('c', [{ who: 'a', as: 'child' }]),
+    ],
+  ]);
+  throws(() => buildRecordsView(cycle, { schemas }), RecordViewError);
+});
+
+test('voided bond reads as ended in both view and reader projection from the correction onward while preserving history', () => {
+  const entries = buildBook([
+    [
+      prepared(
+        'bond',
+        {
+          id: 1,
+          bound: ['lienhart'],
+          to: ['house-zeller'],
+          what: { deed: 'deliver ink' },
+          term: 'on-demand',
+          rung: 'word',
+          origin: 1,
+          events: [{ seq: 1, what: 'struck' }],
+        },
+        { known_to: ['lienhart'] },
+      ),
+    ],
+    [
+      {
+        kind: 'correction',
+        writer: 'steward',
+        class: 'sealed',
+        audience: { none: true },
+        fiction: DAY,
+        payload: {
+          does: 'amend',
+          concerns: [1],
+          speaks_of: DAY,
+          text: 'Void bond 1.',
+          voids: [{ record: '1', why: 'Entered in error' }],
+        },
+      },
+    ],
+  ]);
+
+  // Prefix before correction: still binding.
+  const before = buildRecordsView(entries, { asOf: 1, schemas });
+  strictEqual(before.bonds['1']!.voided, undefined);
+  strictEqual(before.bonds['1']!.record.state, 'binding');
+  const narratorBefore = recordForReader(before.bonds['1']!, { role: 'narrator' }, schemas) as Record<string, unknown>;
+  strictEqual(narratorBefore.state, 'binding');
+
+  // At correction: state reads as ended, original events preserved, reader projection shows ended.
+  const after = buildRecordsView(entries, { schemas });
+  deepStrictEqual(after.bonds['1']!.voided, { seq: 2, why: 'Entered in error' });
+  strictEqual(after.bonds['1']!.record.state, 'ended');
+  deepStrictEqual(after.bonds['1']!.record.events, [{ seq: 1, what: 'struck' }]);
+  const narratorAfter = recordForReader(after.bonds['1']!, { role: 'narrator' }, schemas) as Record<string, unknown>;
+  strictEqual(narratorAfter.state, 'ended');
+  deepStrictEqual(narratorAfter.events, [{ seq: 1, what: 'struck' }]);
+});
+
+test('computeBondState: lifting a stay restores a stayed bond but never revives a commuted, substituted or assigned bond', () => {
+  // Ordinary stay and lift restores binding.
+  strictEqual(
+    computeBondState([
+      { seq: 1, what: 'struck' },
+      { seq: 2, what: 'stayed' },
+      { seq: 3, what: 'stay-lifted' },
+    ]),
+    'binding',
+  );
+
+  // Stay followed by commutation then stay-lifted stays suspended.
+  strictEqual(
+    computeBondState([
+      { seq: 1, what: 'struck' },
+      { seq: 2, what: 'stayed' },
+      { seq: 3, what: 'commuted' },
+      { seq: 4, what: 'stay-lifted' },
+    ]),
+    'suspended',
+  );
+
+  // Commutation followed by stay then stay-lifted still stays suspended.
+  strictEqual(
+    computeBondState([
+      { seq: 1, what: 'struck' },
+      { seq: 2, what: 'commuted' },
+      { seq: 3, what: 'stayed' },
+      { seq: 4, what: 'stay-lifted' },
+    ]),
+    'suspended',
+  );
+
+  // Substitution and assignment likewise stay suspended across stay-lifted.
+  strictEqual(
+    computeBondState([
+      { seq: 1, what: 'struck' },
+      { seq: 2, what: 'stayed' },
+      { seq: 3, what: 'substituted' },
+      { seq: 4, what: 'stay-lifted' },
+    ]),
+    'suspended',
+  );
+  strictEqual(
+    computeBondState([
+      { seq: 1, what: 'struck' },
+      { seq: 2, what: 'stayed' },
+      { seq: 3, what: 'assigned' },
+      { seq: 4, what: 'stay-lifted' },
+    ]),
+    'suspended',
+  );
+});

@@ -105,13 +105,15 @@ export interface BondEvent {
 }
 
 const BOND_ENDING_EVENTS = new Set<string>(['disowned', 'performed', 'ended-by-death', 'barred']);
-const BOND_SUSPENDING_EVENTS = new Set<string>(['stayed', 'commuted', 'substituted', 'assigned']);
+const BOND_REPLACEMENT_EVENTS = new Set<string>(['commuted', 'substituted', 'assigned']);
 
 /**
- * Computes a bond's state from its event history (Part 1, section 14; The Sheet Zero, section 3).
+ * Computes a bond's state from its event history (Part 1, section 14; The Sheet Zero, sections 3 and 8).
  *
  * - A breach or denial never ends a bond.
- * - Commutation, substitution and assignment suspend the old bond.
+ * - A stay suspends the bond until `stay-lifted`, which restores the pre-stay state.
+ * - Commutation, substitution and assignment suspend the old bond under a replacement;
+ *   `stay-lifted` never revives a bond suspended under a replacement.
  * - A `released` or `imposed` event carrying `pledge` acts on `security.pledge`, not on ending the bond.
  * - A `conditional` bond stays `conditional` until `condition-met` (or an ending/suspension).
  */
@@ -121,38 +123,63 @@ export function computeBondState(
 ): BondState | undefined {
   let state: BondState | undefined = initialState === 'conditional' ? 'conditional' : undefined;
   let beforeStay: BondState = state ?? 'binding';
+  let suspendedBy: 'stay' | 'replacement' | null = null;
 
   for (const event of events) {
     switch (event.what) {
       case 'offered':
         state = 'offered';
+        suspendedBy = null;
         break;
       case 'claimed':
         state = 'claimed';
+        suspendedBy = null;
         break;
       case 'voidable':
         state = 'voidable';
+        suspendedBy = null;
         break;
       case 'struck':
-        if (state !== 'conditional') state = 'binding';
+        if (state !== 'conditional') {
+          state = 'binding';
+          suspendedBy = null;
+        }
         break;
       case 'imposed':
         if (event.pledge === undefined) {
-          if (state !== 'conditional') state = 'binding';
+          if (state !== 'conditional') {
+            state = 'binding';
+            suspendedBy = null;
+          }
         } else if (state === undefined) {
           state = 'binding';
+          suspendedBy = null;
         }
         break;
       case 'condition-met':
       case 'owned':
       case 'ratified':
         state = 'binding';
+        suspendedBy = null;
+        break;
+      case 'stayed':
+        if (state !== 'suspended') {
+          beforeStay = state ?? 'binding';
+          state = 'suspended';
+          suspendedBy = 'stay';
+        }
         break;
       case 'stay-lifted':
-        if (state === 'suspended') state = beforeStay;
+        if (state === 'suspended' && suspendedBy === 'stay') {
+          state = beforeStay;
+          suspendedBy = null;
+        }
         break;
       case 'released':
-        if (event.pledge === undefined) state = 'ended';
+        if (event.pledge === undefined) {
+          state = 'ended';
+          suspendedBy = null;
+        }
         break;
       case 'part-performed':
       case 'new-term':
@@ -161,11 +188,12 @@ export function computeBondState(
         // None of these end or suspend a bond.
         break;
       default:
-        if (BOND_SUSPENDING_EVENTS.has(event.what)) {
-          if (state !== undefined && state !== 'suspended') beforeStay = state;
+        if (BOND_REPLACEMENT_EVENTS.has(event.what)) {
           state = 'suspended';
+          suspendedBy = 'replacement';
         } else if (BOND_ENDING_EVENTS.has(event.what)) {
           state = 'ended';
+          suspendedBy = null;
         }
         break;
     }
@@ -260,6 +288,156 @@ function projectBondRecord(raw: { readonly [field: string]: Json }): { readonly 
   }
 
   return record;
+}
+
+type KinRelation = 'parent' | 'child' | 'sibling' | 'spouse' | 'in-law' | 'cousin';
+
+const KIN_INVERSE: Record<KinRelation, KinRelation> = {
+  parent: 'child',
+  child: 'parent',
+  sibling: 'sibling',
+  spouse: 'spouse',
+  'in-law': 'in-law',
+  cousin: 'cousin',
+};
+
+const KIN_INCOMPATIBLE: Record<KinRelation, ReadonlySet<KinRelation>> = {
+  parent: new Set<KinRelation>(['child', 'sibling', 'spouse', 'in-law', 'cousin']),
+  child: new Set<KinRelation>(['parent', 'sibling', 'spouse', 'in-law', 'cousin']),
+  sibling: new Set<KinRelation>(['parent', 'child', 'spouse', 'in-law', 'cousin']),
+  spouse: new Set<KinRelation>(['parent', 'child', 'sibling', 'in-law']),
+  'in-law': new Set<KinRelation>(['parent', 'child', 'sibling', 'spouse']),
+  cousin: new Set<KinRelation>(['parent', 'child', 'sibling']),
+};
+
+function isKinRelation(value: unknown): value is KinRelation {
+  return typeof value === 'string' && Object.hasOwn(KIN_INVERSE, value);
+}
+
+/**
+ * Closes and validates kin relations across the complete people registry (Part 1, section 14; Part 9, A62).
+ *
+ * - Completes each relation's inverse regardless of registration order.
+ * - Refuses missing handles, self-kin, duplicate explicit claims, incompatible relation pairs, and descent cycles.
+ * - Validates the closed person records against `record:person` when `schemas` is supplied.
+ */
+function closeAndValidateKin(
+  people: Record<string, RecordEntry>,
+  schemas?: SchemaSet,
+): void {
+  const handles = Object.keys(people).sort();
+  if (handles.length === 0) return;
+
+  // Map: personHandle -> Map<otherHandle, Set<KinRelation>>
+  const relations = new Map<string, Map<string, Set<KinRelation>>>();
+  const touched = new Set<string>();
+  for (const handle of handles) {
+    relations.set(handle, new Map());
+  }
+
+  const addRelation = (from: string, to: string, as: KinRelation, seq: number): void => {
+    const byOther = relations.get(from)!;
+    let set = byOther.get(to);
+    if (set === undefined) {
+      set = new Set();
+      byOther.set(to, set);
+    }
+    for (const existing of set) {
+      if (KIN_INCOMPATIBLE[existing].has(as)) {
+        throw new RecordViewError(
+          seq,
+          `contradictory kin relation between "${from}" and "${to}": "${existing}" and "${as}" (Part 9, A62)`,
+        );
+      }
+    }
+    set.add(as);
+    touched.add(from);
+  };
+
+  for (const handle of handles) {
+    const entry = people[handle]!;
+    const rawKin = entry.record.kin;
+    if (rawKin === undefined) continue;
+    if (!Array.isArray(rawKin)) {
+      throw new RecordViewError(entry.seq, `person "${handle}" kin must be an array`);
+    }
+    const explicit = new Set<string>();
+    for (const item of rawKin) {
+      if (!isRecordObject(item) || typeof item.who !== 'string' || !isKinRelation(item.as)) {
+        throw new RecordViewError(entry.seq, `person "${handle}" has an invalid kin entry`);
+      }
+      const { who, as } = item;
+      if (who === handle) {
+        throw new RecordViewError(entry.seq, `person "${handle}" cannot name self as kin "${as}" (Part 9, A62)`);
+      }
+      if (!Object.hasOwn(people, who)) {
+        throw new RecordViewError(entry.seq, `person "${handle}" names unknown kin handle "${who}" (Part 9, A62)`);
+      }
+      const pairKey = `${who}\0${as}`;
+      if (explicit.has(pairKey)) {
+        throw new RecordViewError(entry.seq, `person "${handle}" has duplicate kin entry for "${who}" as "${as}" (Part 9, A62)`);
+      }
+      explicit.add(pairKey);
+      addRelation(handle, who, as, entry.seq);
+      addRelation(who, handle, KIN_INVERSE[as], entry.seq);
+    }
+  }
+
+  // Detect any cycle in the closed parent relation (A -> B where B is A's parent).
+  const color = new Map<string, 0 | 1 | 2>();
+  for (const handle of handles) color.set(handle, 0);
+
+  const visit = (node: string): void => {
+    color.set(node, 1);
+    const byOther = relations.get(node)!;
+    for (const [other, set] of byOther) {
+      if (!set.has('parent')) continue;
+      const state = color.get(other)!;
+      if (state === 1) {
+        throw new RecordViewError(
+          people[node]!.seq,
+          `kin descent cycle involving "${node}" and "${other}" (Part 9, A62)`,
+        );
+      }
+      if (state === 0) visit(other);
+    }
+    color.set(node, 2);
+  };
+
+  for (const handle of handles) {
+    if (color.get(handle) === 0) visit(handle);
+  }
+
+  // Write the deterministically sorted closed kin lists back onto touched people and validate closed records.
+  for (const handle of handles) {
+    if (!touched.has(handle)) continue;
+    const entry = people[handle]!;
+    const byOther = relations.get(handle)!;
+    const closedKin: { readonly who: string; readonly as: KinRelation }[] = [];
+    for (const other of [...byOther.keys()].sort()) {
+      for (const as of [...byOther.get(other)!].sort()) {
+        closedKin.push({ who: other, as });
+      }
+    }
+    const updatedRecord: { readonly [field: string]: Json } = {
+      ...entry.record,
+      kin: closedKin,
+    };
+    if (schemas !== undefined) {
+      const verdict = schemas.validate(recordSchemaId('person'), updatedRecord);
+      if (!verdict.valid) {
+        throw new RecordViewError(
+          entry.seq,
+          `closed person "${handle}" failed ${recordSchemaId('person')}: ${verdict.errors.at(-1)?.error ?? 'invalid'}`,
+          verdict.errors,
+        );
+      }
+    }
+    people[handle] = {
+      ...entry,
+      record: updatedRecord,
+    };
+  }
 }
 
 interface MutableBuckets {
@@ -430,8 +608,13 @@ export function buildRecordsView(
         const bucket = bucketFor(buckets, kind);
         const existing = bucket[target];
         if (existing === undefined || existing.voided !== undefined) continue;
+        const updatedRecord =
+          kind === 'bond'
+            ? { ...existing.record, state: 'ended' as Json }
+            : existing.record;
         bucket[target] = {
           ...existing,
+          record: updatedRecord,
           voided: { seq: entry.seq, why },
         };
         if (kind === 'death') {
@@ -443,6 +626,8 @@ export function buildRecordsView(
       }
     }
   }
+
+  closeAndValidateKin(buckets.people, options.schemas);
 
   return {
     lastSeq,
@@ -460,6 +645,16 @@ export function cachedRecordsView(
   entries: Iterable<StoredEntry | BookEntry>,
   options: RecordsViewOptions = {},
 ): ViewResolution<RecordsView> {
+  if (options.asOf !== undefined) {
+    if (!Number.isSafeInteger(options.asOf) || options.asOf < 0) {
+      throw new RangeError(`asOf must be a non-negative safe integer, got ${options.asOf}`);
+    }
+    if (options.asOf !== stamp.lastSeq) {
+      throw new RangeError(
+        `records view asOf ${options.asOf} does not match view stamp lastSeq ${stamp.lastSeq}`,
+      );
+    }
+  }
   const effectiveAsOf = options.asOf ?? stamp.lastSeq;
   return cache.resolve(stamp, () => {
     const view = buildRecordsView(entries, { ...options, asOf: effectiveAsOf });
@@ -515,6 +710,16 @@ export function recordForReader(
   schemas: SchemaSet,
   options: Partial<FilterOptions> = {},
 ): Json | undefined {
+  // Part 6, section 4 and Part 1, section 17 (B7): a dated entry is held until its day;
+  // nothing of a future plan reaches the narrator (or a player) through the generic record projection.
+  if (entry.kind === 'dated-entry') {
+    if (reader.role === 'player') return undefined;
+    if (reader.role === 'narrator') {
+      const deliver = options.deliverHeldToNarrator;
+      const allowed = deliver === true || (typeof deliver === 'function' && deliver(''));
+      if (!allowed) return undefined;
+    }
+  }
   return filterBySchema(
     entry.record,
     recordSchemaId(entry.kind),
