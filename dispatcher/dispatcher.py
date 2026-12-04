@@ -1500,14 +1500,16 @@ def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple
     runner = job["runner"]
     tm = re.search(r"^task:\s*([^\r\n]+)", body, re.M)
     if not tm:
-        return None, "idle", False
+        return None, "task not recorded", False
     task_text, separator, outcome_text = tm.group(1).partition("outcome:")
     if not separator:
         om = re.search(r"^outcome:\s*([^\r\n]+)", body, re.M)
         outcome_text = om.group(1) if om else ""
     outcome_text = outcome_text.strip().lower()
     if task_text.strip().lower() in ("idle", "—", "-"):
-        return None, "idle", False
+        return None, "idle" if outcome_text == "idle" else "unconfirmed idle", False
+    if outcome_text == "idle":
+        return None, "unconfirmed idle", False
     tasks = {t.id: t for t in parse_queue(snap.queue)}
     try:
         old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
@@ -1555,7 +1557,19 @@ def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple
                 return fallback, outcome_text, changed
             if job.get("work") == "ruling":
                 return fallback, outcome_text, rulings_changed()
-        # An unqualified outcome spanning several task IDs is ambiguous.
+        # RUN.md permits one outcome for a whole run. A matching published
+        # log with an aggregate successful outcome and substantive progress
+        # on at least one named task is enough to close the tab. Do not infer
+        # completion of every task or guess a conversation's task association.
+        if len(tids) > 1 and outcome_text in SUCCESS_OUTCOMES:
+            def substantive_change(tid):
+                if not task_changed(tid):
+                    return False
+                def without_claim(t):
+                    return re.sub(r" · (?:by|lease) [^·]*?(?= · |$)", "", t.line)
+                return tid not in old or without_claim(old[tid]) != without_claim(tasks[tid])
+            changed = [tid for tid in tids if substantive_change(tid)]
+            return task_key(changed[0]) if len(changed) == 1 else None, outcome_text, bool(changed)
         return fallback, outcome_text, False
     if not outcome_text:
         return fallback, "outcome not recorded", False
@@ -1618,8 +1632,13 @@ def actual_key(cfg: dict, job: dict) -> str | None:
     return run_evidence(cfg, job)[0]
 
 
-def successful_run(code: int | None, stopped: bool, outcome: str, progress: bool) -> bool:
-    return code == 0 and stopped and progress and outcome in SUCCESS_OUTCOMES
+def successful_run(code: int | None, stopped: bool, outcome: str, progress: bool,
+                   signal_seen=None) -> bool:
+    # A properly logged idle run is normal, not a failure to advance the queue.
+    # A provider error is not an idle run, even if its client exits zero.
+    return code == 0 and stopped and (
+        (outcome == "idle" and signal_seen is None) or
+        (progress and outcome in SUCCESS_OUTCOMES))
 
 
 def prune(cfg: dict) -> None:
@@ -1818,9 +1837,9 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
         if found:
             if r.model == "gemini" and found != job["conversation"]:
                 save_session(cfg, runner_name, f"{runner_name}:unconfirmed:{token}", found)
-            if key is None or not successful_run(code, stopped, outcome, progress):
+            if key is None or not successful_run(code, stopped, outcome, progress, signal_seen):
                 remember_claim(cfg, job, found, started)
-            if key and successful_run(code, stopped, outcome, progress):
+            if key and successful_run(code, stopped, outcome, progress, signal_seen):
                 forget_confirmed_claim(cfg, runner_name, key, found)
             if key is None and job["conversation"] == found:
                 key = job["key"]        # a resumed conversation stays where it was
@@ -1831,7 +1850,7 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                     if s.get(job["key"]) == found:
                         s.pop(job["key"])
                         write_json(sp(cfg, "sessions", f"{runner_name}.json"), s)
-        success = successful_run(code, stopped, outcome, progress)
+        success = successful_run(code, stopped, outcome, progress, signal_seen)
         if success:
             cooldown_path(cfg, runner_name).unlink(missing_ok=True)
         elif signal_seen:
@@ -1844,7 +1863,7 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
             log(cfg, f"{runner_name}: {cooldown_description(record)}")
         held.release()
     minutes = (now_utc() - started).total_seconds() / 60
-    status = "confirmed progress" if success else "not confirmed successful"
+    status = ("confirmed idle" if outcome == "idle" else "confirmed progress") if success else "not confirmed successful"
     log(cfg, f"{runner_name} {job['task']} [dispatch {token}] ended: exit {code}, {minutes:.0f} min, "
              f"{status}; outcome {outcome}; queue/blocker progress {progress}; "
              f"conversation {found or 'not recorded'}")

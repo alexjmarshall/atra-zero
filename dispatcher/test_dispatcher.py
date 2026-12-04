@@ -474,7 +474,7 @@ class MultiTaskEvidence(Base):
         job = {"runner": "sol", "model": "sol", "token": "abc", "ops": self.w.snap(cfg).sha, "work": "review"}
         self.w.queue(line("w", "M1.4", "build"), line("a", "M1.1", "build"))
         snap = self.w.snap(cfg)
-        for outcome in ("done", "M1.4 waiting; M1.1 lease lost",
+        for outcome in ("M1.4 waiting; M1.1 lease lost",
                         "M1.1 review approved; M1.4 unknown", "M1.9 review approved"):
             with self.subTest(outcome=outcome):
                 _, status, progress = d.published_evidence(cfg, job, snap,
@@ -482,6 +482,51 @@ class MultiTaskEvidence(Base):
                 self.assertFalse(d.successful_run(0, True, status, progress))
         self.assertEqual(d.published_evidence(cfg, job, snap,
                          "task: M1.1 review   outcome: waiting"), ("sol:review:M1.1", "waiting", True))
+
+
+    def test_aggregate_done_from_claude_real_log(self):
+        cfg = self.w.cfg()
+        ids = ["M1.ASR", "M1.AO", "M1.AK", "M1.AP", "M1.21o", "M1.AQ", "M1.AW"]
+        self.w.queue(*(line("a", tid, "amend") for tid in ids))
+        job = {"runner": "claude-a", "model": "claude", "token": "abc",
+               "ops": self.w.snap(cfg).sha, "work": "merge"}
+        body = ("dispatch: abc\ntask: M1.ASR, M1.AO and M1.AK amend (merges); "
+                "M1.AK, M1.AP and M1.21o findings; M1.AQ findings (waiting); "
+                "M1.AW amend (drafted)   outcome: done\n")
+        self.w.push_ops(**{"log/2026-12-04T1114Z-claude.md": body})
+        self.assertEqual(d.run_evidence(cfg, job), (None, "done", False))
+        self.w.queue(*(line(state, tid, "amend") for tid, state in zip(ids, "xxxrrwr")))
+        self.assertEqual(d.run_evidence(cfg, job), (None, "done", True))
+        self.assertTrue(d.successful_run(0, True, "done", True))
+
+    def test_aggregate_claim_only_is_not_progress(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.1", "build"), line("r", "M1.2", "build"))
+        job = {"runner": "sol", "model": "sol", "token": "abc",
+               "ops": self.w.snap(cfg).sha, "work": "review"}
+        self.w.queue(line("r", "M1.1", "build", by="sol", lease="2026-12-04T12:50Z"),
+                     line("r", "M1.2", "build"))
+        snap = self.w.snap(cfg)
+        self.assertEqual(d.published_evidence(cfg, job, snap,
+                         "task: M1.1 review; M1.2 review   outcome: done"), (None, "done", False))
+
+    def test_idle_requires_explicit_log_and_clean_exit(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"))
+        job = {"runner": "sol", "model": "sol", "token": "abc",
+               "ops": self.w.snap(cfg).sha, "work": "oracle"}
+        self.w.push_ops(**{"log/2026-12-04T1114Z-sol.md":
+                          "dispatch: abc\ntask: idle   outcome: idle\n"})
+        snap = self.w.snap(cfg)
+        self.assertEqual(d.run_evidence(cfg, job), (None, "idle", False))
+        self.assertTrue(d.successful_run(0, True, "idle", False))
+        self.assertFalse(d.successful_run(1, True, "idle", False))
+        self.assertFalse(d.successful_run(0, False, "idle", False))
+        self.assertFalse(d.successful_run(0, True, "idle", False, ("usage limit", None)))
+        for body in ("dispatch: abc", "task: idle", "task: idle   outcome: done",
+                     "task: M1.1 oracle   outcome: idle"):
+            _, outcome, progress = d.published_evidence(cfg, job, snap, body)
+            self.assertFalse(d.successful_run(0, True, outcome, progress))
 
 
 class UsageRecovery(Base):
