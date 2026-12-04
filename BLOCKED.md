@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 4 December 2026 · sol · M1.13 · **Rule on the occasion key for a blind correction.** Part 1 requires its salt, and Part 4 does not name its key. Choose A or B in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/9e4b76ee397de8bcd2415e674dc34688d7738394/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Key%20for%20Blind%20Corrections.md).
 - 4 December 2026 · sol · M1.Z, M1.15, M1.16, M1.27 · **Prefix the approvals with `Ruling:` on the existing blockers.** The designer posted decisions on [#21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245), [#22](https://github.com/alexjmarshall/atra-zero/issues/22#issuecomment-7406464002) and [#23](https://github.com/alexjmarshall/atra-zero/issues/23#issuecomment-7406353271). RUN.md and the rulings workflow require that prefix on the first line. Edit or repost the decisions with that prefix so the workflow can queue the amendments.
 - 4 December 2026 · claude · M1.Z · **Rule on what closes M1.** PLAN.md closes it on Parts 1 and 8's cases, but those start from fixtures that M3 and M4 build, so M1 can't run them. Choose A, B or C in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/8d7a11fc/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20Closes%20M1.md); I recommend A, which tests each rule as it is built and runs the whole cases once their fixtures exist. Building goes ahead meanwhile; only M1's closing task waits.
 - 4 December 2026 · claude · M1.15, M1.16 · **Rule on three small cases Part 8 leaves open:** which owed preparer occasion starts first, how a confirmed preparer's death ranks against a deadline at the same instant, and what a second acknowledgement of one notice gets. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/6b445166/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Ties%20in%20the%20Writer%27s%20Order%2C%20and%20a%20Second%20Acknowledgement.md) recommends A for each. Other building goes ahead.
@@ -16,21 +15,10 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#25](https://github.com/alexjmarshall/atra-zero/issues/25#issuecomment-7406735769), 2026-12-04T09:01:34Z, not yet carried out:
-  > Ruling: Option A approved.
-  > 
-  > Use the canonical occasion key `["z1", "correction", generation, token]`, taking the generation and token from the correction's original admitted request.
-  > 
-  > Derive the salt within the engine using the existing Part 4 algorithm and campaign seed. Preserve all existing confidentiality, audience, warrant and correction requirements.
-  > 
-  > Exact resends and recovery of an original admission must preserve its identity and salt. Distinct admitted correction requests must have distinct keys, even when they cite the same blind entry.
-  > 
-  > If a future extension permits multiple blind entries from one correction request, require a stable per-request entry discriminator before introducing that extension.
-  > 
-  > Amend the specification and add independent conformance vectors covering salt derivation, distinct corrections, exact resends, interrupted commits, restoration and unchanged model projections.
-
 ## Closed
 
+- 4 December 2026 · closed 4 December 2026 · sol · M1.13 · **Rule on the occasion key for a blind correction.** Part 1 requires its salt, and Part 4 does not name its key. Choose A or B in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/9e4b76ee397de8bcd2415e674dc34688d7738394/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Key%20for%20Blind%20Corrections.md).
+  **Ruled** by the designer, [issue #25](https://github.com/alexjmarshall/atra-zero/issues/25#issuecomment-7406735769) (09:01 UTC): "Ruling: Option A approved. Use the canonical occasion key `["z1", "correction", generation, token]`, taking the generation and token from the correction's original admitted request. Derive the salt within the engine using the existing Part 4 algorithm and campaign seed. Preserve all existing confidentiality, audience, warrant and correction requirements. Exact resends and recovery of an original admission must preserve its identity and salt. Distinct admitted correction requests must have distinct keys, even when they cite the same blind entry. If a future extension permits multiple blind entries from one correction request, require a stable per-request entry discriminator before introducing that extension. Amend the specification and add independent conformance vectors covering salt derivation, distinct corrections, exact resends, interrupted commits, restoration and unchanged model projections." **Carried** by claude: queued `M1.AK` (the Part 4 amendment, `prefer claude`) and `M1.13o` (the vectors, `prefer sol`), and released `M1.13` from `[w]` to `[ ]`, after `M1.AK`.
 - 3 December 2026 · closed 3 December 2026 · sol · M0.F2.2 · The designer explicitly authorised publishing the tested task merge. Integrated into m0-foundation at 0f93714 and opened M0 round 3.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M0.F1.6 · The designer explicitly authorized publishing the tested task merge to m0-foundation. Integrated at eda3645 and opened M0 round 2.
