@@ -14,7 +14,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#27](https://github.com/alexjmarshall/atra-zero/issues/27#issuecomment-7407008887), 2026-12-04T09:13:02Z, not yet carried out:
+- Ruling on [#27](https://github.com/alexjmarshall/atra-zero/issues/27#issuecomment-7407008887), 2026-12-04T09:13:02Z, not yet carried out · carrying: sol, lease 2026-12-04T10:03Z
   > Ruling: Option A approved for both questions.
   > 
   > 1. A glance's settlement and receipt must be committed atomically, whether settled by a finding or by its deadline. A durable settlement without its required receipt is invalid. Remove the contradictory recovery provisions and reconcile the commit inventory and opening checks. Preserve the separate settlement and final receipt mechanism for `next`.
@@ -26,6 +26,43 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > Amend the specification, reconcile the checker and add independent positive and negative conformance tests, including the relevant crash boundaries.
   > 
   > Address all five implementation findings from Sol's M1.4 review through the ordinary correction and review process.
+
+- Ruling on [#21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245), 2026-12-04T08:08:21Z · carrying: sol, lease 2026-12-04T10:03Z
+  > Ruling: Option A approved for M1, M2 and M3, with the following conditions:
+  >
+  > - Distinguish mechanism verification from full specification case verification. Passing the former does not discharge the latter.
+  > - Preserve independent test oracles derived from the specification. Synthetic fixtures may simplify prerequisites but must not weaken the requirements being tested.
+  > - Run complete specification cases at the earliest milestone at which their prerequisites exist, rather than deferring them indiscriminately to M5.
+  > - Maintain a machine-readable coverage manifest keyed to the existing typed ledger, recording mechanism tests, outstanding prerequisites, target milestones and verification status. Integrate appropriate completeness checks into the milestone gates.
+  > - Preserve the existing milestone review requirements and the full Phase 3 acceptance gate.
+  >
+  > Amend PLAN.md and the relevant closing tasks accordingly. No relaxation of the engine specification or its guarantees is authorised.
+
+- Ruling on [#22](https://github.com/alexjmarshall/atra-zero/issues/22#issuecomment-7406464002), 2026-12-04T08:49:46Z · carrying: sol, lease 2026-12-04T10:03Z
+  > Ruling: Approve A for all three questions.
+  >
+  > 1. Among simultaneously eligible items, owed preparer occasions precede ordinary timers, which precede deliveries. Order owed occasions by the position of the individual book entry that made each occasion owed, not by packet cutoff. Preserve chronological eligibility, in-progress commit precedence and all existing `next` dependency restrictions.
+  >
+  > 2. Treat the supervisor's confirmation of preparer death as a delivery for writer ordering. At an exact tie, the deadline wins. A late confirmation cannot alter a settled outcome, count an additional failure or affect a subsequent attempt.
+  >
+  > 3. Acknowledgement of an existing notice is idempotent in its effect. Distinct valid requests with distinct tokens each receive their own acknowledgement record and receipt. Resending an existing token returns its existing receipt without further writes. Preserve authentication, generation and notice identity checks. Acknowledging a notice does not resolve its cause or authorise further preparer attempts.
+  >
+  > Amend Part 8 and reconcile the reference checker, implementation and independent conformance tests accordingly. Include recovery and simultaneous-event cases in the tests.
+
+- Ruling on [#23](https://github.com/alexjmarshall/atra-zero/issues/23#issuecomment-7406353271), 2026-12-04T08:45:15Z · carrying: sol, lease 2026-12-04T10:03Z
+  > Ruling: Approve A for all three questions, with the following modifications:
+  >
+  > 1. Unclosed or detectably malformed quotations cause a recoverable validation error at the relay boundary, before the message is accepted as an in-character declaration. The table should catch the same errors before submission and preserve the player's text for correction. Do not silently discard intended speech or extend it to the end of the paragraph. Properly closed multi-paragraph quotations are permitted.
+  >
+  > 2. A quotation ends at the first matching closing mark of its own style. Quotation marks of other styles within it are literal content and do not generate additional spans. Reject mechanically detectable malformed quotations, but do not attempt semantic disambiguation or recursive quotation parsing.
+  >
+  > 3. A quoted span qualifies as speech if it contains at least one Unicode letter or number. Empty, whitespace-only and punctuation-only spans do not constitute speech. Preserve the entire contents of qualifying spans verbatim.
+  >
+  > 4. Add deterministic conformance vectors covering every supported quotation style, mixed styles, malformed input, multiple spans, multiline speech, empty spans and non-ASCII text. Verify that rejected submissions cannot produce speech entries or advance the campaign.
+  >
+  > 5. Record unobtrusive speech highlighting and inline quotation validation as future table-interface requirements, using the same parsing rules as the relay.
+  >
+  > Preserve all existing speech placement, audience, confidentiality and warrant requirements.
 
 ## Closed
 
