@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 4 December 2026 · sol · M1.AG · **Rule on the round 3 checker finding.** The fold at `bb2bd569` rejects the three histories from ruling #42 but accepts a duplicate head followed by B8, and an accepted or refused head whose admission committed separately. Rule whether to return M1.AG for a focused correction requiring one atomic admission and head, plus independent re-review. [Round 3 review](reviews/M1.AG-r3-sol.md) and [reproduction](https://github.com/alexjmarshall/atra-rpg/blob/597ea2b2c7468e624d85ca192138837cdd6529c7/research/platform/Atra%20Zero%20Build%20%E2%80%94%20M1.AG%20Glance%20Settlement%20and%20Receipt%20Review%2C%20round%203.md).
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
