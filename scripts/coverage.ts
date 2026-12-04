@@ -12,6 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 export const MILESTONES = ['M0', 'M1', 'M2', 'M3', 'M4', 'M5'] as const;
 export type Milestone = (typeof MILESTONES)[number];
@@ -26,7 +27,7 @@ export interface TestName {
 export interface Run {
   /** The earliest milestone at which everything it needs exists. */
   readonly milestone: Milestone;
-  /** What it waits for. Empty once nothing is missing. */
+  /** What it waits for. Empty once it has passed, and only then. */
   readonly needs: readonly string[];
   readonly status: 'waiting' | 'passed';
   readonly tests: readonly TestName[];
@@ -54,6 +55,42 @@ export interface Files {
   read(file: string): string | null;
 }
 
+/** A file `npm test` runs, as `package.json` names them. */
+const TEST_FILE = /^test\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.test\.ts$/;
+
+/**
+ * The titles of the tests a file registers to run. A `skip` or `todo` test isn't one, nor
+ * is anything inside it. A `skip` decided as the file runs (by the platform, say) is left
+ * to the run. A title must be written out whole.
+ */
+export function activeTests(source: string): Set<string> {
+  const titles = new Set<string>();
+  const inactive = (options: ts.Expression | undefined): boolean =>
+    options !== undefined &&
+    ts.isObjectLiteralExpression(options) &&
+    options.properties.some((p) => {
+      const name = p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : '';
+      if (name !== 'skip' && name !== 'todo') return false;
+      const value = ts.isPropertyAssignment(p) ? p.initializer : undefined;
+      if (value?.kind === ts.SyntaxKind.FalseKeyword) return false;
+      return name === 'todo' || value?.kind === ts.SyntaxKind.TrueKeyword || (value !== undefined && ts.isStringLiteralLike(value));
+    });
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const { expression: callee } = node;
+      const parts = callee.getText(file).split('.');
+      const registers = parts.some((p) => ['test', 'it', 'describe', 'suite'].includes(p));
+      if (registers && (['skip', 'todo'].includes(parts.at(-1)!) || inactive(node.arguments[1]))) return;
+      const [title] = node.arguments;
+      if (['test', 'it', 'only'].includes(parts.at(-1)!) && registers && title && ts.isStringLiteralLike(title)) titles.add(title.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  const file = ts.createSourceFile('a.test.ts', source, ts.ScriptTarget.Latest, true);
+  visit(file);
+  return titles;
+}
+
 /** What is wrong with the manifest; with `closing`, also what is due by that milestone and not done. */
 export function coverageProblems(index: readonly IndexedCheck[], rows: readonly Row[], files: Files, closing?: Milestone): string[] {
   const problems: string[] = [];
@@ -61,9 +98,9 @@ export function coverageProblems(index: readonly IndexedCheck[], rows: readonly 
   const due = (m: Milestone): boolean => closing !== undefined && at(m) <= at(closing);
   const checkTests = (where: string, tests: readonly TestName[]): void => {
     for (const { file, test } of tests) {
-      const text = files.read(file);
-      if (text === null) problems.push(`${where}: no file ${file}`);
-      else if (!test || !text.includes(test)) problems.push(`${where}: ${file} has no test "${test}"`);
+      const text = TEST_FILE.test(file) ? files.read(file) : null;
+      if (text === null) problems.push(`${where}: no test file ${file}`);
+      else if (!activeTests(text).has(test)) problems.push(`${where}: ${file} has no test "${test}"`);
     }
   };
   const checkRun = (where: string, run: Run): void => {
@@ -72,6 +109,7 @@ export function coverageProblems(index: readonly IndexedCheck[], rows: readonly 
     checkTests(where, run.tests);
     if (run.status === 'passed' && run.tests.length === 0) problems.push(`${where}: passed, and names no test that ran it`);
     if (run.status === 'passed' && run.needs.length > 0) problems.push(`${where}: passed, and still needs ${run.needs.join(', ')}`);
+    if (run.status === 'waiting' && run.needs.length === 0) problems.push(`${where}: waiting, and doesn't say for what`);
     if (run.status !== 'passed' && due(run.milestone)) problems.push(`${where}: due at ${run.milestone} and not passed`);
   };
 

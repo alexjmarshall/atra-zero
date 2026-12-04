@@ -1,7 +1,7 @@
 // The coverage manifest (PLAN.md, *Mechanisms and cases*): whole now, and able to fail.
 import { deepStrictEqual, match, strictEqual } from 'node:assert';
 import { test } from 'node:test';
-import { coverageProblems, loadCoverage, type IndexedCheck, type Row, type Run } from '../../scripts/coverage.ts';
+import { activeTests, coverageProblems, loadCoverage, type IndexedCheck, type Row, type Run } from '../../scripts/coverage.ts';
 
 test('the manifest has a row for every check in the pinned index, and names only tests that exist', () => {
   const { commit, index, rows, files } = loadCoverage();
@@ -10,8 +10,8 @@ test('the manifest has a row for every check in the pinned index, and names only
   deepStrictEqual(coverageProblems(index, rows, files), []);
 });
 
-const files = { read: (file: string) => (file === 'a.test.ts' ? "test('it holds', () => {});" : null) };
-const it = { file: 'a.test.ts', test: 'it holds' };
+const files = { read: (file: string) => (['test/a.test.ts', 'package.json', 'test/../a.test.ts', 'test/a.ts'].includes(file) ? "test('it holds', () => {});" : null) };
+const it = { file: 'test/a.test.ts', test: 'it holds' };
 const check = (id: string, kind: IndexedCheck['kind']): IndexedCheck => ({ id, kind, title: id, fixture: 'F0' });
 const index = [check('C', 'case'), check('F', 'family'), check('A', 'audit')];
 const waiting: Run = { milestone: 'M2', needs: ['a tool'], status: 'waiting', tests: [] };
@@ -49,10 +49,33 @@ test('each fault in a manifest is reported', () => {
     ['a family passing as a whole', [C, { ...F, run: passed }, A], 'F: a family passes by its members alone'],
     ['a pass with no test', [{ ...C, run: { ...passed, tests: [] } }, F, A], 'C: passed, and names no test that ran it'],
     ['a pass still waiting', [{ ...C, run: { ...passed, needs: ['a tool'] } }, F, A], 'C: passed, and still needs a tool'],
-    ['a file that is gone', [{ ...C, run: { ...passed, tests: [{ file: 'b.test.ts', test: 'it holds' }] } }, F, A], 'C: no file b.test.ts'],
-    ['a test that is gone', [C, { ...F, mechanism: { due: 'M1', tests: [{ ...it, test: 'it held' }] } }, A], 'F, mechanism: a.test.ts has no test "it held"'],
+    ["a wait for nothing", [{ ...C, run: { ...waiting, needs: [] } }, F, A], "C: waiting, and doesn't say for what"],
+    ...['test/b.test.ts', 'package.json', 'test/../a.test.ts', 'test/a.ts'].map((file): [string, readonly Row[], string] => [
+      `no test file: ${file}`, [{ ...C, run: { ...passed, tests: [{ ...it, file }] } }, F, A], `C: no test file ${file}`,
+    ]),
+    ['a test that is gone', [C, { ...F, mechanism: { due: 'M1', tests: [{ ...it, test: 'it held' }] } }, A], 'F, mechanism: test/a.test.ts has no test "it held"'],
     ['a status of no kind', [{ ...C, run: { ...passed, status: 'done' as 'passed' } }, F, A], 'C: no status done'],
     ['a milestone of no kind', [{ ...C, run: { ...passed, milestone: 'M9' as 'M1' } }, F, A], 'C: no milestone M9'],
   ];
   for (const [name, rows, problem] of faults) deepStrictEqual(coverageProblems(index, rows, files), [problem], name);
+});
+
+test('a test counts only if the file registers it to run', () => {
+  const source = `
+    test('plain', () => {});
+    test("a platform's", { skip: !available }, async () => {});
+    test('not skipped', { skip: false, timeout: 5 }, () => {});
+    test('outer', async (t) => { await t.test('inner', () => {}); });
+    for (const x of xs) test.only('each', () => {});
+    test.skip('skipped', () => {});
+    test.todo('later');
+    test('marked todo', { todo: true }, () => {});
+    test('todo, and why', { todo: 'M2 builds it' }, () => {});
+    test('marked skip', { skip: true }, async (t) => { await t.test('inside a skip', () => {}); });
+    describe.skip('a suite', () => { test('inside a skipped suite', () => {}); });
+    // test('commented out', () => {});
+    const text = "test('quoted', () => {})";
+    check('another call', () => {});
+  `;
+  deepStrictEqual([...activeTests(source)], ['plain', "a platform's", 'not skipped', 'outer', 'inner', 'each']);
 });
