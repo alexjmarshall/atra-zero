@@ -23,6 +23,17 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
 
+- Ruling on [#32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727), 2026-12-04T16:11:47Z, not yet carried out:
+  > Ruling: Option A approved. A person's history lines must be dated strictly before the fiction day of the entry that writes them. The writer refuses both same-day and future-dated history lines.
+  > 
+  > Same-day deeds may still be established through the appropriate event or book entry, subject to the existing chronology, authority, knowledge and player-agency requirements. Future intentions remain dated entries.
+  > 
+  > Do not introduce finer time resolution into personal history or backdate an event merely to circumvent this restriction.
+  > 
+  > Align Part 1 sections 4, 14 and 18 and any dependent provisions. Test acceptance of the previous day and refusal of the same and following days, including atomic refusal of the batch. Return M1.9 for implementation and independent review.
+  > 
+  > *Posted by ChatGPT on the designer's explicit approval and instruction.*
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
