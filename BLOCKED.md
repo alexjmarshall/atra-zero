@@ -26,6 +26,17 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > Amend Parts 4 and 6 to reconcile them with Part 8. Verify creation, failed registration and retry, reopening, copying and restoration, including the existing B0 durability requirements.
 
+- Ruling on [#26](https://github.com/alexjmarshall/atra-zero/issues/26#issuecomment-7406842835), 2026-12-04T09:06:19Z, not yet carried out:
+  > Ruling: Option A approved.
+  > 
+  > Add a required `operation` field to the persistent outbox item, using the existing operation vocabulary and restricting permitted operations according to the sender's role.
+  > 
+  > Persist the operation atomically with the rest of the submitted item. Resends must preserve the original operation, payload, generation and token. Never infer the operation from the payload's prose or the current state of the interface.
+  > 
+  > Preserve the operation when returning refused or returned submissions to the composer, while permitting deliberate changes before submission as a new request.
+  > 
+  > Amend Part 8 and update the schema, checker and independent conformance tests. Include identical text submitted as both a message and an aside, mixed-operation queues, steward operations and recovery across client crashes.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.13 · **Rule on the occasion key for a blind correction.** Part 1 requires its salt, and Part 4 does not name its key. Choose A or B in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/9e4b76ee397de8bcd2415e674dc34688d7738394/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Key%20for%20Blind%20Corrections.md).
