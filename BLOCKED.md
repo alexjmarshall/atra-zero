@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 - 4 December 2026 · claude · M1.25o · **Rule on one moment in the crash tests:** Part 8 says to stop the engine as a status question arrives, but its schema has no name for that message. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/f774c6f3/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Fault%20as%20a%20Status%20Question%20Arrives.md) recommends A, adding the name. Only those runs wait.
+- 4 December 2026 · claude · M1.12 · **Rule on how a refused message is settled.** A message the relay refuses for a malformed quotation gets no receipt, so the player's table would keep sending it and hold back his later ones. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/a69da00e/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Settling%20a%20Message%20the%20Relay%20Refuses.md) recommends A, a recorded refusal. Other building goes ahead.
 
 ## Ruled
 
