@@ -20,6 +20,21 @@ A dry run (`tick --dry-run`) only observes: it kills nothing, clears no lock, ma
 
 Before a real model launch, the locked runner wrapper performs a noninteractive Git preflight in its working clone (ops) and every `add_dirs` clone (main). It fetches the branch and performs a dry-run push of the fetched revision, without running local pre-push hooks. This updates local Git metadata but makes no remote changes. It detects many host authentication, connectivity and path failures without spending model tokens; it cannot verify the client's internal sandbox or actual server-side write permissions. A failure prevents launch and backs off the whole runner for `preflight_retry_minutes` (default 10); after fixing credentials, remove `state/runners/<runner>.preflight.json` while the runner is paused and stopped to retry immediately. The ordinary per-task launch backoff still applies. `git_preflight` defaults to true and may be disabled globally or for a particular runner (e.g. tests with fake working directories).
 
+## Usage limits and interrupted conversations
+
+A runner-wide cooldown survives dispatcher restarts, independently of each task's ordinary backoff. Claude's rejected structured rate-limit events and Codex's error events can supply a reset timestamp; the dispatcher waits until that timestamp plus a short buffer. When no reliable reset is available, or a run ends unsuccessfully with no recognised outcome, it backs off the entire runner for 15, 30, 60, 120, 240, then 480 minutes (configurable via `limit_retry_minutes`). A verified successful run clears the cooldown history. Recognised client authentication failures require manual intervention. Warnings and ordinary assistant/tool text are not limit signals; transient errors followed by confirmed progress do not cool the runner down. Gemini still uses an uncaptured terminal because piping it previously hung: its unexplained failures use the same conservative backoff, not claimed quota detection.
+
+```powershell
+python dispatcher.py cooldown
+python dispatcher.py cooldown gemini 120
+python dispatcher.py cooldown claude-a 2026-12-05T09:00:00-07:00
+python dispatcher.py cooldown sol clear
+```
+
+Pause the named runner and let its session finish before setting or clearing a cooldown. The timestamp must include a timezone offset. Unpause it afterward; other runners are unaffected. These commands do not clear quarantines, stop files, leases or per-task backoff.
+
+The wrapper saves a new conversation ID provisionally when the client reports it. While running and again on interruption it checks the actual remote queue against the pinned pre-wake queue. A unique new claim by this exact runner, with a lease made during the run, permits a recoverable association with the actual task (even if the model picked a different task than the wake). The interrupted claim record contains the exact queue line; only if that line is unchanged and the task is eligible again can the dispatcher resume the conversation. Within the existing work-kind and model-preference priorities, it favours that eligible interrupted work without overriding STOP, HOLD, area, authorship, lease or backoff rules. The resumed model must fetch and obtain a fresh claim, preserving any local work under RUN.md. If another runner has taken over, the interrupted association is not used. Successful published progress is still associated using the normal run log. Without a unique verified claim, a new conversation stays unconfirmed and can be inspected or resumed manually; Gemini's ID is only discoverable on exit. `python dispatcher.py sessions` displays both remembered conversations and interrupted claim records. This is best-effort recovery, not a guarantee that the provider retains a chat or that unpushed work survives loss of its working copy.
+
 ## Setting it up (Windows)
 
 Needs Python 3.10 or later, Git, Windows Terminal, and each model's command-line tool installed and signed in under your account: `codex` (Sol), `agy` (Gemini) and `claude` (Claude).

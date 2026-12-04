@@ -13,6 +13,7 @@ Commands:
   dispatcher.py tick [--dry-run]     one pass: decide, and start runs (or only log them)
   dispatcher.py explain              each runner's candidate work, and why
   dispatcher.py sessions             remembered conversations, per runner
+  dispatcher.py cooldown [RUNNER [MINUTES|ISO-8601|clear]]  inspect or set runner cooldown
   dispatcher.py run RUNNER TOKEN     (internal) one run, inside its terminal tab
 
 Configuration: dispatcher.json beside this file (see dispatcher.example.json), or the
@@ -56,6 +57,9 @@ def load_config() -> dict:
     cfg.setdefault("close_tabs", "on_success")
     cfg.setdefault("git_preflight", True)
     cfg.setdefault("preflight_retry_minutes", 10)
+    cfg.setdefault("limit_retry_minutes", [15, 30, 60, 120, 240, 480])
+    if not cfg["limit_retry_minutes"] or any(type(n) is not int or n <= 0 for n in cfg["limit_retry_minutes"]):
+        raise ValueError("limit_retry_minutes must contain positive integers")
     if cfg["close_tabs"] not in ("never", "on_success", "always"):
         raise ValueError("close_tabs must be never, on_success or always")
     for model, conf in cfg["models"].items():
@@ -874,6 +878,8 @@ def plan(cfg: dict, snap: Snapshot, now: dt.datetime, observe: bool = False) -> 
                          f"{quarantine_path(cfg, r.name)}")
         elif runner_busy(cfg, r.name, recover=not observe):
             notes.append(f"{r.name}: running or awaiting execution-record verification")
+        elif (delay := active_cooldown(cfg, r.name, now)) is not None:
+            notes.append(f"{r.name}: {cooldown_description(delay)}")
         elif preflight_in_backoff(cfg, r, now):
             notes.append(f"{r.name}: Git preflight failed recently; retry after runner backoff")
         else:
@@ -912,7 +918,11 @@ def plan(cfg: dict, snap: Snapshot, now: dt.datetime, observe: bool = False) -> 
             if any(w.runner.name == r.name for w in wakes):
                 continue
             choice = None
-            for c in cands[r.name]:
+            # Preserve work-kind and preference priorities. Within the same
+            # priority, favour a verified interrupted conversation over a fresh one.
+            ordered = sorted(cands[r.name], key=lambda c: (*c.rank[:3],
+                             not bool(interrupted_conversation(cfg, c)), c.rank[3]))
+            for c in ordered:
                 if (c.work == "reassign") != reassign_pass or c.task.id in taken_tasks:
                     continue
                 if c.work != "reassign" and c.task.area and c.task.area in taken_areas:
@@ -977,7 +987,7 @@ def console_python() -> str:
 
 
 def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
-    conv = sessions(cfg, c.runner.name).get(c.key)
+    conv = conversation_for(cfg, c)
     title = f"{c.runner.name}: {c.task.id} ({c.work}{', continued' if conv else ''})"
     if dry_run:
         log(cfg, f"DRY RUN would wake {title}: {c.reason}; conversation {conv or 'new'}")
@@ -988,7 +998,9 @@ def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
         log(cfg, f"{c.runner.name}: already launching; not waking")
         return
     prompt = ("New work, in this same conversation. Fetch origin first: the repositories have moved on since your "
-              "last turn, and what you remember may be stale.\n\n" + wake_text(c, token)) if conv \
+              "last turn, and what you remember may be stale. Recheck eligibility and obtain a fresh claim before "
+              "pushing anything; the earlier lease is not authority. Preserve and recover local work under RUN.md.\n\n"
+              + wake_text(c, token)) if conv \
         else standing_prompt(snap, c.runner) + "\n\n" + wake_text(c, token)
     write_json(sp(cfg, "jobs", f"{c.runner.name}-{token}.json"),
                {"runner": c.runner.name, "model": c.runner.model, "task": c.task.id, "work": c.work, "key": c.key,
@@ -1013,6 +1025,182 @@ def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
 
 
 # ================================================================ the run (inside its tab)
+
+def cooldown_path(cfg: dict, runner: str) -> Path:
+    return sp(cfg, "runners", f"{runner}.cooldown.json")
+
+
+def cooldown_record(cfg: dict, runner: str) -> dict:
+    value = read_json(cooldown_path(cfg, runner), {})
+    return value if isinstance(value, dict) else {}
+
+
+def active_cooldown(cfg: dict, runner: str, now: dt.datetime) -> dict | None:
+    record = cooldown_record(cfg, runner)
+    if not record:
+        return None
+    if record.get("until") is None:
+        return record
+    try:
+        return record if now < dt.datetime.fromisoformat(record["until"]) else None
+    except (TypeError, ValueError):
+        return {"reason": "invalid cooldown record", "until": None}
+
+
+def cooldown_description(record: dict) -> str:
+    until = record.get("until")
+    return f"cooldown ({record.get('reason', 'manual')}): " + (
+        f"until {until}" if until else "manual intervention required")
+
+
+def reset_time(value, now: dt.datetime) -> dt.datetime | None:
+    try:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            stamp = float(value)
+            if stamp > 1e12:
+                stamp /= 1000
+            result = dt.datetime.fromtimestamp(stamp, UTC)
+        elif isinstance(value, str):
+            if re.fullmatch(r"\d{9,13}(?:\.\d+)?", value):
+                return reset_time(float(value), now)
+            result = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if result.tzinfo is None:
+                return None
+        else:
+            return None
+        # Reject stale or implausible timestamps; never invent a time zone.
+        return result.astimezone(UTC) if now < result <= now + dt.timedelta(days=31) else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
+def provider_signal(model: str, line: str, now: dt.datetime) -> tuple[str, dt.datetime | None] | None:
+    """Only CLI diagnostic events, not arbitrary assistant/tool text. Unknown formats
+    are handled by conservative unsuccessful-run backoff, not guessed reset times."""
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        event = None
+    parts = []
+    reset = None
+    if isinstance(event, dict):
+        kind = event.get("type")
+        if model == "claude" and kind == "rate_limit_event":
+            info = event.get("rate_limit_info")
+            if not isinstance(info, dict) or info.get("status") != "rejected" or info.get("isUsingOverage"):
+                return None
+            return "usage limit", reset_time(info.get("resetsAt"), now)
+        if kind in ("error", "turn.failed"):
+            parts = [event]
+        elif model == "claude" and kind == "assistant" and event.get("error"):
+            # Error metadata is a CLI field; ordinary assistant content is not a signal.
+            parts = [{"error": event["error"], "api_error_params": event.get("api_error_params")}]
+        elif model == "claude" and kind == "result" and event.get("is_error"):
+            parts = [{"error": event.get("error"), "errors": event.get("errors"),
+                      "message": event.get("result"), "api_error_params": event.get("api_error_params")}]
+        else:
+            return None
+    elif event is None and re.match(r"(?i)^\s*(?:error:\s*|api error:\s*)?(?:you(?:'ve| have) hit your |the usage limit|usage limit|rate limit|authentication failed|not logged in|please (?:run /login|log in)|invalid api key|http (?:401|429)\b)", line):
+        parts = [line]
+    else:
+        return None
+    messages = []
+    def collect(value):
+        nonlocal reset
+        if isinstance(value, dict):
+            for key in ("resets_at", "resetsAt", "reset_at", "resetAt"):
+                candidate = reset_time(value.get(key), now)
+                if candidate and (reset is None or candidate > reset):
+                    reset = candidate
+            for key in ("resets_in_seconds", "retry_after", "retryAfter"):
+                try:
+                    seconds = float(value[key])
+                    if 0 < seconds <= 31 * 86400:
+                        candidate = now + dt.timedelta(seconds=seconds)
+                        if reset is None or candidate > reset:
+                            reset = candidate
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    pass
+            for key in ("type", "code", "status", "error", "errors", "message", "api_error_params", "rate_limit_info", "retry-after"):
+                if key in value:
+                    collect(value[key])
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+        elif isinstance(value, (str, int)):
+            messages.append(str(value))
+    for part in parts:
+        collect(part)
+    message = " ".join(messages).lower()
+    if re.search(r"\b(?:authentication_error|invalid_api_key|invalid api key|authentication failed|not logged in|unauthorized|please (?:run /login|log in)|401)\b", message):
+        return "authentication failure", None
+    if not re.search(r"\b(?:usage_limit_reached|usage_not_included|rate_limit(?:_error|_exceeded)?|insufficient_quota|resource_exhausted|usage limit|rate limit|quota exceeded|out of (?:extra usage|credits)|you(?:'ve| have) hit your (?:[\w -]+ )?limit|429)\b", message):
+        return None
+    # Codex sometimes puts the provider's JSON reset fields inside an error string.
+    for match in re.finditer(r'["\x27]?(?:resets_at|resetsat|reset_at)["\x27]?\s*:\s*["\x27]?(\d{9,13})', message):
+        candidate = reset_time(match.group(1), now)
+        if candidate and (reset is None or candidate > reset):
+            reset = candidate
+    for match in re.finditer(r"\d{4}-\d\d-\d\d[t ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:z|[+-]\d\d:\d\d)", message):
+        candidate = reset_time(match.group(0).upper(), now)
+        if candidate and (reset is None or candidate > reset):
+            reset = candidate
+    return "usage limit", reset
+
+
+def remember_cooldown(cfg: dict, runner: str, reason: str, reset: dt.datetime | None, now: dt.datetime) -> dict:
+    previous = cooldown_record(cfg, runner)
+    n = previous.get("n", 0) + 1 if previous.get("reason") == reason else 1
+    steps = cfg.get("limit_retry_minutes", [15, 30, 60, 120, 240, 480])
+    until = None if reason == "authentication failure" else (
+        max(now + dt.timedelta(seconds=60), reset + dt.timedelta(seconds=30)) if reset
+        else now + dt.timedelta(minutes=steps[min(n - 1, len(steps) - 1)]))
+    record = {"reason": reason, "until": until.isoformat() if until else None, "n": n,
+              "reported_reset": reset.isoformat() if reset else None}
+    write_json(cooldown_path(cfg, runner), record)
+    return record
+
+
+def cooldown_command(cfg: dict, args: list) -> int:
+    names = {r.name for r in runners(cfg)}
+    if not args:
+        for name in sorted(names):
+            record = active_cooldown(cfg, name, now_utc())
+            print(f"{name}: {cooldown_description(record) if record else 'available (no active cooldown)'}")
+        return 0
+    if len(args) != 2 or args[0] not in names:
+        print("Usage: cooldown [RUNNER MINUTES|ISO-8601|clear]")
+        return 2
+    name, value = args
+    r = next(r for r in runners(cfg) if r.name == name)
+    if name not in cfg["paused"] and r.model not in cfg["paused"]:
+        print("Pause this runner in dispatcher.json before changing its cooldown.")
+        return 1
+    held = OsLock(lock_path(cfg, name))
+    if not held.acquire(0):
+        print("Runner is active; wait for it to finish before changing its cooldown.")
+        return 1
+    try:
+        if value == "clear":
+            cooldown_path(cfg, name).unlink(missing_ok=True)
+            print(f"{name}: cooldown cleared")
+            return 0
+        now = now_utc()
+        try:
+            minutes = int(value)
+            until = now + dt.timedelta(minutes=minutes) if 0 < minutes <= 31 * 1440 else None
+        except ValueError:
+            until = reset_time(value, now)
+        if until is None:
+            print("Specify positive minutes (up to 31 days) or a future ISO-8601 timestamp with offset.")
+            return 2
+        record = {"reason": "manual", "until": until.isoformat(), "n": 0}
+        write_json(cooldown_path(cfg, name), record)
+        print(f"{name}: {cooldown_description(record)}")
+        return 0
+    finally:
+        held.release()
+
 
 def legacy_arg(args: list, key: str) -> str | None:
     """Recognise existing Gemini extra_args settings for backwards compatibility."""
@@ -1230,6 +1418,77 @@ def save_session(cfg: dict, runner: str, key: str, conv: str, drop: str | None =
     write_json(sp(cfg, "sessions", f"{runner}.json"), s)
 
 
+def interrupted_path(cfg: dict, runner: str) -> Path:
+    return sp(cfg, "sessions", f"{runner}.interrupted.json")
+
+
+def interrupted_records(cfg: dict, runner: str) -> dict:
+    records = read_json(interrupted_path(cfg, runner), {})
+    return records if isinstance(records, dict) else {}
+
+
+def interrupted_conversation(cfg: dict, c: Candidate) -> str | None:
+    record = interrupted_records(cfg, c.runner.name).get(c.task.id, {})
+    if (record.get("key") == c.key and record.get("line") == c.task.line
+            and c.task.by == c.runner.name):
+        return record.get("conversation")
+    return None
+
+
+def conversation_for(cfg: dict, c: Candidate) -> str | None:
+    recovered = interrupted_conversation(cfg, c)
+    if recovered:
+        return recovered
+    regular = sessions(cfg, c.runner.name).get(c.key)
+    # A changed claim fences this particular interrupted conversation even if it
+    # was previously associated with the same task through a published run log.
+    record = interrupted_records(cfg, c.runner.name).get(c.task.id, {})
+    if regular and regular == record.get("conversation") and record.get("line") != c.task.line:
+        return None
+    return regular
+
+
+def remember_claim(cfg: dict, job: dict, conversation: str, started: dt.datetime,
+                   snap: Snapshot | None = None) -> bool:
+    """Promote a provisional conversation to a recoverable *claim*, not a completed
+    task association. Compare with the pinned pre-dispatch queue. A wake alone is
+    not proof of what the model claimed. Never alter leases or the remote queue."""
+    if not all(k in job for k in ("runner", "ops", "token")) or not conversation:
+        return False
+    try:
+        if snap is None:
+            subprocess.run(["git", "-C", cfg["dispatcher_clone"], "fetch", "--quiet", "--prune",
+                            "origin", "+refs/heads/*:refs/remotes/origin/*"], check=True,
+                           capture_output=True, timeout=15)
+            snap = snapshot(cfg)
+        old = {t.id: t for t in parse_queue(git(snap.repo, "show", f"{job['ops']}:QUEUE.md"))}
+    except (OpsUnreadable, subprocess.SubprocessError, OSError):
+        return False
+    runner = job["runner"]
+    claims = [t for t in parse_queue(snap.queue)
+              if t.state in (" ", "~", "r", "f", "a") and t.by == runner
+              and t.lease is not None and t.lease > started
+              and (t.id not in old or old[t.id].by != t.by or old[t.id].lease != t.lease)]
+    if len(claims) != 1:
+        return False
+    t = claims[0]
+    key = (f"{runner}:review:{t.id.split('.')[0]}" if t.is_milestone_review else f"{runner}:review:{t.id}") \
+        if t.state == "r" else f"{runner}:{t.id}"
+    records = interrupted_records(cfg, runner)
+    records[t.id] = {"key": key, "line": t.line, "conversation": conversation, "token": job["token"],
+                     "lease": t.fields.get("lease")}
+    write_json(interrupted_path(cfg, runner), records)
+    return True
+
+
+def forget_confirmed_claim(cfg: dict, runner: str, key: str, conversation: str) -> None:
+    records = interrupted_records(cfg, runner)
+    keep = {tid: record for tid, record in records.items()
+            if record.get("key") != key or record.get("conversation") != conversation}
+    if keep != records:
+        write_json(interrupted_path(cfg, runner), keep)
+
+
 def run_evidence(cfg: dict, job: dict) -> tuple[str | None, str, bool]:
     """Find the dispatch's published run log and corroborate progress in ops.
     A log can confirm conversation ownership without proving successful work."""
@@ -1394,6 +1653,9 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
     deadline = time.monotonic() + run_timeout_seconds(cfg)
     code, proc, container, reader = None, None, None, None
     outcome, progress = "not confirmed", False
+    signal_seen = None
+    next_claim_probe = time.monotonic() + 20
+    claim_recorded = False
     record = {"pid": None, "token": token, "wrapper": os.getpid(),
               "started": now_utc().isoformat(), "phase": "starting"}
     record_path = exec_path(cfg, runner_name)
@@ -1410,7 +1672,7 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
         container.adopt_and_resume(proc)
         if piped:
             def pump():
-                nonlocal found
+                nonlocal found, signal_seen
                 with open(transcript, "a", encoding="utf-8") as tf:
                     for line in proc.stdout:
                         tf.write(line)
@@ -1419,6 +1681,12 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                         if sid and sid != found:
                             found = sid
                             save_session(cfg, runner_name, f"{runner_name}:unconfirmed:{token}", sid)
+                        detected = provider_signal(r.model, line, now_utc())
+                        if detected:
+                            if (signal_seen and detected[0] == signal_seen[0] and signal_seen[1]
+                                    and (not detected[1] or signal_seen[1] > detected[1])):
+                                detected = signal_seen
+                            signal_seen = detected
                         shown = render(r.model, line)
                         if shown:
                             print(shown, flush=True)
@@ -1428,6 +1696,9 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
             try:
                 code = proc.wait(timeout=1)
             except subprocess.TimeoutExpired:
+                if found and not claim_recorded and time.monotonic() >= next_claim_probe:
+                    claim_recorded = remember_claim(cfg, job, found, started)
+                    next_claim_probe = time.monotonic() + 30
                 if time.monotonic() > deadline:
                     print(f"\n== stopping: {run_timeout_seconds(cfg) / 60:.1f} minutes are up", flush=True)
                     code = -9
@@ -1466,6 +1737,12 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                 found = None            # ambiguous: record nothing rather than a guess
         key, outcome, progress = run_evidence(cfg, job)
         if found:
+            if r.model == "gemini" and found != job["conversation"]:
+                save_session(cfg, runner_name, f"{runner_name}:unconfirmed:{token}", found)
+            if key is None or not successful_run(code, stopped, outcome, progress):
+                remember_claim(cfg, job, found, started)
+            if key and successful_run(code, stopped, outcome, progress):
+                forget_confirmed_claim(cfg, runner_name, key, found)
             if key is None and job["conversation"] == found:
                 key = job["key"]        # a resumed conversation stays where it was
             if key:
@@ -1475,9 +1752,19 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                     if s.get(job["key"]) == found:
                         s.pop(job["key"])
                         write_json(sp(cfg, "sessions", f"{runner_name}.json"), s)
+        success = successful_run(code, stopped, outcome, progress)
+        if success:
+            cooldown_path(cfg, runner_name).unlink(missing_ok=True)
+        elif signal_seen:
+            record = remember_cooldown(cfg, runner_name, *signal_seen, now_utc())
+            log(cfg, f"{runner_name}: {cooldown_description(record)}")
+        elif code != 127 and outcome not in ("waiting", "idle", "lease lost"):
+            # Gemini inherits a terminal, and other clients can emit unknown error formats.
+            # Slow repeated unexplained failures without pretending we know the quota state.
+            record = remember_cooldown(cfg, runner_name, "unconfirmed run", None, now_utc())
+            log(cfg, f"{runner_name}: {cooldown_description(record)}")
         held.release()
     minutes = (now_utc() - started).total_seconds() / 60
-    success = successful_run(code, stopped, outcome, progress)
     status = "confirmed progress" if success else "not confirmed successful"
     log(cfg, f"{runner_name} {job['task']} [dispatch {token}] ended: exit {code}, {minutes:.0f} min, "
              f"{status}; outcome {outcome}; queue/blocker progress {progress}; "
@@ -1545,6 +1832,11 @@ def main(argv: list) -> int:
     elif argv[0] == "sessions":
         for r in runners(cfg):
             print(r.name, json.dumps(sessions(cfg, r.name), indent=2))
+            recovered = interrupted_records(cfg, r.name)
+            if recovered:
+                print("  interrupted claims:", json.dumps(recovered, indent=2))
+    elif argv[0] == "cooldown":
+        return cooldown_command(cfg, argv[1:])
     elif argv[0] == "run":
         return run(cfg, argv[1], argv[2])
     else:

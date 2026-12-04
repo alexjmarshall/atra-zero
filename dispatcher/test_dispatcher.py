@@ -444,6 +444,117 @@ class RuntimeSettings(Base):
         self.assertEqual(d.run_evidence(cfg, job), ("sol:M1.5", "done", True))
 
 
+class UsageRecovery(Base):
+    def test_structured_limits_and_reset_times(self):
+        stamp = int((NOW + dt.timedelta(hours=3)).timestamp())
+        def event(model, data):
+            return d.provider_signal(model, json.dumps(data), NOW)
+        self.assertEqual(event("claude", {"type": "rate_limit_event", "rate_limit_info":
+                         {"status": "rejected", "resetsAt": stamp}}),
+                         ("usage limit", NOW + dt.timedelta(hours=3)))
+        for status in ("allowed", "allowed_warning"):
+            self.assertIsNone(event("claude", {"type": "rate_limit_event", "rate_limit_info":
+                              {"status": status, "resetsAt": stamp}}))
+        self.assertIsNone(event("claude", {"type": "rate_limit_event", "rate_limit_info":
+                          {"status": "rejected", "isUsingOverage": True, "resetsAt": stamp}}))
+        self.assertEqual(event("sol", {"type": "turn.failed", "error":
+                         {"type": "usage_limit_reached", "resets_at": stamp}}),
+                         ("usage limit", NOW + dt.timedelta(hours=3)))
+        self.assertEqual(event("sol", {"type": "error", "message": "HTTP 429 rate limit"}),
+                         ("usage limit", None))
+        self.assertEqual(event("sol", {"type": "error", "message": "Usage limit reached. Retry at 2026-12-04T15:00:00Z"}),
+                         ("usage limit", NOW + dt.timedelta(hours=3)))
+        self.assertEqual(event("claude", {"type": "assistant", "error": "authentication_failed",
+                         "api_error_params": {"error": "authentication_error"}}),
+                         ("authentication failure", None))
+        self.assertIsNone(event("sol", {"type": "item.completed", "item":
+                          {"type": "command_execution", "aggregated_output": "HTTP 429 rate limit"}}))
+        self.assertIsNone(event("claude", {"type": "assistant", "message":
+                          {"content": [{"type": "text", "text": "You've hit your limit"}]}}))
+        self.assertIsNone(d.reset_time("2026-12-04T15:00:00", NOW))
+
+    def test_runner_cooldown_is_persistent_and_independent(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "build"), line(" ", "M1.2", "oracle", prefer="sol"))
+        first = d.remember_cooldown(cfg, "sol", "usage limit", None, NOW)
+        self.assertEqual(dt.datetime.fromisoformat(first["until"]), NOW + dt.timedelta(minutes=15))
+        self.assertNotIn("sol", self.picks(now=NOW))
+        self.assertIn("claude-a", self.picks(now=NOW))
+        self.assertIsNone(d.active_cooldown(self.w.cfg(), "sol", NOW + dt.timedelta(minutes=16)))
+        second = d.remember_cooldown(cfg, "sol", "usage limit", None, NOW + dt.timedelta(minutes=16))
+        self.assertEqual(dt.datetime.fromisoformat(second["until"]), NOW + dt.timedelta(minutes=46))
+        reset = NOW + dt.timedelta(days=4)
+        record = d.remember_cooldown(cfg, "sol", "usage limit", reset, NOW)
+        self.assertEqual(dt.datetime.fromisoformat(record["until"]), reset + dt.timedelta(seconds=30))
+        d.remember_cooldown(cfg, "sol", "authentication failure", None, NOW)
+        self.assertIsNotNone(d.active_cooldown(cfg, "sol", NOW + dt.timedelta(days=60)))
+        self.assertEqual(d.cooldown_command(cfg, ["sol", "clear"]), 1)
+        self.assertEqual(d.cooldown_command(dict(cfg, paused=["sol"]), ["sol", "clear"]), 0)
+        self.assertIsNone(d.active_cooldown(cfg, "sol", NOW))
+
+    def test_actual_claim_recovers_only_unchanged_eligible_work(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle", prefer="sol"),
+                     line(" ", "M1.2", "oracle", prefer="sol"))
+        snap = self.w.snap(cfg)
+        job = {"runner": "sol", "task": "M1.1", "ops": snap.sha, "token": "test"}
+        self.assertFalse(d.remember_claim(cfg, job, "chat", NOW, snap))
+        claimed = line(" ", "M1.2", "oracle", prefer="sol", by="sol", lease="2026-12-04T12:50Z")
+        self.w.queue(line(" ", "M1.1", "oracle", prefer="sol"), claimed)
+        snap = self.w.snap(cfg)
+        self.assertTrue(d.remember_claim(cfg, job, "chat", NOW, snap))
+        self.assertNotIn("sol:M1.1", d.sessions(cfg, "sol"))
+        self.assertNotEqual(self.picks(now=NOW).get("sol"), ("M1.2", "oracle"))
+        wakes, _ = self.plan(now=NOW + dt.timedelta(minutes=51), paused=["claude", "gemini"])
+        self.assertEqual(wakes[0].task.id, "M1.2")
+        self.assertEqual(d.conversation_for(cfg, wakes[0]), "chat")
+        d.save_session(cfg, "sol", "sol:M1.2", "chat")
+        self.w.queue(line(" ", "M1.1", "oracle", prefer="sol"),
+                     line(" ", "M1.2", "oracle", prefer="sol", by="gemini", lease="2026-12-04T13:40Z"))
+        snap = self.w.snap(cfg)
+        runner = next(r for r in d.runners(cfg) if r.name == "sol")
+        later = d.candidates(cfg, snap, [runner], NOW + dt.timedelta(hours=2))["sol"]
+        c = next(c for c in later if c.task.id == "M1.2")
+        self.assertIsNone(d.conversation_for(cfg, c))
+
+    def test_ambiguous_claims_remain_unconfirmed(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"), line(" ", "M1.2", "oracle"))
+        job = {"runner": "sol", "ops": self.w.snap(cfg).sha, "token": "test"}
+        self.w.queue(line(" ", "M1.1", "oracle", by="sol", lease="2026-12-04T12:50Z"),
+                     line(" ", "M1.2", "oracle", by="sol", lease="2026-12-04T12:51Z"))
+        self.assertFalse(d.remember_claim(cfg, job, "chat", NOW, self.w.snap(cfg)))
+        self.assertEqual(d.interrupted_records(cfg, "sol"), {})
+
+    def test_limit_exit_without_log_keeps_actual_claim_and_cools_runner(self):
+        origin = str(self.w.origin)
+        self.w.fake("sol", f"""
+            import datetime as dt, json, os, subprocess, tempfile
+            print('{{"type":"thread.started","thread_id":"th-limit"}}', flush=True)
+            w = tempfile.mkdtemp(dir={str(self.tmp)!r})
+            r = lambda *a: subprocess.run(a, cwd=w, check=True, capture_output=True)
+            r("git", "clone", "-q", "-b", "ops", {origin!r}, ".")
+            r("git", "config", "user.email", "s@s"); r("git", "config", "user.name", "Sol")
+            from pathlib import Path
+            p = Path(w) / "QUEUE.md"
+            lease = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=50)).strftime("%Y-%m-%dT%H:%MZ")
+            p.write_text(p.read_text(encoding="utf-8").replace("by — · lease —", "by sol · lease " + lease), encoding="utf-8")
+            r("git", "add", "QUEUE.md"); r("git", "commit", "-q", "-m", "claim"); r("git", "push", "-q", "origin", "ops")
+            print(json.dumps({{"type":"error","message":"usage_limit_reached"}}), flush=True)
+        """)
+        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8"))
+        conf["models"] = {"sol": conf["models"]["sol"]}
+        self.w.cfg_path.write_text(json.dumps(conf), encoding="utf-8")
+        cfg = self.w.cfg()
+        d.tick(cfg, dry_run=False)
+        self.assertFalse(d.runner_busy(cfg, "sol"))
+        self.assertEqual(d.cooldown_record(cfg, "sol")["reason"], "usage limit")
+        self.assertEqual(d.interrupted_records(cfg, "sol")["M1.5"]["conversation"], "th-limit")
+        self.assertNotIn("sol:M1.5", d.sessions(cfg, "sol"))
+        self.assertEqual(self.picks(now=d.now_utc()), {})
+
+
 class Processes(Base):
     def test_hard_timeout_with_stdout_held_open_kills_descendants(self):
         marker = self.tmp / "grandchild.pid"

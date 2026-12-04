@@ -46,5 +46,13 @@
   "reviewer_absent_hours": 3,
   "close_tabs": "on_success",
   "git_preflight": true,
-  "preflight_retry_minutes": 10
+  "preflight_retry_minutes": 10,
+  "limit_retry_minutes": [
+    15,
+    30,
+    60,
+    120,
+    240,
+    480
+  ]
 }
