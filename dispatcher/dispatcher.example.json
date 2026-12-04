@@ -7,20 +7,29 @@
   "models": {
     "claude": {
       "workdir": "C:/Users/marsh/Documents/code/atra-zero-claude/atra-zero",
-      "add_dirs": ["C:/Users/marsh/Documents/code/atra-zero-claude/atra-rpg"],
+      "add_dirs": [
+        "C:/Users/marsh/Documents/code/atra-zero-claude/atra-rpg"
+      ],
       "model": "claude-opus-5-5",
-      "permission_mode": "acceptEdits"
+      "permission_mode": "acceptEdits",
+      "runner": "claude-a"
     },
     "sol": {
       "workdir": "C:/Users/marsh/Documents/code/atra-zero-sol/atra-zero",
-      "add_dirs": ["C:/Users/marsh/Documents/code/atra-zero-sol/atra-rpg"],
+      "add_dirs": [
+        "C:/Users/marsh/Documents/code/atra-zero-sol/atra-rpg"
+      ],
       "model": "gpt-6.2",
-      "effort": "medium"
+      "effort": "medium",
+      "runner": "sol"
     },
     "gemini": {
       "workdir": "C:/Users/marsh/Documents/code/atra-zero-gemini/atra-zero",
-      "add_dirs": ["C:/Users/marsh/Documents/code/atra-zero-gemini/atra-rpg"],
-      "extra_args": []
+      "add_dirs": [
+        "C:/Users/marsh/Documents/code/atra-zero-gemini/atra-rpg"
+      ],
+      "extra_args": [],
+      "runner": "gemini"
     }
   }
 }

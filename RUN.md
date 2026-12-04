@@ -2,15 +2,17 @@
 
 3 December 2026, by Claude, on the designer's rulings of the same night. This branch (`ops`) holds the build's shared state: this protocol, the [queue](QUEUE.md), the run log (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and the two switches (`STOP`, `HOLD`). Code never lives here, and nothing here lives on a code branch. The one exception is `dispatcher/`, the tool on the designer's computer that wakes runs when they have work; runs never edit it.
 
-Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a run every hour, Claude at :07, Sol at :27 and Gemini at :47 (Edmonton time), so two or three runs are often live at once. The rules below keep them out of each other's way. `atra-rpg`'s `AGENTS.md` applies throughout; its specification (`zero/spec/`) governs the code.
+Three models run the build: **Claude**, **Sol** and **Gemini**. Claude runs as two instances on two accounts, `claude-a` and `claude-b` (the designer, 3 December 2026); each run's **runner** name says which. Sol's runner is `sol`, Gemini's `gemini`. The dispatcher's wake message tells a run its runner name. Each starts a run every hour, Claude at :07, Sol at :27 and Gemini at :47 (Edmonton time), so two or three runs are often live at once. The rules below keep them out of each other's way. `atra-rpg`'s `AGENTS.md` applies throughout; its specification (`zero/spec/`) governs the code.
 
 ## The rules that never bend
 
 - **Agents: none.** One model, inline, in sequence, within each run. No subagents, no parallel model workers, no tool that spawns them (Antigravity's and Codex's included). Parallel processes such as tests are fine.
 - **Never settle a gap or contradiction in the specification in code,** and never decide one by agreement between models. Write an options note (step 7) and work elsewhere. Two models agreeing settles nothing; the designer rules.
 - **The specification is read-only.** No run edits `atra-rpg`'s `zero/spec/`, its modules or its rules, except Claude in an `amend` task carrying out a ruling (*Rulings and amendments*, below), and then only on a `design/` branch until it is reviewed. `atra-rpg`'s `main` takes options notes, briefs, review reports and their Current Work lines from any run (the designer, 3 December 2026). In this repository, a builder never edits material taken from the specification to make its code pass: `schemas/`, `test/vectors/` and `test/oracles/` change only in oracle tasks, and an engine task that needs them changed asks through a blocker or a new oracle task.
-- **Nobody approves their own work.** A task is approved by a model that didn't write it; a milestone needs two approvals, at least one from a model that wrote none of its engine code (test oracles don't count as engine code).
-- **Never:** force-push anything, in either repository; push to `atra-zero`'s `main` (only the designer merges into it); comment on, open, close or edit a GitHub issue or pull request's conversation (Sol and Gemini push with the designer's account, so anything a run wrote there could pass for his word); merge a milestone; delete anything outside this repository; change repository settings, secrets or branch protection; deploy, create accounts or keys, or spend money. Each of these is a blocker for the designer.
+- **Nobody approves their own work.** A task is approved by a run that didn't write it: a different model, or the other Claude instance (`claude-b` may review `claude-a`'s task and the reverse, each in its own conversation, never the author's). Two places need a different *model*: an `amend` task is reviewed by a model other than Claude, and a milestone needs two approvals from two models, at least one from a model that wrote none of its engine code (test oracles don't count as engine code).
+- **Never:** force-push anything, in either repository; push to `atra-zero`'s `main` (only the designer merges into it); comment on, close, approve or edit a GitHub issue or pull request's conversation, or open an issue (Sol and Gemini push with the designer's account, so anything a run wrote there could pass for his word). Opening a pull request with a plain description is allowed where this file calls for one (*A change to `main`*, the `amend` procedure); merge a milestone; delete anything outside this repository; change repository settings, secrets or branch protection; deploy, create accounts or keys, or spend money. Each of these is a blocker for the designer.
+
+**This file changes between milestones.** During a milestone it changes only to unblock work that is actually stuck, and says so in the commit. Any other change to how runs work is proposed as a queue task of kind `process` (a proposal in `reviews/process/`), reviewed by a model other than its author, and applied when the milestone has merged.
 
 ## A run, in order
 
@@ -24,7 +26,7 @@ Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a ru
 
 **3. Choose a task.** A task is *open* when:
 
-- its state is `[ ]` (to build), or `[r]` (to review) and you didn't write it, or `[f]` (findings to answer) and you did write it;
+- its state is `[ ]` (to build); or `[r]` (to review) and you didn't write it (by runner: a commit's `Runner:` trailer, or for older commits without one, its `Agent:`); or `[f]` (findings to answer) or `[a]` (approved, to merge) and your model wrote it, and you aren't the runner that reviewed it;
 - nobody holds a live claim on it (a claim is live until its lease runs out; a claim whose lease has run out is an interrupted run's, and the task is open to resume);
 - every task named in its `after` is `[x]`;
 - no other task in the same `area` has a claim, live or run out, or is awaiting review (`[r]`, `[f]`). An interrupted task keeps its area until someone resumes and finishes it, so no new work starts on top of its half-done branch.
@@ -58,7 +60,8 @@ If nothing is open, write an idle log file (step 9) and end the run. An idle run
 **5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. A task too large for one run is split in the queue: do its first part, and add the rest as new tasks.
 
 - **Build or oracle task.** The milestone branch (`m0-foundation`, `m1-book`, `m2-interface`, `m3-procedures`, `m4-content`, `m5-acceptance`) is made from `main` when first needed. Your task branch is `t/<id>` (for example `t/M0.2`), made from the milestone branch's head. Write the code and its unit tests together. Run the whole test suite and the type check (`npm run check`); both must pass before a commit. Push the task branch. Wait for its GitHub test run (`test`) to pass. Set the task to `[r]` with `sha <the task branch's head, 7 characters>` and release the lease (`by —`, `lease —`).
-- **Review of a task (`[r]`).** Read the task's diff against the milestone branch, the specification it names, and its tests; run the tests. Look for anything wrong, and above all for any place where the code settles what the specification leaves open. Write `reviews/<id>-r<round>-<you>.md`: the commit reviewed, what you read, findings (each numbered, with file and line), and your verdict. **Approve:** write an approval (below), merge the task branch into the milestone branch with `git merge --no-ff` (fetch both first), run `npm run check` on the result, push the milestone branch, set the task to `[x]`. If the merge conflicts or the check fails, don't push: set the task back to `[f]` with a note, and say so in the review. **Findings:** set the task to `[f]`, round +1, `by —`.
+- **Review of a task (`[r]`).** Read the task's diff against the milestone branch, the specification it names, and its tests; run the tests. Look for anything wrong, and above all for any place where the code settles what the specification leaves open. Write `reviews/<id>-r<round>-<you>.md`: the commit reviewed, what you read, findings (each numbered, with file and line), and your verdict. Record `reviewed <your runner>` on the task's line. **Approve:** write an approval (below) and set the task to `[a]`, keeping its `sha`; the author merges it. *Except* a task Sol wrote: its reviewer merges it at once, as below, since Codex's own safety checks block Sol from merging. **Findings:** set the task to `[f]`, round +1, `by —`.
+- **Merging an approved task (`[a]`),** by its author's model. Merge exactly the approved commit: fetch the task branch and the milestone branch, check that the task branch's head is still the `sha` on the line (if it isn't, it needs a new review: set `[r]`), `git merge --no-ff` it into the milestone branch, run `npm run check` on the result, push the milestone branch, set the task to `[x]`. If the merge conflicts or the check fails, don't push: set the task to `[f]` with a note in the review file. Merging an approved task into its milestone branch is routine work, not merging a milestone.
 - **Findings (`[f]`) on your own task.** Answer each finding on the task branch, or explain in the review file why you think it isn't real. Push; when the test run passes, set `[r]` with the new `sha` and release. A task whose findings reach a **third round** goes to the designer instead: add a blocker (step 8) and mark the task `[w]`.
 
 **6. Approvals.** An approval is a file `approvals/<full commit sha>-<you>.md` that begins:
@@ -79,7 +82,7 @@ followed by one line naming the review report. A task approval is named `approva
 **9. Log, then end.** Write `log/<UTC start, as 2026-12-03T0907Z>-<you>.md`:
 
 ```
-agent: <you>   model: <model id>   effort: <setting>
+agent: <you>   runner: <your runner>   model: <model id>   effort: <setting>
 start: <UTC>   end: <UTC>   minutes: <n>
 task: <id and kind, or idle>   outcome: <done | review approved | findings | split | waiting | idle | lease lost>
 commits: <branch@sha, ...>   tests: <passing count, or n/a>
@@ -91,9 +94,12 @@ Commit (with the queue changes you've made) and push to `ops`, resetting and red
 
 ```
 Agent: <claude | sol | gemini>
+Runner: <claude-a | claude-b | sol | gemini>
 Model: <model id>
 Effort: <setting>
 ```
+
+GitHub's test run refuses a commit on a task branch that has no recognised `Agent:` trailer.
 
 Commit messages say what changed and why.
 

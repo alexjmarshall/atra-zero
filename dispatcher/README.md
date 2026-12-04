@@ -29,6 +29,15 @@ Needs Python 3.10 or later, Git, Windows Terminal, and each model's command-line
 5. **Schedule it.** In Task Scheduler, a task that runs every 2 minutes, indefinitely: program `pythonw.exe`, arguments `C:\…\dispatcher.py tick --dry-run` to begin with. After a few hours of sensible decisions in `state/dispatcher.log`, drop `--dry-run`.
 6. **Turn off the hourly schedules** (Sol's and Gemini's automations, Claude's scheduled task) once the dispatcher is waking each model. To bring a model in gradually, list the others under `paused` until you're ready.
 
+## A second Claude on another computer
+
+The second Claude account runs its own copy of the dispatcher on its own computer, waking only Claude there:
+
+- the same setup, with that computer's paths, its own clones (never shared with the first computer's) and Claude Code signed in to the second account;
+- in its `dispatcher.json`: `"runner": "claude-b"` under `claude` (the first computer keeps `"claude-a"`), and `"paused": ["sol", "gemini"]`.
+
+The two dispatchers don't talk to each other. If both wake their Claude for the same task, one claim's push is rejected and that run takes the next open task (RUN.md, step 4), so nothing is wasted. Each run signs its commits `Runner: claude-a` or `Runner: claude-b`, which is how the dispatchers and the runs tell the two apart: either instance may review the other's task, never its own.
+
 ## Watching and steering
 
 - **Terminal tabs:** each run opens in the "atra" Windows Terminal window, titled with the model, the task and whether it continues a conversation. The tab stays open with the run's output when it ends.

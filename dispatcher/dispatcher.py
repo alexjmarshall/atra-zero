@@ -176,6 +176,7 @@ def parse_queue(text: str) -> list[Task]:
 # ---------------------------------------------------------------- authorship
 
 TRAILER = re.compile(r"^Agent:\s*([A-Za-z]+)", re.M)
+RUNNER = re.compile(r"^Runner:\s*([A-Za-z-]+)", re.M)
 
 
 def task_authors(cfg: dict, task: Task, milestone_branch: str | None) -> set[str]:
@@ -193,14 +194,30 @@ def task_authors(cfg: dict, task: Task, milestone_branch: str | None) -> set[str
         if "\x1f" not in commit:
             continue
         name, body = commit.split("\x1f", 1)
+        runner = [r.lower() for r in RUNNER.findall(body)]
         trailer = [a.lower() for a in TRAILER.findall(body) if a.lower() in MODELS]
-        if trailer:
+        if runner:
+            authors.update(runner)
+        elif trailer:
             authors.update(trailer)
         else:  # no trailer: go by the author's name ("Sol (GPT-6)", "Gemini", "Claude")
             first = name.strip().split(" ")[0].lower()
             if first in MODELS:
                 authors.add(first)
     return authors
+
+
+def model_of(identity: str) -> str:
+    return identity.split("-")[0]
+
+
+def runner_of(cfg: dict, model: str) -> str:
+    return cfg["models"].get(model, {}).get("runner") or ("claude-a" if model == "claude" else model)
+
+
+def wrote(identities: set[str], model: str, runner: str) -> bool:
+    """Whether this runner wrote the task: its own runner name, or (older commits) its bare model name."""
+    return runner in identities or model in identities
 
 
 def current_milestone_branch(queue_text: str) -> str | None:
@@ -212,9 +229,9 @@ def current_milestone_branch(queue_text: str) -> str | None:
 
 # Each model's order of work. Sol never builds engine source (RUN.md), so "build" is left off its list.
 PRIORITIES = {
-    "claude": ["findings", "amend", "build", "close", "review", "consolidate", "oracle"],
-    "sol":    ["review", "consolidate", "oracle", "findings", "close"],
-    "gemini": ["findings", "review", "consolidate", "build", "oracle", "close"],
+    "claude": ["merge", "findings", "amend", "build", "close", "review", "consolidate", "oracle"],
+    "sol":    ["merge", "review", "consolidate", "oracle", "findings", "close"],
+    "gemini": ["merge", "findings", "review", "consolidate", "build", "oracle", "close"],
 }
 
 
@@ -233,27 +250,27 @@ def candidates(cfg: dict, tasks: list[Task], queue_text: str, now: dt.datetime) 
     milestone = current_milestone_branch(queue_text)
     held_areas: dict[str, str] = {}
     for t in tasks:
-        if t.state in ("r", "f") or t.claimed_ever():
+        if t.state in ("r", "f", "a") or t.claimed_ever():
             if t.state not in ("x", "-") and t.area:
                 held_areas.setdefault(t.area, t.id)
 
     out: dict[str, list[Candidate]] = {m: [] for m in MODELS}
     for t in tasks:
-        if t.state not in (" ", "r", "f", "~"):
+        if t.state not in (" ", "r", "f", "a", "~"):
             continue
         if t.live_claim(now):
             continue
         if any(by_id.get(a) is None or by_id[a].state != "x" for a in t.after):
             continue
         holder = held_areas.get(t.area)
-        if holder and holder != t.id:
+        if holder and holder != t.id and t.state != "a":
             continue
         interrupted = t.claimed_ever()  # a claim whose lease has run out
 
         for model in MODELS:
             work = None
             reason = ""
-            key = f"{model}:{t.id}"
+            key = f"{runner_of(cfg, model)}:{t.id}"
             if t.state in (" ", "~"):
                 if t.kind == "build":
                     if model == "sol":
@@ -269,16 +286,19 @@ def candidates(cfg: dict, tasks: list[Task], queue_text: str, now: dt.datetime) 
                     continue
                 reason = f"{t.kind} task open"
             elif t.state == "r":
+                runner = runner_of(cfg, model)
                 if t.is_milestone_review:
                     if t.reviewer != model:
                         continue
                     work = "review"
                     reason = f"named reviewer of {t.id}"
-                    key = f"{model}:review:{milestone_series(t.id)}"
+                    key = f"{runner}:review:{milestone_series(t.id)}"
                 else:
                     authors = task_authors(cfg, t, milestone)
-                    if model in authors:
+                    if wrote(authors, model, runner):
                         continue
+                    if t.kind == "amend" and model == "claude":
+                        continue  # amendments are reviewed by another model
                     if not authors and t.prefer == model:
                         continue  # no trailers to go by: assume the preferred model wrote it
                     if t.fields.get("needs") and model in approvers_named(t):
@@ -286,24 +306,34 @@ def candidates(cfg: dict, tasks: list[Task], queue_text: str, now: dt.datetime) 
                     if model in excluded_by_text(t):
                         continue
                     work = "review"
-                    reason = f"{t.id} awaits review; authors {sorted(authors) or 'unknown'}"
-                    key = f"{model}:review:{t.id}"
-            elif t.state == "f":
+                    reason = f"{t.id} awaits review; written by {sorted(authors) or 'unknown'}"
+                    key = f"{runner}:review:{t.id}"
+            elif t.state in ("f", "a"):
+                runner = runner_of(cfg, model)
                 authors = task_authors(cfg, t, milestone)
-                if authors and model not in authors:
+                author_models = {model_of(a) for a in authors}
+                reviewed = t.fields.get("reviewed", "").split()
+                if reviewed and reviewed[0].lower() == runner:
+                    continue  # the run that reviewed it doesn't also answer or merge it
+                if t.state == "a" and author_models == {"sol"}:
+                    if model == "sol":
+                        continue  # Codex blocks Sol's merges: another model merges Sol's tasks
+                elif author_models and model not in author_models:
                     continue
-                if not authors and t.prefer and t.prefer != model:
+                elif not author_models and t.prefer and t.prefer != model:
                     continue
-                work = "findings"
-                reason = f"findings on {t.id}, which it wrote"
+                work = "findings" if t.state == "f" else "merge"
+                reason = (f"findings on {t.id}, which its model wrote" if t.state == "f"
+                          else f"{t.id} approved at {t.fields.get('sha', '?')}; merge it")
+                key = f"{runner}:{t.id}"
             if work is None or work not in PRIORITIES[model]:
                 continue
             if interrupted:
                 reason += f"; resuming {t.by}'s interrupted claim"
-                if t.by == model:
-                    key = f"{model}:{t.id}"
+                if t.by in (model, runner_of(cfg, model)):
+                    key = f"{runner_of(cfg, model)}:{t.id}"
             pref_penalty = 0 if (t.prefer in (None, model)) else 1
-            rank = (0 if interrupted and t.by == model else 1,
+            rank = (0 if interrupted and t.by in (model, runner_of(cfg, model)) else 1,
                     PRIORITIES[model].index(work),
                     pref_penalty,
                     0 if interrupted else 1,
@@ -431,12 +461,15 @@ def standing_prompt(cfg: dict, model: str) -> str:
 
 def wake_prompt(cfg: dict, c: Candidate, resuming: bool) -> str:
     task_line = c.task.line.split(" · **", 1)[0] if c.task.line else ""
-    why = (f"The dispatcher woke you for {c.task.id} ({c.work}): {c.reason}.\n"
+    runner = runner_of(cfg, c.model)
+    why = (f"Your runner name is `{runner}`: add the trailer `Runner: {runner}` to every commit and `runner: {runner}` to your log.\n"
+           f"The dispatcher woke you for {c.task.id} ({c.work}): {c.reason}.\n"
            f"Its queue line, as the dispatcher read it: {task_line}\n"
            "Follow RUN.md from step 0 as always: check the switches, read rulings, then claim. "
            "If this task is no longer open to you when you look, take whatever RUN.md gives you instead, or end the run.")
     if c.work == "ruling":
-        why = ("The dispatcher woke you because BLOCKED.md's Ruled section has a ruling not yet carried out. "
+        why = (f"Your runner name is `{runner}`: add the trailer `Runner: {runner}` to every commit and `runner: {runner}` to your log.\n"
+               "The dispatcher woke you because BLOCKED.md's Ruled section has a ruling not yet carried out. "
                "Follow RUN.md from step 0; step 2a carries it out.")
     if resuming:
         return ("New work, in this same conversation. Fetch origin first: the repositories have moved on since "
