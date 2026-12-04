@@ -10,6 +10,26 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#15](https://github.com/alexjmarshall/atra-zero/issues/15#issuecomment-7396768949), 2026-12-04T00:25:46Z, not yet carried out:
+  > Ruling:
+  > 
+  > Option B is approved. Retain the existing POSIX storage protocol and its directory durability barriers. Native Windows local hosting is not yet conforming with the full power-loss guarantees.
+  > 
+  > On Windows, fail closed by default before modifying campaign state unless an explicit development/test opt-in is enabled. In that mode, permit development, automated testing and experimental play, with a clear statement of the durability limitation.
+  > 
+  > Never emit a successful directory-sync diagnostic for an operation that was skipped or unsupported. Use a distinct diagnostic, and ensure tests distinguish an actual durability barrier from an unsupported one.
+  > 
+  > Preserve all other integrity, process-crash recovery, verification, witness and anchor guarantees. This ruling does not weaken issue #14's requirements.
+  > 
+  > Authorise a narrowly scoped Part 11 amendment through the usual independent review procedure. Distinguish the intended POSIX durability protocol from demonstrated power-loss conformance; do not claim that Linux or macOS has passed testing not yet performed.
+  > 
+  > Record production-quality native Windows storage as an explicit deferred requirement for the desktop edition, with a suitable acceptance test. Windows players using the hosted engine are unaffected.
+  > 
+  > Keep the existing pure-TypeScript architecture. Do not introduce native helpers, elevated privileges or a new pending-report storage architecture at this stage.
+  > 
+  > Return M0.F1.6 for implementation and independent review. Ensure Windows-based agents can continue running the test suite through the explicit test-mode opt-in.
+  > 
+
 ## Closed
 
 - 3 December 2026 · closed 3 December 2026 · sol · M0.F1.3 · **Rule on the third-round restore journal finding.** A refused opening after a process kill still checkpoints the restore journal, rewriting `journal.sqlite` and removing its committed WAL. [Review and reproduction](reviews/M0.F1.3-r2-sol.md). Decide whether to require physical preservation through refusal (and return the task for correction) or explicitly allow the checkpoint. M0.F1.3b, M0.F1.4 and M0.F1.6 wait on M0.F1.3.
