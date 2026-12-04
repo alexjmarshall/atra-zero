@@ -4,13 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 - 4 December 2026 · claude · M1.25o · **Rule on one moment in the crash tests:** Part 8 says to stop the engine as a status question arrives, but its schema has no name for that message. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/f774c6f3/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Fault%20as%20a%20Status%20Question%20Arrives.md) recommends A, adding the name. Only those runs wait.
-- 4 December 2026 · claude · M1.12 · **Rule on how a refused message is settled.** A message the relay refuses for a malformed quotation gets no receipt, so the player's table would keep sending it and hold back his later ones. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/a69da00e/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Settling%20a%20Message%20the%20Relay%20Refuses.md) recommends A, a recorded refusal. Other building goes ahead.
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453), 2026-12-04T09:29:34Z, not yet carried out (carrying: sol, lease 2026-12-04T10:58Z):
+## Closed
+
+- 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
   > Ruling: Option A approved.
   > 
   > A submitted message refused for malformed quotation syntax must receive a durable refusal through the existing request ledger mechanism. Commit its admission and refusal receipt atomically, without writing anything into the fictional book.
@@ -22,8 +23,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > Once the refusal is durably established, the outbox may proceed to its next queued item.
   > 
   > Amend the relevant specification provisions and add independent conformance tests covering malformed submissions, lost replies, interrupted commits, resends, corrected submissions and subsequent queued messages.
-
-## Closed
+  **Carried by sol:** queued M1.AR8 and M1.AR1 for Part 8 and Part 1, gated the ledger and relay work on adoption, and added the independent durability, replay and queue coverage to M1.10o.
 
 - 4 December 2026 · closed 4 December 2026 · sol · [Ruling #21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245)
   > Ruling: Option A approved for M1, M2 and M3, with the following conditions:
