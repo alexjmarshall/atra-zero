@@ -1,0 +1,1368 @@
+{
+  "source": {
+    "repository": "alexjmarshall/atra-rpg",
+    "commit": "8d7a2c8d2acc8e884cdb3600802759f656719fda",
+    "parts": [
+      "Part 1 sections 3–7, 10 and 11",
+      "Part 4 sections 7 and 18",
+      "Part 11 section 7",
+      "design/zero-spec/check_spec.py"
+    ]
+  },
+  "book": {
+    "genesis": "{\"campaign\":\"book-oracle\",\"generation\":1}",
+    "origin": {
+      "seq": 0,
+      "digest": "fd9d4c12dfb4d11c9fbe9fe8d955011e2ae2372a6b5e1dc7339ae504933880eb"
+    },
+    "written": "2026-12-04T08:00:00.125Z",
+    "secrets": {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "confessionalKey": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+    },
+    "batches": [
+      {
+        "drafts": [
+          {
+            "kind": "world",
+            "writer": "engine",
+            "class": "blind",
+            "audience": {
+              "none": true
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "what": "account",
+              "fields": {
+                "account": "reformers",
+                "number": 190
+              }
+            },
+            "key": [
+              "z1",
+              "account"
+            ],
+            "scene": null
+          }
+        ],
+        "request": null,
+        "head": {
+          "seq": 1,
+          "digest": "317ef19513ec0364b4619036f8cafd0cf8247374b532ed44f415318aaef08163"
+        }
+      },
+      {
+        "drafts": [
+          {
+            "kind": "said",
+            "writer": "relay",
+            "class": {
+              "close": "alex"
+            },
+            "audience": {
+              "present": [
+                {
+                  "who": "lienhart"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "player": "alex",
+              "character": "lienhart",
+              "text": "I set down the cup. \"Grüß dich.\""
+            }
+          }
+        ],
+        "request": "relay-alex-00002",
+        "head": {
+          "seq": 2,
+          "digest": "7223fee0b18e6cc7859d103b31567611a37b784f807b395fc74dfb73a46e35eb"
+        }
+      },
+      {
+        "drafts": [
+          {
+            "kind": "speech",
+            "writer": "engine",
+            "class": "patent",
+            "audience": {
+              "present": [
+                {
+                  "who": "lienhart"
+                },
+                {
+                  "who": "veit"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "said": 2,
+              "span": 1,
+              "speaker": "lienhart",
+              "text": "Grüß dich."
+            }
+          },
+          {
+            "kind": "shown",
+            "writer": "narrator",
+            "class": "patent",
+            "audience": {
+              "present": [
+                {
+                  "who": "dorle"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "text": "A stoat crosses the yard."
+            }
+          },
+          {
+            "kind": "whispered",
+            "writer": "narrator",
+            "class": {
+              "close": "bea"
+            },
+            "audience": {
+              "present": [
+                {
+                  "who": "veit"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "player": "bea",
+              "voice": "sense",
+              "text": "The cup is still warm."
+            }
+          }
+        ],
+        "request": "narrator-post-03",
+        "head": {
+          "seq": 5,
+          "digest": "9411e0983afeea2d13d0ca5255eb47579d54f1a016954d5e854c53897daef91b"
+        }
+      },
+      {
+        "drafts": [
+          {
+            "kind": "world",
+            "writer": "engine",
+            "class": "blind",
+            "audience": {
+              "none": true
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "what": "night",
+              "fields": {
+                "night": "1495-09-16",
+                "comings": [],
+                "keepers": [],
+                "draws": []
+              }
+            },
+            "key": [
+              "z1",
+              "night",
+              "1495-09-16"
+            ],
+            "scene": null
+          }
+        ],
+        "request": null,
+        "head": {
+          "seq": 6,
+          "digest": "b2e228382e82480ed7eb6acac71a698ba15480027c260a6cb3b0de25e8aaccb2"
+        }
+      }
+    ],
+    "entries": [
+      {
+        "seq": 1,
+        "text": "{\"audience\":{\"none\":true},\"batch\":1,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"key\":\"[\\\"z1\\\",\\\"account\\\"]\",\"kind\":\"world\",\"payload\":{\"fields\":{\"account\":\"reformers\",\"number\":190},\"salt\":\"39b4d726c71b2774c24fb8777b9b9a56\",\"what\":\"account\"},\"prev\":\"fd9d4c12dfb4d11c9fbe9fe8d955011e2ae2372a6b5e1dc7339ae504933880eb\",\"scene\":null,\"seq\":1,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+      },
+      {
+        "seq": 2,
+        "text": "{\"audience\":{\"present\":[{\"who\":\"lienhart\"}]},\"batch\":2,\"class\":{\"close\":\"alex\"},\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"said\",\"payload\":{\"character\":\"lienhart\",\"player\":\"alex\",\"text\":\"I set down the cup. \\\"Grüß dich.\\\"\"},\"prev\":\"317ef19513ec0364b4619036f8cafd0cf8247374b532ed44f415318aaef08163\",\"request\":\"relay-alex-00002\",\"seq\":2,\"writer\":\"relay\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+      },
+      {
+        "seq": 3,
+        "text": "{\"audience\":{\"present\":[{\"who\":\"lienhart\"},{\"who\":\"veit\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"speech\",\"payload\":{\"said\":2,\"span\":1,\"speaker\":\"lienhart\",\"text\":\"Grüß dich.\"},\"prev\":\"7223fee0b18e6cc7859d103b31567611a37b784f807b395fc74dfb73a46e35eb\",\"request\":\"narrator-post-03\",\"seq\":3,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+      },
+      {
+        "seq": 4,
+        "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+      },
+      {
+        "seq": 5,
+        "text": "{\"audience\":{\"present\":[{\"who\":\"veit\"}]},\"batch\":3,\"class\":{\"close\":\"bea\"},\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"whispered\",\"payload\":{\"player\":\"bea\",\"text\":\"The cup is still warm.\",\"voice\":\"sense\"},\"prev\":\"da881f41a70e29d1d41a85de73e8dcd7ad0cc7454540afbe62d4e77f451290fa\",\"seq\":5,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+      },
+      {
+        "seq": 6,
+        "text": "{\"audience\":{\"none\":true},\"batch\":6,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"key\":\"[\\\"z1\\\",\\\"night\\\",\\\"1495-09-16\\\"]\",\"kind\":\"world\",\"payload\":{\"fields\":{\"comings\":[],\"draws\":[],\"keepers\":[],\"night\":\"1495-09-16\"},\"salt\":\"cf11885344e9db44f393ce4594febcc2\",\"what\":\"night\"},\"prev\":\"9411e0983afeea2d13d0ca5255eb47579d54f1a016954d5e854c53897daef91b\",\"scene\":null,\"seq\":6,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+      }
+    ],
+    "damagedChains": [
+      {
+        "name": "entry one names a different genesis",
+        "at": 1,
+        "replacement": {
+          "seq": 1,
+          "text": "{\"audience\":{\"none\":true},\"batch\":1,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"key\":\"[\\\"z1\\\",\\\"account\\\"]\",\"kind\":\"world\",\"payload\":{\"fields\":{\"account\":\"reformers\",\"number\":190},\"salt\":\"39b4d726c71b2774c24fb8777b9b9a56\",\"what\":\"account\"},\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"scene\":null,\"seq\":1,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 1,
+          "fault": "prev"
+        }
+      },
+      {
+        "name": "a missing entry before the end",
+        "at": 4,
+        "replacement": null,
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "gap"
+        }
+      },
+      {
+        "name": "stored row number differs from its envelope",
+        "at": 4,
+        "replacement": {
+          "seq": 7,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "gap"
+        }
+      },
+      {
+        "name": "wrong embedded entry number",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":7,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "gap"
+        }
+      },
+      {
+        "name": "an entry joins an old batch",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":1,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "batch"
+        }
+      },
+      {
+        "name": "a continuation carries a token",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"request\":\"narrator-post-03\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "request"
+        }
+      },
+      {
+        "name": "payload tampering breaks the following link",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A crow crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 5,
+          "fault": "prev"
+        }
+      },
+      {
+        "name": "a whisper leaks through patent class",
+        "at": 5,
+        "replacement": {
+          "seq": 5,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"veit\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"whispered\",\"payload\":{\"player\":\"bea\",\"text\":\"The cup is still warm.\",\"voice\":\"sense\"},\"prev\":\"da881f41a70e29d1d41a85de73e8dcd7ad0cc7454540afbe62d4e77f451290fa\",\"seq\":5,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 5,
+          "fault": "schema"
+        }
+      },
+      {
+        "name": "a blind entry with no salt",
+        "at": 6,
+        "replacement": {
+          "seq": 6,
+          "text": "{\"audience\":{\"none\":true},\"batch\":6,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"key\":\"[\\\"z1\\\",\\\"night\\\",\\\"1495-09-16\\\"]\",\"kind\":\"world\",\"payload\":{\"fields\":{\"comings\":[],\"draws\":[],\"keepers\":[],\"night\":\"1495-09-16\"},\"what\":\"night\"},\"prev\":\"9411e0983afeea2d13d0ca5255eb47579d54f1a016954d5e854c53897daef91b\",\"scene\":null,\"seq\":6,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 6,
+          "fault": "schema"
+        }
+      },
+      {
+        "name": "written time is not UTC",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T10:00:00+02:00\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "written"
+        }
+      },
+      {
+        "name": "a blind key has the wrong format version",
+        "at": 6,
+        "replacement": {
+          "seq": 6,
+          "text": "{\"audience\":{\"none\":true},\"batch\":6,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"key\":\"[\\\"z2\\\",\\\"night\\\",\\\"1495-09-16\\\"]\",\"kind\":\"world\",\"payload\":{\"fields\":{\"comings\":[],\"draws\":[],\"keepers\":[],\"night\":\"1495-09-16\"},\"salt\":\"cf11885344e9db44f393ce4594febcc2\",\"what\":\"night\"},\"prev\":\"9411e0983afeea2d13d0ca5255eb47579d54f1a016954d5e854c53897daef91b\",\"scene\":null,\"seq\":6,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 6,
+          "fault": "key"
+        }
+      },
+      {
+        "name": "a blind key is noncanonical",
+        "at": 6,
+        "replacement": {
+          "seq": 6,
+          "text": "{\"audience\":{\"none\":true},\"batch\":6,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"key\":\"[\\\"z1\\\", \\\"night\\\",\\\"1495-09-16\\\"]\",\"kind\":\"world\",\"payload\":{\"fields\":{\"comings\":[],\"draws\":[],\"keepers\":[],\"night\":\"1495-09-16\"},\"salt\":\"cf11885344e9db44f393ce4594febcc2\",\"what\":\"night\"},\"prev\":\"9411e0983afeea2d13d0ca5255eb47579d54f1a016954d5e854c53897daef91b\",\"scene\":null,\"seq\":6,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 6,
+          "fault": "key"
+        }
+      },
+      {
+        "name": "a blind entry with no key",
+        "at": 1,
+        "replacement": {
+          "seq": 1,
+          "text": "{\"audience\":{\"none\":true},\"batch\":1,\"class\":\"blind\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"world\",\"payload\":{\"fields\":{\"account\":\"reformers\",\"number\":190},\"salt\":\"39b4d726c71b2774c24fb8777b9b9a56\",\"what\":\"account\"},\"prev\":\"fd9d4c12dfb4d11c9fbe9fe8d955011e2ae2372a6b5e1dc7339ae504933880eb\",\"scene\":null,\"seq\":1,\"writer\":\"engine\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 1,
+          "fault": "key"
+        }
+      },
+      {
+        "name": "valid JSON with leading whitespace",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": " {\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "text"
+        }
+      },
+      {
+        "name": "duplicate key in stored JSON",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":4,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\",\"writer\":\"narrator\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "text"
+        }
+      },
+      {
+        "name": "valid JSON with an unsafe integer",
+        "at": 4,
+        "replacement": {
+          "seq": 4,
+          "text": "{\"audience\":{\"present\":[{\"who\":\"dorle\"}]},\"batch\":3,\"class\":\"patent\",\"fiction\":{\"day\":\"1495-09-16\"},\"kind\":\"shown\",\"payload\":{\"text\":\"A stoat crosses the yard.\"},\"prev\":\"18addfe9828c83c0d6ba7871d80472bf29d6f425304bb9b29fde1bc8c3a42828\",\"seq\":9007199254740992,\"writer\":\"narrator\",\"written\":\"2026-12-04T08:00:00.125Z\"}"
+        },
+        "expected": {
+          "match": false,
+          "seq": 4,
+          "fault": "text"
+        }
+      }
+    ],
+    "invalidBatches": [
+      {
+        "name": "empty batch",
+        "drafts": [],
+        "index": 0
+      },
+      {
+        "name": "relay entry without its request",
+        "drafts": [
+          {
+            "kind": "said",
+            "writer": "relay",
+            "class": {
+              "close": "alex"
+            },
+            "audience": {
+              "present": [
+                {
+                  "who": "lienhart"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "player": "alex",
+              "character": "lienhart",
+              "text": "I set down the cup. \"Grüß dich.\""
+            }
+          }
+        ],
+        "index": 0
+      },
+      {
+        "name": "one refused entry after a valid prefix",
+        "drafts": [
+          {
+            "kind": "speech",
+            "writer": "engine",
+            "class": "patent",
+            "audience": {
+              "present": [
+                {
+                  "who": "lienhart"
+                },
+                {
+                  "who": "veit"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "said": 2,
+              "span": 1,
+              "speaker": "lienhart",
+              "text": "Grüß dich."
+            }
+          },
+          {
+            "kind": "whispered",
+            "writer": "narrator",
+            "class": "patent",
+            "audience": {
+              "present": [
+                {
+                  "who": "veit"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "player": "bea",
+              "voice": "sense",
+              "text": "The cup is still warm."
+            }
+          }
+        ],
+        "request": "narrator-post-03",
+        "index": 1
+      },
+      {
+        "name": "blind entry without an occasion key",
+        "drafts": [
+          {
+            "kind": "world",
+            "writer": "engine",
+            "class": "blind",
+            "audience": {
+              "none": true
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "what": "night",
+              "fields": {
+                "night": "1495-09-16",
+                "comings": [],
+                "keepers": [],
+                "draws": []
+              }
+            },
+            "scene": null
+          }
+        ],
+        "index": 0
+      },
+      {
+        "name": "caller supplies a forged salt",
+        "drafts": [
+          {
+            "kind": "world",
+            "writer": "engine",
+            "class": "blind",
+            "audience": {
+              "none": true
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "what": "account",
+              "fields": {
+                "account": "reformers",
+                "number": 190
+              },
+              "salt": "00000000000000000000000000000000"
+            },
+            "key": [
+              "z1",
+              "account"
+            ],
+            "scene": null
+          }
+        ],
+        "index": 0
+      },
+      {
+        "name": "blind entry must have no audience",
+        "drafts": [
+          {
+            "kind": "world",
+            "writer": "engine",
+            "class": "blind",
+            "audience": {
+              "present": [
+                {
+                  "who": "veit"
+                }
+              ]
+            },
+            "fiction": {
+              "day": "1495-09-16"
+            },
+            "payload": {
+              "what": "night",
+              "fields": {
+                "night": "1495-09-16",
+                "comings": [],
+                "keepers": [],
+                "draws": []
+              }
+            },
+            "key": [
+              "z1",
+              "night",
+              "1495-09-16"
+            ],
+            "scene": null
+          }
+        ],
+        "index": 0
+      }
+    ]
+  },
+  "speech": [
+    {
+      "text": "I tell her the price is six.",
+      "spans": []
+    },
+    {
+      "text": "I don't say ‘come’ or 'go'.",
+      "spans": []
+    },
+    {
+      "text": "I say \"  six, please!  \"",
+      "spans": [
+        "  six, please!  "
+      ]
+    },
+    {
+      "text": "“Grüß dich.” Then „Guten Abend.“",
+      "spans": [
+        "Grüß dich.",
+        "Guten Abend."
+      ]
+    },
+    {
+      "text": "«Donne-le.» »Demain!«",
+      "spans": [
+        "Donne-le.",
+        "Demain!"
+      ]
+    },
+    {
+      "text": "“六” then \"3\nbarrels\" and «don’t wait».",
+      "spans": [
+        "六",
+        "3\nbarrels",
+        "don’t wait"
+      ]
+    },
+    {
+      "text": "\"One\"\"One\"",
+      "spans": [
+        "One",
+        "One"
+      ]
+    }
+  ],
+  "audience": {
+    "players": {
+      "alex": "lienhart",
+      "bea": "veit",
+      "steward": "dorle"
+    },
+    "steward": "steward",
+    "crowdMembers": {
+      "steltz-drinkers": [
+        "veit"
+      ]
+    },
+    "reads": [
+      {
+        "name": "patent shown reaches named characters only",
+        "entry": {
+          "kind": "shown",
+          "writer": "narrator",
+          "class": "patent",
+          "audience": {
+            "present": [
+              {
+                "who": "lienhart"
+              },
+              {
+                "who": "cooper"
+              }
+            ]
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "text": "The cooper opens his door."
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "preparer",
+          "engine",
+          "alex"
+        ]
+      },
+      {
+        "name": "patent shown with an NPC audience reaches no player",
+        "entry": {
+          "kind": "shown",
+          "writer": "narrator",
+          "class": "patent",
+          "audience": {
+            "present": [
+              {
+                "who": "cooper"
+              }
+            ]
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "text": "The cooper sets the hoop."
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "preparer",
+          "engine"
+        ]
+      },
+      {
+        "name": "close said reaches its player and the narrator, but not the preparer",
+        "entry": {
+          "kind": "said",
+          "writer": "relay",
+          "class": {
+            "close": "alex"
+          },
+          "audience": {
+            "present": [
+              {
+                "who": "lienhart"
+              }
+            ]
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "player": "alex",
+            "character": "lienhart",
+            "text": "I hide the cup."
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z",
+          "request": "relay-alex-00002"
+        },
+        "allowed": [
+          "narrator",
+          "engine",
+          "alex"
+        ]
+      },
+      {
+        "name": "close whisper belongs to the steward's own player identity",
+        "entry": {
+          "kind": "whispered",
+          "writer": "narrator",
+          "class": {
+            "close": "steward"
+          },
+          "audience": {
+            "present": [
+              {
+                "who": "dorle"
+              }
+            ]
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "player": "steward",
+            "voice": "sense",
+            "text": "The cup is cold."
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "engine",
+          "steward"
+        ]
+      },
+      {
+        "name": "a close aside with no fictional audience still reaches its addressee",
+        "entry": {
+          "kind": "aside",
+          "writer": "narrator",
+          "class": {
+            "close": "bea"
+          },
+          "audience": {
+            "none": true
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "from": "narrator",
+            "player": "bea",
+            "text": "Did you mean to carry that draft?"
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "engine",
+          "bea"
+        ]
+      },
+      {
+        "name": "the preparer sees placed speech",
+        "entry": {
+          "kind": "speech",
+          "writer": "engine",
+          "class": "patent",
+          "audience": {
+            "present": [
+              {
+                "who": "lienhart"
+              },
+              {
+                "who": "veit"
+              }
+            ]
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "said": 1,
+            "span": 1,
+            "speaker": "lienhart",
+            "text": "The price is six."
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "preparer",
+          "engine",
+          "alex",
+          "bea"
+        ]
+      },
+      {
+        "name": "sealed registration reaches the preparer and narrator before opening",
+        "entry": {
+          "kind": "prepared",
+          "writer": "preparer",
+          "class": "sealed",
+          "audience": {
+            "none": true
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "what": "person",
+            "record": {
+              "handle": "cooper",
+              "names": [
+                "Jörg"
+              ],
+              "sex": "man",
+              "estate": "burgher",
+              "home": "steltz",
+              "household": "cooper-house"
+            }
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "preparer",
+          "engine"
+        ]
+      },
+      {
+        "name": "sealed choice stays off the preparer's reading",
+        "entry": {
+          "kind": "return",
+          "writer": "engine",
+          "class": "sealed",
+          "audience": {
+            "none": true
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "verb": "choose",
+            "part": "drawn",
+            "fields": {
+              "person": "cooper"
+            }
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "engine"
+        ]
+      },
+      {
+        "name": "the blind account reaches only the engine",
+        "entry": {
+          "kind": "world",
+          "writer": "engine",
+          "class": "blind",
+          "audience": {
+            "none": true
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "what": "account",
+            "fields": {
+              "account": "reformers",
+              "number": 190
+            },
+            "salt": "39b4d726c71b2774c24fb8777b9b9a56"
+          },
+          "key": "[\"z1\",\"account\"]",
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "engine"
+        ]
+      },
+      {
+        "name": "a crowd does not expand to its members, including players",
+        "entry": {
+          "kind": "shown",
+          "writer": "narrator",
+          "class": "patent",
+          "audience": {
+            "present": [
+              {
+                "crowd": "steltz-drinkers"
+              }
+            ]
+          },
+          "fiction": {
+            "day": "1495-09-16"
+          },
+          "payload": {
+            "text": "A bench falls."
+          },
+          "seq": 2,
+          "batch": 2,
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "written": "2026-12-04T08:00:00.125Z"
+        },
+        "allowed": [
+          "narrator",
+          "preparer",
+          "engine"
+        ]
+      }
+    ],
+    "shapes": [
+      {
+        "audience": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "within-call",
+                "drunk"
+              ]
+            },
+            {
+              "crowd": "steltz-drinkers"
+            }
+          ]
+        },
+        "valid": true
+      },
+      {
+        "audience": {
+          "landing": {
+            "to": "cooper-house"
+          }
+        },
+        "valid": true
+      },
+      {
+        "audience": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "drunk",
+                "drunk"
+              ]
+            }
+          ]
+        },
+        "valid": false
+      },
+      {
+        "audience": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "asleep"
+              ]
+            }
+          ]
+        },
+        "valid": false
+      },
+      {
+        "audience": {
+          "present": [
+            {
+              "crowd": "steltz-drinkers",
+              "who": "veit"
+            }
+          ]
+        },
+        "valid": false
+      },
+      {
+        "audience": {
+          "present": [],
+          "none": true
+        },
+        "valid": false
+      }
+    ],
+    "fields": [
+      {
+        "schema": "urn:atra:zero:record:person",
+        "input": {
+          "handle": "cooper",
+          "names": [
+            "Jörg"
+          ],
+          "sex": "man",
+          "estate": "burgher",
+          "home": "steltz",
+          "household": "cooper-house",
+          "private_secret": "He owes the cup."
+        },
+        "class": "patent",
+        "field": [
+          "private_secret"
+        ],
+        "allowed": [
+          "narrator",
+          "engine"
+        ],
+        "denied": [
+          "alex"
+        ]
+      },
+      {
+        "schema": "urn:atra:zero:record:place",
+        "class": "sealed",
+        "input": {
+          "handle": "steltz",
+          "names": [
+            "The Steltz"
+          ],
+          "kind": "inn",
+          "community": "steltz-drinkers",
+          "unseen": {
+            "charge": 3
+          }
+        },
+        "field": [
+          "unseen"
+        ],
+        "allowed": [
+          "engine"
+        ],
+        "denied": [
+          "narrator",
+          "preparer"
+        ]
+      },
+      {
+        "schema": "urn:atra:zero:book:inputs",
+        "input": {
+          "as_of": 1,
+          "rule": "a printed choice",
+          "rules": "0000000000000000000000000000000000000000000000000000000000000000",
+          "draw": {
+            "key": "[\"z1\",\"choose\",\"cooper\"]",
+            "number": 400,
+            "weights": {
+              "respite": 3,
+              "demand": 2
+            },
+            "drawn": "demand"
+          }
+        },
+        "class": "sealed",
+        "field": [
+          "draw",
+          "weights"
+        ],
+        "allowed": [
+          "preparer",
+          "engine"
+        ],
+        "denied": [
+          "narrator"
+        ]
+      }
+    ],
+    "writes": [
+      {
+        "name": "the post narrows named listeners and retains marks and the frozen crowd",
+        "company": {
+          "present": [
+            {
+              "who": "lienhart"
+            },
+            {
+              "who": "veit",
+              "marks": [
+                "within-call",
+                "drunk"
+              ]
+            },
+            {
+              "crowd": "steltz-drinkers"
+            }
+          ]
+        },
+        "exclude": [
+          "lienhart"
+        ],
+        "expected": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "within-call",
+                "drunk"
+              ]
+            },
+            {
+              "crowd": "steltz-drinkers"
+            }
+          ]
+        }
+      },
+      {
+        "name": "a named drinker belongs only to a later audience",
+        "company": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "within-call",
+                "drunk"
+              ]
+            },
+            {
+              "crowd": "steltz-drinkers"
+            },
+            {
+              "who": "cooper"
+            }
+          ]
+        },
+        "exclude": [],
+        "expected": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "within-call",
+                "drunk"
+              ]
+            },
+            {
+              "crowd": "steltz-drinkers"
+            },
+            {
+              "who": "cooper"
+            }
+          ]
+        },
+        "previous": {
+          "present": [
+            {
+              "who": "veit",
+              "marks": [
+                "within-call",
+                "drunk"
+              ]
+            },
+            {
+              "crowd": "steltz-drinkers"
+            }
+          ]
+        }
+      }
+    ],
+    "narrowing": {
+      "entry": {
+        "kind": "shown",
+        "writer": "narrator",
+        "class": "patent",
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            },
+            {
+              "who": "veit"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "text": "A bench falls."
+        },
+        "seq": 1,
+        "batch": 1,
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "correction": {
+        "kind": "correction",
+        "writer": "steward",
+        "class": "patent",
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            },
+            {
+              "who": "veit"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "does": "narrow",
+          "concerns": [
+            1
+          ],
+          "speaks_of": {
+            "day": "1495-09-16"
+          },
+          "text": "Only Lienhart.",
+          "narrows": {
+            "entry": 1,
+            "to": [
+              "lienhart"
+            ]
+          }
+        },
+        "seq": 2,
+        "batch": 2,
+        "prev": "7f9d27f2945d050ef720fbeb2e50c28e40eadec22c749d1e5050998a0c118312",
+        "written": "2026-12-04T08:00:00.125Z"
+      },
+      "readers": [
+        {
+          "asOf": 1,
+          "allowedPlayers": [
+            "alex",
+            "bea"
+          ]
+        },
+        {
+          "asOf": 2,
+          "allowedPlayers": [
+            "alex"
+          ]
+        }
+      ],
+      "storedAudience": {
+        "present": [
+          {
+            "who": "lienhart"
+          },
+          {
+            "who": "veit"
+          }
+        ]
+      },
+      "invalidWidening": {
+        "kind": "correction",
+        "writer": "steward",
+        "class": "patent",
+        "audience": {
+          "present": [
+            {
+              "who": "lienhart"
+            },
+            {
+              "who": "veit"
+            }
+          ]
+        },
+        "fiction": {
+          "day": "1495-09-16"
+        },
+        "payload": {
+          "does": "narrow",
+          "concerns": [
+            1
+          ],
+          "speaks_of": {
+            "day": "1495-09-16"
+          },
+          "text": "Only Lienhart.",
+          "narrows": {
+            "entry": 1,
+            "to": [
+              "lienhart",
+              "dorle"
+            ]
+          }
+        },
+        "seq": 2,
+        "batch": 2,
+        "prev": "7f9d27f2945d050ef720fbeb2e50c28e40eadec22c749d1e5050998a0c118312",
+        "written": "2026-12-04T08:00:00.125Z"
+      }
+    }
+  }
+}
