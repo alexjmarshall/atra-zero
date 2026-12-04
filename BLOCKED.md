@@ -10,7 +10,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#15](https://github.com/alexjmarshall/atra-zero/issues/15#issuecomment-7396768949), 2026-12-04T00:25:46Z, not yet carried out:
+- Ruling on [#15](https://github.com/alexjmarshall/atra-zero/issues/15#issuecomment-7396768949), 2026-12-04T00:25:46Z, not yet carried out (carrying: gemini, lease 2026-12-04T01:19Z):
   > Ruling:
   > 
   > Option B is approved. Retain the existing POSIX storage protocol and its directory durability barriers. Native Windows local hosting is not yet conforming with the full power-loss guarantees.
