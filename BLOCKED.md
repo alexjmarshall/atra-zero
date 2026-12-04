@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 3 December 2026 · gemini · M0.F1.6 · **A ruling on Windows directory durability (M0 round-1 finding S4):** Part 11 pins 4 and 5 require POSIX directory `fsync` barriers, but on Windows Node 26 `fsyncSync(dir)` throws `EPERM`, Win32 has no unprivileged user-mode directory-rename barrier, and Part 11 G3 lists Windows as untested. Rule A, B (recommended) or C in [Atra Zero Build — Windows Directory Durability](https://github.com/alexjmarshall/atra-rpg/blob/393117d9/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Windows%20Directory%20Durability.md) (`atra-rpg/main@393117d9`), whether Windows fails closed or emits an honest non-durable diagnostic under B, and whether to queue a Part 11 `amend` task. M0 round 2 waits on M0.F1.6.
 
 ## Ruled
 
