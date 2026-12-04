@@ -12,7 +12,8 @@
       ],
       "model": "claude-opus-5-5",
       "permission_mode": "acceptEdits",
-      "runner": "claude-a"
+      "runner": "claude-a",
+      "prompt_file": "prompts/claude-local.md"
     },
     "sol": {
       "workdir": "C:/Users/marsh/Documents/code/atra-zero-sol/atra-zero",
@@ -31,5 +32,14 @@
       "extra_args": [],
       "runner": "gemini"
     }
-  }
+  },
+  "transcript_days": 14,
+  "backoff_minutes": [
+    10,
+    20,
+    40,
+    60
+  ],
+  "launch_retry_minutes": 5,
+  "reviewer_absent_hours": 3
 }
