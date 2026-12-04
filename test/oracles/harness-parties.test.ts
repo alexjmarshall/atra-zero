@@ -650,3 +650,312 @@ test('a second kill during held-queue drainage preserves remaining mixed inputs 
     'arrival:token-second-000000',
   ]);
 });
+
+test('pre-registration supervisor reports in a live life drain at onReport independently of held transport arrivals (ruling #44)', async () => {
+  const run1: Run = { key, n: 1, generation: 1, life: 1 };
+
+  const makeLiveOpeningEngine = (log: string[]) => ({ clock, supervisor, transport }: Ports): void => {
+    let phase: 'wait-register' | 'wait-deadline' | 'wait-serve' = 'wait-register';
+    let settled: 'confirmed' | 'timed-out' | null = null;
+    supervisor.start(run1);
+    clock.onWake(() => {
+      if (phase === 'wait-register') {
+        phase = 'wait-deadline';
+        log.push(`register@${clock.now()}`);
+        void clock.arm(clock.now() + 40); // deadline at +50
+        supervisor.onReport((report) => {
+          const confirmed = confirmsExit(report, run1);
+          log.push(`report@${clock.now()}:confirmed=${confirmed}`);
+          if (settled === null && confirmed) {
+            settled = 'confirmed';
+            phase = 'wait-serve';
+            void clock.arm(clock.now() + 15); // open transport later at +25
+          }
+        });
+      } else if (phase === 'wait-deadline') {
+        if (settled === null) {
+          settled = 'timed-out';
+          log.push(`timed-out@${clock.now()}`);
+          transport.serve({
+            connected: () => undefined,
+            arrive: async (arrival) => {
+              log.push(`arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+              return { kind: 'reply', body: '"ok"' };
+            },
+          });
+        }
+      } else {
+        log.push(`serve@${clock.now()}`);
+        transport.serve({
+          connected: () => undefined,
+          arrive: async (arrival) => {
+            log.push(`arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+            return { kind: 'reply', body: '"ok"' };
+          },
+        });
+      }
+    });
+    void clock.arm(clock.now() + 10);
+  };
+
+  // Reported +2 arrival / +5 confirmation / +10 registration / +50 deadline case:
+  // confirmation delivers at +10, no timeout at +50, and the held arrival delivers only once served at +25.
+  const withArrivalLog: string[] = [];
+  const withArrivalSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 2, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-pre-serve-0000', operation: 'say', payload: '"early"' } },
+      { at: 5, kind: 'report', report: { kind: 'exited', run: run1 } },
+    ],
+    faults: [],
+  };
+  await play({ schedule: withArrivalSchedule, engine: makeLiveOpeningEngine(withArrivalLog) });
+  deepStrictEqual(withArrivalLog, [
+    'register@1000010',
+    'report@1000010:confirmed=true',
+    'serve@1000025',
+    'arrive@1000025:token-pre-serve-0000',
+  ]);
+
+  // No-arrival control: same confirmation at +10 and no timeout.
+  const noArrivalLog: string[] = [];
+  const noArrivalSchedule: Schedule = {
+    ...withArrivalSchedule,
+    inputs: [{ at: 5, kind: 'report', report: { kind: 'exited', run: run1 } }],
+  };
+  await play({ schedule: noArrivalSchedule, engine: makeLiveOpeningEngine(noArrivalLog) });
+  deepStrictEqual(noArrivalLog, [
+    'register@1000010',
+    'report@1000010:confirmed=true',
+    'serve@1000025',
+  ]);
+});
+
+test('multiple pre-registration reports drain in order before same-instant and later live reports, and reverse readiness drains transport first', async () => {
+  const run1: Run = { key, n: 1, generation: 1, life: 1 };
+  const run2: Run = { key, n: 2, generation: 1, life: 1 };
+  const run3: Run = { key, n: 3, generation: 1, life: 1 };
+
+  // Multiple pre-registration reports followed by same-instant and later live reports, with held transport traffic.
+  const multiLog: string[] = [];
+  const multiSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 1, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-wait-00000000', operation: 'say', payload: '"wait"' } },
+      { at: 2, kind: 'report', report: { kind: 'lost', run: run1 } },
+      { at: 5, kind: 'report', report: { kind: 'exited', run: run2 } },
+      { at: 8, kind: 'report', report: { kind: 'exited', run: run1 } },
+      { at: 10, kind: 'report', report: { kind: 'lost', run: run3 } },
+      { at: 15, kind: 'report', report: { kind: 'exited', run: run3 } },
+    ],
+    faults: [],
+  };
+  const multiEngine = ({ clock, supervisor, transport }: Ports): void => {
+    let step = 0;
+    clock.onWake(() => {
+      if (step++ === 0) {
+        supervisor.onReport((report) => multiLog.push(`report@${clock.now()}:n=${report.run.n}:${report.kind}`));
+        void clock.arm(clock.now() + 20);
+      } else {
+        transport.serve({
+          connected: () => undefined,
+          arrive: async (arrival) => {
+            multiLog.push(`arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+            return { kind: 'reply', body: '"ok"' };
+          },
+        });
+      }
+    });
+    void clock.arm(clock.now() + 10);
+  };
+  await play({ schedule: multiSchedule, engine: multiEngine });
+  deepStrictEqual(multiLog, [
+    'report@1000010:n=1:lost',
+    'report@1000010:n=2:exited',
+    'report@1000010:n=1:exited',
+    'report@1000010:n=3:lost',
+    'report@1000015:n=3:exited',
+    'arrive@1000030:token-wait-00000000',
+  ]);
+
+  // Reverse readiness order: transport serves at +10 before supervisor registers at +20.
+  const reverseLog: string[] = [];
+  const reverseSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 2, kind: 'report', report: { kind: 'exited', run: run1 } },
+      { at: 5, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-first-0000000', operation: 'say', payload: '"1"' } },
+      { at: 7, kind: 'arrival', arrival: { kind: 'request', sender: senders.bea, generation: 1, token: 'token-second-000000', operation: 'say', payload: '"2"' } },
+    ],
+    faults: [],
+  };
+  const reverseEngine = ({ clock, supervisor, transport }: Ports): void => {
+    let step = 0;
+    clock.onWake(() => {
+      if (step++ === 0) {
+        transport.serve({
+          connected: () => undefined,
+          arrive: async (arrival) => {
+            reverseLog.push(`arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+            return { kind: 'reply', body: '"ok"' };
+          },
+        });
+        void clock.arm(clock.now() + 10);
+      } else {
+        supervisor.onReport((report) => reverseLog.push(`report@${clock.now()}:n=${report.run.n}:${report.kind}`));
+      }
+    });
+    void clock.arm(clock.now() + 10);
+  };
+  await play({ schedule: reverseSchedule, engine: reverseEngine });
+  deepStrictEqual(reverseLog, [
+    'arrive@1000010:token-first-0000000',
+    'arrive@1000010:token-second-000000',
+    'report@1000020:n=1:exited',
+  ]);
+});
+
+test('pre-registration report eligibility is not backdated at an exact deadline tie, and kill during registration drainage prevents duplicate or stale-life delivery', async () => {
+  const run1: Run = { key, n: 1, generation: 1, life: 1 };
+  const run2: Run = { key, n: 2, generation: 1, life: 1 };
+
+  // Exact eligibility tie at +10: report arrived at +5 before onReport, but onReport registers via an arrival at +10.
+  // Eligibility is at +10 (not backdated to +5), so the +10 deadline wins under ['store', 'time', 'input'].
+  const tieLog: string[] = [];
+  const tieSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 5, kind: 'report', report: { kind: 'exited', run: run1 } },
+      { at: 10, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-trigger-00000', operation: 'say', payload: '"go"' } },
+    ],
+    faults: [],
+  };
+  const tieEngine = ({ clock, supervisor, transport }: Ports): void => {
+    let settled: 'confirmed' | 'timed-out' | null = null;
+    supervisor.start(run1);
+    clock.onWake(() => {
+      tieLog.push(`deadline@${clock.now()}`);
+      if (settled === null) settled = 'timed-out';
+    });
+    void clock.arm(clock.now() + 10);
+    transport.serve({
+      connected: () => undefined,
+      arrive: async () => {
+        tieLog.push(`register-on-arrival@${clock.now()}`);
+        supervisor.onReport((report) => {
+          const confirmed = confirmsExit(report, run1);
+          tieLog.push(`report@${clock.now()}:confirmed=${confirmed}:settled=${settled}`);
+          if (settled === null && confirmed) settled = 'confirmed';
+        });
+        return { kind: 'reply', body: '"ok"' };
+      },
+    });
+  };
+  const tieOutcome = await play({ schedule: tieSchedule, engine: tieEngine });
+  deepStrictEqual(tieLog, [
+    'deadline@1000010',
+    'register-on-arrival@1000010',
+    'report@1000010:confirmed=true:settled=timed-out',
+  ]);
+  const deadlineIdx = tieOutcome.events.findIndex((e) => e.kind === 'boundary' && e.boundary.class === 'time');
+  const reportIdx = tieOutcome.events.findIndex((e) => e.kind === 'report');
+  ok(deadlineIdx !== -1 && reportIdx !== -1 && deadlineIdx < reportIdx);
+  strictEqual(tieOutcome.events[reportIdx]!.at, tieSchedule.start + 10);
+
+  // Kill during registration drainage: life 1 receives R1 once, is killed at R2's supervisor boundary,
+  // and restarted life 2 receives neither R1 (no duplicate) nor R2 (no stale-life confirmation),
+  // while still receiving the unserved transport arrival once served.
+  const killLog: string[] = [];
+  let lifeNumber = 0;
+  const killSchedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 2, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-survives-0000', operation: 'say', payload: '"hi"' } },
+      { at: 4, kind: 'report', report: { kind: 'exited', run: run1 } },
+      { at: 6, kind: 'report', report: { kind: 'exited', run: run2 } },
+    ],
+    faults: [
+      // Ordinal 1 is time:deadline (+10 wake), ordinal 2 is supervisor:exited (R1), ordinal 3 is supervisor:exited (R2).
+      { boundary: { class: 'supervisor', ordinal: 3, moment: 'exited' }, verdict: { killed: true, present: false, down: 50 } },
+    ],
+  };
+  const killEngine = ({ clock, supervisor, transport }: Ports): void => {
+    const myLife = ++lifeNumber;
+    if (myLife === 1) {
+      clock.onWake(() => {
+        supervisor.onReport((report) => {
+          killLog.push(`life1:report@${clock.now()}:n=${report.run.n}:runLife=${report.run.life}`);
+        });
+      });
+      void clock.arm(clock.now() + 10);
+    } else {
+      supervisor.onReport((report) => {
+        killLog.push(`life${myLife}:report@${clock.now()}:n=${report.run.n}:runLife=${report.run.life}`);
+      });
+      transport.serve({
+        connected: () => undefined,
+        arrive: async (arrival) => {
+          killLog.push(`life${myLife}:arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+          return { kind: 'reply', body: '"ok"' };
+        },
+      });
+    }
+  };
+  await play({ schedule: killSchedule, engine: killEngine });
+  deepStrictEqual(killLog, [
+    'life1:report@1000010:n=1:runLife=1',
+    'life2:arrive@1000060:token-survives-0000',
+  ]);
+
+  // Killing at the first pre-registration report's boundary also delivers neither R1 nor R2 to life 1 or life 2.
+  const firstKillLog: string[] = [];
+  lifeNumber = 0;
+  const firstKillSchedule: Schedule = {
+    ...killSchedule,
+    faults: [
+      { boundary: { class: 'supervisor', ordinal: 2, moment: 'exited' }, verdict: { killed: true, present: false, down: 50 } },
+    ],
+  };
+  await play({
+    schedule: firstKillSchedule,
+    engine: ({ clock, supervisor, transport }: Ports): void => {
+      const myLife = ++lifeNumber;
+      if (myLife === 1) {
+        clock.onWake(() => {
+          supervisor.onReport((report) => firstKillLog.push(`life1:report@${clock.now()}:n=${report.run.n}`));
+        });
+        void clock.arm(clock.now() + 10);
+      } else {
+        supervisor.onReport((report) => firstKillLog.push(`life${myLife}:report@${clock.now()}:n=${report.run.n}`));
+        transport.serve({
+          connected: () => undefined,
+          arrive: async (arrival) => {
+            firstKillLog.push(`life${myLife}:arrive@${clock.now()}:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+            return { kind: 'reply', body: '"ok"' };
+          },
+        });
+      }
+    },
+  });
+  deepStrictEqual(firstKillLog, ['life2:arrive@1000060:token-survives-0000']);
+});
