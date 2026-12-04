@@ -499,6 +499,45 @@ class MultiTaskEvidence(Base):
         self.assertEqual(d.run_evidence(cfg, job), (None, "done", True))
         self.assertTrue(d.successful_run(0, True, "done", True))
 
+    def test_claude_b_real_log_with_bare_outcome_list(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("f", "M1.28", "build"), line("r", "M1.8", "build"))
+        job = {"runner": "claude-b", "model": "claude", "token": "84aa131937ba",
+               "ops": self.w.snap(cfg).sha, "work": "ruling"}
+        body = ("agent: claude   runner: claude-b\n"
+                "dispatch: 84aa131937ba\n"
+                "task: rulings #38, #40, #43 carried; M1.28 findings (build); "
+                "M1.8 round 2 review   outcome: done; review approved\n")
+        self.w.push_ops(**{"log/2026-12-04T1810Z-claude.md": body})
+        self.assertFalse(d.successful_run(0, True, *d.run_evidence(cfg, job)[1:]))
+        self.w.queue(line("r", "M1.28", "build"), line("a", "M1.8", "build"))
+        self.assertEqual(d.run_evidence(cfg, job), (None, "review approved", True))
+        self.assertTrue(d.successful_run(0, True, *d.run_evidence(cfg, job)[1:]))
+        snap = self.w.snap(cfg)
+        for outcomes in ("done; findings", "waiting; done", "done; M1.8 review approved",
+                         "M1.28 done; review approved", "review approved; done"):
+            with self.subTest(outcomes=outcomes):
+                evidence = d.published_evidence(cfg, job, snap, body.replace("done; review approved", outcomes))
+                self.assertTrue(d.successful_run(0, True, *evidence[1:]))
+                self.assertIsNone(evidence[0])
+        for outcomes in ("done; failed", "done; lease lost", "done; idle", "done; not approved",
+                         "done; M1.9 review approved", "waiting; waiting"):
+            with self.subTest(outcomes=outcomes):
+                evidence = d.published_evidence(cfg, job, snap, body.replace("done; review approved", outcomes))
+                self.assertFalse(d.successful_run(0, True, *evidence[1:]))
+
+    def test_outcome_lists_require_real_progress(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.8", "build"))
+        job = {"runner": "claude-b", "model": "claude", "token": "abc",
+               "ops": self.w.snap(cfg).sha, "work": "review"}
+        self.w.queue(line("r", "M1.8", "build", by="claude-b", lease="2026-12-04T12:50Z"))
+        snap = self.w.snap(cfg)
+        for outcomes in ("done", "done; review approved", "M1.8 review approved", "done; M1.8 review approved"):
+            with self.subTest(outcomes=outcomes):
+                evidence = d.published_evidence(cfg, job, snap, "task: M1.8 review   outcome: " + outcomes)
+                self.assertFalse(d.successful_run(0, True, *evidence[1:]))
+
     def test_aggregate_claim_only_is_not_progress(self):
         cfg = self.w.cfg()
         self.w.queue(line("r", "M1.1", "build"), line("r", "M1.2", "build"))

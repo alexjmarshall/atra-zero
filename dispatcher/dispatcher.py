@@ -1548,37 +1548,46 @@ def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple
     if not tids:
         first = task_text.strip().split()[0]
         fallback = f"{runner}:{first.rstrip(',;')}"
+    def substantive_change(tid):
+        if not task_changed(tid):
+            return False
+        def without_claim(t):
+            return re.sub(r" · (?:by|lease) [^·]*?(?= · |$)", "", t.line)
+        return tid not in old or without_claim(old[tid]) != without_claim(tasks[tid])
+
+    def aggregate_evidence():
+        changed = [tid for tid in tids if substantive_change(tid)]
+        if changed:
+            return task_key(changed[0]) if len(changed) == 1 else None, True
+        if (re.search(r"\brulings?\b", task_text, re.I)
+                or (not tids and job.get("work") == "ruling")) and rulings_changed():
+            return None if tids else fallback, True
+        if not tids and job.get("work") == "plan":
+            return fallback, old_queue is not None and current_milestone(old_queue) != current_milestone(snap.queue)
+        return fallback, False
+
     if outcome_text in LOG_OUTCOMES:
-        if len(tids) == 1:
-            return fallback, outcome_text, task_changed(tids[0])
-        if not tids:
-            if job.get("work") == "plan":
-                changed = old_queue is not None and current_milestone(old_queue) != current_milestone(snap.queue)
-                return fallback, outcome_text, changed
-            if job.get("work") == "ruling":
-                return fallback, outcome_text, rulings_changed()
-        # RUN.md permits one outcome for a whole run. A matching published
-        # log with an aggregate successful outcome and substantive progress
-        # on at least one named task is enough to close the tab. Do not infer
-        # completion of every task or guess a conversation's task association.
-        if len(tids) > 1 and outcome_text in SUCCESS_OUTCOMES:
-            def substantive_change(tid):
-                if not task_changed(tid):
-                    return False
-                def without_claim(t):
-                    return re.sub(r" · (?:by|lease) [^·]*?(?= · |$)", "", t.line)
-                return tid not in old or without_claim(old[tid]) != without_claim(tasks[tid])
-            changed = [tid for tid in tids if substantive_change(tid)]
-            return task_key(changed[0]) if len(changed) == 1 else None, outcome_text, bool(changed)
-        return fallback, outcome_text, False
+        # Keep the diagnostic information for a single non-successful outcome.
+        if outcome_text not in SUCCESS_OUTCOMES:
+            return fallback, outcome_text, len(tids) == 1 and task_changed(tids[0])
+        key, progress = aggregate_evidence()
+        return key, outcome_text, progress
     if not outcome_text:
         return fallback, "outcome not recorded", False
 
-    # Real logs also report, e.g., "M1.4 waiting; rulings done; M1.1 review
-    # approved". An unresolved or unrecognised clause keeps the tab visible.
+    # A run log can use bare outcomes ("done; review approved"), named
+    # outcomes ("M1.4 waiting; M1.1 review approved"), or a mixture.
+    # Parse complete clauses, never just search for a success word in prose.
+    # Unknown, idle or lease-lost clauses in a mixed report are not success.
     verified = []
+    aggregate = []
     for clause in outcome_text.split(";"):
         clause = clause.strip()
+        if clause in SUCCESS_OUTCOMES:
+            aggregate.append(clause)
+            continue
+        if clause == "waiting":
+            continue
         match = re.fullmatch(r"(m\d+\.[a-z0-9]+(?:\.[a-z0-9]+)*|rulings?)\s+(" +
                              "|".join(LOG_OUTCOMES) + r")", clause)
         if not match:
@@ -1595,13 +1604,19 @@ def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple
             tid = next((t for t in tids if t.lower() == subject), None)
             if not tid:
                 return fallback, outcome_text, False
-            if outcome in SUCCESS_OUTCOMES and task_changed(tid):
+            if outcome in SUCCESS_OUTCOMES and substantive_change(tid):
                 verified.append((task_key(tid), outcome))
             elif outcome != "waiting":
                 return fallback, outcome_text, False
+    if aggregate:
+        key, progress = aggregate_evidence()
+        if not progress:
+            return fallback, outcome_text, False
+        # Aggregate labels do not tell us which task each outcome belongs to.
+        # Avoid guessing a conversation association for a multi-task run.
+        return key, aggregate[-1], True
     if verified:
-        # Retain the last confirmed task association, rather than incorrectly
-        # filing a review conversation under an earlier unrelated task.
+        # Only explicitly named outcomes identify the last verified task.
         key, outcome = next((v for v in reversed(verified) if v[0]), verified[-1])
         return key or fallback, outcome, True
     return fallback, outcome_text, False
