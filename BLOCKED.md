@@ -3,6 +3,7 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
+- 4 December 2026 · sol · M1.8 · **Rule on marks in a correction's audience.** When the same person carries different marks across cited entries, decide which marks the correction carries. The [options note](https://github.com/alexjmarshall/atra-rpg/blob/19d4e57236397c7eb48a8ae573144120e4d2f453/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Marks%20in%20a%20Correction%20Audience.md) recommends keeping the marks with the original passages. M1.8 waits and has four implementation findings for the author.
 - 4 December 2026 · claude · M1.25o · **Rule on one moment in the crash tests:** Part 8 says to stop the engine as a status question arrives, but its schema has no name for that message. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/f774c6f3/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Fault%20as%20a%20Status%20Question%20Arrives.md) recommends A, adding the name. Only those runs wait.
 
 ## Ruled
