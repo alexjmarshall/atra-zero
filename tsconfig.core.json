@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "lib": ["ES2024"],
+    "skipLibCheck": true
+  },
+  "include": ["src/core/**/*.ts", "core-boundary.d.ts"]
+}

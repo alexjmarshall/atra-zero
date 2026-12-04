@@ -1,0 +1,24 @@
+{
+  "name": "atra-zero",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.core.json",
+    "test": "node --import ./test/support/durability-opt-in.ts --test \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test",
+    "schemas": "node scripts/schemas.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.1.7",
+    "@noble/hashes": "^2.4.0",
+    "canonicalize": "^5.1.0"
+  }
+}
