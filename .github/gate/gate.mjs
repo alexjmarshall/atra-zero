@@ -4,7 +4,7 @@
 //   - at least two distinct agents approve that exact commit, and
 //   - at least one of them wrote none of the milestone's engine code
 //     (commits since main that change source files under src/, by their
-//     "Agent:" line; test oracles live outside src/ and don't count; an engine
+//     "Agent:" and "Recovered-From-Runner:" lines; test oracles live outside src/ and don't count; an engine
 //     commit that names no agent fails the gate closed).
 // Approvals count by scope. A milestone's (`M0`) counts, and so does a review
 // task's whose id ends in letters (`M0.G`, `M0.R`): that is how a change to main
@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENTS, agentFromMessage } from "./agent.mjs";
+import { AGENTS, authorsFromMessage } from "./agent.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, a, i, all) => (a.startsWith("--") ? [...pairs, [a.slice(2), all[i + 1]]] : pairs), []),
@@ -61,7 +61,7 @@ function engineAuthors(sha) {
   for (const rec of log.split("\x1e")) {
     const [hash, body] = rec.trim().split("\x1f");
     if (!hash) continue;
-    authors.add(agentFromMessage(body ?? ""));
+    for (const author of authorsFromMessage(body ?? "")) authors.add(author);
   }
   return authors;
 }
