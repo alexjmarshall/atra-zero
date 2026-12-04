@@ -357,8 +357,17 @@ export interface OpenedGeneration {
  * inspects its log with no connection to the store open, then opens the store, and
  * holds the one lock until `close`. Throws `LogDamaged` without opening the store, and
  * releases the lock on any failure.
+ *
+ * The store must already exist (`NodeStore.openExisting`: verified read-only, never
+ * created; M0.F1.3b), unless `options.create` is set, which only a new campaign's
+ * first generation passes, creating its store as `NodeStore.open` does.
  */
-export function openGeneration(directory: string, genesis: string, onStep?: StepHook): OpenedGeneration {
+export function openGeneration(
+  directory: string,
+  genesis: string,
+  onStep?: StepHook,
+  options: { readonly create?: boolean } = {},
+): OpenedGeneration {
   const lock = lockGeneration(directory);
   let store: NodeStore;
   let pending: readonly TailReport[];
@@ -368,7 +377,8 @@ export function openGeneration(directory: string, genesis: string, onStep?: Step
   try {
     pending = inspectHeld(lock, onStep);
     live = pending;
-    store = NodeStore.open(join(directory, STORE_FILE), genesis, () => live);
+    const file = join(directory, STORE_FILE);
+    store = options.create === true ? NodeStore.open(file, genesis, () => live) : NodeStore.openExisting(file, genesis, () => live);
   } catch (error) {
     lock.release();
     throw error;

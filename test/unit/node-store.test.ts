@@ -417,3 +417,37 @@ test('a refused file is left byte for byte, in its own journal mode: nothing is 
   deepStrictEqual(reopened.settings(), { journalMode: 'wal', synchronous: 2 });
   reopened.close();
 }));
+
+test(
+  'openExisting never creates a store: an absent or empty file is refused and left as it was; a whole one is read, then written after its first commit (M0.F1.3b)',
+  withDir(async (dir) => {
+    const absent = join(dir, 'absent.sqlite');
+    throws(() => NodeStore.openExisting(absent, genesis), StoreDamaged);
+    deepStrictEqual(readdirSync(dir), [], 'nothing was created');
+
+    const empty = join(dir, 'empty.sqlite');
+    writeFileSync(empty, new Uint8Array(0));
+    throws(() => NodeStore.openExisting(empty, genesis), StoreDamaged);
+    deepStrictEqual(readFileSync(empty).length, 0, 'the empty file is still empty');
+    deepStrictEqual(readdirSync(dir), ['empty.sqlite'], 'no WAL or other file was created');
+
+    const file = join(dir, 'store.sqlite');
+    NodeStore.open(file, genesis).close();
+    throws(() => NodeStore.openExisting(file, '{"genesis":"another"}'), /another genesis/);
+    const store = NodeStore.openExisting(file, genesis);
+    try {
+      deepStrictEqual(await store.head(), { commit: 0, seq: 0 });
+      deepStrictEqual(await store.commit({ commit: 1, row: row(1), entries: [entry(1)], records: [record(1)] }), { commit: 1, seq: 1 });
+      deepStrictEqual(store.settings(), { journalMode: 'wal', synchronous: 2 });
+      strictEqual((await store.commits(1, 1)).length, 1);
+    } finally {
+      store.close();
+    }
+    const again = NodeStore.open(file, genesis);
+    try {
+      deepStrictEqual(await again.head(), { commit: 1, seq: 1 });
+    } finally {
+      again.close();
+    }
+  }),
+);

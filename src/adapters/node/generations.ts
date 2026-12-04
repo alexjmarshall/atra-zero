@@ -329,9 +329,14 @@ function findOwedSessionCommits(
   return owed;
 }
 
-function openInspected(dir: string, canonicalGenesis: string): InspectedGeneration {
+/**
+ * Opens a generation's store under its lock, existing-store-only (M0.F1.3b, S1): a
+ * witnessed or installed generation's store is verified read-only and never created
+ * or recreated in place. Only `createCampaign` passes `create`.
+ */
+function openInspected(dir: string, canonicalGenesis: string, create = false): InspectedGeneration {
   try {
-    return inspectAndOpenGeneration(dir, canonicalGenesis);
+    return inspectAndOpenGeneration(dir, canonicalGenesis, undefined, { create });
   } catch (error) {
     if (error instanceof StoreDamaged || error instanceof LogDamaged) {
       throw new BookDamaged('schema', error.message);
@@ -353,7 +358,7 @@ export function createCampaign(root: string, genesis: string): void {
   mkdirSync(join(root, 'copies'), { recursive: true });
   const g1 = generationDir(root, 1);
   mkdirSync(g1, { recursive: true });
-  openInspected(g1, canonicalGenesis).close();
+  openInspected(g1, canonicalGenesis, true).close();
   fsyncDir(g1);
   const journal = NodeJournal.open(journalPath(root)); // the only open that may create a journal
   try {
