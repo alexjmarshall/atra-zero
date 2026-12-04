@@ -1,9 +1,14 @@
 """Acceptance tests for the dispatcher (Sol's review, ops reviews/dispatcher-sol.md).
 
 No model calls: temporary git repositories stand in for GitHub, small scripts stand in for
-codex, claude and agy, and the clock is fixed where it matters. Run on Linux or macOS:
+codex, claude and agy, and the clock is fixed where it matters. Run on Windows,
+Linux or macOS (including WSL):
 
-    cd dispatcher && python3 -m unittest test_dispatcher -v
+    cd dispatcher
+    python -m unittest test_dispatcher -v
+
+Use python3 instead of python where that is the installed interpreter. The same
+process integration tests exercise Windows Job Objects or POSIX process groups.
 
 Set ATRA_REPLAY_CLONE to a full clone of atra-zero to also scan M0's recorded queues for invariants.
 """
@@ -13,7 +18,7 @@ import datetime as dt
 import json
 import os
 import shutil
-import stat
+import signal
 import subprocess
 import sys
 import tempfile
@@ -30,7 +35,7 @@ NOW = dt.datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 
 
 def sh(cwd, *args, env=None):
-    return subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True, env=env).stdout
+    return subprocess.run(args, cwd=cwd, check=True, capture_output=True, encoding="utf-8", env=env).stdout
 
 
 HEADER = "# The queue\n\n**Current milestone: M1** (PLAN.md). Milestone branch: `m1-book`.\n\n## M1\n\n"
@@ -68,7 +73,7 @@ class World:
         for name, model in (runners or [("claude-a", "claude"), ("sol", "sol"), ("gemini", "gemini")]):
             wd = root / f"wd-{name}"
             wd.mkdir()
-            models[model] = {"workdir": str(wd), "runner": name, "command": str(self.bin / f"fake-{model}"),
+            models[model] = {"workdir": str(wd), "runner": name, "command": [sys.executable, str(self.bin / f"fake-{model}.py")],
                              "prompt_file": "prompts/claude-local.md" if model == "claude" else f"prompts/{model}.md"}
         self.cfg_path = root / "dispatcher.json"
         self.cfg_path.write_text(json.dumps({"dispatcher_clone": str(self.clone), "state_dir": str(self.state),
@@ -78,7 +83,7 @@ class World:
         os.environ.pop("ATRA_DISPATCHER_AUTHOR_BASE", None)
 
     def git(self, *args, check=True):
-        return subprocess.run(["git", *args], cwd=self.work, check=check, capture_output=True, text=True).stdout
+        return subprocess.run(["git", *args], cwd=self.work, check=check, capture_output=True, encoding="utf-8").stdout
 
     def commit(self, msg, trailer="", allow_empty=False, author=None):
         args = ["commit", "-q", "-m", msg] + (["-m", trailer] if trailer else []) + (["--allow-empty"] if allow_empty else [])
@@ -99,7 +104,7 @@ class World:
                 continue
             p = self.work / path
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(text)
+            p.write_text(text, encoding="utf-8")
         self.git("add", "-A")
         self.commit("ops", allow_empty=True)
         self.git("push", "-q", "origin", "ops")
@@ -119,9 +124,8 @@ class World:
                               capture_output=True).returncode == 0
 
     def fake(self, model, body):
-        p = self.bin / f"fake-{model}"
-        p.write_text("#!" + sys.executable + "\n" + textwrap.dedent(body))
-        p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        p = self.bin / f"fake-{model}.py"
+        p.write_text(textwrap.dedent(body), encoding="utf-8")
 
     def cfg(self, **over):
         c = d.load_config()
@@ -141,11 +145,15 @@ def line(state, tid, kind, **f):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        # Never leave the real dispatcher configuration or test clock changed.
+        from unittest.mock import patch
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
         self.w = World(self.tmp, getattr(self, "RUNNERS", None))
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def plan(self, now=NOW, **over):
         cfg = self.w.cfg(**over)
@@ -224,10 +232,11 @@ class Switches(Base):
 
     def test_unreadable_ops_fails_closed(self):
         cfg = self.w.cfg()
-        shutil.rmtree(self.w.clone)
-        self.w.clone.mkdir()
+        unreadable = self.tmp / "not-a-repository"
+        unreadable.mkdir()
+        cfg["dispatcher_clone"] = str(unreadable)
         d.tick(cfg, dry_run=False)
-        self.assertIn("cannot read ops", (self.w.state / "dispatcher.log").read_text())
+        self.assertIn("cannot read ops", (self.w.state / "dispatcher.log").read_text(encoding="utf-8"))
 
 
 class Reassignment(Base):
@@ -275,11 +284,19 @@ class Transition(Base):
 class Backoff(Base):
     def test_launch_failure_backs_off_and_alternatives_are_taken(self):
         self.w.queue(line(" ", "M1.1", "build", prefer="claude"), line(" ", "M1.2", "oracle", prefer="claude"))
-        cfg = self.w.cfg(terminal="wt")  # no Windows Terminal here: launching fails
+        from unittest.mock import patch
+        cfg = self.w.cfg(terminal="wt")
+        # Inject the launch failure: wt may actually be installed on Windows.
+        real_popen = subprocess.Popen
+        def fail_terminal(args, *a, **kw):
+            if args[0] == "wt":
+                raise FileNotFoundError("simulated terminal launch failure")
+            return real_popen(args, *a, **kw)
         os.environ["ATRA_DISPATCHER_NOW"] = NOW.isoformat()
         try:
-            d.tick(cfg, dry_run=False)
-            self.assertIn("launch FAILED", (self.w.state / "dispatcher.log").read_text())
+            with patch.object(d.subprocess, "Popen", side_effect=fail_terminal):
+                d.tick(cfg, dry_run=False)
+            self.assertIn("launch FAILED", (self.w.state / "dispatcher.log").read_text(encoding="utf-8"))
             self.assertFalse(d.launching_path(cfg, "claude-a").exists())              # launch withdrawn
             self.assertFalse(d.runner_busy(cfg, "claude-a"))
             picks = self.picks(now=NOW + dt.timedelta(minutes=1))
@@ -304,13 +321,13 @@ class Processes(Base):
         marker = self.tmp / "grandchild.pid"
         self.w.fake("sol", f"""
             import subprocess, sys, time
-            p = subprocess.Popen(["sleep", "300"])          # inherits stdout and keeps it open
+            p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])          # inherits stdout and keeps it open
             open({str(marker)!r}, "w").write(str(p.pid))
             print('{{"type":"thread.started","thread_id":"th-1"}}', flush=True)
-            time.sleep(300)
+            time.sleep(60)
         """)
         self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
-        conf = json.loads(self.w.cfg_path.read_text())
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8"))
         conf["run_timeout_seconds"] = 3          # the run reads its configuration from disk
         conf["models"] = {"sol": conf["models"]["sol"]}
         self.w.cfg_path.write_text(json.dumps(conf))
@@ -318,7 +335,7 @@ class Processes(Base):
         t0 = time.monotonic()
         d.tick(cfg, dry_run=False)
         self.assertLess(time.monotonic() - t0, 60)
-        self.assertFalse(d.pid_alive(int(marker.read_text())))
+        self.assertFalse(d.pid_alive(int(marker.read_text(encoding="utf-8"))))
         self.assertFalse(d.runner_busy(cfg, "sol"))
         self.assertEqual(list(d.sessions(cfg, "sol").values()), ["th-1"])           # recorded on first sight
         self.assertNotIn("sol:M1.5", d.sessions(cfg, "sol"))                        # but not filed: no log confirmed it
@@ -330,14 +347,14 @@ class Processes(Base):
         with cf.ThreadPoolExecutor(16) as ex:
             wins = list(ex.map(lambda i: d.create_exclusive(p, {"token": str(i), "created": NOW.isoformat()}), range(64)))
         self.assertEqual(sum(wins), 1)
-        self.assertTrue(json.loads(p.read_text())["token"])                         # content present from the start
+        self.assertTrue(json.loads(p.read_text(encoding="utf-8"))["token"])                         # content present from the start
 
     def test_overlapping_ticks_and_held_runner_locks(self):
         cfg = self.w.cfg()
         held = d.OsLock(d.sp(cfg, "tick.lock"))
         self.assertTrue(held.acquire())
         d.tick(cfg, dry_run=True)
-        self.assertIn("another tick is running", (self.w.state / "dispatcher.log").read_text())
+        self.assertIn("another tick is running", (self.w.state / "dispatcher.log").read_text(encoding="utf-8"))
         held.release()
         run_lock = d.OsLock(d.lock_path(cfg, "sol"))
         self.assertTrue(run_lock.acquire())
@@ -351,10 +368,17 @@ class Processes(Base):
         holder = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(Path(d.__file__).parent)!r}); "
                                    f"import dispatcher as d, pathlib, time; l = d.OsLock(pathlib.Path({str(path)!r})); "
                                    "l.acquire(); print('held', flush=True); time.sleep(60)"], stdout=subprocess.PIPE, text=True)
-        holder.stdout.readline()
-        self.assertTrue(d.runner_busy(cfg, "gemini"))
-        holder.kill(); holder.wait()
-        self.assertFalse(d.runner_busy(cfg, "gemini"))                              # no stale lock to judge
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "held")
+            self.assertTrue(d.runner_busy(cfg, "gemini"))
+            holder.kill()
+            holder.wait(timeout=10)
+            self.assertFalse(d.runner_busy(cfg, "gemini"))
+        finally:
+            if holder.poll() is None:
+                holder.kill()
+                holder.wait(timeout=10)
+            holder.stdout.close()                              # no stale lock to judge
 
     def test_launch_window_and_dry_runs_change_nothing(self):
         cfg = self.w.cfg()
@@ -371,59 +395,98 @@ class Processes(Base):
 
     def test_failed_termination_quarantines_the_runner(self):
         cfg = self.w.cfg(kill_confirm_seconds=1)
-        proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
-        real = d.kill_tree
-        d.kill_tree = lambda pid, known=frozenset(): None                           # termination "fails"
-        try:
-            self.assertFalse(d.stop_execution(cfg, proc.pid, set()))
-        finally:
-            d.kill_tree = real
-        d.quarantine(cfg, "sol", proc.pid, set(), "test")
+        from unittest.mock import Mock, patch
+        if d.IS_WINDOWS:
+            # A live job that refuses termination (do not mock Windows as POSIX).
+            job = Mock(handle=1, assigned=True)
+            job.active.return_value = 1
+            self.assertFalse(d.stop_execution(cfg, 123, set(), job))
+            job.terminate.assert_called()
+        else:
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                                    start_new_session=True)
+            try:
+                with patch.object(d, "kill_tree"):
+                    self.assertFalse(d.stop_execution(cfg, proc.pid, set()))
+            finally:
+                proc.kill()
+                proc.wait(timeout=10)
+        d.quarantine(cfg, "sol", None, set(), "test")
         self.assertTrue(d.runner_busy(cfg, "sol"))
         self.w.queue(line(" ", "M1.5", "oracle"))
         wakes, notes = self.plan()
         self.assertNotIn("sol", [w.runner.name for w in wakes])
         self.assertTrue(any("QUARANTINED" in n for n in notes))
-        proc.kill(); proc.wait()
 
     def test_a_dead_wrapper_fences_its_runner_without_killing_stale_pid(self):
         marker = self.tmp / "model.pid"
         self.w.fake("sol", f"""
-            import os, subprocess, time
-            child = subprocess.Popen(["sleep", "300"])                 # the model's own work
+            import os, subprocess, sys, time
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])                 # the model's own work
             open({str(marker)!r}, "w").write(f"{{os.getpid()}} {{child.pid}}")
             print('{{"type":"thread.started","thread_id":"th-w"}}', flush=True)
-            time.sleep(300)
+            time.sleep(60)
         """)
         self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
-        conf = json.loads(self.w.cfg_path.read_text())
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8"))
         conf["models"] = {"sol": conf["models"]["sol"]}
         conf["terminal"] = "spawn"
         self.w.cfg_path.write_text(json.dumps(conf))
         cfg = self.w.cfg()
-        d.tick(cfg, dry_run=False)
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and not (marker.exists() and d.exec_path(cfg, "sol").exists()):
-            time.sleep(0.2)
-        record = json.loads(d.exec_path(cfg, "sol").read_text())
-        model_pid, work_pid = map(int, marker.read_text().split())
+        # Start exactly the normal spawned wrapper, but retain its Popen handle
+        # to terminate and reap it safely on either platform.
+        from unittest.mock import patch
+        real_popen = subprocess.Popen
+        wrappers = []
+        def capture_wrapper(args, *a, **kw):
+            proc = real_popen(args, *a, **kw)
+            if len(args) > 2 and args[1] == str(Path(d.__file__).resolve()) and args[2] == "run":
+                wrappers.append(proc)
+            return proc
+        model_pid = None
         try:
-            os.kill(record["wrapper"], 9)
-            time.sleep(1)
+            with patch.object(d.subprocess, "Popen", side_effect=capture_wrapper):
+                d.tick(cfg, dry_run=False)
+            self.assertEqual(len(wrappers), 1)
+            wrapper = wrappers[0]
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and not marker.exists() and wrapper.poll() is None:
+                time.sleep(0.2)
+            self.assertTrue(marker.exists(), "fake model never started")
+            model_pid, work_pid = map(int, marker.read_text(encoding="utf-8").split())
+            record = json.loads(d.exec_path(cfg, "sol").read_text(encoding="utf-8"))
+            self.assertEqual(record["wrapper"], wrapper.pid)
+            wrapper.kill()
+            wrapper.wait(timeout=10)
             self.assertFalse(d.OsLock(d.lock_path(cfg, "sol")).held_elsewhere())
-            self.assertTrue(d.pid_alive(work_pid))
+            if d.IS_WINDOWS:
+                # Native kill-on-close Job Object must kill model AND descendant.
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and (d.pid_alive(model_pid) or d.pid_alive(work_pid)):
+                    time.sleep(0.2)
+                self.assertFalse(d.pid_alive(model_pid) or d.pid_alive(work_pid))
+            else:
+                self.assertTrue(d.pid_alive(work_pid))
             self.assertTrue(d.runner_busy(cfg, "sol", recover=False))
             self.assertFalse(d.quarantine_path(cfg, "sol").exists())
-            self.assertTrue(d.pid_alive(work_pid))
             self.assertTrue(d.runner_busy(cfg, "sol"))
             self.assertTrue(d.quarantine_path(cfg, "sol").exists())
             self.assertTrue(d.exec_path(cfg, "sol").exists())
-            self.assertTrue(d.pid_alive(work_pid))  # a stale PID is never killed automatically
+            if not d.IS_WINDOWS:
+                self.assertTrue(d.pid_alive(work_pid))  # never signal stale PID on recovery
             wakes, _ = self.plan()
             self.assertNotIn("sol", [w.runner.name for w in wakes])
         finally:
-            # The test itself knows this process group's identity.
-            os.killpg(model_pid, 9)
+            for wrapper in wrappers:
+                if wrapper.poll() is None:
+                    wrapper.kill()
+                    wrapper.wait(timeout=10)
+            if not d.IS_WINDOWS and model_pid is not None:
+                # A test-created group, still within its bounded lifetime.
+                try:
+                    os.killpg(model_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def test_stale_provisional_and_malformed_records_are_quarantined(self):
         from unittest.mock import patch
@@ -446,7 +509,7 @@ class Processes(Base):
                 self.assertFalse(quarantine.exists())
                 self.assertTrue(d.runner_busy(cfg, "gemini"))
                 self.assertTrue(quarantine.exists())
-                self.assertEqual(path.read_text(), body)
+                self.assertEqual(path.read_text(encoding="utf-8"), body)
                 stop.assert_not_called()
                 alive.assert_not_called()
                 path.unlink()
@@ -461,7 +524,7 @@ class Processes(Base):
         d.create_exclusive(d.launching_path(cfg, "sol"),
                            {"token": token, "created": d.now_utc().isoformat()})
         def interrupted(*args, **kwargs):
-            record = json.loads(d.exec_path(cfg, "sol").read_text())
+            record = json.loads(d.exec_path(cfg, "sol").read_text(encoding="utf-8"))
             self.assertEqual(record["phase"], "starting")
             self.assertIsNone(record["pid"])
             raise KeyboardInterrupt
@@ -488,25 +551,27 @@ class Processes(Base):
 
     def test_invalid_process_group_is_never_signalled(self):
         from unittest.mock import patch
-        with patch.object(d.os, "killpg") as kill:
+        with patch.object(d.os, "killpg", create=True) as kill, \
+                patch.object(d.subprocess, "run") as taskkill:
             for pid in (0, -1, None):
                 with self.assertRaises(ValueError):
                     d.kill_tree(pid)
             kill.assert_not_called()
+            taskkill.assert_not_called()
 
     def test_descendants_left_by_an_exiting_tool_are_stopped(self):
         marker = self.tmp / "orphan.pid"
         self.w.fake("sol", f"""
-            import subprocess
-            p = subprocess.Popen(["sleep", "300"], stdout=subprocess.DEVNULL)
+            import subprocess, sys
+            p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.DEVNULL)
             open({str(marker)!r}, "w").write(str(p.pid))
             print('{{"type":"thread.started","thread_id":"th-o"}}', flush=True)
         """)
         self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
-        conf = json.loads(self.w.cfg_path.read_text()); conf["models"] = {"sol": conf["models"]["sol"]}
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8")); conf["models"] = {"sol": conf["models"]["sol"]}
         self.w.cfg_path.write_text(json.dumps(conf))
         d.tick(self.w.cfg(), dry_run=False)
-        self.assertFalse(d.pid_alive(int(marker.read_text())))
+        self.assertFalse(d.pid_alive(int(marker.read_text(encoding="utf-8"))))
         self.assertFalse(d.runner_busy(self.w.cfg(), "sol"))
 
     def test_concurrent_runs_keep_both_conversations(self):
@@ -517,9 +582,11 @@ class Processes(Base):
             import time; print('{"type":"system","subtype":"init","session_id":"se-claude"}', flush=True); time.sleep(2)
         """)
         self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"), line(" ", "M1.1", "build", prefer="claude"))
-        cfg = self.w.cfg(terminal="spawn")
-        cfg["models"] = {k: v for k, v in cfg["models"].items() if k in ("sol", "claude")}
-        self.w.cfg_path.write_text(json.dumps({**json.loads(self.w.cfg_path.read_text()), "terminal": "spawn"}))
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8"))
+        conf["terminal"] = "spawn"
+        conf["models"] = {k: v for k, v in conf["models"].items() if k in ("sol", "claude")}
+        self.w.cfg_path.write_text(json.dumps(conf), encoding="utf-8")
+        cfg = self.w.cfg()
         d.tick(cfg, dry_run=False)
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and (d.runner_busy(cfg, "sol") or d.runner_busy(cfg, "claude-a")):
@@ -532,7 +599,7 @@ class Processes(Base):
         self.w.fake("sol", f"""
             import datetime as dt, subprocess, tempfile, os
             print('{{"type":"thread.started","thread_id":"th-x"}}', flush=True)
-            w = tempfile.mkdtemp()
+            w = tempfile.mkdtemp(dir={str(self.tmp)!r})
             r = lambda *a: subprocess.run(a, cwd=w, check=True, capture_output=True)
             r("git", "clone", "-q", "-b", "ops", {origin!r}, ".")
             r("git", "config", "user.email", "s@s"); r("git", "config", "user.name", "Sol")
@@ -543,8 +610,10 @@ class Processes(Base):
             r("git", "add", "-A"); r("git", "commit", "-q", "-m", "log"); r("git", "push", "-q", "origin", "ops")
         """)
         self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"), line(" ", "M1.6", "oracle", prefer="sol"))
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8"))
+        conf["models"] = {"sol": conf["models"]["sol"]}
+        self.w.cfg_path.write_text(json.dumps(conf), encoding="utf-8")
         cfg = self.w.cfg()
-        cfg["models"] = {"sol": cfg["models"]["sol"]}
         d.tick(cfg, dry_run=False)
         self.assertEqual(d.sessions(cfg, "sol"), {"sol:M1.6": "th-x"})              # not M1.5, the wake's task
 

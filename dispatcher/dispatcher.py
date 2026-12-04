@@ -979,8 +979,14 @@ def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
 
 def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
     m, prompt, conv = r.conf, job["prompt"], job["conversation"]
+    # A command may be an executable or an explicit argv prefix (e.g. Python
+    # plus a script path). Never use a shell to interpret either form.
+    command = m.get("command", {"sol": "codex", "claude": "claude", "gemini": "agy"}.get(r.model))
+    prefix = command if isinstance(command, list) else [command]
+    if not prefix or not all(isinstance(part, str) and part for part in prefix):
+        raise ValueError("command must be an executable or a nonempty list of arguments")
     if r.model == "sol":
-        cmd = [m.get("command", "codex"), "exec", "--json", "-C", m["workdir"], "--sandbox", "workspace-write",
+        cmd = [*prefix, "exec", "--json", "-C", m["workdir"], "--sandbox", "workspace-write",
                "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=true"]
         if m.get("model"):
             cmd += ["-m", m["model"]]
@@ -990,7 +996,7 @@ def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
             cmd += ["--add-dir", d]
         return cmd + (["resume", conv, prompt] if conv else [prompt])
     if r.model == "claude":
-        cmd = [m.get("command", "claude"), "-p", prompt, "--output-format", "stream-json", "--verbose"]
+        cmd = [*prefix, "-p", prompt, "--output-format", "stream-json", "--verbose"]
         if m.get("model"):
             cmd += ["--model", m["model"]]
         if m.get("permission_mode"):
@@ -999,7 +1005,7 @@ def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
             cmd += ["--add-dir", d]
         return cmd + (["--resume", conv] if conv else ["--session-id", new_session])
     if r.model == "gemini":
-        cmd = [m.get("command", "agy"), "-p", prompt, "--print-timeout", f"{max(1, int(run_timeout_seconds(cfg) // 60))}m"]
+        cmd = [*prefix, "-p", prompt, "--print-timeout", f"{max(1, int(run_timeout_seconds(cfg) // 60))}m"]
         for d in m.get("add_dirs", []):
             cmd += ["--add-dir", d]
         return cmd + m.get("extra_args", []) + (["--conversation", conv] if conv else [])
