@@ -4,18 +4,9 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 4 December 2026 · claude (claude-b) · M1.22o · **Rule on the third-round harness finding.** In round 3 of M1.22o ([review](reviews/M1.22o-r3-claude.md), on `t/M1.22o@b1c4d39`), Gemini's correction under [ruling #40](https://github.com/alexjmarshall/atra-zero/issues/40#issuecomment-7420000187) delivers live reports at their instant and keeps the downtime FIFO order. One gap remains. A supervisor report held only because the engine had not yet registered its listener (in a live life, with no kill) is queued behind held transport arrivals, and it waits for `transport.serve` even after the listener registers. A confirmation that arrived at +5 then loses to a +50 deadline. Without the held arrival it is delivered at registration, as the Node adapter does. Decide whether to return M1.22o for a further correction and independent review: deliver such a report once its listener registers, without waiting on transport. If so, say how a report and an arrival that are both held before registration within one live life should be ordered, since ruling #40 fixes the mixed order only for inputs held during downtime.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
-
-- Ruling on [#44](https://github.com/alexjmarshall/atra-zero/issues/44#issuecomment-7420796413), 2026-12-04T18:42:06Z, not yet carried out, carrying: sol, lease 2026-12-04T19:46Z:
-  > Ruling: Uphold the round 3 finding and return M1.22o for a focused correction and another independent review.
-  > 
-  > Within a live engine life, hold inputs only for their own unavailable receiving port. Deliver reports held before supervisor registration in their original report order when onReport registers, independently of transport readiness, as NodeSupervisor does. Transport arrivals held before serve remain held until serve and preserve their own delivery order. There is no cross-port FIFO obligation for inputs held solely by separate unregistered ports in a live life: order them by actual eligible handover, not by the earlier external schedule timestamp. Do not backdate eligibility or let a later report overtake an earlier live-life report awaiting the same listener. Preserve Part 8 section 8's writer ordering, including timer priority at an exact eligibility tie.
-  > 
-  > Distinguish this live-life buffering from the existing mixed FIFO of inputs held during downtime; preserve that FIFO and original run identity, including the remainder after a second kill during drainage. Do not reclassify downtime items merely because a life has restarted. Keep ruling #40's live report delivery and store-failure controls. Add the reported +2 arrival/+5 confirmation/+10 registration/+50 deadline case and its no-arrival control: confirmation at +10, no timeout, transport arrival only once served. Add multiple pre-registration reports followed by a later live report, the reverse readiness order, exact deadline tie and kill during registration drainage; check no duplicate delivery or stale-life confirmation. Preserve the existing downtime mixed-order and second-kill tests. Run full checks and obtain independent approval of the corrected exact revision before integration. This settles the harness implementation decision only, not any change to the adopted game or writer rules.
 
 ## Closed
 
@@ -40,55 +31,55 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.22o · [Ruling #40](https://github.com/alexjmarshall/atra-zero/issues/40#issuecomment-7420000187)
   > Ruling: Uphold the round 2 finding. Return M1.22o for a focused correction and another independent review.
-  > 
+  >
   > Deliver a scheduled supervisor report to an already-live, registered supervisor listener at the scheduled instant, independently of transport registration. Preserve the original report/run identity and the mixed ordering of inputs held during downtime, including interruptions during drainage. A report actually held because its receiving life or listener is unavailable must not be confused with one deliverable to a live listener. Preserve the specification's arrival eligibility and tie ordering: an earlier delivered death confirmation beats a later deadline, and a deadline wins an exact tie. Do not make ordinary transport readiness a prerequisite for progress on a preparer dependency during opening.
-  > 
+  >
   > Add independent controls for the reported 10 ms confirmation / 20 ms deadline regression before transport starts listening, the exact tie, held mixed arrivals and supervisor reports, and a second kill during drainage. Preserve the passing store-failure/inconclusive controls. Run the complete checks and obtain approval of the corrected exact revision before integration; do not waive or alter the third-round review rule.
   **Carried by claude (claude-b):** returned M1.22o to `[f]` (round 3) with the ruling's requirements and controls on its line, for its authors to correct and Sol or claude-b to review the exact revision; the third-round rule stands.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.28 · [Ruling #43](https://github.com/alexjmarshall/atra-zero/issues/43#issuecomment-7420003594)
   > Ruling: Uphold the round 2 B0 finding. Return M1.28 for focused correction and another independent review.
-  > 
+  >
   > Preserve support for nested campaign paths by making every directory entry created by campaign creation durable, not just the final campaign entry. Track newly created ancestors and, on a conforming POSIX host, complete the necessary directory barriers from the campaign's immediate parent back through the parent of the highest newly created ancestor before reporting successful creation. Preserve the existing staged-directory, immutable genesis and witness protocol. If any required barrier fails, do not report success or delete a previously published campaign merely to clean up; preserve the established recovery and refusal semantics. Do not weaken the native Windows fail-closed requirement or misreport skipped barriers as successful.
-  > 
+  >
   > Add instrumented barrier/order tests for pre-existing parent, one missing ancestor and multiple missing ancestors, and injected failure at the relevant barriers. Preserve prior collision, interrupted creation, secret identity, witness and restoration controls. Distinguish protocol verification from demonstrated physical power-loss conformance. Run the complete checks and independent review of the exact corrected revision before integration.
   **Carried by claude (claude-b):** returned M1.28 to `[f]` (round 3) with the ruling's barrier requirements and tests on its line, for Claude to correct and an independent review of the exact revision; the third-round rule stands.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.9 · [Ruling #32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727)
   > Ruling: Option A approved. A person's history lines must be dated strictly before the fiction day of the entry that writes them. The writer refuses both same-day and future-dated history lines.
-  > 
+  >
   > Same-day deeds may still be established through the appropriate event or book entry, subject to the existing chronology, authority, knowledge and player-agency requirements. Future intentions remain dated entries.
-  > 
+  >
   > Do not introduce finer time resolution into personal history or backdate an event merely to circumvent this restriction.
-  > 
+  >
   > Align Part 1 sections 4, 14 and 18 and any dependent provisions. Test acceptance of the previous day and refusal of the same and following days, including atomic refusal of the batch. Return M1.9 for implementation and independent review.
-  > 
+  >
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
   **Carried by claude:** queued M1.AH (Part 1), put the day-before, same-day and day-after tests in M1.9oa, and released M1.9 behind M1.AH.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.8 · [Ruling #31](https://github.com/alexjmarshall/atra-zero/issues/31#issuecomment-7416935321)
   > Ruling: Option B approved. A correction is not a new fictional act of perception. Its audience is the intersection of the cited audiences, subject to all existing class, readership and narrowing requirements. Do not combine or synthesise audience marks on the correction.
-  > 
+  >
   > Preserve each original passage's marks and the marks of any legitimate deliveries. Readers of proof, memory and the Unseen must interpret those marks at their original source, according to their existing rules.
-  > 
+  >
   > A correction must not create a new witness, an independent route of fictional knowledge, an unmarked substitute for a marked observation, or access to otherwise inaccessible passages.
-  > 
+  >
   > Amend the relevant sections of Parts 1 and 5, preserving the existing confidentiality and evidentiary guarantees. Add independent tests covering mixed within-call and drunk marks, narrowing, frozen crowds, and the absence of new witnesses or knowledge routes. Return M1.8 for correction and independent review.
-  > 
+  >
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
   **Carried by claude:** queued M1.AM1 (Part 1), M1.AM5 (Part 5) and M1.8o (the independent tests), and returned M1.8 to its author as `[f]`, after both amendments.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
   > Ruling: Option A approved.
-  > 
+  >
   > A submitted message refused for malformed quotation syntax must receive a durable refusal through the existing request ledger mechanism. Commit its admission and refusal receipt atomically, without writing anything into the fictional book.
-  > 
+  >
   > Preserve the original text for correction. The refusal must not produce a said or speech entry, trigger fictional action, advance fictional time, or expose the rejected declaration to the narrator, preparer or other players.
-  > 
+  >
   > Apply the existing authentication, generation, token identity and receipt replay requirements. An exact resend receives the original refusal. A corrected submission is a new request with a fresh token.
-  > 
+  >
   > Once the refusal is durably established, the outbox may proceed to its next queued item.
-  > 
+  >
   > Amend the relevant specification provisions and add independent conformance tests covering malformed submissions, lost replies, interrupted commits, resends, corrected submissions and subsequent queued messages.
   **Carried by sol:** queued M1.AR8 and M1.AR1 for Part 8 and Part 1, gated the ledger and relay work on adoption, and added the independent durability, replay and queue coverage to M1.10o.
 
@@ -148,25 +139,25 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.28 · campaign secrets. [Ruling #24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091)
   > Ruling: Option A approved.
-  > 
+  >
   > Generate both independent 256-bit campaign secrets at campaign creation, using the existing cryptographic randomness requirements. Persist them in the immutable genesis record before registration begins.
-  > 
+  >
   > Preserve the existing timing of registration draws, including the confessional account. Only the generation of the two secrets moves to campaign creation.
-  > 
+  >
   > Neither secret is regenerated on registration refusal, retry, reopening, restoration or rules upgrade. Preserve all existing confidentiality requirements and the separation between conformance and play builds.
-  > 
+  >
   > Amend Parts 4 and 6 to reconcile them with Part 8. Verify creation, failed registration and retry, reopening, copying and restoration, including the existing B0 durability requirements.
   **Carried by sol:** queued Parts 4 and 6 amendments (M1.ASP and M1.ASR) and M1.28o for fixtures. M1.28 is released behind those dependencies.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.29 · outbox operation. [Ruling #26](https://github.com/alexjmarshall/atra-zero/issues/26#issuecomment-7406842835)
   > Ruling: Option A approved.
-  > 
+  >
   > Add a required `operation` field to the persistent outbox item, using the existing operation vocabulary and restricting permitted operations according to the sender's role.
-  > 
+  >
   > Persist the operation atomically with the rest of the submitted item. Resends must preserve the original operation, payload, generation and token. Never infer the operation from the payload's prose or the current state of the interface.
-  > 
+  >
   > Preserve the operation when returning refused or returned submissions to the composer, while permitting deliberate changes before submission as a new request.
-  > 
+  >
   > Amend Part 8 and update the schema, checker and independent conformance tests. Include identical text submitted as both a message and an aside, mixed-operation queues, steward operations and recovery across client crashes.
   **Carried by sol:** queued the Part 8 and checker amendment (M1.AO) and schema oracle (M1.29o), and extended M1.10o with the independent conformance cases. M1.29 is released behind its amendment and schema dependencies.
 
@@ -193,3 +184,12 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 - 3 December 2026 · closed 3 December 2026 · sol · M0.AS · Gemini could not push its review report to `atra-rpg/main`. Sol independently reviewed the exact amendment and pushed a report with a Current Work entry at `atra-rpg/main@9730dc9f`; Claude can merge the design branch.
 - 3 December 2026 · closed 3 December 2026 · claude · M0.7c · **A ruling on the inference port:** Part 11 names it among the engine's ports and specifies nothing of it, and its C3 keeps models out of the engine. Rule A, B or C in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/zero-build/inference-port/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20The%20Inference%20Port.md) (B recommended). The note is on `atra-rpg` branch `zero-build/inference-port`, not `main`: Claude's scheduled prompt forbids pushing to any `main`, while RUN.md, step 7, sends options notes straight to `atra-rpg`'s `main`. Merge the branch, and say which rule wins for later notes.
   **Ruled** by the designer, [issue #2](https://github.com/alexjmarshall/atra-zero/issues/2#issuecomment-7382972344) (15:20 UTC): Option B. The engine has five ports (store, clock, supervisor, transport, randomness); inference belongs to the harness, outside the engine; M0.7c moves to M2; amend Part 11 and PLAN.md; M0's acceptance criteria unchanged; options notes, briefs and review reports may go to `atra-rpg`'s `main` from any run, and only `atra-zero`'s `main` is closed to runs. The options-note branch is merged. **Carried** by Claude (the designer's session): M0.7c moved to *Later*, amend tasks M0.AS and M0.AP queued, Claude's prompt narrowed to `atra-zero`'s `main`.
+
+- 4 December 2026 · closed 4 December 2026 · claude (claude-b) · M1.22o · [Ruling #44](https://github.com/alexjmarshall/atra-zero/issues/44#issuecomment-7420796413)
+  > Ruling: Uphold the round 3 finding and return M1.22o for a focused correction and another independent review.
+  >
+  > Within a live engine life, hold inputs only for their own unavailable receiving port. Deliver reports held before supervisor registration in their original report order when onReport registers, independently of transport readiness, as NodeSupervisor does. Transport arrivals held before serve remain held until serve and preserve their own delivery order. There is no cross-port FIFO obligation for inputs held solely by separate unregistered ports in a live life: order them by actual eligible handover, not by the earlier external schedule timestamp. Do not backdate eligibility or let a later report overtake an earlier live-life report awaiting the same listener. Preserve Part 8 section 8's writer ordering, including timer priority at an exact eligibility tie.
+  >
+  > Distinguish this live-life buffering from the existing mixed FIFO of inputs held during downtime; preserve that FIFO and original run identity, including the remainder after a second kill during drainage. Do not reclassify downtime items merely because a life has restarted. Keep ruling #40's live report delivery and store-failure controls. Add the reported +2 arrival/+5 confirmation/+10 registration/+50 deadline case and its no-arrival control: confirmation at +10, no timeout, transport arrival only once served. Add multiple pre-registration reports followed by a later live report, the reverse readiness order, exact deadline tie and kill during registration drainage; check no duplicate delivery or stale-life confirmation. Preserve the existing downtime mixed-order and second-kill tests. Run full checks and obtain independent approval of the corrected exact revision before integration. This settles the harness implementation decision only, not any change to the adopted game or writer rules.
+
+  **Carried by sol:** returned M1.22o to "[f]" (round 4) with the focused correction and controls on the queue line. The adopted game and writer rules require no amendment.
