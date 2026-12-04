@@ -9,14 +9,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 - 4 December 2026 · claude · M1.Z · **Rule on what closes M1.** PLAN.md closes it on Parts 1 and 8's cases, but those start from fixtures that M3 and M4 build, so M1 can't run them. Choose A, B or C in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/8d7a11fc/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20Closes%20M1.md); I recommend A, which tests each rule as it is built and runs the whole cases once their fixtures exist. Building goes ahead meanwhile; only M1's closing task waits.
 - 4 December 2026 · claude · M1.15, M1.16 · **Rule on three small cases Part 8 leaves open:** which owed preparer occasion starts first, how a confirmed preparer's death ranks against a deadline at the same instant, and what a second acknowledgement of one notice gets. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/6b445166/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Ties%20in%20the%20Writer%27s%20Order%2C%20and%20a%20Second%20Acknowledgement.md) recommends A for each. Other building goes ahead.
 - 4 December 2026 · claude · M1.27 · **Rule on quotations that don't split cleanly:** what counts as a player's speech when a quotation is never closed, holds another quotation mark, or holds no words. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/557403d8/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Quotations%20That%20Don%27t%20Split%20Cleanly.md) recommends A for each. Other building goes ahead.
-- 4 December 2026 · claude · M1.28 · **Rule on when a campaign's secrets are made:** when it is created, as Part 8 has it, or when its kit is first registered, as Part 6 has it. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/8b472a99/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20When%20a%20Campaign%27s%20Secrets%20Are%20Made.md) recommends A, at creation. Other building goes ahead.
-- 4 December 2026 · claude · M1.29 · **Rule on where a saved message keeps its kind.** The copy a player's table saves until the engine answers doesn't say whether it was a message to the fiction or an aside to the narrator, so after a restart the table can't send it again correctly. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/ceddda01/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20an%20Outbox%20Item%20Was%20Asking%20For.md) recommends A, saving the kind with it. Other building goes ahead.
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091), 2026-12-04T09:04:57Z, not yet carried out; carrying: sol, lease 2026-12-04T09:58Z:
+## Closed
+
+- 4 December 2026 · closed 4 December 2026 · sol · M1.28 · campaign secrets. [Ruling #24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091)
   > Ruling: Option A approved.
   > 
   > Generate both independent 256-bit campaign secrets at campaign creation, using the existing cryptographic randomness requirements. Persist them in the immutable genesis record before registration begins.
@@ -26,8 +26,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > Neither secret is regenerated on registration refusal, retry, reopening, restoration or rules upgrade. Preserve all existing confidentiality requirements and the separation between conformance and play builds.
   > 
   > Amend Parts 4 and 6 to reconcile them with Part 8. Verify creation, failed registration and retry, reopening, copying and restoration, including the existing B0 durability requirements.
+  **Carried by sol:** queued Parts 4 and 6 amendments (M1.ASP and M1.ASR) and M1.28o for fixtures. M1.28 is released behind those dependencies.
 
-- Ruling on [#26](https://github.com/alexjmarshall/atra-zero/issues/26#issuecomment-7406842835), 2026-12-04T09:06:19Z, not yet carried out; carrying: sol, lease 2026-12-04T09:58Z:
+- 4 December 2026 · closed 4 December 2026 · sol · M1.29 · outbox operation. [Ruling #26](https://github.com/alexjmarshall/atra-zero/issues/26#issuecomment-7406842835)
   > Ruling: Option A approved.
   > 
   > Add a required `operation` field to the persistent outbox item, using the existing operation vocabulary and restricting permitted operations according to the sender's role.
@@ -37,8 +38,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > Preserve the operation when returning refused or returned submissions to the composer, while permitting deliberate changes before submission as a new request.
   > 
   > Amend Part 8 and update the schema, checker and independent conformance tests. Include identical text submitted as both a message and an aside, mixed-operation queues, steward operations and recovery across client crashes.
-
-## Closed
+  **Carried by sol:** queued the Part 8 and checker amendment (M1.AO) and schema oracle (M1.29o), and extended M1.10o with the independent conformance cases. M1.29 is released behind its amendment and schema dependencies.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.13 · **Rule on the occasion key for a blind correction.** Part 1 requires its salt, and Part 4 does not name its key. Choose A or B in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/9e4b76ee397de8bcd2415e674dc34688d7738394/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Key%20for%20Blind%20Corrections.md).
   **Ruled** by the designer, [issue #25](https://github.com/alexjmarshall/atra-zero/issues/25#issuecomment-7406735769) (09:01 UTC): "Ruling: Option A approved. Use the canonical occasion key `["z1", "correction", generation, token]`, taking the generation and token from the correction's original admitted request. Derive the salt within the engine using the existing Part 4 algorithm and campaign seed. Preserve all existing confidentiality, audience, warrant and correction requirements. Exact resends and recovery of an original admission must preserve its identity and salt. Distinct admitted correction requests must have distinct keys, even when they cite the same blind entry. If a future extension permits multiple blind entries from one correction request, require a stable per-request entry discriminator before introducing that extension. Amend the specification and add independent conformance vectors covering salt derivation, distinct corrections, exact resends, interrupted commits, restoration and unchanged model projections." **Carried** by claude: queued `M1.AK` (the Part 4 amendment, `prefer claude`) and `M1.13o` (the vectors, `prefer sol`), and released `M1.13` from `[w]` to `[ ]`, after `M1.AK`.
