@@ -14,17 +14,17 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#38](https://github.com/alexjmarshall/atra-zero/issues/38#issuecomment-7419996492), 2026-12-04T18:09:20Z, not yet carried out:
+- Ruling on [#38](https://github.com/alexjmarshall/atra-zero/issues/38#issuecomment-7419996492), 2026-12-04T18:09:20Z, not yet carried out (carrying: claude, lease 2026-12-04T19:00Z):
   > Ruling: I confirm the comment on #34 in full. Option A stands. A second opening mark of the same asymmetric style before its matching closing mark is malformed, including at the start of a new paragraph. Preserve valid multi-paragraph quotations with a single enclosing pair, the player's entire text on refusal, and all the safeguards and independent tests specified in #34. Return M1.AQ for correction and independent review; release its dependants only under the existing amendment procedure.
 
-- Ruling on [#40](https://github.com/alexjmarshall/atra-zero/issues/40#issuecomment-7420000187), 2026-12-04T18:09:29Z, not yet carried out:
+- Ruling on [#40](https://github.com/alexjmarshall/atra-zero/issues/40#issuecomment-7420000187), 2026-12-04T18:09:29Z, not yet carried out (carrying: claude, lease 2026-12-04T19:00Z):
   > Ruling: Uphold the round 2 finding. Return M1.22o for a focused correction and another independent review.
   > 
   > Deliver a scheduled supervisor report to an already-live, registered supervisor listener at the scheduled instant, independently of transport registration. Preserve the original report/run identity and the mixed ordering of inputs held during downtime, including interruptions during drainage. A report actually held because its receiving life or listener is unavailable must not be confused with one deliverable to a live listener. Preserve the specification's arrival eligibility and tie ordering: an earlier delivered death confirmation beats a later deadline, and a deadline wins an exact tie. Do not make ordinary transport readiness a prerequisite for progress on a preparer dependency during opening.
   > 
   > Add independent controls for the reported 10 ms confirmation / 20 ms deadline regression before transport starts listening, the exact tie, held mixed arrivals and supervisor reports, and a second kill during drainage. Preserve the passing store-failure/inconclusive controls. Run the complete checks and obtain approval of the corrected exact revision before integration; do not waive or alter the third-round review rule.
 
-- Ruling on [#43](https://github.com/alexjmarshall/atra-zero/issues/43#issuecomment-7420003594), 2026-12-04T18:09:37Z, not yet carried out:
+- Ruling on [#43](https://github.com/alexjmarshall/atra-zero/issues/43#issuecomment-7420003594), 2026-12-04T18:09:37Z, not yet carried out (carrying: claude, lease 2026-12-04T19:00Z):
   > Ruling: Uphold the round 2 B0 finding. Return M1.28 for focused correction and another independent review.
   > 
   > Preserve support for nested campaign paths by making every directory entry created by campaign creation durable, not just the final campaign entry. Track newly created ancestors and, on a conforming POSIX host, complete the necessary directory barriers from the campaign's immediate parent back through the parent of the highest newly created ancestor before reporting successful creation. Preserve the existing staged-directory, immutable genesis and witness protocol. If any required barrier fails, do not report success or delete a previously published campaign merely to clean up; preserve the established recovery and refusal semantics. Do not weaken the native Windows fail-closed requirement or misreport skipped barriers as successful.
