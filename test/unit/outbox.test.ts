@@ -36,7 +36,7 @@ class Device implements OutboxStorage {
   failAt: { write: number; saved: boolean } | null = null;
 
   async load() {
-    return { last: this.last, items: [...this.kept.values()] };
+    return { last: this.last, items: [...this.kept.values()].map((item) => structuredClone(item)) };
   }
 
   async write(change: OutboxChange): Promise<void> {
@@ -45,7 +45,7 @@ class Device implements OutboxStorage {
     if (!fails || this.failAt!.saved) {
       this.last = change.last;
       for (const seq of change.remove) this.kept.delete(seq);
-      for (const item of change.put) this.kept.set(item.seq, item);
+      for (const item of change.put) this.kept.set(item.seq, structuredClone(item));
     }
     if (fails) throw new Error('killed');
     const items = [...this.kept.values()].sort((a, b) => a.seq - b.seq);
@@ -357,6 +357,63 @@ test('steward operations are permitted for steward only, and table operations fo
     write: async () => undefined,
   };
   await rejects(open(missingOp, new Engine(), 1, table), /requires an operation/);
+});
+
+test('mutating exposed items cannot alter the persisted item or either send attempt across a lost delivery and reopen', async () => {
+  const device = new Device();
+  const engine = new Engine();
+  const attempts: SentRecord[] = [];
+  let dropFirstSend = true;
+  const link: OutboxLink = {
+    ask: async (item) => {
+      const answer = await engine.ask(item);
+      Object.assign(item, { operation: 'aside' });
+      return answer;
+    },
+    send: async (item) => {
+      attempts.push(structuredClone({ operation: item.operation, payload: item.payload, generation: item.generation, token: item.token }));
+      if (dropFirstSend) {
+        dropFirstSend = false;
+        Object.assign(item, { operation: 'aside' });
+        throw new Error('lost before admission');
+      }
+      return engine.send(item);
+    },
+  };
+  const outbox = await open(device, link);
+  const submitted = await outbox.submit('message', pay);
+  const originalToken = submitted.token;
+
+  // Attempt to mutate both the submit() return value and the items getter snapshot.
+  Object.assign(submitted, { operation: 'aside', generation: 99, token: '00000000000000000000000000000000' });
+  (submitted.payload as { text: string }).text = 'mutated return payload';
+  (submitted.sender as { player?: string }).player = 'other';
+
+  const exposed = outbox.items[0]!;
+  Object.assign(exposed, { operation: 'aside', generation: 77, token: 'ffffffffffffffffffffffffffffffff' });
+  (exposed.payload as { text: string }).text = 'mutated items payload';
+
+  // First send attempt goes missing before admission.
+  strictEqual(await outbox.send(), 'lost');
+  strictEqual(attempts.length, 1);
+  strictEqual(engine.written.length, 0);
+
+  // Reopen from durable storage and resend: both attempts must match the persisted item.
+  const reopened = await open(device, link);
+  strictEqual(await reopened.send(), 'idle');
+  strictEqual(attempts.length, 2);
+
+  const persisted = device.kept.get(1)!;
+  const expected: SentRecord = {
+    operation: persisted.operation,
+    payload: persisted.payload,
+    generation: persisted.generation,
+    token: persisted.token,
+  };
+  deepStrictEqual(expected, { operation: 'message', payload: pay, generation: 1, token: originalToken });
+  deepStrictEqual(attempts[0], expected, 'first send attempt matches persisted item');
+  deepStrictEqual(attempts[1], expected, 'resend after reopen matches persisted item');
+  deepStrictEqual(engine.written, [expected]);
 });
 
 test('a failed write leaves the outbox to be opened again; only tables and the steward keep one', async () => {

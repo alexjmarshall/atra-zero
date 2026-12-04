@@ -125,7 +125,7 @@ export class Outbox {
     readonly link: OutboxLink;
     readonly randomness: Randomness;
   }): Promise<Outbox> {
-    const sender = checkSender(of.sender);
+    const sender = deepFreeze(cloneSender(checkSender(of.sender)));
     if (sender.party !== 'relay' && sender.party !== 'steward') throw new RangeError(`a ${sender.party} keeps no outbox`);
     checkGeneration(of.generation);
     const { last, items } = await of.storage.load();
@@ -133,14 +133,14 @@ export class Outbox {
       if (!sameSender(item.sender, sender)) throw new Error("the storage holds another sender's outbox");
       checkOperation(sender, item.operation);
     }
-    const ordered = [...items].sort((a, b) => a.seq - b.seq);
+    const ordered = Object.freeze(items.map((item) => deepFreeze(cloneItem(item))).sort((a, b) => a.seq - b.seq));
     const generation = Math.max(of.generation, ...ordered.map((i) => i.generation));
     return new Outbox(sender, generation, of.storage, of.link, of.randomness, last, ordered);
   }
 
   /** Every item kept, in the sender's order. */
   get items(): readonly OutboxItem[] {
-    return this.#items;
+    return this.#items.map(cloneItem);
   }
 
   /**
@@ -150,8 +150,7 @@ export class Outbox {
   async submit(operation: OutboxOperation, payload: JsonObject, replaces?: number): Promise<OutboxItem> {
     const validOperation = checkOperation(this.#sender, operation);
     // Copied now, so that nothing the composer does later reaches it.
-    const composed = readJson(canonicalJson(payload));
-    if (typeof composed !== 'object' || composed === null || Array.isArray(composed)) throw new RangeError('a payload is an object');
+    const composed = cloneJsonObject(payload, 'a payload');
     const put = await this.#write(() => {
       if (replaces !== undefined && !['refused', 'returned'].includes(this.#item(replaces).state)) {
         throw new RangeError(`item ${replaces} is neither refused nor returned`);
@@ -162,7 +161,7 @@ export class Outbox {
         seq: this.#last + 1,
         token: toHex(this.#randomness.bytes(TOKEN_BYTES)),
         operation: validOperation,
-        payload: composed as JsonObject,
+        payload: composed,
         state: 'queued',
       };
       return { put: [item], remove: replaces === undefined ? [] : [replaces] };
@@ -178,7 +177,7 @@ export class Outbox {
     }
     return {
       operation: item.operation,
-      payload: readJson(canonicalJson(item.payload)) as JsonObject,
+      payload: cloneJsonObject(item.payload, 'a payload'),
     };
   }
 
@@ -215,7 +214,7 @@ export class Outbox {
         const item = this.#next();
         if (item === undefined) return 'idle';
         const generation = this.#generation;
-        let answer = await reach(this.#link.ask(item));
+        let answer = await reach(this.#link.ask(cloneItem(item)));
         if (generation !== this.#generation) continue; // a restore came meanwhile: ask again
         const earlier = item.generation < generation;
         const unheld = answer !== 'lost' && (answer.kind === 'token' ? answer.state === 'unknown' : answer.kind === 'status' && answer.status === 'generation-changed');
@@ -224,7 +223,7 @@ export class Outbox {
           continue;
         }
         if (answer !== 'lost' && answer.kind === 'token' && answer.state === 'unknown') {
-          answer = await reach(this.#link.send(item));
+          answer = await reach(this.#link.send(cloneItem(item)));
         }
         if (answer === 'lost') return 'lost';
         if (answer.kind === 'status') return answer.status;
@@ -266,26 +265,27 @@ export class Outbox {
       if (this.#failed) throw new Error('a write failed: open the outbox again');
       const { put, remove } = plan();
       if (put.length + remove.length === 0) return put;
-      const changed = new Map(put.map((i) => [i.seq, i]));
+      const normalizedPut = put.map((i) => deepFreeze(cloneItem(i)));
+      const changed = new Map(normalizedPut.map((i) => [i.seq, i]));
       const kept = this.#items.filter((i) => !changed.has(i.seq) && !remove.includes(i.seq));
-      let items = [...kept, ...put].sort((a, b) => a.seq - b.seq);
+      let items = [...kept, ...normalizedPut].sort((a, b) => a.seq - b.seq);
       // The item now first in line becomes pending, in the same write.
       const first = items.find((i) => !isFinal(i));
       if (first?.state === 'queued') {
-        const pending: OutboxItem = { ...first, state: 'pending' };
+        const pending: OutboxItem = deepFreeze(cloneItem({ ...first, state: 'pending' }));
         changed.set(pending.seq, pending);
         items = items.map((i) => (i === first ? pending : i));
       }
       const last = Math.max(this.#last, ...changed.keys());
       try {
-        await this.#storage.write({ last, put: [...changed.values()], remove });
+        await this.#storage.write({ last, put: [...changed.values()].map(cloneItem), remove: [...remove] });
       } catch (error) {
         this.#failed = true; // whether it was saved isn't known
         throw error;
       }
       this.#last = last;
-      this.#items = items;
-      return put.map((i) => changed.get(i.seq)!);
+      this.#items = Object.freeze(items);
+      return normalizedPut.map((i) => cloneItem(changed.get(i.seq)!));
     });
     this.#writes = done.catch(() => undefined);
     return done;
@@ -320,10 +320,46 @@ async function reach(call: Promise<LinkAnswer>): Promise<LinkAnswer | 'lost'> {
 
 /** The state a receipt gives its item; anything else is refused, and the item keeps waiting. */
 function settled(item: OutboxItem, receipt: JsonObject): Pick<OutboxItem, 'state' | 'receipt'> {
-  if (receipt.kind !== 'receipt' || receipt.token !== item.token || receipt.generation !== item.generation) {
+  const copy = cloneJsonObject(receipt, 'a receipt');
+  if (copy.kind !== 'receipt' || copy.token !== item.token || copy.generation !== item.generation) {
     throw new Error(`the answer to item ${item.seq} is not its receipt`);
   }
-  if (receipt.answer === 'wrote' || receipt.answer === 'operational') return { state: 'taken', receipt };
-  if (receipt.answer === 'refused') return { state: 'refused', receipt };
-  throw new Error(`no outbox item is answered "${String(receipt.answer)}"`);
+  if (copy.answer === 'wrote' || copy.answer === 'operational') return { state: 'taken', receipt: copy };
+  if (copy.answer === 'refused') return { state: 'refused', receipt: copy };
+  throw new Error(`no outbox item is answered "${String(copy.answer)}"`);
+}
+
+function cloneSender(sender: Sender): Sender {
+  return sender.party === 'relay'
+    ? { party: sender.party, campaign: sender.campaign, player: sender.player! }
+    : { party: sender.party, campaign: sender.campaign };
+}
+
+function cloneJsonObject(value: JsonObject, label: string): JsonObject {
+  const copy = readJson(canonicalJson(value));
+  if (typeof copy !== 'object' || copy === null || Array.isArray(copy)) throw new RangeError(`${label} is an object`);
+  return copy as JsonObject;
+}
+
+function cloneItem(item: OutboxItem): OutboxItem {
+  return {
+    sender: cloneSender(item.sender),
+    generation: item.generation,
+    seq: item.seq,
+    token: item.token,
+    operation: item.operation,
+    payload: cloneJsonObject(item.payload, 'a payload'),
+    state: item.state,
+    ...(item.receipt === undefined ? {} : { receipt: cloneJsonObject(item.receipt, 'a receipt') }),
+  };
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as Record<string, unknown>)) {
+      deepFreeze(child);
+    }
+  }
+  return value;
 }
