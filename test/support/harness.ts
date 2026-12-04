@@ -69,10 +69,11 @@ export interface Boundary {
 }
 
 /**
- * What happens at a boundary. `write failed` is for a commit in the store, and `lost` for
- * a message sent. `present` says whether the commits in the store reach durable media.
+ * What happens at a boundary. `write failed` is for a commit in the store, `lost` for
+ * a message sent, and `party killed` for killing a scripted party without killing the engine.
+ * `present` says whether the commits in the store reach durable media.
  */
-export type Verdict = 'go' | 'write failed' | 'lost' | { readonly killed: true; readonly present: boolean };
+export type Verdict = 'go' | 'write failed' | 'lost' | 'party killed' | { readonly killed: true; readonly present: boolean };
 
 export interface Fault {
   readonly boundary: Boundary;
@@ -101,6 +102,23 @@ export interface Ports {
   readonly randomness: Randomness;
 }
 
+/** The harness's own state at a checkpoint (Part 8, section 13). */
+export interface HarnessSnapshot {
+  readonly schedule: Schedule;
+  readonly elapsed: number;
+  readonly stepped: number;
+  readonly input: number;
+  readonly commits: number;
+  readonly lastDue: number;
+  readonly boundaries: number;
+  readonly lives: number;
+  readonly randomCalls: readonly number[];
+  readonly faults: readonly Fault[];
+  readonly events: readonly Observed[];
+  readonly alive: boolean;
+  readonly wakeAt: number | null;
+}
+
 /** One engine process: what it has registered, and what the store hasn't yet reported to it. */
 interface Life {
   readonly number: number;
@@ -124,6 +142,8 @@ export class Harness {
   readonly #faults: Fault[] = [];
   readonly #transport = new FakeTransport();
   readonly #randomness: Randomness;
+  readonly #randomCalls: number[] = [];
+  readonly #listeners = new Set<(event: Observed) => void>();
   #life: Life | null = null;
   /** The living engine's handler, once it listens. */
   #listening: TransportHandler | null = null;
@@ -136,6 +156,7 @@ export class Harness {
   #stepped = 0;
   #input = 0;
   #lastDue = 0;
+  #restoredWakeAt: number | null = null;
   #failure: { readonly error: unknown } | null = null;
 
   constructor(of: {
@@ -146,6 +167,8 @@ export class Harness {
     readonly engine: (ports: Ports) => void | Promise<void>;
     /** Asked at each boundary where the schedule has no fault. */
     readonly decide?: (boundary: Boundary) => Verdict;
+    /** Restores the harness from a captured checkpoint. */
+    readonly from?: HarnessSnapshot;
   }) {
     this.#schedule = JSON.parse(canonicalJson(of.schedule)) as Schedule; // what runs is what is recorded
     const { inputs, ties, latency, until } = this.#schedule;
@@ -156,6 +179,23 @@ export class Harness {
     this.#engine = of.engine;
     this.#decide = of.decide ?? (() => 'go');
     this.#randomness = new SeededRandomness(BigInt(this.#schedule.seed));
+    if (of.from !== undefined) {
+      const snap = structuredClone(of.from);
+      this.#elapsed = snap.elapsed;
+      this.#stepped = snap.stepped;
+      this.#input = snap.input;
+      this.#commits = snap.commits;
+      this.#lastDue = snap.lastDue;
+      this.#boundaries = snap.boundaries;
+      this.#lives = snap.lives;
+      this.#restoredWakeAt = snap.wakeAt;
+      this.#faults.push(...snap.faults);
+      this.events.push(...snap.events);
+      for (const n of snap.randomCalls) {
+        this.#randomness.bytes(n);
+        this.#randomCalls.push(n);
+      }
+    }
     // One handler for every engine, so what the transport holds outlives the one it was sent to.
     this.#transport.serve({
       connected: (sender) => {
@@ -197,6 +237,67 @@ export class Harness {
     await this.#settle();
   }
 
+  /** Resumes the same engine life from a restored checkpoint without incrementing the life counter. */
+  async resumeFromCheckpoint(): Promise<void> {
+    if (this.#life !== null) throw new Error('an engine is running');
+    if (this.#lives < 1) throw new Error('checkpoint has no started engine life');
+    const life: Life = { number: this.#lives, alive: true, wakeAt: this.#restoredWakeAt, wake: () => undefined, report: () => undefined, writes: [] };
+    this.#restoredWakeAt = null;
+    this.#life = life;
+    this.#watch(life, (async () => this.#engine(this.#ports(life)))());
+    await this.#settle();
+  }
+
+  /** Restarts a killed engine after optional operational downtime and clock step (Part 8, section 13). */
+  async restart(of: { readonly downMs?: number; readonly stepMs?: number } = {}): Promise<void> {
+    if (this.#life !== null) throw new Error('an engine is running');
+    const downMs = of.downMs ?? 0;
+    const stepMs = of.stepMs ?? 0;
+    if (!Number.isSafeInteger(downMs) || downMs < 0) throw new RangeError(`invalid downtime: ${downMs}`);
+    if (!Number.isSafeInteger(stepMs)) throw new RangeError(`invalid clock step: ${stepMs}`);
+    this.#elapsed += downMs;
+    this.#stepped += stepMs;
+    await this.start();
+  }
+
+  /** Advances one scheduled event and settles; returns false when no step remains or the engine is dead. */
+  async step(): Promise<boolean> {
+    if (this.#life === null) return false;
+    const moved = await this.#step();
+    if (moved) await this.#settle();
+    return moved;
+  }
+
+  /** Captures the harness's state for a checkpoint (Part 8, section 13). */
+  snapshot(): HarnessSnapshot {
+    return structuredClone({
+      schedule: this.#schedule,
+      elapsed: this.#elapsed,
+      stepped: this.#stepped,
+      input: this.#input,
+      commits: this.#commits,
+      lastDue: this.#lastDue,
+      boundaries: this.#boundaries,
+      lives: this.#lives,
+      randomCalls: this.#randomCalls,
+      faults: this.#faults,
+      events: this.events,
+      alive: this.#life !== null,
+      wakeAt: this.#life?.wakeAt ?? null,
+    });
+  }
+
+  /** Subscribes to observed events as they are recorded. Returns an unsubscribe function. */
+  onObserved(listener: (event: Observed) => void): () => void {
+    this.#listeners.add(listener);
+    return () => void this.#listeners.delete(listener);
+  }
+
+  /** Notifies the listening engine that a party connected or reconnected. */
+  connect(sender: Sender): void {
+    this.#transport.connect(sender);
+  }
+
   /** Starts an engine if none runs, and plays the schedule until it ends or the engine is killed. */
   async run(): Promise<void> {
     if (this.#life === null) await this.start();
@@ -217,6 +318,7 @@ export class Harness {
     const verdict = fault?.verdict ?? this.#decide(boundary);
     if (verdict === 'write failed' && boundary.moment !== 'in the store') this.#refuse(`no write to fail at boundary ${boundary.ordinal}`);
     if (verdict === 'lost' && boundary.moment !== 'sent' && boundary.class !== 'party') this.#refuse(`no message to lose at boundary ${boundary.ordinal}`);
+    if (verdict === 'party killed' && boundary.class !== 'party') this.#refuse(`no party to kill at boundary ${boundary.ordinal}`);
     if (verdict !== 'go') this.#faults.push({ boundary, verdict });
     if (typeof verdict === 'object') this.#kill(verdict.present);
     return verdict;
@@ -230,7 +332,9 @@ export class Harness {
   }
 
   #observe(what: Observed extends infer O ? (O extends Observed ? Omit<O, 'at' | 'engine'> : never) : never): void {
-    this.events.push({ at: this.now, engine: this.#lives, ...what } as Observed);
+    const event = { at: this.now, engine: this.#lives, ...what } as Observed;
+    this.events.push(event);
+    for (const listener of this.#listeners) listener(event);
   }
 
   #kill(present: boolean): void {
@@ -309,7 +413,13 @@ export class Harness {
     const living = <T>(work: () => Promise<T>): Promise<T> => (life.alive ? work().then((value) => (life.alive ? value : never<T>())) : never<T>());
     const store = this.#store;
     return {
-      randomness: { bytes: (n) => (life.alive ? this.#randomness.bytes(n) : new Uint8Array(n)) },
+      randomness: {
+        bytes: (n) => {
+          if (!life.alive) return new Uint8Array(n);
+          this.#randomCalls.push(n);
+          return this.#randomness.bytes(n);
+        },
+      },
       store: {
         genesis: () => living(() => store.genesis()),
         head: () => living(() => store.head()),
