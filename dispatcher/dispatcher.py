@@ -303,8 +303,8 @@ def wrote(ids: set, r: Runner) -> bool:
 
 # ================================================================ eligibility (RUN.md, step 3)
 
-# Work ranks per model. Review and consolidation rank together, as RUN.md has it. Sol builds
-# only tasks preferred for Sol: by construction, ones that write no engine source.
+# Work ranks per model. Review and consolidation rank together, as RUN.md has it. Sol is never
+# woken to build: a preference isn't proof that a task writes no engine source.
 RANKS = {
     "claude": {"plan": 0, "ruling": 0, "merge": 1, "findings": 2, "amend": 3, "build": 4, "close": 5,
                "review": 6, "consolidate": 6, "process": 7, "oracle": 8, "reassign": 9},
@@ -401,8 +401,8 @@ def candidates(cfg: dict, snap: Snapshot, rs: list, now: dt.datetime) -> dict:
             work, reason, key = None, "", f"{r.name}:{t.id}"
             if t.state in (" ", "~"):
                 if t.kind == "build":
-                    if r.model == "sol" and t.prefer != "sol":
-                        continue
+                    if r.model == "sol":
+                        continue  # Sol's independence from engine code is structural (RUN.md); never woken to build
                     work = "build"
                 elif t.kind == "amend":
                     if r.model != "claude":
@@ -463,9 +463,11 @@ def candidates(cfg: dict, snap: Snapshot, rs: list, now: dt.datetime) -> dict:
     for t in tasks:
         if not (t.is_milestone_review and t.state == "r" and t.reviewer) or t.live_claim(now):
             continue
+        if t.word("rev") is None or any(by_id.get(a) is None or by_id[a].state != "x" for a in t.after):
+            continue  # the round hasn't opened: its reviewer hasn't had the chance yet
         last = latest_run_of(snap, t.reviewer)
         stopped = snap.has(f"STOP-{t.reviewer}")
-        absent = last is None or now - last > dt.timedelta(hours=cfg["reviewer_absent_hours"])
+        absent = last is not None and now - last > dt.timedelta(hours=cfg["reviewer_absent_hours"])
         if not (stopped or absent):
             continue
         why = "is stopped" if stopped else f"has logged no run in {cfg['reviewer_absent_hours']}h"
@@ -538,86 +540,163 @@ def pid_alive(pid: int) -> bool:
         return True
 
 
-def kill_tree(pid: int) -> None:
-    if not pid:
-        return
+def descendants(pid: int) -> set:
+    """Every process below `pid` now (Windows; elsewhere the process group does this job)."""
+    if not IS_WINDOWS or not pid:
+        return set()
+    ps = ("Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    children: dict = {}
+    for row in out.split("\n"):
+        parts = row.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            children.setdefault(int(parts[1]), []).append(int(parts[0]))
+    found, todo = set(), [pid]
+    while todo:
+        for c in children.get(todo.pop(), []):
+            if c not in found:
+                found.add(c)
+                todo.append(c)
+    return found
+
+
+def group_alive(pgid: int) -> bool:
+    """Whether any process of the run's process group is still alive (POSIX)."""
+    if IS_WINDOWS or not pgid:
+        return False
+    try:
+        os.killpg(pgid, 0)
+    except OSError:
+        return False
+    try:  # only zombies left counts as gone
+        out = subprocess.run(["ps", "-o", "stat=", "-g", str(pgid)], capture_output=True, text=True).stdout
+        states = [s for s in out.split() if s]
+        return any(not s.startswith("Z") for s in states) if states else True
+    except OSError:
+        return True
+
+
+def kill_tree(pid: int, known: set = frozenset()) -> None:
+    """Stop `pid`, its process group (POSIX) or tree (Windows), and every process recorded below it."""
     if IS_WINDOWS:
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        for p in [pid, *known]:
+            if p:
+                subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True)
         return
     try:
-        os.killpg(os.getpgid(pid), signal.SIGKILL)
+        os.killpg(pid, signal.SIGKILL)
     except OSError:
+        pass
+    for p in known:
         try:
-            os.kill(pid, signal.SIGKILL)
+            os.kill(p, signal.SIGKILL)
         except OSError:
             pass
+
+
+def execution_alive(pid: int, known: set) -> bool:
+    if IS_WINDOWS:
+        return any(pid_alive(p) for p in [pid, *known])
+    return group_alive(pid) or any(pid_alive(p) for p in known)
+
+
+class OsLock:
+    """An operating-system lock on a file: held while the holder's process lives, released by the
+    system when it dies, so there is never a stale lock to judge or reclaim."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.f = None
+
+    def acquire(self, wait_seconds: float = 0) -> bool:
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            f = open(self.path, "a+")
+            try:
+                if IS_WINDOWS:
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.f = f
+                return True
+            except OSError:
+                f.close()
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(0.2)
+
+    def release(self) -> None:
+        if self.f:
+            try:
+                if IS_WINDOWS:
+                    import msvcrt
+                    self.f.seek(0)
+                    msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.f.close()
+                self.f = None
+
+    def held_elsewhere(self) -> bool:
+        if self.acquire(0):
+            self.release()
+            return False
+        return True
 
 
 def lock_path(cfg: dict, runner: str) -> Path:
     return sp(cfg, "locks", f"{runner}.lock")
 
 
-def try_create_lock(path: Path, data: dict) -> bool:
-    """Atomic: exactly one creator wins."""
+def launching_path(cfg: dict, runner: str) -> Path:
+    return sp(cfg, "locks", f"{runner}.launching")
+
+
+def quarantine_path(cfg: dict, runner: str) -> Path:
+    return sp(cfg, "locks", f"{runner}.QUARANTINED")
+
+
+def create_exclusive(path: Path, data: dict) -> bool:
+    """Atomic and never empty: the content is written to a private file first, then linked into
+    place; linking fails if the name already exists."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
     try:
-        fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.link(tmp, path)
+        return True
     except FileExistsError:
         return False
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f)
-    return True
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
-def release_lock(path: Path, token: str) -> None:
-    """Ownership-aware: only the holder of `token` removes the lock."""
-    data = read_json(path, None)
-    if data and data.get("token") == token:
-        path.unlink(missing_ok=True)
-
-
-def update_lock(path: Path, token: str, **fields) -> bool:
-    data = read_json(path, None)
-    if not data or data.get("token") != token:
-        return False
-    data.update(fields)
-    write_json(path, data)
-    return True
-
-
-def runner_busy(cfg: dict, runner: str) -> bool:
-    """A run of this runner is starting or going. Clears a lock whose run is gone; an overdue
-    run's whole process tree is stopped first and confirmed gone, never just forgotten."""
-    path = lock_path(cfg, runner)
-    data = read_json(path, None)
+def runner_busy(cfg: dict, runner: str, recover: bool = True) -> bool:
+    """A run of this runner is quarantined, going (it holds the runner's OS lock) or launching (its
+    marker is younger than the launch grace). With recover=False (dry runs) nothing is removed."""
+    if quarantine_path(cfg, runner).exists():
+        return True
+    if OsLock(lock_path(cfg, runner)).held_elsewhere():
+        return True
+    marker = launching_path(cfg, runner)
+    data = read_json(marker, None)
     if data is None:
-        return path.exists()  # mid-write: busy
+        return marker.exists()
     age = (now_utc() - dt.datetime.fromisoformat(data["created"])).total_seconds()
-    pids = [int(p) for p in (data.get("pid"), data.get("child")) if p]
-    if not pids:
-        if age < cfg["launch_grace_seconds"]:
-            return True  # just launched; the run hasn't recorded itself yet
-        path.unlink(missing_ok=True)  # the launch never started a run
-        return False
-    alive = [p for p in pids if pid_alive(p)]
-    if not alive:
-        path.unlink(missing_ok=True)
-        return False
-    if age > run_timeout_seconds(cfg) + 300:
-        for p in alive:
-            kill_tree(p)
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and any(pid_alive(p) for p in alive):
-            time.sleep(0.2)
-        if any(pid_alive(p) for p in alive):
-            return True  # still alive: keep the lock
-        path.unlink(missing_ok=True)
-        return False
-    return True
+    if age < cfg["launch_grace_seconds"]:
+        return True
+    if recover:
+        marker.unlink(missing_ok=True)  # a launch that never became a run
+    return False
 
 
 # ================================================================ planning a tick
 
-def plan(cfg: dict, snap: Snapshot, now: dt.datetime) -> tuple:
+def plan(cfg: dict, snap: Snapshot, now: dt.datetime, observe: bool = False) -> tuple:
     notes: list = []
     if snap.has("STOP"):
         return [], ["STOP exists on ops: nobody is woken"]
@@ -629,7 +708,10 @@ def plan(cfg: dict, snap: Snapshot, now: dt.datetime) -> tuple:
             notes.append(f"{r.name}: paused in dispatcher.json")
         elif snap.has(f"STOP-{r.model}") or snap.has(f"STOP-{r.name}"):
             notes.append(f"{r.name}: STOP file on ops")
-        elif runner_busy(cfg, r.name):
+        elif quarantine_path(cfg, r.name).exists():
+            notes.append(f"{r.name}: QUARANTINED: a run couldn't be confirmed stopped; check its processes, "
+                         f"then delete {quarantine_path(cfg, r.name)}")
+        elif runner_busy(cfg, r.name, recover=not observe):
             notes.append(f"{r.name}: running")
         else:
             free.append(r)
@@ -696,9 +778,10 @@ def standing_prompt(snap: Snapshot, r: Runner) -> str:
     return "\n".join(l[2:] if l.startswith("> ") else "" for l in text.splitlines() if l.startswith(">")).strip()
 
 
-def wake_text(c: Candidate) -> str:
+def wake_text(c: Candidate, token: str = "") -> str:
     who = (f"Your runner name is `{c.runner.name}`: add the trailer `Runner: {c.runner.name}` to every commit "
-           f"and `runner: {c.runner.name}` to your run log.\n")
+           f"and `runner: {c.runner.name}` to your run log.\n"
+           + (f"This run's dispatch id is `{token}`: put `dispatch: {token}` in your run log.\n" if token else ""))
     if c.work == "ruling":
         return who + ("The dispatcher woke you because BLOCKED.md's Ruled section has a ruling not yet carried out "
                       "(or whose carrier's lease ran out). Follow RUN.md from step 0; step 2a carries it out.")
@@ -722,41 +805,48 @@ def sessions(cfg: dict, runner: str) -> dict:
     return read_json(sp(cfg, "sessions", f"{runner}.json"), {})
 
 
+def console_python() -> str:
+    """The visible tab needs a console interpreter: under Task Scheduler this process may be pythonw.exe."""
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe" and (exe.parent / "python.exe").exists():
+        return str(exe.parent / "python.exe")
+    return sys.executable
+
+
 def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
     conv = sessions(cfg, c.runner.name).get(c.key)
     title = f"{c.runner.name}: {c.task.id} ({c.work}{', continued' if conv else ''})"
     if dry_run:
         log(cfg, f"DRY RUN would wake {title}: {c.reason}; conversation {conv or 'new'}")
         return
-    token = uuid.uuid4().hex
-    lock = lock_path(cfg, c.runner.name)
-    if not try_create_lock(lock, {"token": token, "created": now_utc().isoformat(), "task": c.task.id}):
-        log(cfg, f"{c.runner.name}: its lock is already taken; not waking")
+    token = uuid.uuid4().hex[:12]
+    marker = launching_path(cfg, c.runner.name)
+    if not create_exclusive(marker, {"token": token, "created": now_utc().isoformat(), "task": c.task.id}):
+        log(cfg, f"{c.runner.name}: already launching; not waking")
         return
     prompt = ("New work, in this same conversation. Fetch origin first: the repositories have moved on since your "
-              "last turn, and what you remember may be stale.\n\n" + wake_text(c)) if conv \
-        else standing_prompt(snap, c.runner) + "\n\n" + wake_text(c)
+              "last turn, and what you remember may be stale.\n\n" + wake_text(c, token)) if conv \
+        else standing_prompt(snap, c.runner) + "\n\n" + wake_text(c, token)
     write_json(sp(cfg, "jobs", f"{c.runner.name}-{token}.json"),
                {"runner": c.runner.name, "model": c.runner.model, "task": c.task.id, "work": c.work, "key": c.key,
                 "conversation": conv, "prompt": prompt, "title": title, "ops": snap.sha, "token": token})
-    cmd = [sys.executable, str(Path(__file__).resolve()), "run", c.runner.name, token]
+    cmd = [console_python(), str(Path(__file__).resolve()), "run", c.runner.name, token]
     try:
         if cfg["terminal"] == "wt":
             subprocess.Popen(["wt", "-w", "atra", "new-tab", "--title", title, "--", *cmd])
         elif cfg["terminal"] == "console":
             subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         elif cfg["terminal"] == "spawn":
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=not IS_WINDOWS,
-                             env={**os.environ})
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=not IS_WINDOWS)
         else:
             subprocess.run(cmd)
     except OSError as e:
-        release_lock(lock, token)
+        marker.unlink(missing_ok=True)
         note_wake(cfg, c.runner.name, c, now_utc(), launched=False)
         log(cfg, f"launch FAILED for {title}: {e}; retry in {cfg['launch_retry_minutes']} min")
         return
     note_wake(cfg, c.runner.name, c, now_utc(), launched=True)
-    log(cfg, f"wake {title}: {c.reason}; conversation {conv or 'new'}")
+    log(cfg, f"wake {title} [dispatch {token}]: {c.reason}; conversation {conv or 'new'}")
 
 
 # ================================================================ the run (inside its tab)
@@ -881,37 +971,32 @@ def save_session(cfg: dict, runner: str, key: str, conv: str, drop: str | None =
     write_json(sp(cfg, "sessions", f"{runner}.json"), s)
 
 
-def actual_key(cfg: dict, job: dict, started: dt.datetime) -> str | None:
-    """Which work the run actually did, from its run log on ops, so its conversation is filed
-    under that work and that role (it may have claimed something other than its wake)."""
+def actual_key(cfg: dict, job: dict) -> str | None:
+    """Which work the run actually did, from the run log that carries its dispatch id. None when no
+    log names it: the association is then unconfirmed, and the conversation isn't filed for reuse."""
     try:
         fetch(cfg)
         snap = snapshot(cfg)
     except Exception:
         return None
-    runner, model, best = job["runner"], job["model"], None
-    for name in snap.logs:
-        m = LOGNAME.match(name)
-        if not m or model_of(m.group(4)) != model or log_time(m) < started - dt.timedelta(minutes=2):
+    runner, token = job["runner"], job["token"]
+    for name in sorted(snap.logs, reverse=True)[:60]:
+        if not LOGNAME.match(name) or model_of(LOGNAME.match(name).group(4)) != job["model"]:
             continue
         body = snap.read(f"log/{name}") or ""
-        rm = re.search(r"runner:\s*([a-z-]+)", body)
-        if rm and rm.group(1) != runner:
+        if not re.search(rf"dispatch:\s*{re.escape(token)}\b", body):
             continue
-        tm = re.search(r"^task:\s*(\S+)", body, re.M)
-        if tm and (best is None or log_time(m) >= best[0]):
-            best = (log_time(m), tm.group(1).rstrip(",;"), body)
-    if not best or best[1].lower() in ("idle", "—", "-"):
-        return None
-    tid, body = best[1], best[2]
-    if tid == job["task"]:
-        return job["key"]
-    t = next((t for t in parse_queue(snap.queue) if t.id == tid), None)
-    if t and t.is_milestone_review:
-        return f"{runner}:review:{tid.split('.')[0]}"
-    if re.search(r"^task:.*\breview\b", body, re.M | re.I):
-        return f"{runner}:review:{tid}"
-    return f"{runner}:{tid}"
+        tm = re.search(r"^task:\s*(\S+)(.*)$", body, re.M)
+        if not tm or tm.group(1).lower().rstrip(",;") in ("idle", "—", "-"):
+            return None
+        tid, rest = tm.group(1).rstrip(",;"), tm.group(2)
+        t = next((t for t in parse_queue(snap.queue) if t.id == tid), None)
+        if t and t.is_milestone_review:
+            return f"{runner}:review:{tid.split('.')[0]}"
+        if re.search(r"\breview", rest, re.I):
+            return f"{runner}:review:{tid}"
+        return f"{runner}:{tid}"
+    return None
 
 
 def prune(cfg: dict) -> None:
@@ -922,28 +1007,55 @@ def prune(cfg: dict) -> None:
                 p.unlink(missing_ok=True)
 
 
+def stop_execution(cfg: dict, runner_name: str, pid: int, known: set) -> bool:
+    """Kill the run's process group or tree and confirm it's gone. False if it can't be confirmed."""
+    deadline = time.monotonic() + float(cfg.get("kill_confirm_seconds", 30))
+    while True:
+        kill_tree(pid, known)
+        time.sleep(0.5)
+        if not execution_alive(pid, known):
+            return True
+        if time.monotonic() > deadline:
+            return False
+
+
+def quarantine(cfg: dict, runner_name: str, pid: int, known: set, why: str) -> None:
+    write_json(quarantine_path(cfg, runner_name), {"pid": pid, "known": sorted(known), "why": why,
+                                                    "at": now_utc().isoformat()})
+    log(cfg, f"{runner_name} QUARANTINED: {why}; pids {pid} {sorted(known)}. Check them, then delete "
+             f"{quarantine_path(cfg, runner_name)} to let this runner work again.")
+
+
 def run(cfg: dict, runner_name: str, token: str) -> int:
     job = read_json(sp(cfg, "jobs", f"{runner_name}-{token}.json"), None)
-    lock = lock_path(cfg, runner_name)
-    if not job or not update_lock(lock, token, pid=os.getpid()):
-        print(f"{runner_name}: this run's lock is gone or isn't ours; stopping.")
+    marker = launching_path(cfg, runner_name)
+    held = OsLock(lock_path(cfg, runner_name))
+    if not job or not held.acquire(wait_seconds=5):
+        print(f"{runner_name}: another run holds this runner's lock, or the job is gone; stopping.")
         return 1
+    mark = read_json(marker, {})
+    if mark.get("token") != token:
+        held.release()
+        print(f"{runner_name}: this launch was withdrawn (marker {mark.get('token')}); stopping.")
+        return 1
+    marker.unlink(missing_ok=True)  # the OS lock now says this runner is busy, for as long as we live
     r = next(x for x in runners(cfg) if x.name == runner_name)
     started = now_utc()
     cmd = build_command(r, job, cfg, str(uuid.uuid4()))
+    piped = r.model in ("sol", "claude")  # agy needs a real terminal: it hangs when piped
     transcript = sp(cfg, "transcripts", f"{runner_name}-{started:%Y%m%dT%H%M%SZ}-{job['task']}.jsonl")
-    print(f"== {job['title']}\n== {' '.join(shlex.quote(x) for x in cmd[:5])} …\n== transcript {transcript}\n", flush=True)
+    print(f"== {job['title']} [dispatch {token}]\n== {' '.join(shlex.quote(x) for x in cmd[:5])} …")
+    print(f"== transcript {transcript}\n" if piped else "== no transcript for Gemini: Antigravity keeps its own "
+          "conversation history (`agy --conversation <id>`)\n", flush=True)
     found = job["conversation"]
     before = agy_cache() if r.model == "gemini" else {}
     deadline = time.monotonic() + run_timeout_seconds(cfg)
-    code = None
+    code, known, proc = None, set(), None
     try:
-        piped = r.model in ("sol", "claude")  # agy needs a real terminal: it hangs when piped
         proc = subprocess.Popen(cmd, cwd=r.conf["workdir"], stdout=subprocess.PIPE if piped else None,
                                 stderr=subprocess.STDOUT if piped else None, text=True, encoding="utf-8",
                                 errors="replace", bufsize=1, start_new_session=not IS_WINDOWS,
                                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if IS_WINDOWS else 0)
-        update_lock(lock, token, child=proc.pid)
         reader = None
         if piped:
             def pump():
@@ -955,23 +1067,22 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                         sid = session_id_from(r.model, line)
                         if sid and sid != found:
                             found = sid
-                            save_session(cfg, runner_name, job["key"], sid)  # recorded as soon as confirmed
+                            save_session(cfg, runner_name, f"{runner_name}:unconfirmed:{token}", sid)
                         shown = render(r.model, line)
                         if shown:
                             print(shown, flush=True)
             reader = threading.Thread(target=pump, daemon=True)
             reader.start()
+        last_scan = 0.0
         while code is None:  # the deadline holds whatever the output does
             try:
                 code = proc.wait(timeout=1)
             except subprocess.TimeoutExpired:
+                if IS_WINDOWS and time.monotonic() - last_scan > 30:
+                    known |= descendants(proc.pid)  # Windows has no process group to find orphans by
+                    last_scan = time.monotonic()
                 if time.monotonic() > deadline:
                     print(f"\n== stopping: {run_timeout_seconds(cfg) / 60:.1f} minutes are up", flush=True)
-                    kill_tree(proc.pid)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        pass
                     code = -9
         if reader:
             reader.join(timeout=5)
@@ -979,6 +1090,14 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
         print(f"!! could not start {cmd[0]}: {e}", flush=True)
         code = 127
     finally:
+        stopped = True
+        if proc is not None:
+            if IS_WINDOWS:
+                known |= descendants(proc.pid)
+            if execution_alive(proc.pid, known):  # timed out, or the tool exited leaving processes behind
+                stopped = stop_execution(cfg, runner_name, proc.pid, known)
+        if not stopped:
+            quarantine(cfg, runner_name, proc.pid, known, "processes still alive after the run")
         if r.model == "gemini":
             mine = agy_conversation_for(agy_cache(), r.conf["workdir"])
             if mine and mine != agy_conversation_for(before, r.conf["workdir"]):
@@ -988,12 +1107,21 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
             else:
                 found = None            # ambiguous: record nothing rather than a guess
         if found:
-            key = actual_key(cfg, job, started) or job["key"]
-            save_session(cfg, runner_name, key, found, drop=None if job["conversation"] else job["key"])
-        release_lock(lock, token)
+            key = actual_key(cfg, job)
+            if key is None and job["conversation"] == found:
+                key = job["key"]        # a resumed conversation stays where it was
+            if key:
+                save_session(cfg, runner_name, key, found, drop=f"{runner_name}:unconfirmed:{token}")
+                if key != job["key"] and job["conversation"] == found:
+                    s = sessions(cfg, runner_name)  # resumed for one task, used for another: it moves
+                    if s.get(job["key"]) == found:
+                        s.pop(job["key"])
+                        write_json(sp(cfg, "sessions", f"{runner_name}.json"), s)
+        held.release()
     minutes = (now_utc() - started).total_seconds() / 60
-    log(cfg, f"{runner_name} {job['task']} ended: exit {code}, {minutes:.0f} min, conversation {found or 'not recorded'}")
-    print(f"\n== ended: exit {code}, {minutes:.0f} minutes. Transcript: {transcript}", flush=True)
+    log(cfg, f"{runner_name} {job['task']} [dispatch {token}] ended: exit {code}, {minutes:.0f} min, "
+             f"conversation {found or 'not recorded'}")
+    print(f"\n== ended: exit {code}, {minutes:.0f} minutes", flush=True)
     if cfg["terminal"] in ("wt", "console") and sys.stdin is not None and sys.stdin.isatty():
         try:
             input("Press Enter to close this tab.")
@@ -1005,17 +1133,10 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
 # ================================================================ entry points
 
 def tick(cfg: dict, dry_run: bool) -> None:
-    lock, token = sp(cfg, "tick.lock"), uuid.uuid4().hex
-    mine = {"token": token, "created": now_utc().isoformat(), "pid": os.getpid()}
-    if not try_create_lock(lock, mine):
-        held = read_json(lock, {})
-        created = dt.datetime.fromisoformat(held.get("created", now_utc().isoformat()))
-        if (now_utc() - created).total_seconds() < 600 and pid_alive(int(held.get("pid", 0))):
-            log(cfg, "another tick is running; this one stops")
-            return
-        lock.unlink(missing_ok=True)  # a dead or stuck tick's lock
-        if not try_create_lock(lock, mine):
-            return
+    held = OsLock(sp(cfg, "tick.lock"))
+    if not held.acquire(0):
+        log(cfg, "another tick is running; this one stops")
+        return
     try:
         prefix = "DRY RUN " if dry_run else ""
         try:
@@ -1024,16 +1145,17 @@ def tick(cfg: dict, dry_run: bool) -> None:
         except (OpsUnreadable, subprocess.CalledProcessError) as e:
             log(cfg, f"{prefix}cannot read ops ({e}): no wakes this tick")
             return
-        wakes, notes = plan(cfg, snap, now_utc())
+        wakes, notes = plan(cfg, snap, now_utc(), observe=dry_run)
         for n in notes:
             log(cfg, prefix + n)
         for c in wakes:
             launch(cfg, snap, c, dry_run)
         if not wakes:
             log(cfg, f"{prefix}no wakes at ops {snap.sha[:7]}")
-        prune(cfg)
+        if not dry_run:
+            prune(cfg)
     finally:
-        release_lock(lock, token)
+        held.release()
 
 
 def explain(cfg: dict) -> None:

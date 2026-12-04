@@ -6,15 +6,17 @@ It only decides whom to wake. Runs still claim through the queue, so leases, the
 
 ## What it does on each tick
 
-1. Takes the tick lock (a tick still running makes a new one stop), fetches every branch into its own clone, and reads `ops` **at that exact commit**. If it can't read `ops`, it wakes nobody (fail closed).
+1. Takes the tick lock, an operating-system lock the system releases if the tick dies (a tick still running makes a new one stop), fetches every branch into its own clone, and reads `ops` **at that exact commit**. If it can't read `ops`, it wakes nobody (fail closed).
 2. Wakes nobody if `STOP` or `HOLD` exists; skips a runner with `STOP-<model>`, one listed under `paused`, and one whose run is starting or going.
 3. **A ruling** waiting in `BLOCKED.md`'s *Ruled* section, or one whose carrier's lease ran out, goes to the first free runner, Claude first.
 4. **The next milestone:** when the queue's current milestone is merged into `main`, `HOLD` is gone and none of its tasks is live, a free Claude is woken to plan the next one.
-5. **Tasks**, by RUN.md's step 3 and each model's ranks: merges, findings, amendments, builds, reviews and consolidation, closes, process proposals, oracles. Interrupted tasks (a claim whose lease ran out) come first within their kind. Sol builds only tasks preferred for Sol; only the named reviewer is woken for a milestone review; an author is never woken to review its own task (by `Runner:`, else `Agent:` trailer, else author name), and Claude never reviews an amendment. No two runners get the same task or area in one tick.
-6. **Reassignment:** a milestone review whose named reviewer has logged no run for three hours, or is stopped, wakes another model to apply RUN.md's reassignment, unless the named reviewer is being woken here this tick.
+5. **Tasks**, by RUN.md's step 3 and each model's ranks: merges, findings, amendments, builds, reviews and consolidation, closes, process proposals, oracles. Interrupted tasks (a claim whose lease ran out) come first within their kind. Sol is never woken to build (a preference isn't proof a task writes no engine source); only the named reviewer is woken for a milestone review; an author is never woken to review its own task (by `Runner:`, else `Agent:` trailer, else author name), and Claude never reviews an amendment. No two runners get the same task or area in one tick.
+6. **Reassignment:** a milestone review whose round has opened (its `rev` set, its corrections merged) and whose named reviewer has logged no run for three hours, or is stopped, wakes another model to apply RUN.md's reassignment, unless the named reviewer is being woken here this tick.
 7. **Backoff, not suppression:** after a wake, the same runner isn't woken for the same task for 10, 20, 40, then 60 minutes, unless the task's queue line changes (progress clears it); a failed launch is retried after 5. Meanwhile it takes its next candidate.
 
-Each run holds an atomic, owned lock; is stopped with its whole process tree at 55 minutes, whatever its output is doing; records its conversation as soon as the tool confirms it, in that runner's own file; and files it under the work it actually did, read from its run log, not the work it was woken for. `state/dispatcher.log` has a line per decision, wake and finished run; `state/transcripts/` keeps each run's full output for 14 days.
+Each run holds its runner's operating-system lock for as long as it lives, so there is never a stale lock to judge. It is stopped with its whole process group or tree at 55 minutes, whatever its output is doing, and also when the tool exits leaving processes behind; it releases the lock only once they are confirmed gone. If they can't be stopped, the runner is **quarantined**: it isn't woken again until you've checked its processes and deleted `state/locks/<runner>.QUARANTINED`. Each wake carries a dispatch id, which the run writes in its log; the run's conversation is filed under the work that log says it did, and left unfiled (not resumed) when no log confirms it. `state/dispatcher.log` has a line per decision, wake and finished run; `state/transcripts/` keeps Sol's and Claude's full output for 14 days. Gemini has none: `agy` hangs when its output is captured, so its tab is its record, with Antigravity's own conversation history behind it.
+
+A dry run (`tick --dry-run`) only observes: it kills nothing, clears no lock or marker, and prunes nothing.
 
 ## Setting it up (Windows)
 
@@ -42,7 +44,7 @@ The two dispatchers don't talk to each other. If both wake their Claude for the 
 
 ## Watching and steering
 
-- **Terminal tabs:** each run opens in the "atra" Windows Terminal window, titled with the runner, the task and whether it continues a conversation. Sol's and Claude's tabs show their commands, command output (last 20 lines), file changes and messages as they happen; Gemini's tab is Antigravity's own terminal output. The tab waits for Enter before closing, and the full output is in `state/transcripts/`.
+- **Terminal tabs:** each run opens in the "atra" Windows Terminal window, titled with the runner, the task and whether it continues a conversation, and run by the console Python even when Task Scheduler starts the dispatcher with `pythonw.exe`. Sol's and Claude's tabs show their commands, command output (last 20 lines), file changes and messages as they happen, with full output in `state/transcripts/`; Gemini's tab is Antigravity's own terminal output. The tab waits for Enter before closing.
 - **The queue on GitHub** still shows who holds what.
 - **Before talking to a model yourself,** pause it in `dispatcher.json` (or wait for its run to end), so you and a dispatched run never share its working copy.
 - **Talk to a model between runs:** `python dispatcher.py sessions` lists the conversations; open one with `codex resume <id>`, `agy --conversation <id>` or `claude --resume <id>`. The next wake continues from whatever you said.

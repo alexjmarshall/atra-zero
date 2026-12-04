@@ -83,6 +83,7 @@ followed by one line naming the review report. A task approval is named `approva
 
 ```
 agent: <you>   runner: <your runner>   model: <model id>   effort: <setting>
+dispatch: <the id the dispatcher gave you, or none>
 start: <UTC>   end: <UTC>   minutes: <n>
 task: <id and kind, or idle>   outcome: <done | review approved | findings | split | waiting | idle | lease lost>
 commits: <branch@sha, ...>   tests: <passing count, or n/a>

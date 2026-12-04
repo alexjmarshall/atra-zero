@@ -5,7 +5,7 @@ codex, claude and agy, and the clock is fixed where it matters. Run on Linux or 
 
     cd dispatcher && python3 -m unittest test_dispatcher -v
 
-Set ATRA_REPLAY_CLONE to a full clone of atra-zero to also replay M0's recorded queue.
+Set ATRA_REPLAY_CLONE to a full clone of atra-zero to also scan M0's recorded queues for invariants.
 """
 from __future__ import annotations
 
@@ -174,11 +174,11 @@ class Handoffs(Base):
         picks = self.picks()
         self.assertEqual(len({v[0] for v in picks.values()}), len(picks))            # no task twice
 
-    def test_sol_builds_only_tasks_preferred_for_it(self):
+    def test_sol_is_never_woken_to_build(self):
         self.w.queue(line(" ", "M1.1", "build", prefer="claude"), line(" ", "M1.0", "build", prefer="sol"))
         cfg = self.w.cfg()
         c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
-        self.assertEqual([x.task.id for x in c["sol"]], ["M1.0"])
+        self.assertEqual([x.task.id for x in c["sol"]], [])                         # not even "prefer sol"
 
     def test_area_reserved_within_a_tick(self):
         self.w.queue(line(" ", "M1.1", "build", area="store"), line(" ", "M1.2", "build", area="store"))
@@ -233,6 +233,7 @@ class Switches(Base):
 class Reassignment(Base):
     def test_absent_named_reviewer_triggers_a_reassignment_wake(self):
         self.w.queue(line("r", "M1.R", "review", reviewer="sol", rev="abc1234"))
+        self.assertFalse(any(v[1] == "reassign" for v in self.picks(paused=["sol"]).values()))  # never ran: no evidence
         self.w.push_ops(**{"log/2026-12-04T0700Z-sol.md": "agent: sol"})            # five hours ago
         picks = self.picks()
         self.assertEqual(picks.get("sol"), ("M1.R", "review"))                      # Sol, if free here, reviews
@@ -240,6 +241,14 @@ class Reassignment(Base):
         self.assertTrue(any(v == ("M1.R", "reassign") for v in self.picks(paused=["sol"]).values()))
         self.w.push_ops(**{"log/2026-12-04T1130Z-sol.md": "agent: sol"})            # Sol ran recently
         self.assertFalse(any(v[1] == "reassign" for v in self.picks().values()))
+
+
+    def test_no_reassignment_before_the_round_opens(self):
+        self.w.push_ops(**{"log/2026-12-04T0700Z-sol.md": "agent: sol"})
+        self.w.queue(line("r", "M1.R2a", "review", reviewer="sol", rev="—"))
+        self.assertFalse(any(v[1] == "reassign" for v in self.picks(paused=["sol"]).values()))
+        self.w.queue(line(" ", "M1.F1.1", "build"), line("r", "M1.R2a", "review", reviewer="sol", rev="abc", after="M1.F1.1"))
+        self.assertFalse(any(v[1] == "reassign" for v in self.picks(paused=["sol"]).values()))
 
 
 class Transition(Base):
@@ -271,7 +280,8 @@ class Backoff(Base):
         try:
             d.tick(cfg, dry_run=False)
             self.assertIn("launch FAILED", (self.w.state / "dispatcher.log").read_text())
-            self.assertFalse(d.lock_path(cfg, "claude-a").exists())                   # lock released
+            self.assertFalse(d.launching_path(cfg, "claude-a").exists())              # launch withdrawn
+            self.assertFalse(d.runner_busy(cfg, "claude-a"))
             picks = self.picks(now=NOW + dt.timedelta(minutes=1))
             self.assertEqual(picks["claude-a"][0], "M1.2")                             # the alternative
             picks = self.picks(now=NOW + dt.timedelta(minutes=6))
@@ -309,35 +319,87 @@ class Processes(Base):
         d.tick(cfg, dry_run=False)
         self.assertLess(time.monotonic() - t0, 60)
         self.assertFalse(d.pid_alive(int(marker.read_text())))
-        self.assertFalse(d.lock_path(cfg, "sol").exists())
-        self.assertEqual(d.sessions(cfg, "sol"), {"sol:M1.5": "th-1"})              # recorded on first sight
+        self.assertFalse(d.runner_busy(cfg, "sol"))
+        self.assertEqual(list(d.sessions(cfg, "sol").values()), ["th-1"])           # recorded on first sight
+        self.assertNotIn("sol:M1.5", d.sessions(cfg, "sol"))                        # but not filed: no log confirmed it
 
-    def test_locks_are_atomic_and_owned(self):
+    def test_exclusive_creation_is_atomic_and_never_empty(self):
         cfg = self.w.cfg()
-        p = d.lock_path(cfg, "claude-a")
-        self.assertTrue(d.try_create_lock(p, {"token": "a", "created": NOW.isoformat()}))
-        self.assertFalse(d.try_create_lock(p, {"token": "b", "created": NOW.isoformat()}))
-        d.release_lock(p, "b")
-        self.assertTrue(p.exists())                                                 # not b's to release
-        d.release_lock(p, "a")
-        self.assertFalse(p.exists())
+        p = d.launching_path(cfg, "claude-a")
+        import concurrent.futures as cf
+        with cf.ThreadPoolExecutor(16) as ex:
+            wins = list(ex.map(lambda i: d.create_exclusive(p, {"token": str(i), "created": NOW.isoformat()}), range(64)))
+        self.assertEqual(sum(wins), 1)
+        self.assertTrue(json.loads(p.read_text())["token"])                         # content present from the start
 
-    def test_overlapping_ticks(self):
+    def test_overlapping_ticks_and_held_runner_locks(self):
         cfg = self.w.cfg()
-        tick_lock = d.sp(cfg, "tick.lock")
-        d.try_create_lock(tick_lock, {"token": "x", "created": d.now_utc().isoformat(), "pid": os.getpid()})
+        held = d.OsLock(d.sp(cfg, "tick.lock"))
+        self.assertTrue(held.acquire())
         d.tick(cfg, dry_run=True)
         self.assertIn("another tick is running", (self.w.state / "dispatcher.log").read_text())
+        held.release()
+        run_lock = d.OsLock(d.lock_path(cfg, "sol"))
+        self.assertTrue(run_lock.acquire())
+        self.assertTrue(d.runner_busy(cfg, "sol"))                                  # a live run holds it
+        run_lock.release()
+        self.assertFalse(d.runner_busy(cfg, "sol"))                                 # and the system frees it
 
-    def test_launch_window_and_dead_runs(self):
+    def test_os_lock_dies_with_its_process(self):
         cfg = self.w.cfg()
-        p = d.lock_path(cfg, "sol")
-        d.try_create_lock(p, {"token": "t", "created": d.now_utc().isoformat()})
+        path = d.lock_path(cfg, "gemini")
+        holder = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(Path(d.__file__).parent)!r}); "
+                                   f"import dispatcher as d, pathlib, time; l = d.OsLock(pathlib.Path({str(path)!r})); "
+                                   "l.acquire(); print('held', flush=True); time.sleep(60)"], stdout=subprocess.PIPE, text=True)
+        holder.stdout.readline()
+        self.assertTrue(d.runner_busy(cfg, "gemini"))
+        holder.kill(); holder.wait()
+        self.assertFalse(d.runner_busy(cfg, "gemini"))                              # no stale lock to judge
+
+    def test_launch_window_and_dry_runs_change_nothing(self):
+        cfg = self.w.cfg()
+        p = d.launching_path(cfg, "sol")
+        d.create_exclusive(p, {"token": "t", "created": d.now_utc().isoformat()})
         self.assertTrue(d.runner_busy(cfg, "sol"))                                  # just launched
         p.unlink()
-        d.try_create_lock(p, {"token": "t", "created": d.now_utc().isoformat(), "pid": 999999})
-        self.assertFalse(d.runner_busy(cfg, "sol"))                                 # its run is gone
+        d.create_exclusive(p, {"token": "t", "created": (d.now_utc() - dt.timedelta(minutes=10)).isoformat()})
+        self.w.queue(line(" ", "M1.5", "oracle"))
+        d.tick(cfg, dry_run=True)
+        self.assertTrue(p.exists())                                                 # a dry run removes nothing
+        self.assertFalse(d.runner_busy(cfg, "sol"))                                 # a real tick clears a dead launch
         self.assertFalse(p.exists())
+
+    def test_failed_termination_quarantines_the_runner(self):
+        cfg = self.w.cfg(kill_confirm_seconds=1)
+        proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        real = d.kill_tree
+        d.kill_tree = lambda pid, known=frozenset(): None                           # termination "fails"
+        try:
+            self.assertFalse(d.stop_execution(cfg, "sol", proc.pid, set()))
+        finally:
+            d.kill_tree = real
+        d.quarantine(cfg, "sol", proc.pid, set(), "test")
+        self.assertTrue(d.runner_busy(cfg, "sol"))
+        self.w.queue(line(" ", "M1.5", "oracle"))
+        wakes, notes = self.plan()
+        self.assertNotIn("sol", [w.runner.name for w in wakes])
+        self.assertTrue(any("QUARANTINED" in n for n in notes))
+        proc.kill(); proc.wait()
+
+    def test_descendants_left_by_an_exiting_tool_are_stopped(self):
+        marker = self.tmp / "orphan.pid"
+        self.w.fake("sol", f"""
+            import subprocess
+            p = subprocess.Popen(["sleep", "300"], stdout=subprocess.DEVNULL)
+            open({str(marker)!r}, "w").write(str(p.pid))
+            print('{{"type":"thread.started","thread_id":"th-o"}}', flush=True)
+        """)
+        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
+        conf = json.loads(self.w.cfg_path.read_text()); conf["models"] = {"sol": conf["models"]["sol"]}
+        self.w.cfg_path.write_text(json.dumps(conf))
+        d.tick(self.w.cfg(), dry_run=False)
+        self.assertFalse(d.pid_alive(int(marker.read_text())))
+        self.assertFalse(d.runner_busy(self.w.cfg(), "sol"))
 
     def test_concurrent_runs_keep_both_conversations(self):
         self.w.fake("sol", """
@@ -352,10 +414,10 @@ class Processes(Base):
         self.w.cfg_path.write_text(json.dumps({**json.loads(self.w.cfg_path.read_text()), "terminal": "spawn"}))
         d.tick(cfg, dry_run=False)
         deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and (d.lock_path(cfg, "sol").exists() or d.lock_path(cfg, "claude-a").exists()):
+        while time.monotonic() < deadline and (d.runner_busy(cfg, "sol") or d.runner_busy(cfg, "claude-a")):
             time.sleep(0.3)
-        self.assertEqual(d.sessions(cfg, "sol").get("sol:M1.5"), "th-sol")
-        self.assertEqual(d.sessions(cfg, "claude-a").get("claude-a:M1.1"), "se-claude")
+        self.assertIn("th-sol", d.sessions(cfg, "sol").values())                    # both recorded, neither lost
+        self.assertIn("se-claude", d.sessions(cfg, "claude-a").values())
 
     def test_conversation_filed_under_the_work_actually_done(self):
         origin = str(self.w.origin)
@@ -367,7 +429,9 @@ class Processes(Base):
             r("git", "clone", "-q", "-b", "ops", {origin!r}, ".")
             r("git", "config", "user.email", "s@s"); r("git", "config", "user.name", "Sol")
             name = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H%MZ") + "-sol.md"
-            open(os.path.join(w, "log", name), "w").write("agent: sol   runner: sol\\ntask: M1.6 oracle\\n")
+            import re, sys
+            token = re.search(r"dispatch: ([0-9a-f]+)", " ".join(sys.argv)).group(1)
+            open(os.path.join(w, "log", name), "w").write(f"agent: sol   runner: sol\\ndispatch: {{token}}\\ntask: M1.6 oracle\\n")
             r("git", "add", "-A"); r("git", "commit", "-q", "-m", "log"); r("git", "push", "-q", "origin", "ops")
         """)
         self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"), line(" ", "M1.6", "oracle", prefer="sol"))
@@ -407,9 +471,13 @@ class TwoClaudes(Base):
         self.assertEqual(sorted(x.task.id for x in c["sol"]), ["M1.5", "M1.6"])
 
 
-@unittest.skipUnless(os.environ.get("ATRA_REPLAY_CLONE"), "set ATRA_REPLAY_CLONE to replay M0")
-class ReplayM0(unittest.TestCase):
-    def test_replay(self):
+@unittest.skipUnless(os.environ.get("ATRA_REPLAY_CLONE"), "set ATRA_REPLAY_CLONE to scan M0's queue history")
+class M0InvariantScan(unittest.TestCase):
+    """An invariant scan of M0's recorded queues, not a scheduling replay: at every recorded state, Sol
+    is never offered a build and no model but the named reviewer is offered a milestone review. Authorship
+    is read from today's task branches, not reconstructed history."""
+
+    def test_invariants(self):
         repo = os.environ["ATRA_REPLAY_CLONE"]
         tmp = Path(tempfile.mkdtemp())
         cfgp = tmp / "c.json"
@@ -431,8 +499,8 @@ class ReplayM0(unittest.TestCase):
             c = d.candidates(cfg, snap, d.runners(cfg), at)
             for r in d.runners(cfg):
                 for x in c[r.name]:
-                    if x.work == "build" and r.model == "sol" and x.task.prefer != "sol":
-                        bad.append((h[:7], r.name, x.task.id, "sol offered engine build"))
+                    if x.work == "build" and r.model == "sol":
+                        bad.append((h[:7], r.name, x.task.id, "sol offered a build"))
                     if x.task.is_milestone_review and x.work == "review" and x.task.reviewer != r.model:
                         bad.append((h[:7], r.name, x.task.id, "unnamed milestone reviewer"))
         os.environ.pop("ATRA_DISPATCHER_AUTHOR_BASE", None)
