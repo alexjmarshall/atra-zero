@@ -1,6 +1,6 @@
 # How a run works
 
-3 December 2026, by Claude, on the designer's rulings of the same night. This branch (`ops`) holds the build's shared state: this protocol, the [queue](QUEUE.md), the run log (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and the two switches (`STOP`, `HOLD`). Code never lives here, and nothing here lives on a code branch.
+3 December 2026, by Claude, on the designer's rulings of the same night. This branch (`ops`) holds the build's shared state: this protocol, the [queue](QUEUE.md), the run log (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and the two switches (`STOP`, `HOLD`). Code never lives here, and nothing here lives on a code branch. The one exception is `dispatcher/`, the tool on the designer's computer that wakes runs when they have work; runs never edit it.
 
 Three models run the build: **Claude**, **Sol** and **Gemini**. Each starts a run every hour, Claude at :07, Sol at :27 and Gemini at :47 (Edmonton time), so two or three runs are often live at once. The rules below keep them out of each other's way. `atra-rpg`'s `AGENTS.md` applies throughout; its specification (`zero/spec/`) governs the code.
 
