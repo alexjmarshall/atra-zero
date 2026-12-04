@@ -172,12 +172,14 @@ export function readWal(bytes: Uint8Array): WalReading {
   // fragment whose salts, as far as it holds them, are the header's. It stops at the
   // first frame or fragment with another salt, an earlier log's leftover (pin 4: told
   // apart "by their salts"), so such bytes are neither counted in its bytes nor hashed
-  // into its identity. A salt word is compared wherever the fragment holds all four of
-  // its bytes (the first from 12 bytes, both from 16), not only in a whole frame header.
+  // into its identity. Every salt byte the fragment holds (offsets 8..15 against header
+  // bytes 16..23) is compared, not only whole 4-byte salt words, so a 9–11 or 13–15
+  // byte fragment whose visible salt prefix disagrees stops the tear too.
   const ours = (at: number): boolean => {
-    const left = length - at;
-    if (left >= 12 && view.getUint32(at + 8) !== salt1) return false;
-    if (left >= 16 && view.getUint32(at + 12) !== salt2) return false;
+    const saltEnd = Math.min(16, length - at);
+    for (let i = 8; i < saltEnd; i += 1) {
+      if (bytes[at + i] !== bytes[16 + (i - 8)]) return false;
+    }
     return true;
   };
   let tail: Tail | null = null;
