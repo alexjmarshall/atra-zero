@@ -53,7 +53,11 @@ async function history(file: string): Promise<number> {
 
 async function killedWriter(file: string, delay: number): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [childFile, 'loop', file], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // The Windows test opt-in announces its durability limit. The adapter tests
+    // check that warning. Suppress only its code in this killed child so other
+    // stderr output still fails the oracle.
+    const args = ['--disable-warning=ATRA_ZERO_DIRECTORY_DURABILITY', childFile, 'loop', file];
+    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let ack = 0, out = '', err = '', killed = false;
     let timer: NodeJS.Timeout | undefined;
     const watchdog = setTimeout(() => child.kill('SIGKILL'), 5000);

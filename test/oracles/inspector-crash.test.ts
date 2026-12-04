@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { nodeInspectorAvailable, inspectGeneration, forgetRecorded, type InspectorStep } from '../support/inspector-driver.ts';
+import { directoryBarrierCut, nodeInspectorAvailable, inspectGeneration, forgetRecorded, type InspectorStep } from '../support/inspector-driver.ts';
 import { openNodeStore } from '../support/node-store-driver.ts';
 
 const genesis = '{"campaign":"inspector-oracle"}';
@@ -81,7 +81,7 @@ async function killAt(dir: string, mode: 'inspect' | 'clear' | 'opening', step: 
 
 const inspectCuts: InspectorStep[] = [
   'locked', 'header-checked', 'tail-found', 'pending-temp-written',
-  'pending-temp-synced', 'pending-renamed', 'pending-dir-synced',
+  'pending-temp-synced', 'pending-renamed', `pending-dir-${directoryBarrierCut}`,
 ];
 
 test('the inspector fixture cuts a real next WAL commit and leaves the prior prefix', async () => {
@@ -133,7 +133,8 @@ test('pin 4: an opening killed before or after its commit keeps the report accou
 });
 
 test('pin 4: a recorded report is not raised twice when clearing is killed', { skip: !available }, async () => {
-  for (const step of ['pending-cleared', 'clear-dir-synced'] as InspectorStep[]) await withDir(async (dir) => {
+  const clearCuts: InspectorStep[] = ['pending-cleared', `clear-dir-${directoryBarrierCut}`];
+  for (const step of clearCuts) await withDir(async (dir) => {
     await seed(dir);
     await tearNext(dir);
     const reports = await inspectGeneration(dir);

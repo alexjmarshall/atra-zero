@@ -13,12 +13,21 @@ export type InspectorStep =
   | 'pending-temp-synced'
   | 'pending-renamed'
   | 'pending-dir-synced'
+  | 'pending-dir-unsupported'
   | 'pending-cleared'
-  | 'clear-dir-synced';
+  | 'clear-dir-synced'
+  | 'clear-dir-unsupported';
 
 export type StepHook = (step: InspectorStep) => void;
 
 const adapter = new URL('../../src/adapters/node/log-inspector.ts', import.meta.url);
+const durability = new URL('../../src/adapters/node/durability.ts', import.meta.url);
+
+// This oracle lands before M0.F1.6, so the current milestone still uses the
+// legacy cut names. With the amendment's adapter present, require the distinct
+// unsupported diagnostic on Windows.
+export const directoryBarrierCut = process.platform === 'win32' && existsSync(fileURLToPath(durability))
+  ? 'unsupported' : 'synced';
 
 export function nodeInspectorAvailable(): boolean {
   return existsSync(fileURLToPath(adapter));
