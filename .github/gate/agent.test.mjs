@@ -57,3 +57,10 @@ test("recovered contributors count as authors without replacing the committer", 
   assert.deepEqual([...authorsFromMessage("Recovered-From-Runner: sol")], ["unknown", "sol"]);
   assert.deepEqual([...authorsFromMessage("Agent: sol\nRecovered-From-Runner:\nRunner: sol")], ["sol", "unknown"]);
 });
+
+
+test("malformed recovery provenance keys fail closed", () => {
+  for (const key of [" Recovered-From-Runner", "Recovered-From-Runners", "Recovered_From_Runner", "Recovered From Runner"]) {
+    assert.deepEqual([...authorsFromMessage("Agent: gemini\n" + key + ": sol")], ["gemini", "unknown"], key);
+  }
+});
