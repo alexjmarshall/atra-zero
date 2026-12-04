@@ -8,9 +8,15 @@
 // - **Time is the harness's.** It moves only from one event to the next, after the engine
 //   has done all it can, so an engine under test must use no timer or clock of its own.
 // - **A boundary** is named as `crash:fault` names it, its ordinal its place in the trace.
-//   `decide` is asked at each one, and may put a fault there.
+// - **A fault** is put at a boundary by the schedule, or by `decide` as the run goes. Either
+//   way it is in the recorded schedule, which replays the run by itself.
 // - **A killed engine** can't be stopped from computing, so everything it does afterwards
-//   reaches nothing: its calls never return, and nobody calls it. The store stays.
+//   reaches nothing: its calls never return, and nobody calls it. The store stays, and so
+//   does what the transport holds: it is delivered when the next engine listens.
+// - **The store beneath** must say what became of each commit: it resolves once the commit
+//   is durable, or rejects with `WriteFailed` having written nothing. Any other rejection
+//   fails the run as inconclusive. An outcome the *engine* can't know (A72) is a kill with
+//   the commit in the store, `present` or not.
 //
 // M1.22o adds the scripted parties, barriers, restarts and checkpoints. They name their own
 // boundaries (`party`, `copy`, `opening`) through `boundary`. A narrator's seed is M2's.
@@ -50,6 +56,8 @@ export interface Schedule {
   readonly ties: readonly [Tie, Tie, Tie];
   /** In the order they are delivered. */
   readonly inputs: readonly Input[];
+  /** In the order they happen. */
+  readonly faults: readonly Fault[];
 }
 
 export interface Boundary {
@@ -66,12 +74,21 @@ export interface Boundary {
  */
 export type Verdict = 'go' | 'write failed' | 'lost' | { readonly killed: true; readonly present: boolean };
 
+export interface Fault {
+  readonly boundary: Boundary;
+  readonly verdict: Exclude<Verdict, 'go'>;
+}
+
 export type Observed = { /** Operational time. */ readonly at: number; /** Which engine, from 1. */ readonly engine: number } & (
   | { readonly kind: 'boundary'; readonly boundary: Boundary }
+  /** What reached the engine from outside. */
+  | { readonly kind: 'arrival'; readonly arrival: Arrival }
+  | { readonly kind: 'connection'; readonly sender: Sender }
+  | { readonly kind: 'report'; readonly report: SupervisorReport }
   /** A commit made durable. */
   | { readonly kind: 'commit'; readonly commit: StoredCommit }
-  /** What the engine sent and its party received. */
-  | { readonly kind: 'delivery'; readonly to: Sender; readonly message: string; readonly token?: string; readonly body: Answer | Stream | string }
+  /** What the engine sent: its party received a delivery, and not a lost one. */
+  | { readonly kind: 'delivery' | 'lost'; readonly to: Sender; readonly message: string; readonly token?: string; readonly body: Answer | Stream | string }
   | { readonly kind: 'run'; readonly run: Run; readonly change: 'start' | 'stop' }
 );
 
@@ -99,15 +116,19 @@ const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 export class Harness {
   /** Everything observed, in order. */
   readonly events: Observed[] = [];
-  /** The schedule as recorded, in canonical form. */
-  readonly recorded: string;
   readonly #schedule: Schedule;
   readonly #store: Store;
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
+  /** Those that have happened. */
+  readonly #faults: Fault[] = [];
   readonly #transport = new FakeTransport();
   readonly #randomness: Randomness;
   #life: Life | null = null;
+  /** The living engine's handler, once it listens. */
+  #listening: TransportHandler | null = null;
+  /** Releases each arrival held until an engine listens, in order. */
+  readonly #held: (() => void)[] = [];
   #lives = 0;
   #boundaries = 0;
   #commits = 0;
@@ -123,10 +144,10 @@ export class Harness {
     readonly store: Store;
     /** Starts an engine on these ports. */
     readonly engine: (ports: Ports) => void | Promise<void>;
+    /** Asked at each boundary where the schedule has no fault. */
     readonly decide?: (boundary: Boundary) => Verdict;
   }) {
-    this.recorded = canonicalJson(of.schedule);
-    this.#schedule = JSON.parse(this.recorded) as Schedule; // what runs is what is recorded
+    this.#schedule = JSON.parse(canonicalJson(of.schedule)) as Schedule; // what runs is what is recorded
     const { inputs, ties, latency, until } = this.#schedule;
     if (inputs.some((input, i) => input.at < (inputs[i - 1]?.at ?? 0) || input.at > until)) throw new RangeError('inputs run in order of time, within the run');
     if (new Set(ties).size !== 3) throw new RangeError('ties name each of store, time and input once');
@@ -135,6 +156,22 @@ export class Harness {
     this.#engine = of.engine;
     this.#decide = of.decide ?? (() => 'go');
     this.#randomness = new SeededRandomness(BigInt(this.#schedule.seed));
+    // One handler for every engine, so what the transport holds outlives the one it was sent to.
+    this.#transport.serve({
+      connected: (sender) => {
+        if (this.#listening === null) throw new Error('no engine is listening');
+        this.#listening.connected(sender);
+      },
+      arrive: async (arrival) => {
+        while (this.#listening === null) await new Promise<void>((resolve) => this.#held.push(resolve));
+        return this.#listening.arrive(arrival);
+      },
+    });
+  }
+
+  /** The schedule in canonical form, with each fault that has happened. */
+  get recorded(): string {
+    return canonicalJson({ ...this.#schedule, faults: this.#faults });
   }
 
   /** Operational time. */
@@ -175,11 +212,21 @@ export class Harness {
   boundary(at: Omit<Boundary, 'ordinal'>): Verdict {
     const boundary: Boundary = { class: at.class, ordinal: ++this.#boundaries, moment: at.moment, ...(at.message === undefined ? {} : { message: at.message }), ...(at.party === undefined ? {} : { party: at.party }) };
     this.#observe({ kind: 'boundary', boundary });
-    const verdict = this.#decide(boundary);
-    if (verdict === 'write failed' && boundary.moment !== 'in the store') throw new Error(`no write to fail at boundary ${boundary.ordinal}`);
-    if (verdict === 'lost' && boundary.moment !== 'sent' && boundary.class !== 'party') throw new Error(`no message to lose at boundary ${boundary.ordinal}`);
+    const fault = this.#schedule.faults.find((f) => f.boundary.ordinal === boundary.ordinal);
+    if (fault !== undefined && canonicalJson(fault.boundary) !== canonicalJson(boundary)) this.#refuse(`boundary ${boundary.ordinal} isn't the one the schedule faults`);
+    const verdict = fault?.verdict ?? this.#decide(boundary);
+    if (verdict === 'write failed' && boundary.moment !== 'in the store') this.#refuse(`no write to fail at boundary ${boundary.ordinal}`);
+    if (verdict === 'lost' && boundary.moment !== 'sent' && boundary.class !== 'party') this.#refuse(`no message to lose at boundary ${boundary.ordinal}`);
+    if (verdict !== 'go') this.#faults.push({ boundary, verdict });
     if (typeof verdict === 'object') this.#kill(verdict.present);
     return verdict;
+  }
+
+  /** Ends the run, even if the engine catches what is thrown into it. */
+  #refuse(message: string): never {
+    const error = new Error(message);
+    this.#failure ??= { error };
+    throw error;
   }
 
   #observe(what: Observed extends infer O ? (O extends Observed ? Omit<O, 'at' | 'engine'> : never) : never): void {
@@ -191,9 +238,23 @@ export class Harness {
     if (life === null) return;
     life.alive = false;
     this.#life = null;
+    this.#listening = null;
     // Whole commits, in order (S2, S3). The store is told before anything else can happen.
-    if (present) for (const write of life.writes) this.#watch(null, this.#store.commit(write.plan).then(() => this.#observe({ kind: 'commit', commit: write.plan })));
+    if (present) for (const write of life.writes) this.#watch(null, this.#write(write.plan));
     life.writes.length = 0;
+  }
+
+  /** Commits to the store beneath, or gives its refusal, which wrote nothing. */
+  async #write(plan: StoredCommit): Promise<Head | WriteFailed> {
+    let head: Head;
+    try {
+      head = await this.#store.commit(plan);
+    } catch (error) {
+      if (error instanceof WriteFailed) return error;
+      throw new Error(`inconclusive: the store didn't say whether commit ${plan.commit} is durable`, { cause: error });
+    }
+    this.#observe({ kind: 'commit', commit: plan });
+    return head;
   }
 
   /** An engine's own failure ends the run; a dead engine's is nothing. */
@@ -238,6 +299,7 @@ export class Harness {
     else if (input.kind === 'connection') this.#transport.connect(input.sender);
     else if (input.kind === 'arrival') this.#watch(life, this.arrive(input.arrival));
     else {
+      this.#observe({ kind: 'report', report: input.report });
       this.boundary({ class: 'supervisor', moment: input.report.kind === 'exited' ? 'exited' : 'disconnected' });
       if (life.alive) life.report(input.report);
     }
@@ -267,7 +329,11 @@ export class Harness {
         onReport: (listener) => void (life.report = listener),
       },
       transport: {
-        serve: (handler) => life.alive && this.#transport.serve(this.#handler(life, handler)),
+        serve: (handler) => {
+          if (!life.alive) return;
+          this.#listening = this.#handler(life, handler);
+          for (const release of this.#held.splice(0)) release();
+        },
         push: (reader, stream) => void this.#send(life, checkSender(reader), 'push', stream),
         send: (to, body) => void this.#send(life, checkSender(to), to.party === 'preparer' ? 'preparer request' : 'notice', body),
       },
@@ -290,18 +356,12 @@ export class Harness {
         due: (this.#lastDue = Math.max(this.#lastDue, this.#elapsed + (this.#schedule.latency[this.#commits++] ?? 0))),
         finish: async (): Promise<void> => {
           life.writes.shift();
-          let head: Head;
-          try {
-            head = await store.commit(stored);
-          } catch (error) {
-            return reject(error as Error);
-          }
-          this.#observe({ kind: 'commit', commit: stored });
+          const head = await this.#write(stored);
+          if (head instanceof WriteFailed) return reject(head);
           this.boundary({ class: 'store', moment: 'reported' });
           if (life.alive) resolve(head);
         },
       };
-      const store = this.#store;
       life.writes.push(write);
       if (this.boundary({ class: 'store', moment: 'in the store' }) === 'write failed') {
         life.writes.splice(life.writes.indexOf(write), 1);
@@ -316,19 +376,23 @@ export class Harness {
     this.boundary({ class: 'send', moment: 'before send', message });
     if (!life.alive) return false;
     // Once the transport has it, a kill of the engine no longer stops it.
-    if (this.boundary({ class: 'send', moment: 'sent', message }) === 'lost') return false;
-    this.#observe({ kind: 'delivery', to, message, ...(token === undefined ? {} : { token }), body });
-    return true;
+    const received = this.boundary({ class: 'send', moment: 'sent', message }) !== 'lost';
+    this.#observe({ kind: received ? 'delivery' : 'lost', to, message, ...(token === undefined ? {} : { token }), body });
+    return received;
   }
 
   #handler(life: Life, engine: TransportHandler): TransportHandler {
     return {
-      connected: (sender) => life.alive && engine.connected(sender),
+      connected: (sender) => {
+        this.#observe({ kind: 'connection', sender });
+        engine.connected(sender);
+      },
       arrive: async (arrival) => {
         if (!life.alive) return never();
         const submission = arrival.kind === 'request' && arrival.sender.party === 'preparer';
         const [asked, answered] =
           arrival.kind === 'catch-up' ? ['catch-up', 'page'] : arrival.kind === 'status' ? ['status question', 'status answer'] : submission ? ['submission', 'submission reply'] : ['request', 'reply'];
+        this.#observe({ kind: 'arrival', arrival });
         this.boundary({ class: 'arrive', moment: 'arrived', message: asked! });
         if (!life.alive) return never();
         const answer = await engine.arrive(arrival);

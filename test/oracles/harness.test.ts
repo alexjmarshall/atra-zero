@@ -4,7 +4,7 @@ import { deepStrictEqual, notDeepStrictEqual, ok, rejects, strictEqual, throws }
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canonicalJson } from '../../src/core/canonical.ts';
-import { WriteFailed } from '../../src/core/ports/store.ts';
+import { WriteFailed, type StoredCommit } from '../../src/core/ports/store.ts';
 import type { Answer, Arrival, Sender } from '../../src/core/ports/transport.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
@@ -31,6 +31,7 @@ const schedule: Schedule = {
     { at: 30, kind: 'connection', sender: steward },
     arrival(40, { kind: 'status', sender: alex, generation: 1, token: 'token-aaaaaaaaaaa' }),
   ],
+  faults: [],
 };
 
 /** Writes each request once, answers a resend from the store, and after 30 seconds pushes. */
@@ -173,6 +174,71 @@ test('the observer shows an engine that replies before its commit is durable', a
   strictEqual(earlyReplies((await play()).harness.events), 0);
   const { harness } = await play({ inputs: schedule.inputs.slice(0, 1) }, undefined, (ports) => engine(ports, 'replies early'));
   ok(earlyReplies(harness.events) > 0);
+});
+
+/** Takes what arrives, and never answers. */
+const silent = ({ transport }: Ports): void => transport.serve({ connected: () => undefined, arrive: () => new Promise(() => undefined) });
+
+test('the observer tells who arrived, and what a lost message said', async () => {
+  const [a, b] = schedule.inputs;
+  const one = await play({ inputs: [a!, b!] }, undefined, silent);
+  const two = await play({ inputs: [b!, a!] }, undefined, silent);
+  notDeepStrictEqual(one.harness.events, two.harness.events);
+
+  const loses = async (body: string): Promise<Observed> =>
+    (await play({ inputs: [] }, (at) => (at.moment === 'sent' ? 'lost' : 'go'), ({ transport }) => transport.send(steward, body))).harness.events.at(-1)!;
+  for (const body of ['x', 'y']) deepStrictEqual(await loses(body), { at: schedule.start, engine: 1, kind: 'lost', to: steward, message: 'notice', body });
+});
+
+test('a recorded schedule holds its faults, and replays the run by itself', async () => {
+  const faults: [string, Verdict][] = [['sent', 'lost'], ['in the store', 'write failed'], ['in the store', { killed: true, present: true }], ['in the store', { killed: true, present: false }]];
+  const recorded = new Set([(await play()).harness.recorded]);
+  for (const [moment, verdict] of faults) {
+    const { harness } = await play({}, (b) => (b.moment === moment ? verdict : 'go'));
+    const replay = await play(JSON.parse(harness.recorded) as Schedule);
+    deepStrictEqual(replay.harness.events, harness.events);
+    strictEqual(replay.harness.recorded, harness.recorded);
+    recorded.add(harness.recorded);
+  }
+  strictEqual(recorded.size, faults.length + 1);
+  await rejects(play({ faults: [{ boundary: { class: 'store', ordinal: 1, moment: 'in the store' }, verdict: 'write failed' }] }), /isn't the one the schedule faults/);
+});
+
+test('what the transport holds outlives the engine, and reaches the next one in order', async () => {
+  let lives = 0;
+  const inputs = [arrival(0, request('token-aaaaaaaaaaa')), arrival(1, request('token-ccccccccccc')), arrival(2, request('token-bbbbbbbbbbb', steward))];
+  const { harness } = await play({ inputs }, (b) => (b.ordinal === 2 ? { killed: true, present: false } : 'go'), (ports) => (++lives === 1 ? silent : engine)(ports));
+  strictEqual(harness.alive, false);
+  const down = [harness.arrive(request('token-ddddddddddd', { party: 'narrator', campaign: 'p05' })), harness.arrive(request('token-aaaaaaaaaaa'))];
+  await harness.run();
+  deepStrictEqual((await Promise.all(down)).map((answer) => answer.kind), ['reply', 'reply']);
+  const reached = harness.events.flatMap((e) => (e.kind === 'arrival' && e.engine === 2 && e.arrival.kind === 'request' ? [e.arrival.token] : []));
+  deepStrictEqual(reached, ['token-ddddddddddd', 'token-aaaaaaaaaaa', 'token-ccccccccccc']);
+});
+
+test('a write whose outcome the engine cannot know: the trace has the commit exactly when the store does, and the engine hears nothing', async () => {
+  for (const present of [false, true]) {
+    let heard = false;
+    const hear = (): void => void (heard = true);
+    const { harness, store } = await play({ inputs: [] }, (b) => (b.moment === 'in the store' ? { killed: true, present } : 'go'), (ports) =>
+      void ports.store.commit({ commit: 1, row: { text: '{}' }, entries: [], records: [{ text: '{}' }] }).then(hear, hear));
+    strictEqual((await store.head()).commit, present ? 1 : 0);
+    strictEqual(harness.events.filter((e) => e.kind === 'commit').length, present ? 1 : 0);
+    strictEqual(heard, false);
+  }
+});
+
+test("a store that doesn't say what became of a commit makes the run inconclusive", async () => {
+  class Unsure extends MemoryStore {
+    override async commit(plan: StoredCommit): Promise<never> {
+      await super.commit(plan);
+      throw new Error('the connection dropped');
+    }
+  }
+  const killed = (b: Boundary): Verdict => (b.moment === 'in the store' ? { killed: true, present: true } : 'go');
+  for (const decide of [(): Verdict => 'go', killed]) {
+    await rejects(new Harness({ schedule, store: new Unsure('{}'), engine, decide }).run(), /inconclusive/);
+  }
 });
 
 test('an engine that fails ends the run, and a fault that cannot fall where it is put is refused', async () => {
