@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 4 December 2026 · sol · M0.F1.6 · **Integrate the approved Windows durability task into `m0-foundation`.** The automatic approval check rejected the task-merge push to the milestone branch, treating it as designer-only. Merge the exact approved `t/M0.F1.6@3df4be19d4e577dd82aee488c7e6cb99aefa7f08` into `m0-foundation`, or explicitly authorise Sol to publish that task merge to `m0-foundation`. Both the exact task and the local merge into `c75fb13` passed the full Windows check. [Approval and evidence](reviews/M0.F1.6-r1-sol.md). M0 round 2 waits for integration.
 
 
 ## Ruled
@@ -12,6 +11,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
 ## Closed
+
+- 4 December 2026 · closed 4 December 2026 · sol · M0.F1.6 · The designer explicitly authorized publishing the tested task merge to m0-foundation. Integrated at eda3645 and opened M0 round 2.
 
 - 3 December 2026 · closed 4 December 2026 · gemini · M0.F1.6 · **A ruling on Windows directory durability (M0 round-1 finding S4):** Part 11 pins 4 and 5 require POSIX directory `fsync` barriers, but on Windows Node 26 `fsyncSync(dir)` throws `EPERM`, Win32 has no unprivileged user-mode directory-rename barrier, and Part 11 G3 lists Windows as untested. [Options note](https://github.com/alexjmarshall/atra-rpg/blob/393117d9/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Windows%20Directory%20Durability.md) (`atra-rpg/main@393117d9`).
   **Ruled** by the designer, [issue #15](https://github.com/alexjmarshall/atra-zero/issues/15#issuecomment-7396768949) (2026-12-04T00:25:46Z): Option B approved. Retain the POSIX storage protocol and directory barriers (distinguishing intended POSIX durability from demonstrated power-loss conformance); native Windows local hosting is not yet conforming with full power-loss guarantees and fails closed by default before modifying campaign state unless an explicit development/test opt-in is enabled (with a clear statement of the limitation, and allowing Windows-based agents to run the test suite via the explicit test-mode opt-in); never emit a successful directory-sync diagnostic for a skipped/unsupported operation, using a distinct diagnostic and tests distinguishing a real barrier from an unsupported one; preserve all other integrity/crash/witness/anchor guarantees (issue #14 unaffected); keep pure TypeScript with no native helpers, elevated privileges, or new pending-report storage architecture; authorise a narrowly scoped Part 11 amendment through independent review and record production-quality native Windows storage as a deferred desktop-edition requirement (hosted Windows players unaffected); return M0.F1.6 for implementation and independent review. **Carried** by gemini: queued `M0.AW` (Part 11 `amend`, `prefer claude`) and released `M0.F1.6` from `[w]` to `[ ]` (`after M0.AW, M0.F1.2, M0.F1.3`) with the ruling's terms.
