@@ -11,6 +11,7 @@ on:
 permissions:
   contents: write
   issues: write
+  pull-requests: read
   statuses: write
 concurrency:
   group: ops-notifications-and-gate
@@ -47,18 +48,26 @@ jobs:
           node --test .github/ops/blockers.test.mjs
           node .github/ops/notify-blockers.mjs
 
-      - name: Judge approvals, post review-gate, hold a passed milestone
+      - name: Judge approvals, post target-specific review-gate, hold a passed milestone
         if: ${{ !cancelled() && (steps.blockers.outcome == 'success' || steps.blockers.outcome == 'failure') }}
         run: |
           git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
-          node code/.github/gate/gate.mjs --repo code --ops ops > results.jsonl
+          gh api --paginate "repos/$REPO/pulls?state=all&per_page=100" \
+            --jq '[.[] | {number, headSha: .head.sha, baseRef: .base.ref, state}]' \
+            | jq -s 'add // []' > prs.json
+          node code/.github/gate/gate.mjs --repo code --ops ops --prs prs.json --include-all-targets > results.jsonl
           cat results.jsonl
           while IFS= read -r line; do
             [ -z "$line" ] && continue
             sha=$(echo "$line" | jq -r .sha); state=$(echo "$line" | jq -r .state)
             desc=$(echo "$line" | jq -r .description); branch=$(echo "$line" | jq -r '.branch // empty')
-            gh api "repos/$REPO/statuses/$sha" -f state="$state" -f context=review-gate -f description="$desc" >/dev/null || echo "could not post status on $sha"
-            if [ "$state" = success ] && [ -n "$branch" ] && ! grep -qs "$sha" ops/held.txt; then
+            ctx=$(echo "$line" | jq -r '.context // empty'); target=$(echo "$line" | jq -r '.target // empty')
+            if [ -n "$ctx" ]; then
+              gh api "repos/$REPO/statuses/$sha" -f state="$state" -f context="$ctx" -f description="$desc" >/dev/null || echo "could not post status on $sha"
+            else
+              echo "Skipping status write for $sha (no resolved context): $desc"
+            fi
+            if [ "$target" = main ] && [ "$ctx" = review-gate ] && [ "$state" = success ] && [ -n "$branch" ] && ! grep -qs "$sha" ops/held.txt; then
               for attempt in 1 2 3 4 5; do
                 git -C ops fetch --quiet origin ops && git -C ops reset --quiet --hard origin/ops
                 printf 'milestone branch: %s\ncommit: %s\npassed the review gate: %s\n\nEvery run ends at once while this file exists. The designer merges the pull request into main and then deletes this file.\n' "$branch" "$sha" "$(date -u +%FT%TZ)" > ops/HOLD
