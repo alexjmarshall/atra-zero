@@ -707,13 +707,15 @@ function canReadEveryCitation(
     const resolved = resolveCitedRecord(options.lookupEntry, citedSeq);
     if (resolved === undefined) return false;
     const citedEntry = resolved.entry;
+    if (citedEntry.seq !== citedSeq) return false;
     const citedPerOptions = resolved.options;
+    // Never inherit the correction's own `opened` flag as evidence that a cited entry opened.
     const citedOpened: OpenCheck | undefined =
       citedPerOptions?.opened !== undefined
         ? citedPerOptions.opened
         : options.entryOpened !== undefined
-          ? (path, cls, held) => options.entryOpened!(citedEntry.seq, path, cls, held)
-          : options.opened;
+          ? (path, cls, held) => options.entryOpened!(citedSeq, path, cls, held)
+          : undefined;
 
     const citedAud =
       options.narrowings === undefined
@@ -1102,22 +1104,10 @@ function isPlainObject(value: unknown): value is Readonly<Record<string, Json>> 
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function resolveContentSchema(
+function resolveGoverningContentSchema(
   entry: BookEntry,
   schemas: SchemaSet,
-  override: ReadOptions['contentSchema'],
 ): ContentSchemaResolution {
-  if (override !== undefined) {
-    if (schemas.schema(override.schemaId) === undefined) return { status: 'unresolved' };
-    return {
-      status: 'schema',
-      property: override.property,
-      schemaId: override.schemaId,
-      ...(override.baseClass !== undefined ? { baseClass: override.baseClass } : {}),
-      ...(override.closeOwner !== undefined ? { closeOwner: override.closeOwner } : {}),
-    };
-  }
-
   switch (entry.kind) {
     case 'said':
     case 'speech':
@@ -1189,6 +1179,37 @@ function resolveContentSchema(
       return { status: 'schema', property: 'fields', schemaId };
     }
   }
+}
+
+function sameEntryClass(a: EntryClass, b: EntryClass): boolean {
+  if (typeof a === 'string' || typeof b === 'string') return a === b;
+  return a.close === b.close;
+}
+
+function resolveContentSchema(
+  entry: BookEntry,
+  schemas: SchemaSet,
+  override: ReadOptions['contentSchema'],
+): ContentSchemaResolution {
+  const governing = resolveGoverningContentSchema(entry, schemas);
+  if (override === undefined) return governing;
+  if (governing.status !== 'schema') return { status: 'unresolved' };
+  if (override.property !== governing.property || override.schemaId !== governing.schemaId) {
+    return { status: 'unresolved' };
+  }
+  if (override.baseClass !== undefined) {
+    const combined = mostHiddenClass([entry.class, override.baseClass]);
+    if (!sameEntryClass(combined, override.baseClass)) {
+      return { status: 'unresolved' };
+    }
+  }
+  return {
+    status: 'schema',
+    property: governing.property,
+    schemaId: governing.schemaId,
+    ...(override.baseClass !== undefined ? { baseClass: override.baseClass } : {}),
+    ...(override.closeOwner !== undefined ? { closeOwner: override.closeOwner } : {}),
+  };
 }
 
 /**

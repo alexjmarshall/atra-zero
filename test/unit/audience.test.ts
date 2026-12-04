@@ -474,6 +474,30 @@ test('governing schemas are required for non-engine delivery and automatic neste
   const priceToNarrator = deliverEntry(priceRet, NARRATOR, { schemas });
   ok(priceToNarrator);
   deepStrictEqual(priceToNarrator.payload.fields, { item: 'salt', coin: '4 pfennigs' });
+
+  // Caller-supplied contentSchema override can never replace the governing schema or weaken class.
+  strictEqual(
+    deliverEntry(prepMatter, NARRATOR, {
+      schemas,
+      contentSchema: { property: 'record', schemaId: 'urn:atra:zero:book:payload:shown' },
+    }),
+    undefined,
+  );
+  strictEqual(
+    deliverEntry(prepMatter, ALEX, {
+      schemas,
+      opened: true,
+      contentSchema: { property: 'record', schemaId: 'urn:atra:zero:record:strange-matter', baseClass: 'patent' },
+    }),
+    undefined,
+  );
+  strictEqual(
+    deliverEntry(shown, ALEX, {
+      schemas,
+      contentSchema: { property: 'text', schemaId: 'urn:atra:zero:book:payload:shown' },
+    }),
+    undefined,
+  );
 });
 
 test('per-field x-class and x-held filtering on real specification record schemas', () => {
@@ -933,6 +957,9 @@ test('correction delivery checks every cited entry: mixed close+patent, preparer
     },
   ]);
   ok(corrTwoSealed);
+  // The correction's own `opened: true` is NOT evidence that its cited choices opened.
+  strictEqual(canReadEntry(corrTwoSealed, ALEX, { lookupEntry: lookup, opened: true }), false);
+  strictEqual(deliverEntry(corrTwoSealed, ALEX, { lookupEntry: lookup, opened: true, schemas }), undefined);
   // Only sealedChoiceA is opened -> withheld from Alex.
   strictEqual(
     canReadEntry(corrTwoSealed, ALEX, {
@@ -942,7 +969,29 @@ test('correction delivery checks every cited entry: mixed close+patent, preparer
     }),
     false,
   );
-  // Both sealedChoiceA and sealedChoiceB are opened -> admitted to Alex.
+  // Mismatched sequence in lookupEntry (mapping sealedChoiceB.seq to sealedChoiceA) must fail closed.
+  const mismatchedLookup = new Map([
+    [sealedChoiceA.seq, { entry: sealedChoiceA }],
+    [sealedChoiceB.seq, { entry: sealedChoiceA }],
+  ]);
+  strictEqual(
+    canReadEntry(corrTwoSealed, ALEX, {
+      lookupEntry: mismatchedLookup,
+      opened: true,
+      entryOpened: (seq) => seq === sealedChoiceA.seq,
+    }),
+    false,
+  );
+  strictEqual(
+    deliverEntry(corrTwoSealed, ALEX, {
+      lookupEntry: mismatchedLookup,
+      opened: true,
+      entryOpened: (seq) => seq === sealedChoiceA.seq,
+      schemas,
+    }),
+    undefined,
+  );
+  // Both sealedChoiceA and sealedChoiceB independently opened via entryOpened -> admitted and delivered.
   strictEqual(
     canReadEntry(corrTwoSealed, ALEX, {
       lookupEntry: lookup,
@@ -951,6 +1000,21 @@ test('correction delivery checks every cited entry: mixed close+patent, preparer
     }),
     true,
   );
+  ok(
+    deliverEntry(corrTwoSealed, ALEX, {
+      lookupEntry: lookup,
+      opened: true,
+      entryOpened: (seq) => seq === sealedChoiceA.seq || seq === sealedChoiceB.seq,
+      schemas,
+    }),
+  );
+  // Both citations independently opened via per-entry options -> admitted and delivered.
+  const bothOpenedLookup = new Map([
+    [sealedChoiceA.seq, { entry: sealedChoiceA, options: { opened: true } }],
+    [sealedChoiceB.seq, { entry: sealedChoiceB, options: { opened: true } }],
+  ]);
+  strictEqual(canReadEntry(corrTwoSealed, ALEX, { lookupEntry: bothOpenedLookup, opened: true }), true);
+  ok(deliverEntry(corrTwoSealed, ALEX, { lookupEntry: bothOpenedLookup, opened: true, schemas }));
 
   // 5. B10 cross-player (Alex close + Beth close -> sealed) and blind citation.
   const b10Vis = correctionVisibility([alexClose, bethClose]);
