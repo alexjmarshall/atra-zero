@@ -25,7 +25,14 @@
 // has already dropped. A store opened by `openGeneration` is given the inspector's
 // live pending list, so its `tails()`, through the port, reports what the opening
 // must record (A71), and stops reporting each once it is forgotten.
+//
+// **A generation's store is opened existing-only and verified read-only**
+// (`openExisting`; M0 round 1, S1, and the designer's ruling on issue #14): an
+// opening never creates or recreates a store, and a refused opening leaves its
+// database and WAL byte for byte. Only a new campaign (`createCampaign`), staging
+// and scratch stores create one, through `open`.
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import {
   checkNumbering,
   snapshotPlan,
@@ -60,6 +67,9 @@ CREATE TABLE IF NOT EXISTS records (
 ) STRICT;
 `;
 
+/** SQLite's primary result code for a file it cannot open (here: absent, as `mode=ro` never creates). */
+const SQLITE_CANTOPEN = 14;
+
 /** The tables a store holds; an existing database without each of them is refused. */
 const TABLES = ['genesis', 'commits', 'entries', 'records'] as const;
 
@@ -78,14 +88,92 @@ export interface StoreSettings {
 }
 
 export class NodeStore implements Store {
-  readonly #db: DatabaseSync;
+  /** The connection reads go through: for `openExisting`, read-only until the first commit, then the writer. */
+  #db: DatabaseSync;
   readonly #genesis: string;
   readonly #tails: (() => readonly TailReport[]) | undefined;
+  /** For `openExisting`, the file whose read-write connection the first commit opens; `null` once open, or for `open`. */
+  #unsettled: string | null;
 
-  private constructor(db: DatabaseSync, genesis: string, tails: (() => readonly TailReport[]) | undefined) {
+  private constructor(db: DatabaseSync, genesis: string, tails: (() => readonly TailReport[]) | undefined, unsettled: string | null = null) {
     this.#db = db;
     this.#genesis = genesis;
     this.#tails = tails;
+    this.#unsettled = unsettled;
+  }
+
+  /**
+   * Opens a store that must already exist, as an opening of a witnessed or installed
+   * generation does (Part 8, section 9 step 2 and R2; M0.F1.3b): it is never created
+   * or repaired. A path that isn't there, a database with no schema objects (a file
+   * truncated to nothing, or never a store) and anything `open` would refuse fail
+   * closed as `StoreDamaged` (or the other-genesis error), and leave the file as it was.
+   *
+   * **Verification is read-only** (the designer's ruling on issue #14, carried into
+   * M0.F1.3b): the store is read through a SQLite `mode=ro` connection, which sees
+   * every committed commit, those still in a WAL a killed writer left included, and
+   * never checkpoints, truncates, deletes or rewrites the database or its WAL, not even
+   * when it closes. So an opening that refuses after reading the store (a bad anchor,
+   * a mismatched generation record) leaves `store.sqlite` and `store.sqlite-wal` byte
+   * for byte; only SQLite's shared-memory index may be touched. The first `commit`
+   * opens the read-write connection, settles WAL and `synchronous=FULL` there, and
+   * closes the verifier; reads then go through the writer. The caller holds the
+   * generation's lock throughout (`openGeneration`), so nothing writes between what
+   * was verified and the first commit. Until then `settings()` reports the verifier's.
+   */
+  static openExisting(file: string, genesis: string, tails?: () => readonly TailReport[]): NodeStore {
+    if (typeof genesis !== 'string' || genesis === '') throw new RangeError('a store needs its genesis record');
+    const db = NodeStore.#openExistingOnly(file, 'ro');
+    try {
+      db.exec('PRAGMA foreign_keys = ON');
+      if (NodeStore.#inspect(db, file, genesis) !== 'store') {
+        throw new StoreDamaged(`${file} is damaged: it holds no store (an opening never creates one)`);
+      }
+      return new NodeStore(db, genesis, tails, file);
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
+
+  /** Opens `file` through a `mode=ro` or `mode=rw` URI, neither of which creates it; absent is damage. */
+  static #openExistingOnly(file: string, mode: 'ro' | 'rw'): DatabaseSync {
+    const uri = pathToFileURL(file);
+    uri.searchParams.set('mode', mode);
+    try {
+      return new DatabaseSync(uri);
+    } catch (error) {
+      const errcode = (error as { errcode?: unknown }).errcode;
+      if (typeof errcode === 'number' && (errcode & 0xff) === SQLITE_CANTOPEN) {
+        throw new StoreDamaged(`${file} is damaged: the store is missing`);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Authorises writing, for a store opened by `openExisting`: opens its read-write
+   * connection (still never creating the file), settles the write settings there,
+   * checks it is the same store, and closes the read-only verifier.
+   */
+  #writable(): void {
+    const file = this.#unsettled;
+    if (file === null) return;
+    const writer = NodeStore.#openExistingOnly(file, 'rw');
+    try {
+      writer.exec('PRAGMA foreign_keys = ON');
+      if (NodeStore.#inspect(writer, file, this.#genesis) !== 'store') {
+        throw new StoreDamaged(`${file} is damaged: it holds no store`);
+      }
+      NodeStore.#settle(writer);
+    } catch (error) {
+      writer.close();
+      throw error;
+    }
+    const reader = this.#db;
+    this.#db = writer;
+    this.#unsettled = null;
+    reader.close();
   }
 
   /**
@@ -186,7 +274,7 @@ export class NodeStore implements Store {
     // values this adapter owns before the transaction opens, so no caller code (a
     // getter, an array's own method) runs inside it, and the transaction is closed
     // before control returns.
-    const db = this.#db;
+    let db = this.#db;
     let stored: StoredCommit;
     try {
       stored = snapshotPlan(plan);
@@ -196,6 +284,8 @@ export class NodeStore implements Store {
     }
     let before: Head;
     try {
+      this.#writable();
+      db = this.#db;
       db.exec('BEGIN IMMEDIATE');
     } catch (error) {
       return Promise.reject(new WriteFailed(`the store could not begin commit ${stored.commit}: ${String(error)}`));
