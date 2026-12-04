@@ -25,8 +25,11 @@ import {
   takeCheckedCopy,
 } from '../../src/adapters/node/generations.ts';
 import { BookDamaged } from '../../src/adapters/node/journal.ts';
+import { secretsFor } from '../support/play-genesis.ts';
 
-const genesis = '{ "campaign": "checked-copy-oracle", "place": "Augsburg", "secret": "sésame" }';
+// Spaced and ordered as RFC 8785 is not, so that the copy must canonicalise it.
+const secrets = secretsFor('checked-copy-oracle');
+const genesis = `{ "seed": "${secrets.seed}", "confessional_key": "${secrets.confessional_key}" }`;
 
 async function withRoot(fn: (root: string) => Promise<void>): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'atra-copy-oracle-'));
@@ -234,7 +237,7 @@ test('pin 6 (local): every damaged copy is refused without changing the active g
 
     // Valid G4 bytes whose byte flip or metadata disagrees with genesis or copy identity/at/sourceGeneration.
     const flippedGenesis = Buffer.from(cleanBytes);
-    flippedGenesis[flippedGenesis.indexOf('Augsburg')] ^= 1;
+    flippedGenesis[flippedGenesis.indexOf(secrets.seed)] ^= 1;
     writeFileSync(damagedPath, flippedGenesis);
     await rejects(
       () => restoreFromCopy(root, genesis, { identity: copy.identity, file: damagedPath, at: copy.at, sourceGeneration: 1 }),
