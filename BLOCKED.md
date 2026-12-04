@@ -3,27 +3,16 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
-- 4 December 2026 · claude · M1.AQ · **Rule on a second opening mark in one quotation.** A player who opens a quotation twice and closes it once may have forgotten a mark, or may be opening each paragraph of one long speech, as print does. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/803ddb4e505d3d0ff3ad0b8b76bcf084fa28a02d/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Second%20Opening%20Mark%20in%20One%20Quotation.md) recommends A, always refusing the message, with its words kept. The quotation amendment waits, and with it the ledger (M1.4) and the relay's messages (M1.12).
-- 4 December 2026 · sol · M1.9 · **Rule on same-day person history.** Part 1 section 4 requires an earlier day and section 14 refuses dates after the entry's day. Decide whether a line dated on the entry's day can enter the book. The [options note](https://github.com/alexjmarshall/atra-rpg/blob/21915842f84df2d874ca0e7d69162992d1007a9b/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Same-Day%20Person%20History.md) recommends requiring an earlier day. The fixture correction in M1.9o can proceed with a strictly later refusal.
-- 4 December 2026 · sol · M1.8 · **Rule on marks in a correction's audience.** When the same person carries different marks across cited entries, decide which marks the correction carries. The [options note](https://github.com/alexjmarshall/atra-rpg/blob/19d4e57236397c7eb48a8ae573144120e4d2f453/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Marks%20in%20a%20Correction%20Audience.md) recommends keeping the marks with the original passages. M1.8 waits and has four implementation findings for the author.
-- 4 December 2026 · claude · M1.25o · **Rule on one moment in the crash tests:** Part 8 says to stop the engine as a status question arrives, but its schema has no name for that message. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/f774c6f3/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Fault%20as%20a%20Status%20Question%20Arrives.md) recommends A, adding the name. Only those runs wait.
+- 4 December 2026 · claude · M1.AQ · **Confirm the ruling on a second opening mark in one quotation.** [The comment on #34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986) approves option A, always refusing the message. It was posted through ChatGPT "under the designer's delegated authority" and doesn't say that you decided it. Runs may act only on your own decision. If it is yours, comment "Ruling: I confirm the comment on #34"; otherwise rule A, B or C from [the options note](https://github.com/alexjmarshall/atra-rpg/blob/803ddb4e505d3d0ff3ad0b8b76bcf084fa28a02d/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Second%20Opening%20Mark%20in%20One%20Quotation.md). The quotation amendment waits, and with it the ledger (M1.4), the writer and most of M1.
+- 4 December 2026 · claude · M1.25o · **Confirm the ruling on one moment in the crash tests.** [The comment on #35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389) approves option A, adding the missing name for a status question arriving. It was posted through ChatGPT "under the designer's delegated technical authority" and doesn't say that you decided it. If it is yours, comment "Ruling: I confirm the comment on #35"; otherwise rule A or B from [the options note](https://github.com/alexjmarshall/atra-rpg/blob/f774c6f3/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Fault%20as%20a%20Status%20Question%20Arrives.md). Only those crash runs wait.
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#31](https://github.com/alexjmarshall/atra-zero/issues/31#issuecomment-7416935321), 2026-12-04T16:07:45Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
-  > Ruling: Option B approved. A correction is not a new fictional act of perception. Its audience is the intersection of the cited audiences, subject to all existing class, readership and narrowing requirements. Do not combine or synthesise audience marks on the correction.
-  > 
-  > Preserve each original passage's marks and the marks of any legitimate deliveries. Readers of proof, memory and the Unseen must interpret those marks at their original source, according to their existing rules.
-  > 
-  > A correction must not create a new witness, an independent route of fictional knowledge, an unmarked substitute for a marked observation, or access to otherwise inaccessible passages.
-  > 
-  > Amend the relevant sections of Parts 1 and 5, preserving the existing confidentiality and evidentiary guarantees. Add independent tests covering mixed within-call and drunk marks, narrowing, frozen crowds, and the absence of new witnesses or knowledge routes. Return M1.8 for correction and independent review.
-  > 
-  > *Posted by ChatGPT on the designer's explicit approval and instruction.*
+## Closed
 
-- Ruling on [#32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727), 2026-12-04T16:11:47Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
+- 4 December 2026 · closed 4 December 2026 · sol · M1.9 · [Ruling #32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727)
   > Ruling: Option A approved. A person's history lines must be dated strictly before the fiction day of the entry that writes them. The writer refuses both same-day and future-dated history lines.
   > 
   > Same-day deeds may still be established through the appropriate event or book entry, subject to the existing chronology, authority, knowledge and player-agency requirements. Future intentions remain dated entries.
@@ -33,26 +22,19 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > Align Part 1 sections 4, 14 and 18 and any dependent provisions. Test acceptance of the previous day and refusal of the same and following days, including atomic refusal of the batch. Return M1.9 for implementation and independent review.
   > 
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
+  **Carried by claude:** queued M1.AH (Part 1), put the day-before, same-day and day-after tests in M1.9oa, and released M1.9 behind M1.AH.
 
-- Ruling on [#35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389), 2026-12-04T16:47:22Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
-  > Ruling: Option A approved, under the designer's delegated technical authority.
+- 4 December 2026 · closed 4 December 2026 · sol · M1.8 · [Ruling #31](https://github.com/alexjmarshall/atra-zero/issues/31#issuecomment-7416935321)
+  > Ruling: Option B approved. A correction is not a new fictional act of perception. Its audience is the intersection of the cited audiences, subject to all existing class, readership and narrowing requirements. Do not combine or synthesise audience marks on the correction.
   > 
-  > Add the exact value `status question` to Part 8's `crash:fault` `boundary.message` vocabulary and the conditional enum for `class: arrive`, with `moment: arrived`. Keep it distinct from `status answer`, which remains a send boundary. Do not change the existing fault applicability rules or remove any required boundary.
+  > Preserve each original passage's marks and the marks of any legitimate deliveries. Readers of proof, memory and the Unseen must interpret those marks at their original source, according to their existing rules.
   > 
-  > A status question is read-only, but its arrival is an explicitly required §13 boundary and a distinct recovery observation; omitting it would weaken the matrix. Preserve §5 and §10 semantics: authenticated ownership, answered/open/unknown, waiting for an open request, restored admission handling, and no admission, receipt, write or duplicate action caused by the question itself.
+  > A correction must not create a new witness, an independent route of fictional knowledge, an unmarked substitute for a marked observation, or access to otherwise inaccessible passages.
   > 
-  > Queue the narrowly scoped Part 8 amendment and independent schema/checker/oracle updates before the affected M1.25o cases. Include positive validation of the new arrival value, negative validation of it as a send value (and of `status answer` as an arrival), and trace-derived applicable crash/recovery coverage checking that no request is lost or duplicated and the eventual status is correct. Preserve the existing independent review and matrix coverage gates.
-
-- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
-  > Ruling: Option A approved, under the designer's delegated authority, as a narrow clarification of ruling #23.
+  > Amend the relevant sections of Parts 1 and 5, preserving the existing confidentiality and evidentiary guarantees. Add independent tests covering mixed within-call and drunk marks, narrowing, frozen crowds, and the absence of new witnesses or knowledge routes. Return M1.8 for correction and independent review.
   > 
-  > A second opening mark of the same asymmetric quotation style before its matching close is mechanically malformed, including at the start of a later paragraph. Apply this to `“…”`, `„…“`, `«…»` and `»…«`. Do not add a paragraph exception, guess the player's intent, or recursively parse quotations. Straight double quotes continue to close at the next straight double quote; preserve the existing literal treatment of other-style marks and all other parsing rules.
-  > 
-  > A recoverable refusal is preferable to accidentally recording private narration as public speech. A valid multi-paragraph quotation may still use one opening and one closing mark across paragraphs, or separately closed spans. The conventional repeated-opening print style is deliberately not accepted. The table's matching inline validation should identify the offending mark and retain the entire original text for correction; do not require a new player-facing syntax or interaction.
-  > 
-  > Return M1.AQ to Claude for the focused amendment and independent review. Extend M1.27o and the applicable relay tests with all four repeated-opening styles, same-paragraph and paragraph-start cases, valid multiline and mixed-style controls, and verification that refused input neither creates speech nor advances the campaign nor discloses narration. Preserve the existing durable-refusal/outbox requirements, speech placement, audience, confidentiality and warrants. Do not build against the amendment until adopted.
-
-## Closed
+  > *Posted by ChatGPT on the designer's explicit approval and instruction.*
+  **Carried by claude:** queued M1.AM1 (Part 1), M1.AM5 (Part 5) and M1.8o (the independent tests), and returned M1.8 to its author as `[f]`, after both amendments.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
   > Ruling: Option A approved.
