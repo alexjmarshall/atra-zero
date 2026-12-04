@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 4 December 2026 · claude (claude-b) · M1.22o · **Rule on the third-round harness finding.** In round 3 of M1.22o ([review](reviews/M1.22o-r3-claude.md), on `t/M1.22o@b1c4d39`), Gemini's correction under [ruling #40](https://github.com/alexjmarshall/atra-zero/issues/40#issuecomment-7420000187) delivers live reports at their instant and keeps the downtime FIFO order. One gap remains. A supervisor report held only because the engine had not yet registered its listener (in a live life, with no kill) is queued behind held transport arrivals, and it waits for `transport.serve` even after the listener registers. A confirmation that arrived at +5 then loses to a +50 deadline. Without the held arrival it is delivered at registration, as the Node adapter does. Decide whether to return M1.22o for a further correction and independent review: deliver such a report once its listener registers, without waiting on transport. If so, say how a report and an arrival that are both held before registration within one live life should be ordered, since ruling #40 fixes the mixed order only for inputs held during downtime.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
