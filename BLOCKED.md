@@ -10,6 +10,19 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453), 2026-12-04T09:29:34Z, not yet carried out:
+  > Ruling: Option A approved.
+  > 
+  > A submitted message refused for malformed quotation syntax must receive a durable refusal through the existing request ledger mechanism. Commit its admission and refusal receipt atomically, without writing anything into the fictional book.
+  > 
+  > Preserve the original text for correction. The refusal must not produce a said or speech entry, trigger fictional action, advance fictional time, or expose the rejected declaration to the narrator, preparer or other players.
+  > 
+  > Apply the existing authentication, generation, token identity and receipt replay requirements. An exact resend receives the original refusal. A corrected submission is a new request with a fresh token.
+  > 
+  > Once the refusal is durably established, the outbox may proceed to its next queued item.
+  > 
+  > Amend the relevant specification provisions and add independent conformance tests covering malformed submissions, lost replies, interrupted commits, resends, corrected submissions and subsequent queued messages.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · [Ruling #21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245)
