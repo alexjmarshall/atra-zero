@@ -14,6 +14,9 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#38](https://github.com/alexjmarshall/atra-zero/issues/38#issuecomment-7419996492), 2026-12-04T18:09:20Z, not yet carried out:
+  > Ruling: I confirm the comment on #34 in full. Option A stands. A second opening mark of the same asymmetric style before its matching closing mark is malformed, including at the start of a new paragraph. Preserve valid multi-paragraph quotations with a single enclosing pair, the player's entire text on refusal, and all the safeguards and independent tests specified in #34. Return M1.AQ for correction and independent review; release its dependants only under the existing amendment procedure.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.9 · [Ruling #32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727)
