@@ -1,7 +1,7 @@
 // M1.28o: a play campaign's two secrets (Part 4, sections 7 and 21; Part 6, section 21;
 // Part 8, B0). They are made once, at creation, and kept through a refused write and its
 // retry, reopening, copying and restoring.
-import { deepStrictEqual, notStrictEqual, rejects, strictEqual, throws } from 'node:assert';
+import { deepStrictEqual, match, notStrictEqual, rejects, strictEqual, throws } from 'node:assert';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,6 +38,7 @@ test('a new record takes its two secrets from 64 bytes of the source, none used 
   const source = { bytes: (n: number) => Uint8Array.from({ length: n }, () => { given.push(255 - given.length); return given.at(-1)!; }) };
   const record = JSON.parse(newPlayGenesis(source)) as Record<string, string>;
   deepStrictEqual(Object.keys(record).sort(), ['confessional_key', 'seed']);
+  for (const name of ['seed', 'confessional_key']) match(record[name]!, /^[0-9a-f]{64}$/, `${name} is 32 bytes`);
   strictEqual(given.length, 64);
   notStrictEqual(record['seed'], record['confessional_key']);
   const used = Buffer.from(record['seed']! + record['confessional_key']!, 'hex');
@@ -91,12 +92,19 @@ test('a campaign is never opened, or restored from a copy, with either secret ch
   });
 });
 
-test('creation refuses a record without both secrets, and writes nothing', { todo: 'M1.28 makes creation ask for them' }, async () => {
+test('creation refuses a record without both secrets, each 32 bytes in hex, and writes nothing', { todo: 'M1.28 makes creation ask for them' }, async () => {
   await withRoot(async (root) => {
-    const { seed, confessional_key } = secretsFor('missing');
-    for (const record of [{}, { seed }, { confessional_key }, { campaign: 'p05' }]) {
-      throws(() => createCampaign(root, JSON.stringify(record)), GenesisRefused, Object.keys(record).join());
-      strictEqual(existsSync(root), false);
+    const secrets = secretsFor('missing');
+    const { seed, confessional_key } = secrets;
+    const refused = (record: object, what: string): void => {
+      throws(() => createCampaign(root, JSON.stringify(record)), GenesisRefused, what);
+      strictEqual(existsSync(root), false, what);
+    };
+    for (const record of [{}, { seed }, { confessional_key }, { campaign: 'p05' }]) refused(record, `only ${Object.keys(record).join()}`);
+    for (const name of ['seed', 'confessional_key'] as const) {
+      const good = secrets[name];
+      const malformed = { 'one byte': '00', 'a byte short': good.slice(2), 'a byte over': `${good}00`, 'not hex': `${good.slice(1)}g`, empty: '', 'a number': 7, null: null };
+      for (const [what, value] of Object.entries(malformed)) refused({ ...secrets, [name]: value }, `${name}: ${what}`);
     }
   });
 });
