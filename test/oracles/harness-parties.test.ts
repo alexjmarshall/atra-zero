@@ -372,3 +372,104 @@ test('independent party work runs on schedule during engine downtime and queues 
   strictEqual(reached.engine, 2);
   deepStrictEqual(states(outcome), { alex: ['message taken'] });
 });
+
+test('recovery delivers held arrivals, supervisor reports and connections in scheduled order with original run identity', async () => {
+  const staleRun: Run = { key, n: 1, generation: 1, life: 1 };
+  const schedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [
+      { at: 0, kind: 'arrival', arrival: { kind: 'request', sender: senders.alex, generation: 1, token: 'token-kill-00000000', operation: 'say', payload: '"hi"' } },
+      { at: 10, kind: 'arrival', arrival: { kind: 'request', sender: senders.bea, generation: 1, token: 'token-first-0000000', operation: 'say', payload: '"first"' } },
+      { at: 20, kind: 'report', report: { kind: 'exited', run: staleRun } },
+      { at: 30, kind: 'connection', sender: senders.steward },
+      { at: 40, kind: 'arrival', arrival: { kind: 'request', sender: senders.steward, generation: 1, token: 'token-second-000000', operation: 'say', payload: '"second"' } },
+    ],
+    faults: [
+      { boundary: { class: 'arrive', ordinal: 1, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } },
+    ],
+  };
+
+  let lifeNumber = 0;
+  const callbacks: string[] = [];
+  const mixedEngine = ({ supervisor, transport }: Ports): void => {
+    const myLife = ++lifeNumber;
+    const currentRun: Run = { key, n: 1, generation: 1, life: myLife };
+    supervisor.onReport((report) => {
+      const confirmed = confirmsExit(report, currentRun);
+      callbacks.push(`life${myLife}:report:${report.kind}:runLife=${report.run.life}:confirmed=${confirmed}`);
+    });
+    transport.serve({
+      connected: (sender) => callbacks.push(`life${myLife}:connected:${sender.party}`),
+      arrive: async (arrival) => {
+        callbacks.push(`life${myLife}:arrive:${arrival.kind === 'request' ? arrival.token : arrival.kind}`);
+        return { kind: 'reply', body: '"ok"' };
+      },
+    });
+  };
+
+  const outcome = await play({ schedule, engine: mixedEngine });
+  deepStrictEqual(callbacks, [
+    'life2:arrive:token-first-0000000',
+    'life2:report:exited:runLife=1:confirmed=false',
+    'life2:connected:steward',
+    'life2:arrive:token-second-000000',
+  ]);
+
+  const observed = outcome.events.flatMap((e) => {
+    if (e.engine !== 2) return [];
+    if (e.kind === 'arrival') {
+      strictEqual(e.at, schedule.start + 50);
+      return [`arrival:${e.arrival.kind === 'request' ? e.arrival.token : e.arrival.kind}`];
+    }
+    if (e.kind === 'report') {
+      strictEqual(e.at, schedule.start + 50);
+      return [`report:${e.report.kind}:runLife=${e.report.run.life}`];
+    }
+    if (e.kind === 'connection') {
+      strictEqual(e.at, schedule.start + 50);
+      return [`connection:${e.sender.party}`];
+    }
+    return [];
+  });
+  deepStrictEqual(observed, [
+    'arrival:token-first-0000000',
+    'report:exited:runLife=1',
+    'connection:steward',
+    'arrival:token-second-000000',
+  ]);
+});
+
+test('a backing-store WriteFailed during a present kill fails the run as inconclusive before opening', async () => {
+  const backing = new MemoryStore('{"campaign":"p05"}');
+  const refusingStore = {
+    genesis: () => backing.genesis(),
+    head: () => backing.head(),
+    commits: (from: number, to: number) => backing.commits(from, to),
+    tails: () => backing.tails(),
+    commit: async (_plan: StoredCommit): Promise<Head> => {
+      throw new WriteFailed('backing store refused commit');
+    },
+  };
+  let starts = 0;
+  const writingEngine = (ports: Ports): void => {
+    starts++;
+    engine('writes at opening')(ports);
+  };
+  const schedule: Schedule = {
+    start: 1_000_000,
+    until: 1_000,
+    seed: '7',
+    latency: [0],
+    ties: ['store', 'time', 'input'],
+    inputs: [],
+    faults: [{ boundary: { class: 'store', ordinal: 2, moment: 'in the store' }, verdict: { killed: true, present: true, down: 0 } }],
+  };
+
+  await rejects(play({ schedule, engine: writingEngine, store: () => refusingStore }), /inconclusive/i);
+  strictEqual(starts, 1);
+  strictEqual((await backing.head()).commit, 0);
+});

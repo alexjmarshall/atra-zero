@@ -277,12 +277,21 @@ export class Harness {
     // One handler for every engine, so what the transport holds outlives the one it was sent to.
     this.#engines = {
       connected: (sender) => {
-        const tell = (): void => void (this.#listening === null ? this.#held.push(tell) : this.#listening.connected(sender));
+        const tell = (): void => {
+          if (this.#listening === null) this.#held.push(tell);
+          else this.#listening.connected(sender);
+        };
         tell();
       },
-      arrive: async (arrival) => {
-        while (this.#listening === null) await new Promise<void>((resolve) => this.#held.push(resolve));
-        return this.#listening.arrive(arrival);
+      arrive: (arrival) => {
+        if (this.#listening !== null) return this.#listening.arrive(arrival);
+        return new Promise<Answer>((resolve, reject) => {
+          const deliver = (): void => {
+            if (this.#listening === null) this.#held.push(deliver);
+            else void this.#listening.arrive(arrival).then(resolve, reject);
+          };
+          this.#held.push(deliver);
+        });
       },
     };
     this.#transport.serve(this.#engines);
@@ -430,11 +439,14 @@ export class Harness {
       const work = this.#flushing.then(async () => {
         for (const plan of plans) {
           const head = await this.#write(plan, engine, at);
-          if (head instanceof WriteFailed) break;
+          if (head instanceof WriteFailed) {
+            throw new Error(`inconclusive: the store refused commit ${plan.commit} required for a present kill`, { cause: head });
+          }
         }
       });
-      this.#flushing = work.catch(() => undefined);
-      this.#watch(null, work);
+      this.#flushing = work.catch((error: unknown) => {
+        this.#failure ??= { error };
+      });
     }
   }
 
@@ -519,7 +531,14 @@ export class Harness {
     if (input.kind === 'clock step') this.#stepped += input.by;
     else if (input.kind === 'connection') this.#transport.connect(input.sender);
     else if (input.kind === 'arrival') this.#watch(life, this.arrive(input.arrival));
-    else if (input.kind === 'report') { if (life !== null) this.#report(life, input.report); }
+    else if (input.kind === 'report') {
+      const report = structuredClone(input.report);
+      const tell = (): void => {
+        if (this.#listening === null || this.#life === null) this.#held.push(tell);
+        else this.#report(this.#life, report);
+      };
+      tell();
+    }
     else if (input.kind === 'barrier') {
       if (this.#barrier !== null) this.#refuse('one barrier at a time');
       this.#barrier = { order: input.order.map(senderKey), held: input.order.map(() => undefined) };
@@ -683,7 +702,7 @@ export class Harness {
         serve: (handler) => {
           if (!life.alive) return;
           this.#listening = this.#handler(life, handler);
-          for (const release of this.#held.splice(0)) release();
+          while (this.#listening !== null && this.#held.length > 0) this.#held.shift()!();
         },
         push: (reader, stream) => void this.#send(life, checkSender(reader), 'push', stream),
         send: (to, body) => void this.#send(life, checkSender(to), to.party === 'preparer' ? 'preparer request' : 'notice', body),
