@@ -1,5 +1,5 @@
 # Runs on every push to ops (RUN.md, steps 6 and 8):
-#  1. a new line in BLOCKED.md opens an issue assigned to the designer, which notifies him;
+#  1. reconcile every open blocker with its own issue assigned to the designer;
 #  2. every milestone approval is judged by the review gate, and the result is posted
 #     as the "review-gate" status on the approved commit; when a milestone branch's head
 #     passes, HOLD is written here and the designer is notified with a link to open
@@ -38,24 +38,17 @@ jobs:
         with:
           node-version: '26'
 
-      - name: Notify the designer of new blockers
-        env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
+      - name: Reconcile open blocker issues
+        id: blockers
         run: |
           cd ops
-          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="$BEFORE $AFTER"; else range="$(git hash-object -t tree /dev/null) $AFTER"; fi
-          # Only lines new to the Open section are blockers: a blocker moved to Closed,
-          # or a ruling copied into Ruled, notifies nobody.
-          open_lines() { git show "$1:BLOCKED.md" 2>/dev/null | awk '/^## /{o=($0=="## Open")} o && /^- /'; }
-          old_rev=$(echo $range | cut -d' ' -f1)
-          added=$(comm -13 <(open_lines "$old_rev" | sort) <(open_lines "$AFTER" | sort) || true)
-          if [ -n "$added" ]; then
-            body=$(printf 'A run has asked for you in [BLOCKED.md](https://github.com/%s/blob/ops/BLOCKED.md):\n\n%s\n\nThe task waits; other work goes on. Close this issue when you have dealt with it.' "$REPO" "$added")
-            gh issue create --repo "$REPO" --assignee "$DESIGNER" --title "Blocker: $(echo "$added" | head -1 | cut -c3-90)" --body "$body"
-          fi
+          git fetch --quiet origin ops
+          git reset --quiet --hard origin/ops
+          node --test .github/ops/blockers.test.mjs
+          node .github/ops/notify-blockers.mjs
 
       - name: Judge approvals, post review-gate, hold a passed milestone
+        if: ${{ !cancelled() && (steps.blockers.outcome == 'success' || steps.blockers.outcome == 'failure') }}
         run: |
           git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
           node code/.github/gate/gate.mjs --repo code --ops ops > results.jsonl
