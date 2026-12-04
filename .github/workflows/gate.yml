@@ -4,7 +4,7 @@
 name: review-gate
 on:
   pull_request:
-    branches: [main]
+    branches: [main, ops]
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
@@ -25,13 +25,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: Judge the head commit and post review-gate
+      - name: Judge the head commit and post target-specific review-gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          TARGET: ${{ github.event.pull_request.base.ref }}
         run: |
           git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
-          result=$(node code/.github/gate/gate.mjs --repo code --ops ops --sha "$SHA")
+          result=$(node code/.github/gate/gate.mjs --repo code --ops ops --sha "$SHA" --target "$TARGET")
           echo "$result"
-          state=$(echo "$result" | jq -r .state); desc=$(echo "$result" | jq -r .description)
-          gh api "repos/${{ github.repository }}/statuses/$SHA" -f state="$state" -f context=review-gate -f description="$desc" >/dev/null
+          state=$(echo "$result" | jq -r .state)
+          desc=$(echo "$result" | jq -r .description)
+          ctx=$(echo "$result" | jq -r '.context // empty')
+          if [ -z "$ctx" ]; then
+            echo "Refusing to post status with empty context for target=$TARGET" >&2
+            exit 1
+          fi
+          gh api "repos/${{ github.repository }}/statuses/$SHA" -f state="$state" -f context="$ctx" -f description="$desc" >/dev/null
