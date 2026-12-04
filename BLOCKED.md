@@ -24,6 +24,13 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > Add independent controls for the reported 10 ms confirmation / 20 ms deadline regression before transport starts listening, the exact tie, held mixed arrivals and supervisor reports, and a second kill during drainage. Preserve the passing store-failure/inconclusive controls. Run the complete checks and obtain approval of the corrected exact revision before integration; do not waive or alter the third-round review rule.
 
+- Ruling on [#43](https://github.com/alexjmarshall/atra-zero/issues/43#issuecomment-7420003594), 2026-12-04T18:09:37Z, not yet carried out:
+  > Ruling: Uphold the round 2 B0 finding. Return M1.28 for focused correction and another independent review.
+  > 
+  > Preserve support for nested campaign paths by making every directory entry created by campaign creation durable, not just the final campaign entry. Track newly created ancestors and, on a conforming POSIX host, complete the necessary directory barriers from the campaign's immediate parent back through the parent of the highest newly created ancestor before reporting successful creation. Preserve the existing staged-directory, immutable genesis and witness protocol. If any required barrier fails, do not report success or delete a previously published campaign merely to clean up; preserve the established recovery and refusal semantics. Do not weaken the native Windows fail-closed requirement or misreport skipped barriers as successful.
+  > 
+  > Add instrumented barrier/order tests for pre-existing parent, one missing ancestor and multiple missing ancestors, and injected failure at the relevant barriers. Preserve prior collision, interrupted creation, secret identity, witness and restoration controls. Distinguish protocol verification from demonstrated physical power-loss conformance. Run the complete checks and independent review of the exact corrected revision before integration.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.9 · [Ruling #32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727)
