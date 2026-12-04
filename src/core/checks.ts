@@ -10,9 +10,10 @@
 //     memory entry close to that player (section 5); whether the return carries a
 //     filled slot for him is M1.9b's, with Part 2's slot shapes;
 //   - a correction's class and audience are those of the entries it cites (section 10,
-//     ruling #31), by `correctionVisibility` (M1.8), reading `cites` and `concerns`
-//     together as M1.8 does, and requiring exactly what it computes (so two
-//     close entries of different players give `{ "present": [] }`, not `none`);
+//     ruling #31), by `correctionVisibility` (M1.8), reading `cites`, `concerns` and a
+//     narrowing's `narrows.entry` together (delivery reads the same three, M1.8's
+//     `citedSequenceNumbers`), and requiring exactly what it computes (so two close
+//     entries of different players give `{ "present": [] }`, not `none`);
 //   - a person record's history lines are dated strictly before the fiction day of the
 //     entry that writes it (ruling #32, section 20), and a player character's sheet
 //     names him (section 14);
@@ -22,7 +23,10 @@
 //     `known_to` validate as Part 6's `preparer:item`;
 //   - a choice sealed ahead is refused once a player message has arrived in its scene
 //     since the narrator's last post, and a choice in answer names a player message in
-//     its scene written after that post (section 8).
+//     its scene written after that post (section 8). A choice is a `choose` return's
+//     `drawn`, `options` or `prevented` part (Part 2, section 3); its `refused`, `need`,
+//     `registered` and `cue` parts choose nothing and are not held to it. A narrator's
+//     post is any of its shown, whispered or aside entries (section 3).
 //
 // Not here, and whose:
 //   - the batch's consecutive numbers, `batch` and `prev`: `buildBatch` (M1.1);
@@ -33,7 +37,12 @@
 //     words, drafts, `releases` and `accepts` (Part 2, section 2): M2, the calls and
 //     posts that place them;
 //   - the shown audience as the scene's company less a post's narrowing: M2, the post;
-//   - which message a seal ahead governs at a table moment (`ext:table-moment`): later.
+//   - which message a seal ahead governs at a table moment (`ext:table-moment`): later;
+//   - Part 4, section 12's writer's checks (a drawing entry's `inputs` and `draw`, a
+//     blind entry's salt, nights and envelopes, a second `pass`, the pledger's scene,
+//     a blind draw's kind, `breaks_off`, nothing future written, the pass's reading, a
+//     stop's company, the ritual's items): M3, with draws and the scheduler (PLAN.md);
+//     its request row (a token in the book joins or returns its request): M1.10.
 import { canonicalJson, type Json } from './canonical.ts';
 import { correctionVisibility, type Audience, type BookEntry, type CorrectionVisibilityOptions } from './audience.ts';
 import type { EntryClass } from './book.ts';
@@ -89,7 +98,7 @@ export class ChecksRefused extends Error {
 /**
  * The world's dispatch: each `what` and the schema its `fields` validate against
  * (Part 4, section 11; Part 3, section 9; Part 5, A24 and A27; Part 6, section 12;
- * Part 9, A65).
+ * Part 9, A60 and A65).
  */
 export const WORLD_SCHEMAS: Readonly<Record<string, string>> = Object.freeze({
   // Part 4, section 11
@@ -138,12 +147,19 @@ export const WORLD_SCHEMAS: Readonly<Record<string, string>> = Object.freeze({
   ratification: 'urn:atra:zero:episode:ratification',
   // Part 9, A65, in Part 3's dispatch
   reservation: 'urn:atra:zero:record:reservation',
+  // Part 9, A60, in Part 3's dispatch
+  'carried-move': 'urn:atra:zero:episode:carried-move',
+  'carried-left': 'urn:atra:zero:episode:carried-left',
+  'carried-arrived': 'urn:atra:zero:episode:carried-arrived',
   // Part 5, A24 and A27
   session: 'urn:atra:zero:knowledge:session',
   memory: 'urn:atra:zero:knowledge:memory',
 });
 
 const PREPARED_ITEM = 'urn:atra:zero:preparer:item';
+
+/** The parts of a `choose` return that are the choice (Part 2, section 3). */
+const CHOICE_PARTS: ReadonlySet<string> = new Set(['drawn', 'options', 'prevented']);
 
 type Lookup = (seq: number) => BookEntry | undefined;
 
@@ -197,7 +213,9 @@ function checkEntry(entry: BookEntry, lookup: Lookup, context: CheckContext, add
       checkWorld(entry, context, add);
       break;
     case 'return':
-      if (payload.verb === 'choose') checkOrder(entry, lookup, add);
+      if (payload.verb === 'choose' && typeof payload.part === 'string' && CHOICE_PARTS.has(payload.part)) {
+        checkOrder(entry, lookup, add);
+      }
       break;
     default:
       break;
@@ -244,6 +262,10 @@ function checkCorrection(entry: BookEntry, lookup: Lookup, context: CheckContext
   const seqs = new Set<number>(entry.cites ?? []);
   const concerns = entry.payload.concerns;
   if (Array.isArray(concerns)) for (const n of concerns) if (typeof n === 'number') seqs.add(n);
+  // A narrowing names an entry too, and nobody learns of an entry through a correction
+  // he couldn't read himself (section 10).
+  const narrows = entry.payload.narrows as { readonly entry?: Json } | undefined;
+  if (narrows !== null && typeof narrows === 'object' && typeof narrows.entry === 'number') seqs.add(narrows.entry);
   const cited: BookEntry[] = [];
   for (const n of [...seqs].sort((a, b) => a - b)) {
     const found = n < entry.seq ? lookup(n) : undefined;
@@ -328,7 +350,7 @@ function isPlayerMessage(e: BookEntry): boolean {
 }
 
 function isPost(e: BookEntry): boolean {
-  return e.writer === 'narrator' && (e.kind === 'shown' || e.kind === 'whispered');
+  return e.writer === 'narrator' && (e.kind === 'shown' || e.kind === 'whispered' || e.kind === 'aside');
 }
 
 /** The number of the narrator's last post in the entry's scene before it, or 0 for none. */

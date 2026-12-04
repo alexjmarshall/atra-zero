@@ -58,9 +58,14 @@ const said = (seq: number, scene: number | null = 1, player = 'alex', character 
 const shown = (seq: number, scene: number | null = 1) => entry(seq, {
   kind: 'shown', writer: 'narrator', class: 'patent', audience: { present: [{ who: 'lienhart' }] }, scene, payload: { text: 'The cup is warm.' },
 });
-const choose = (seq: number, scene: number | null = 1, answers?: number) => entry(seq, {
+const choose = (seq: number, scene: number | null = 1, answers?: number, part = 'drawn', extra: Record<string, unknown> = {}) => entry(seq, {
   kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, scene,
-  payload: { verb: 'choose', part: 'sealed', fields: {} }, ...(answers === undefined ? {} : { answers }),
+  payload: { verb: 'choose', part, fields: {}, ...extra } as never, ...(answers === undefined ? {} : { answers }),
+});
+const refusal = (code: string) => ({ refused: { code, says: 'Seal it in answer to the message.' } });
+const narratorAside = (seq: number, scene: number | null = 1) => entry(seq, {
+  kind: 'aside', writer: 'narrator', class: { close: 'alex' }, audience: { none: true }, scene,
+  payload: { from: 'narrator', player: 'alex', text: 'Do you mean the silver cup?' },
 });
 
 test('a choice sealed ahead stands until a player message arrives after the last post', () => {
@@ -70,6 +75,30 @@ test('a choice sealed ahead stands until a player message arrives after the last
   deepStrictEqual(checksOf([choose(5)], ctx(book([said(2), said(3), shown(4)]))), []);
   // Another scene's message doesn't count.
   deepStrictEqual(checksOf([choose(5, 4)], ctx(book([said(2, 1), shown(3, 1), entry(4, { kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, scene: 4, payload: { verb: 'next', part: 'span', fields: {} } })]))), []);
+});
+
+test('only the parts that are the choice are held to the order (Part 2, section 3)', () => {
+  const b = ctx(book([shown(2), said(3)]));
+  for (const part of ['drawn', 'options', 'prevented']) deepStrictEqual(checksOf([choose(4, 1, undefined, part)], b), ['sealed-ahead'], part);
+  // A refusal is a return too, and must be written: sealed ahead after the message, with
+  // no answers at all, or kept with an answers the order would not accept.
+  deepStrictEqual(checksOf([choose(4, 1, undefined, 'refused', refusal('ahead-after-message'))], b), []);
+  deepStrictEqual(checksOf([choose(4, 1, undefined, 'refused', refusal('no-warrant'))], b), []);
+  deepStrictEqual(checksOf([choose(4, 1, 2, 'refused', refusal('answers-unreceived'))], b), []);
+  // Parts any verb may return choose nothing.
+  for (const part of ['need', 'registered', 'cue']) deepStrictEqual(checksOf([choose(4, 1, undefined, part)], b), [], part);
+  // A lawful choice in answer, with a cue beside its drawn part, stands whole.
+  deepStrictEqual(checksOf([choose(4, 1, 3, 'drawn'), choose(5, 1, undefined, 'cue')], b), []);
+});
+
+test('a narrator\'s aside is a post (Part 1, section 3)', () => {
+  // A message at 3 and an aside-only post at 4: a seal ahead stands, and an answer to 3 is late.
+  deepStrictEqual(checksOf([choose(5)], ctx(book([shown(2), said(3), narratorAside(4)]))), []);
+  deepStrictEqual(checksOf([choose(5, 1, 3)], ctx(book([shown(2), said(3), narratorAside(4)]))), ['in-answer']);
+  // A player's aside is no post.
+  const playerAside = entry(4, { kind: 'aside', writer: 'relay', class: { close: 'alex' }, audience: { none: true }, scene: 1, payload: { from: 'player', player: 'alex', text: 'x' } });
+  deepStrictEqual(checksOf([choose(5)], ctx(book([shown(2), said(3), playerAside]))), ['sealed-ahead']);
+  deepStrictEqual(checksOf([choose(5, 1, 3)], ctx(book([shown(2), said(3), playerAside]))), []);
 });
 
 test('a choice in answer names a message in its scene since the last post', () => {
@@ -140,8 +169,42 @@ test('a prepared entry validates as Part 6\'s item; known_to is checked with it'
   deepStrictEqual(checksOf([thing(['veit'])]), ['prepared-dispatch']);
 });
 
+// The world's dispatch rows, listed from the specification independently of the code's
+// table: Part 3, section 9 (with Part 9's A60 and A65), Part 4, section 11, Part 5's A24
+// and A27, and Part 6, section 12. 47 rows.
+const WORLD_KINDS: Readonly<Record<string, string>> = {
+  'fight-step': 'episode:fight:step', 'fight-joined': 'episode:fight:joined', 'fight-seal': 'episode:fight:seal',
+  'fight-exchange': 'episode:fight:exchange', 'fight-act': 'episode:fight:act', wound: 'episode:wound',
+  'wound-course': 'episode:wound-course', death: 'record:death', 'fight-nerve': 'episode:fight:nerve',
+  'fight-bid': 'episode:fight:bid', 'peace-cried': 'episode:fight:peace-cried', 'fight-raised': 'episode:fight:raised',
+  written: 'episode:written', cue: 'interface:cue', 'fight-stop': 'episode:fight:stop',
+  'fight-to-heart': 'episode:fight:to-heart', 'fight-ended': 'episode:fight:ended', 'care-plan': 'episode:care-plan',
+  'care-done': 'episode:care-done', 'question-session': 'episode:question-session', ratification: 'episode:ratification',
+  reservation: 'record:reservation', 'carried-move': 'episode:carried-move', 'carried-left': 'episode:carried-left',
+  'carried-arrived': 'episode:carried-arrived',
+  span: 'scheduler:span', due: 'scheduler:due', prevented: 'scheduler:prevented', lapsed: 'scheduler:lapsed',
+  unknown: 'scheduler:unknown', landing: 'scheduler:landing', night: 'scheduler:night', envelope: 'scheduler:envelope',
+  weather: 'record:weather', turn: 'scheduler:turn', row: 'scheduler:row', roll: 'scheduler:roll', body: 'scheduler:body',
+  stroke: 'scheduler:stroke', trial: 'scheduler:trial', pass: 'scheduler:pass', account: 'record:account',
+  session: 'knowledge:session', memory: 'knowledge:memory',
+  set: 'preparer:set', answered: 'preparer:answered', divergence: 'preparer:divergence',
+};
+
+test('the world\'s dispatch has every row the specification gives, and no other', () => {
+  strictEqual(Object.keys(WORLD_KINDS).length, 47);
+  deepStrictEqual(
+    Object.fromEntries(Object.entries(WORLD_SCHEMAS).sort(([a], [b]) => a.localeCompare(b))),
+    Object.fromEntries(Object.entries(WORLD_KINDS).map(([k, v]) => [k, `urn:atra:zero:${v}`]).sort(([a], [b]) => a.localeCompare(b))),
+  );
+});
+
 test('a world entry validates against the schema its what names, and an unknown what is refused', () => {
   for (const id of Object.values(WORLD_SCHEMAS)) ok(schemas.validate(id, {}) !== undefined, id);
+  const carried = (what: string, fields: unknown) => entry(1, { kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, payload: { what, fields } as never });
+  for (const what of ['carried-move', 'carried-left', 'carried-arrived']) {
+    ok(batchProblems([carried(what, {})], ctx()).every((p) => p.reason !== `no world entry is written as ${JSON.stringify(what)}`), what);
+    deepStrictEqual(checksOf([carried(what, { nonsense: true })]), ['world-dispatch'], what);
+  }
   const world = (what: string, fields: unknown) => entry(1, { kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, payload: { what, fields } as never });
   deepStrictEqual(checksOf([world('nothing-such', {})]), ['world-dispatch']);
   deepStrictEqual(checksOf([world('toString', {})]), ['world-dispatch']);
@@ -163,6 +226,14 @@ test('a correction is as hidden as what it cites, its audience what they share, 
   deepStrictEqual(checksOf([corr(4, 'sealed', { present: [] }, [1, 2])], ctx(b)), []);
   deepStrictEqual(checksOf([corr(4, 'sealed', { none: true }, [9])], ctx(b)), ['correction-visibility']);
   deepStrictEqual(checksOf([corr(4, 'patent', { none: true }, [])], ctx(b)), []);
+  // A narrowing's entry is cited too: a patent correction to Dorle can't narrow Alex's close entry.
+  const narrow = (cls: BookEntry['class'], audience: BookEntry['audience'], target: number) => entry(4, {
+    kind: 'correction', writer: 'steward', class: cls, audience,
+    payload: { does: 'narrow', concerns: [], speaks_of: { day: '1495-09-16' }, text: 'Fewer were there.', narrows: { entry: target, to: ['lienhart'] } },
+  });
+  deepStrictEqual(checksOf([narrow('patent', { present: [{ who: 'dorle' }] }, 1)], ctx(b)), ['correction-visibility', 'correction-visibility']);
+  deepStrictEqual(checksOf([narrow({ close: 'alex' }, { present: [{ who: 'lienhart' }] }, 1)], ctx(b)), []);
+  deepStrictEqual(checksOf([narrow('patent', { none: true }, 9)], ctx(b)), ['correction-visibility']);
 });
 
 test('one broken check refuses the whole batch, naming each problem', () => {
