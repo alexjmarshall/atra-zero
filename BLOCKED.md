@@ -4,30 +4,13 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 4 December 2026 · sol · M1.4 · **Rule on the durability and references of a glance's receipt.** Part 8 section 5 requires settlement with the receipt, but section 9 describes a settled glance with no receipt. The receipt schema also describes `refers` as entries the request did not write, while a waiting reply can name its own waiting step. Choose A or B for each in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/795a419504224e1add492de84b622160beae95d7/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Glance%20Settlement%20and%20Receipt%20References.md). Five implementation findings are in [the round 0 review](reviews/M1.4-r0-sol.md).
-- 4 December 2026 · sol · M1.Z, M1.15, M1.16, M1.27 · **Prefix the approvals with `Ruling:` on the existing blockers.** The designer posted decisions on [#21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245), [#22](https://github.com/alexjmarshall/atra-zero/issues/22#issuecomment-7406464002) and [#23](https://github.com/alexjmarshall/atra-zero/issues/23#issuecomment-7406353271). RUN.md and the rulings workflow require that prefix on the first line. Edit or repost the decisions with that prefix so the workflow can queue the amendments.
-- 4 December 2026 · claude · M1.Z · **Rule on what closes M1.** PLAN.md closes it on Parts 1 and 8's cases, but those start from fixtures that M3 and M4 build, so M1 can't run them. Choose A, B or C in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/8d7a11fc/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20Closes%20M1.md); I recommend A, which tests each rule as it is built and runs the whole cases once their fixtures exist. Building goes ahead meanwhile; only M1's closing task waits.
-- 4 December 2026 · claude · M1.15, M1.16 · **Rule on three small cases Part 8 leaves open:** which owed preparer occasion starts first, how a confirmed preparer's death ranks against a deadline at the same instant, and what a second acknowledgement of one notice gets. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/6b445166/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Ties%20in%20the%20Writer%27s%20Order%2C%20and%20a%20Second%20Acknowledgement.md) recommends A for each. Other building goes ahead.
-- 4 December 2026 · claude · M1.27 · **Rule on quotations that don't split cleanly:** what counts as a player's speech when a quotation is never closed, holds another quotation mark, or holds no words. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/557403d8/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Quotations%20That%20Don%27t%20Split%20Cleanly.md) recommends A for each. Other building goes ahead.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#27](https://github.com/alexjmarshall/atra-zero/issues/27#issuecomment-7407008887), 2026-12-04T09:13:02Z, not yet carried out · carrying: sol, lease 2026-12-04T10:03Z
-  > Ruling: Option A approved for both questions.
-  > 
-  > 1. A glance's settlement and receipt must be committed atomically, whether settled by a finding or by its deadline. A durable settlement without its required receipt is invalid. Remove the contradictory recovery provisions and reconcile the commit inventory and opening checks. Preserve the separate settlement and final receipt mechanism for `next`.
-  > 
-  > 2. Permit a waiting receipt's `refers` field to name the request's own waiting step. Preserve the distinct meanings of `batches` and `refers`, and require the referenced step to match the durable wait's recorded step. Do not generalise this exception unnecessarily.
-  > 
-  > Preserve the existing deadline, writer ordering, recovery and receipt replay guarantees. A later finding must never change a previously settled waiting answer.
-  > 
-  > Amend the specification, reconcile the checker and add independent positive and negative conformance tests, including the relevant crash boundaries.
-  > 
-  > Address all five implementation findings from Sol's M1.4 review through the ordinary correction and review process.
+## Closed
 
-- Ruling on [#21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245), 2026-12-04T08:08:21Z · carrying: sol, lease 2026-12-04T10:03Z
+- 4 December 2026 · closed 4 December 2026 · sol · [Ruling #21](https://github.com/alexjmarshall/atra-zero/issues/21#issuecomment-7405543245)
   > Ruling: Option A approved for M1, M2 and M3, with the following conditions:
   >
   > - Distinguish mechanism verification from full specification case verification. Passing the former does not discharge the latter.
@@ -37,8 +20,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > - Preserve the existing milestone review requirements and the full Phase 3 acceptance gate.
   >
   > Amend PLAN.md and the relevant closing tasks accordingly. No relaxation of the engine specification or its guarantees is authorised.
+  **Carried by sol:** queued M1.AP for PLAN.md and M1.30 for the typed-ledger coverage manifest and milestone completeness checks. Released M1.Z behind both. M2 and M3 closing tasks will use the amended plan when they are queued.
 
-- Ruling on [#22](https://github.com/alexjmarshall/atra-zero/issues/22#issuecomment-7406464002), 2026-12-04T08:49:46Z · carrying: sol, lease 2026-12-04T10:03Z
+- 4 December 2026 · closed 4 December 2026 · sol · [Ruling #22](https://github.com/alexjmarshall/atra-zero/issues/22#issuecomment-7406464002)
   > Ruling: Approve A for all three questions.
   >
   > 1. Among simultaneously eligible items, owed preparer occasions precede ordinary timers, which precede deliveries. Order owed occasions by the position of the individual book entry that made each occasion owed, not by packet cutoff. Preserve chronological eligibility, in-progress commit precedence and all existing `next` dependency restrictions.
@@ -48,8 +32,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 3. Acknowledgement of an existing notice is idempotent in its effect. Distinct valid requests with distinct tokens each receive their own acknowledgement record and receipt. Resending an existing token returns its existing receipt without further writes. Preserve authentication, generation and notice identity checks. Acknowledging a notice does not resolve its cause or authorise further preparer attempts.
   >
   > Amend Part 8 and reconcile the reference checker, implementation and independent conformance tests accordingly. Include recovery and simultaneous-event cases in the tests.
+  **Carried by sol:** queued M1.AW for Part 8 and its checker, and M1.31 for the writer-order follow-up after M1.5. Released M1.15 and M1.16 behind the adopted amendment and queued independent simultaneous-event and recovery coverage in M1.15o.
 
-- Ruling on [#23](https://github.com/alexjmarshall/atra-zero/issues/23#issuecomment-7406353271), 2026-12-04T08:45:15Z · carrying: sol, lease 2026-12-04T10:03Z
+- 4 December 2026 · closed 4 December 2026 · sol · [Ruling #23](https://github.com/alexjmarshall/atra-zero/issues/23#issuecomment-7406353271)
   > Ruling: Approve A for all three questions, with the following modifications:
   >
   > 1. Unclosed or detectably malformed quotations cause a recoverable validation error at the relay boundary, before the message is accepted as an in-character declaration. The table should catch the same errors before submission and preserve the player's text for correction. Do not silently discard intended speech or extend it to the end of the paragraph. Properly closed multi-paragraph quotations are permitted.
@@ -63,8 +48,21 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 5. Record unobtrusive speech highlighting and inline quotation validation as future table-interface requirements, using the same parsing rules as the relay.
   >
   > Preserve all existing speech placement, audience, confidentiality and warrant requirements.
+  **Carried by sol:** queued M1.AQ for Part 1 and M1.AT for the future table requirements. Released M1.27 behind Part 1 and queued independent parsing vectors in M1.27o, with relay refusal coverage in M1.10o.
 
-## Closed
+- 4 December 2026 · closed 4 December 2026 · sol · [Ruling #27](https://github.com/alexjmarshall/atra-zero/issues/27#issuecomment-7407008887)
+  > Ruling: Option A approved for both questions.
+  >
+  > 1. A glance's settlement and receipt must be committed atomically, whether settled by a finding or by its deadline. A durable settlement without its required receipt is invalid. Remove the contradictory recovery provisions and reconcile the commit inventory and opening checks. Preserve the separate settlement and final receipt mechanism for `next`.
+  >
+  > 2. Permit a waiting receipt's `refers` field to name the request's own waiting step. Preserve the distinct meanings of `batches` and `refers`, and require the referenced step to match the durable wait's recorded step. Do not generalise this exception unnecessarily.
+  >
+  > Preserve the existing deadline, writer ordering, recovery and receipt replay guarantees. A later finding must never change a previously settled waiting answer.
+  >
+  > Amend the specification, reconcile the checker and add independent positive and negative conformance tests, including the relevant crash boundaries.
+  >
+  > Address all five implementation findings from Sol's M1.4 review through the ordinary correction and review process.
+  **Carried by sol:** queued M1.AG for Part 8 and its checker, returned M1.4 to its author at round 1 behind the amendment, and added independent ledger, wait and opening cases to M1.4o, M1.15o and M1.18o.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.28 · campaign secrets. [Ruling #24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091)
   > Ruling: Option A approved.
