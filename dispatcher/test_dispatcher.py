@@ -272,6 +272,48 @@ class Transition(Base):
         self.w.push_ops(HOLD=None)
         self.assertEqual(self.picks()["claude-a"], ("PLAN-after-M1", "plan"))
 
+    def test_planning_after_merged_milestone_branch_is_deleted(self):
+        rev = self.w.git("rev-parse", "m1-book").strip()
+        self.w.queue(line("x", "M1.1", "build"))
+        self.w.git("checkout", "-q", "main")
+        self.w.git("merge", "-q", "--no-ff", "origin/m1-book", "-m", "merge M1")
+        self.w.git("push", "-q", "origin", "main")
+        self.w.git("checkout", "-q", "ops")
+        self.w.git("push", "-q", "origin", "--delete", "m1-book")
+        self.w.push_ops(HOLD="", **{"held.txt": f"{rev} m1-book 2026-12-04T11:00:00Z\n"})
+        self.assertEqual(self.picks(), {})
+        self.w.push_ops(HOLD=None)
+        self.assertEqual(self.picks()["claude-a"], ("PLAN-after-M1", "plan"))
+
+    def test_deleted_branch_without_merged_gate_revision_does_not_plan(self):
+        rev = self.w.git("rev-parse", "m1-book").strip()
+        self.w.queue(line("x", "M1.1", "build"))
+        self.w.git("push", "-q", "origin", "--delete", "m1-book")
+        self.assertNotIn(("PLAN-after-M1", "plan"), self.picks().values())
+        # A gate pass on an unmerged revision is not enough.
+        self.w.push_ops(**{"held.txt": f"{rev} m1-book 2026-12-04T11:00:00Z\n"})
+        self.assertNotIn(("PLAN-after-M1", "plan"), self.picks().values())
+        # A matching commit for another milestone is not enough either.
+        main = self.w.git("rev-parse", "main").strip()
+        self.w.push_ops(**{"held.txt": f"{main} m0-foundation 2026-12-04T11:00:00Z\n"})
+        self.assertNotIn(("PLAN-after-M1", "plan"), self.picks().values())
+
+    def test_deleted_branch_uses_latest_gate_revision_only(self):
+        self.w.queue(line("x", "M1.1", "build"))
+        old = self.w.git("rev-parse", "m1-book").strip()
+        self.w.git("checkout", "-q", "main")
+        self.w.git("merge", "-q", "--no-ff", "m1-book", "-m", "merge old revision")
+        self.w.git("push", "-q", "origin", "main")
+        self.w.git("checkout", "-q", "m1-book")
+        self.w.commit("newer unmerged revision", "Agent: claude", allow_empty=True)
+        new = self.w.git("rev-parse", "HEAD").strip()
+        self.w.git("push", "-q", "origin", "m1-book")
+        self.w.git("checkout", "-q", "ops")
+        self.w.git("push", "-q", "origin", "--delete", "m1-book")
+        self.w.push_ops(**{"held.txt": f"{old} m1-book 2026-12-04T10:00:00Z\n"
+                                        f"{new} m1-book 2026-12-04T11:00:00Z\n"})
+        self.assertNotIn(("PLAN-after-M1", "plan"), self.picks().values())
+
     def test_no_planning_before_the_merge(self):
         self.w.queue(line("x", "M1.1", "build"))
         self.w.git("checkout", "-q", "m1-book")

@@ -490,8 +490,29 @@ def transition_due(cfg: dict, snap: Snapshot) -> str | None:
         return None
     if any(t.state in (" ", "r", "f", "a", "w", "~") for t in parse_queue(snap.queue) if t.id.startswith(m + ".")):
         return None
+    repo = cfg["dispatcher_clone"]
+    ref = f"refs/remotes/origin/{branch}"
     try:
-        git(cfg["dispatcher_clone"], "merge-base", "--is-ancestor", f"origin/{branch}", "origin/main")
+        git(repo, "rev-parse", "--verify", "--quiet", ref)
+    except subprocess.CalledProcessError as e:
+        if e.returncode != 1:
+            return None
+        # GitHub can delete the milestone branch when the designer merges it.
+        # The ops workflow records each revision that passed the review gate in
+        # held.txt, before setting HOLD. Read the latest record for this exact
+        # branch at the same pinned ops snapshot, not an earlier review round.
+        held = snap.read("held.txt") or ""
+        ref = None
+        for row in reversed(held.splitlines()):
+            parts = row.split()
+            if len(parts) >= 2 and parts[1] == branch:
+                if re.fullmatch(r"[0-9a-f]{40}", parts[0]):
+                    ref = parts[0]
+                break
+        if ref is None:
+            return None
+    try:
+        git(repo, "merge-base", "--is-ancestor", ref, "origin/main")
     except subprocess.CalledProcessError:
         return None
     return m
