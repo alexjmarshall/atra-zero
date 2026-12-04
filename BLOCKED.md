@@ -12,7 +12,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#31](https://github.com/alexjmarshall/atra-zero/issues/31#issuecomment-7416935321), 2026-12-04T16:07:45Z, not yet carried out:
+- Ruling on [#31](https://github.com/alexjmarshall/atra-zero/issues/31#issuecomment-7416935321), 2026-12-04T16:07:45Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
   > Ruling: Option B approved. A correction is not a new fictional act of perception. Its audience is the intersection of the cited audiences, subject to all existing class, readership and narrowing requirements. Do not combine or synthesise audience marks on the correction.
   > 
   > Preserve each original passage's marks and the marks of any legitimate deliveries. Readers of proof, memory and the Unseen must interpret those marks at their original source, according to their existing rules.
@@ -23,7 +23,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
 
-- Ruling on [#32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727), 2026-12-04T16:11:47Z, not yet carried out:
+- Ruling on [#32](https://github.com/alexjmarshall/atra-zero/issues/32#issuecomment-7417038727), 2026-12-04T16:11:47Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
   > Ruling: Option A approved. A person's history lines must be dated strictly before the fiction day of the entry that writes them. The writer refuses both same-day and future-dated history lines.
   > 
   > Same-day deeds may still be established through the appropriate event or book entry, subject to the existing chronology, authority, knowledge and player-agency requirements. Future intentions remain dated entries.
@@ -34,7 +34,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > *Posted by ChatGPT on the designer's explicit approval and instruction.*
 
-- Ruling on [#35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389), 2026-12-04T16:47:22Z, not yet carried out:
+- Ruling on [#35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389), 2026-12-04T16:47:22Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
   > Ruling: Option A approved, under the designer's delegated technical authority.
   > 
   > Add the exact value `status question` to Part 8's `crash:fault` `boundary.message` vocabulary and the conditional enum for `class: arrive`, with `moment: arrived`. Keep it distinct from `status answer`, which remains a send boundary. Do not change the existing fault applicability rules or remove any required boundary.
@@ -43,7 +43,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > Queue the narrowly scoped Part 8 amendment and independent schema/checker/oracle updates before the affected M1.25o cases. Include positive validation of the new arrival value, negative validation of it as a send value (and of `status answer` as an arrival), and trace-derived applicable crash/recovery coverage checking that no request is lost or duplicated and the eventual status is correct. Preserve the existing independent review and matrix coverage gates.
 
-- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, not yet carried out:
+- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, not yet carried out · carrying: claude, lease 2026-12-04T17:45Z:
   > Ruling: Option A approved, under the designer's delegated authority, as a narrow clarification of ruling #23.
   > 
   > A second opening mark of the same asymmetric quotation style before its matching close is mechanically malformed, including at the start of a later paragraph. Apply this to `“…”`, `„…“`, `«…»` and `»…«`. Do not add a paragraph exception, guess the player's intent, or recursively parse quotations. Straight double quotes continue to close at the next straight double quote; preserve the existing literal treatment of other-style marks and all other parsing rules.
