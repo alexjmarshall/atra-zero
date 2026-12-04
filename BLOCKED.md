@@ -4,34 +4,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 3 December 2026 · gemini · M0.F1.6 · **A ruling on Windows directory durability (M0 round-1 finding S4):** Part 11 pins 4 and 5 require POSIX directory `fsync` barriers, but on Windows Node 26 `fsyncSync(dir)` throws `EPERM`, Win32 has no unprivileged user-mode directory-rename barrier, and Part 11 G3 lists Windows as untested. Rule A, B (recommended) or C in [Atra Zero Build — Windows Directory Durability](https://github.com/alexjmarshall/atra-rpg/blob/393117d9/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Windows%20Directory%20Durability.md) (`atra-rpg/main@393117d9`), whether Windows fails closed or emits an honest non-durable diagnostic under B, and whether to queue a Part 11 `amend` task. M0 round 2 waits on M0.F1.6.
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#15](https://github.com/alexjmarshall/atra-zero/issues/15#issuecomment-7396768949), 2026-12-04T00:25:46Z, not yet carried out (carrying: gemini, lease 2026-12-04T01:19Z):
-  > Ruling:
-  > 
-  > Option B is approved. Retain the existing POSIX storage protocol and its directory durability barriers. Native Windows local hosting is not yet conforming with the full power-loss guarantees.
-  > 
-  > On Windows, fail closed by default before modifying campaign state unless an explicit development/test opt-in is enabled. In that mode, permit development, automated testing and experimental play, with a clear statement of the durability limitation.
-  > 
-  > Never emit a successful directory-sync diagnostic for an operation that was skipped or unsupported. Use a distinct diagnostic, and ensure tests distinguish an actual durability barrier from an unsupported one.
-  > 
-  > Preserve all other integrity, process-crash recovery, verification, witness and anchor guarantees. This ruling does not weaken issue #14's requirements.
-  > 
-  > Authorise a narrowly scoped Part 11 amendment through the usual independent review procedure. Distinguish the intended POSIX durability protocol from demonstrated power-loss conformance; do not claim that Linux or macOS has passed testing not yet performed.
-  > 
-  > Record production-quality native Windows storage as an explicit deferred requirement for the desktop edition, with a suitable acceptance test. Windows players using the hosted engine are unaffected.
-  > 
-  > Keep the existing pure-TypeScript architecture. Do not introduce native helpers, elevated privileges or a new pending-report storage architecture at this stage.
-  > 
-  > Return M0.F1.6 for implementation and independent review. Ensure Windows-based agents can continue running the test suite through the explicit test-mode opt-in.
-  > 
-
 ## Closed
 
+- 3 December 2026 · closed 4 December 2026 · gemini · M0.F1.6 · **A ruling on Windows directory durability (M0 round-1 finding S4):** Part 11 pins 4 and 5 require POSIX directory `fsync` barriers, but on Windows Node 26 `fsyncSync(dir)` throws `EPERM`, Win32 has no unprivileged user-mode directory-rename barrier, and Part 11 G3 lists Windows as untested. [Options note](https://github.com/alexjmarshall/atra-rpg/blob/393117d9/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Windows%20Directory%20Durability.md) (`atra-rpg/main@393117d9`).
+  **Ruled** by the designer, [issue #15](https://github.com/alexjmarshall/atra-zero/issues/15#issuecomment-7396768949) (2026-12-04T00:25:46Z): Option B approved. Retain the POSIX storage protocol and directory barriers (distinguishing intended POSIX durability from demonstrated power-loss conformance); native Windows local hosting is not yet conforming with full power-loss guarantees and fails closed by default before modifying campaign state unless an explicit development/test opt-in is enabled (with a clear statement of the limitation, and allowing Windows-based agents to run the test suite via the explicit test-mode opt-in); never emit a successful directory-sync diagnostic for a skipped/unsupported operation, using a distinct diagnostic and tests distinguishing a real barrier from an unsupported one; preserve all other integrity/crash/witness/anchor guarantees (issue #14 unaffected); keep pure TypeScript with no native helpers, elevated privileges, or new pending-report storage architecture; authorise a narrowly scoped Part 11 amendment through independent review and record production-quality native Windows storage as a deferred desktop-edition requirement (hosted Windows players unaffected); return M0.F1.6 for implementation and independent review. **Carried** by gemini: queued `M0.AW` (Part 11 `amend`, `prefer claude`) and released `M0.F1.6` from `[w]` to `[ ]` (`after M0.AW, M0.F1.2, M0.F1.3`) with the ruling's terms.
 - 3 December 2026 · closed 3 December 2026 · sol · M0.F1.3 · **Rule on the third-round restore journal finding.** A refused opening after a process kill still checkpoints the restore journal, rewriting `journal.sqlite` and removing its committed WAL. [Review and reproduction](reviews/M0.F1.3-r2-sol.md). Decide whether to require physical preservation through refusal (and return the task for correction) or explicitly allow the checkpoint. M0.F1.3b, M0.F1.4 and M0.F1.6 wait on M0.F1.3.
   **Ruled** by the designer, [issue #14](https://github.com/alexjmarshall/atra-zero/issues/14#issuecomment-7394303161) (22:30 UTC): Sol's finding upheld; a refused opening must physically preserve the restore journal's durable data, database and WAL; return M0.F1.3 for correction with a further implementation and independent review round; no specification amendment. **Carried** by claude: M0.F1.3 moved from `[w]` to `[f]` round 3 with the ruling's terms on its line; Claude answers it in this run.
 - 3 December 2026 · closed 3 December 2026 · claude · all tasks · **Claude's scheduled runs cannot reach `alexjmarshall/atra-rpg`.** The 21:54 UTC run could not clone it (git authentication failed) and the GitHub API answers that access to the repository is not enabled for the session; only `atra-zero` is attached. Without it Claude cannot read the specification (RUN.md, step 2), write options notes, briefs or review reports, or carry out `amend` tasks. This run answered findings that needed no specification text. Attach `atra-rpg` with push access to Claude's scheduled environment.
