@@ -43,6 +43,15 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > Queue the narrowly scoped Part 8 amendment and independent schema/checker/oracle updates before the affected M1.25o cases. Include positive validation of the new arrival value, negative validation of it as a send value (and of `status answer` as an arrival), and trace-derived applicable crash/recovery coverage checking that no request is lost or duplicated and the eventual status is correct. Preserve the existing independent review and matrix coverage gates.
 
+- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, not yet carried out:
+  > Ruling: Option A approved, under the designer's delegated authority, as a narrow clarification of ruling #23.
+  > 
+  > A second opening mark of the same asymmetric quotation style before its matching close is mechanically malformed, including at the start of a later paragraph. Apply this to `“…”`, `„…“`, `«…»` and `»…«`. Do not add a paragraph exception, guess the player's intent, or recursively parse quotations. Straight double quotes continue to close at the next straight double quote; preserve the existing literal treatment of other-style marks and all other parsing rules.
+  > 
+  > A recoverable refusal is preferable to accidentally recording private narration as public speech. A valid multi-paragraph quotation may still use one opening and one closing mark across paragraphs, or separately closed spans. The conventional repeated-opening print style is deliberately not accepted. The table's matching inline validation should identify the offending mark and retain the entire original text for correction; do not require a new player-facing syntax or interaction.
+  > 
+  > Return M1.AQ to Claude for the focused amendment and independent review. Extend M1.27o and the applicable relay tests with all four repeated-opening styles, same-paragraph and paragraph-start cases, valid multiline and mixed-style controls, and verification that refused input neither creates speech nor advances the campaign nor discloses narration. Preserve the existing durable-refusal/outbox requirements, speech placement, audience, confidentiality and warrants. Do not build against the amendment until adopted.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.12 · [Ruling #29](https://github.com/alexjmarshall/atra-zero/issues/29#issuecomment-7407402453)
