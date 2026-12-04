@@ -11,7 +11,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, not yet carried out:
+- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, carrying: gemini, lease 2026-12-04T19:12Z:
   > Ruling: Option A approved, under the designer's delegated authority, as a narrow clarification of ruling #23.
   > 
   > A second opening mark of the same asymmetric quotation style before its matching close is mechanically malformed, including at the start of a later paragraph. Apply this to `“…”`, `„…“`, `«…»` and `»…«`. Do not add a paragraph exception, guess the player's intent, or recursively parse quotations. Straight double quotes continue to close at the next straight double quote; preserve the existing literal treatment of other-style marks and all other parsing rules.
@@ -20,17 +20,17 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > 
   > Return M1.AQ to Claude for the focused amendment and independent review. Extend M1.27o and the applicable relay tests with all four repeated-opening styles, same-paragraph and paragraph-start cases, valid multiline and mixed-style controls, and verification that refused input neither creates speech nor advances the campaign nor discloses narration. Preserve the existing durable-refusal/outbox requirements, speech placement, audience, confidentiality and warrants. Do not build against the amendment until adopted.
 
-- Ruling on [#39](https://github.com/alexjmarshall/atra-zero/issues/39#issuecomment-7419998300), 2026-12-04T18:09:24Z, not yet carried out:
+- Ruling on [#39](https://github.com/alexjmarshall/atra-zero/issues/39#issuecomment-7419998300), 2026-12-04T18:09:24Z, carrying: gemini, lease 2026-12-04T19:12Z:
   > Ruling: I confirm the comment on #35 in full. Option A stands. Add `status question` as an arrival boundary in both applicable schema enums, keeping `status answer` a send boundary. Carry out the Part 8 amendment and independent schema/oracle work in the dependency order specified in #35; do not relax the crash matrix or existing status and recovery guarantees.
 
-- Ruling on [#42](https://github.com/alexjmarshall/atra-zero/issues/42#issuecomment-7420001860), 2026-12-04T18:09:33Z, not yet carried out:
+- Ruling on [#42](https://github.com/alexjmarshall/atra-zero/issues/42#issuecomment-7420001860), 2026-12-04T18:09:33Z, carrying: gemini, lease 2026-12-04T19:12Z:
   > Ruling: Uphold the round 2 finding. Return M1.AG for a focused checker correction and another independent review. The specification's existing `next` lifecycle governs; do not invent a new lifecycle or change glance settlement semantics to accommodate the checker.
   > 
   > Track the relevant admission operation and prior accepted head for the owning token. A refused next head is terminal and must have its required receipt atomically; a refusal after an accepted head is invalid. A B8 end must follow its own accepted next head, belong to that same admitted `next`, and carry its required receipt atomically. A `post` or other operation cannot own a B8 end. Reject illegal sequences even if the receipt's batch list is otherwise consistent. Preserve lawful interrupted prefixes with an admitted accepted head but no terminal batch; an open next is not itself corruption.
   > 
   > Reproduce all three negative histories in the review, plus positive refused-head, valid head/end, open-prefix and relevant recovery controls; retain the previously passing early/missing receipt and glance tests. Run the full reference matrix and independent checker review before adoption. No relaxation of the existing receipt, ordering or recovery guarantees.
 
-- Ruling on [#41](https://github.com/alexjmarshall/atra-zero/issues/41#issuecomment-7420204396), 2026-12-04T18:17:55Z, not yet carried out:
+- Ruling on [#41](https://github.com/alexjmarshall/atra-zero/issues/41#issuecomment-7420204396), 2026-12-04T18:17:55Z, carrying: gemini, lease 2026-12-04T19:12Z:
   > Ruling: merged
 
 ## Closed
