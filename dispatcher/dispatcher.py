@@ -523,16 +523,30 @@ def note_wake(cfg: dict, name: str, c: Candidate, now: dt.datetime, launched: bo
 
 # ================================================================ locks
 
+OS_COMMAND_TIMEOUT = 20
+
+
+class Unknown(Exception):
+    """An operating-system inspection failed or hung: the answer is unknown, so nothing is confirmed."""
+
+
 def pid_alive(pid: int) -> bool:
+    """Conservative: if Windows can't say, the process counts as alive."""
     if not pid:
         return False
     if IS_WINDOWS:
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
-        return re.search(rf"\b{pid}\b", out) is not None
+        try:
+            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True,
+                               timeout=OS_COMMAND_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+        return r.returncode != 0 or re.search(rf"\b{pid}\b", r.stdout) is not None
     try:
         os.kill(pid, 0)
-    except OSError:
+    except ProcessLookupError:
         return False
+    except OSError:
+        return True
     try:  # a zombie counts as gone
         with open(f"/proc/{pid}/stat") as f:
             return f.read().rsplit(")", 1)[-1].split()[0] != "Z"
@@ -540,48 +554,119 @@ def pid_alive(pid: int) -> bool:
         return True
 
 
-def descendants(pid: int) -> set:
-    """Every process below `pid` now (Windows; elsewhere the process group does this job)."""
-    if not IS_WINDOWS or not pid:
-        return set()
-    ps = ("Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }")
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
-    children: dict = {}
-    for row in out.split("\n"):
-        parts = row.split()
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-            children.setdefault(int(parts[1]), []).append(int(parts[0]))
-    found, todo = set(), [pid]
-    while todo:
-        for c in children.get(todo.pop(), []):
-            if c not in found:
-                found.add(c)
-                todo.append(c)
-    return found
-
-
 def group_alive(pgid: int) -> bool:
-    """Whether any process of the run's process group is still alive (POSIX)."""
+    """Whether any process of the run's process group (POSIX) is alive, zombies apart."""
     if IS_WINDOWS or not pgid:
         return False
     try:
         os.killpg(pgid, 0)
-    except OSError:
+    except ProcessLookupError:
         return False
-    try:  # only zombies left counts as gone
-        out = subprocess.run(["ps", "-o", "stat=", "-g", str(pgid)], capture_output=True, text=True).stdout
-        states = [s for s in out.split() if s]
-        return any(not s.startswith("Z") for s in states) if states else True
     except OSError:
         return True
+    try:
+        out = subprocess.run(["ps", "-o", "stat=", "-g", str(pgid)], capture_output=True, text=True,
+                             timeout=OS_COMMAND_TIMEOUT).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    states = out.split()
+    return any(not s.startswith("Z") for s in states) if states else True
+
+
+# ---------------------------------------------------------------- Windows Job Objects
+# A run's model process is started suspended, placed in a job that kills every member when its last
+# handle closes, then resumed. Everything it starts joins the job, however briefly an intermediate
+# lives. If the wrapper dies, Windows closes its handle and the whole job dies with it.
+
+if IS_WINDOWS:
+    import ctypes
+    from ctypes import wintypes
+
+    class _BasicLimit(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class _IoCounters(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOps", "WriteOps", "OtherOps", "ReadBytes", "WriteBytes",
+                                                    "OtherBytes")]
+
+    class _ExtendedLimit(ctypes.Structure):
+        _fields_ = [("Basic", _BasicLimit), ("Io", _IoCounters), ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    class _Accounting(ctypes.Structure):
+        _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
+                    ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+                    ("TotalPageFaultCount", wintypes.DWORD), ("TotalProcesses", wintypes.DWORD),
+                    ("ActiveProcesses", wintypes.DWORD), ("TotalTerminatedProcesses", wintypes.DWORD)]
+
+    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _ntdll = ctypes.WinDLL("ntdll")
+    _k32.CreateJobObjectW.restype = wintypes.HANDLE
+    _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    _k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    _k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    _k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                               ctypes.c_void_p]
+    _ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+
+
+class Job:
+    """A kill-on-close Windows job for one run; a no-op elsewhere (POSIX uses the process group)."""
+
+    def __init__(self):
+        self.handle = None
+        if not IS_WINDOWS:
+            return
+        h = _k32.CreateJobObjectW(None, None)
+        if not h:
+            raise OSError(ctypes.get_last_error(), "CreateJobObject failed")
+        info = _ExtendedLimit()
+        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not _k32.SetInformationJobObject(h, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            raise OSError(ctypes.get_last_error(), "SetInformationJobObject failed")
+        self.handle = h
+
+    def adopt_and_resume(self, proc: subprocess.Popen) -> None:
+        if not IS_WINDOWS:
+            return
+        if not _k32.AssignProcessToJobObject(self.handle, int(proc._handle)):
+            err = ctypes.get_last_error()
+            proc.kill()
+            raise OSError(err, "AssignProcessToJobObject failed")
+        if _ntdll.NtResumeProcess(int(proc._handle)) != 0:
+            proc.kill()
+            raise OSError(0, "NtResumeProcess failed")
+
+    def terminate(self) -> None:
+        if IS_WINDOWS and self.handle:
+            _k32.TerminateJobObject(self.handle, 1)
+
+    def active(self) -> int:
+        """Live processes in the job; raises Unknown if Windows can't say."""
+        if not IS_WINDOWS:
+            return 0
+        acc = _Accounting()
+        if not _k32.QueryInformationJobObject(self.handle, 1, ctypes.byref(acc), ctypes.sizeof(acc), None):
+            raise Unknown("QueryInformationJobObject failed")
+        return int(acc.ActiveProcesses)
 
 
 def kill_tree(pid: int, known: set = frozenset()) -> None:
-    """Stop `pid`, its process group (POSIX) or tree (Windows), and every process recorded below it."""
+    """Stop the run's process group (POSIX), or its tree and every recorded process (Windows)."""
     if IS_WINDOWS:
         for p in [pid, *known]:
             if p:
-                subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True)
+                try:
+                    subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True,
+                                   timeout=OS_COMMAND_TIMEOUT)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
         return
     try:
         os.killpg(pid, signal.SIGKILL)
@@ -594,7 +679,8 @@ def kill_tree(pid: int, known: set = frozenset()) -> None:
             pass
 
 
-def execution_alive(pid: int, known: set) -> bool:
+def execution_alive(pid: int, known: set = frozenset()) -> bool:
+    """Conservative: anything that can't be confirmed dead counts as alive."""
     if IS_WINDOWS:
         return any(pid_alive(p) for p in [pid, *known])
     return group_alive(pid) or any(pid_alive(p) for p in known)
@@ -661,6 +747,12 @@ def quarantine_path(cfg: dict, runner: str) -> Path:
     return sp(cfg, "locks", f"{runner}.QUARANTINED")
 
 
+def exec_path(cfg: dict, runner: str) -> Path:
+    """The execution record: written when a run starts its model, removed only once the run has
+    confirmed the model's processes gone. If it outlives its wrapper, the model may still be running."""
+    return sp(cfg, "locks", f"{runner}.exec")
+
+
 def create_exclusive(path: Path, data: dict) -> bool:
     """Atomic and never empty: the content is written to a private file first, then linked into
     place; linking fails if the name already exists."""
@@ -676,12 +768,30 @@ def create_exclusive(path: Path, data: dict) -> bool:
 
 
 def runner_busy(cfg: dict, runner: str, recover: bool = True) -> bool:
-    """A run of this runner is quarantined, going (it holds the runner's OS lock) or launching (its
-    marker is younger than the launch grace). With recover=False (dry runs) nothing is removed."""
+    """A run of this runner is quarantined, going (it holds the runner's OS lock), launching (its
+    marker is younger than the launch grace), or orphaned: its wrapper died but the model it started
+    may still be running (its execution record remains). With recover=False (dry runs), nothing is
+    killed or removed."""
     if quarantine_path(cfg, runner).exists():
         return True
     if OsLock(lock_path(cfg, runner)).held_elsewhere():
         return True
+    record = read_json(exec_path(cfg, runner), None)
+    if record is not None or exec_path(cfg, runner).exists():
+        pid = int((record or {}).get("pid", 0))
+        alive = execution_alive(pid) if pid else True
+        if alive:
+            if not recover:
+                return True
+            if not stop_execution(cfg, pid, set()):
+                quarantine(cfg, runner, pid, set(), "its wrapper died and its model's processes can't be stopped")
+                return True
+        if recover:
+            exec_path(cfg, runner).unlink(missing_ok=True)
+            if alive:
+                log(cfg, f"{runner}: stopped an orphaned run (pid {pid}) whose wrapper had died")
+        elif not alive:
+            return False
     marker = launching_path(cfg, runner)
     data = read_json(marker, None)
     if data is None:
@@ -1007,13 +1117,20 @@ def prune(cfg: dict) -> None:
                 p.unlink(missing_ok=True)
 
 
-def stop_execution(cfg: dict, runner_name: str, pid: int, known: set) -> bool:
-    """Kill the run's process group or tree and confirm it's gone. False if it can't be confirmed."""
+def stop_execution(cfg: dict, pid: int, known: set, job: "Job | None" = None) -> bool:
+    """Kill the run's job (Windows) or process group (POSIX) and confirm it's gone. False when it
+    can't be confirmed in time, including when Windows can't answer."""
     deadline = time.monotonic() + float(cfg.get("kill_confirm_seconds", 30))
     while True:
+        if job is not None and job.handle:
+            job.terminate()
         kill_tree(pid, known)
         time.sleep(0.5)
-        if not execution_alive(pid, known):
+        try:
+            gone = (job.active() == 0) if (job is not None and job.handle) else not execution_alive(pid, known)
+        except Unknown:
+            gone = False
+        if gone:
             return True
         if time.monotonic() > deadline:
             return False
@@ -1022,8 +1139,8 @@ def stop_execution(cfg: dict, runner_name: str, pid: int, known: set) -> bool:
 def quarantine(cfg: dict, runner_name: str, pid: int, known: set, why: str) -> None:
     write_json(quarantine_path(cfg, runner_name), {"pid": pid, "known": sorted(known), "why": why,
                                                     "at": now_utc().isoformat()})
-    log(cfg, f"{runner_name} QUARANTINED: {why}; pids {pid} {sorted(known)}. Check them, then delete "
-             f"{quarantine_path(cfg, runner_name)} to let this runner work again.")
+    log(cfg, f"{runner_name} QUARANTINED: {why}; pid {pid}. Check its processes, then delete "
+             f"{quarantine_path(cfg, runner_name)} (and {exec_path(cfg, runner_name)}) to let this runner work again.")
 
 
 def run(cfg: dict, runner_name: str, token: str) -> int:
@@ -1050,12 +1167,16 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
     found = job["conversation"]
     before = agy_cache() if r.model == "gemini" else {}
     deadline = time.monotonic() + run_timeout_seconds(cfg)
-    code, known, proc = None, set(), None
+    code, proc, container = None, None, None
     try:
+        container = Job()  # Windows: the model's whole process tree lives and dies in it
+        flags = (0x4 | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)) if IS_WINDOWS else 0  # 0x4: suspended
         proc = subprocess.Popen(cmd, cwd=r.conf["workdir"], stdout=subprocess.PIPE if piped else None,
                                 stderr=subprocess.STDOUT if piped else None, text=True, encoding="utf-8",
-                                errors="replace", bufsize=1, start_new_session=not IS_WINDOWS,
-                                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if IS_WINDOWS else 0)
+                                errors="replace", bufsize=1, start_new_session=not IS_WINDOWS, creationflags=flags)
+        write_json(exec_path(cfg, runner_name), {"pid": proc.pid, "token": token, "wrapper": os.getpid(),
+                                                 "started": now_utc().isoformat()})
+        container.adopt_and_resume(proc)
         reader = None
         if piped:
             def pump():
@@ -1073,14 +1194,10 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                             print(shown, flush=True)
             reader = threading.Thread(target=pump, daemon=True)
             reader.start()
-        last_scan = 0.0
         while code is None:  # the deadline holds whatever the output does
             try:
                 code = proc.wait(timeout=1)
             except subprocess.TimeoutExpired:
-                if IS_WINDOWS and time.monotonic() - last_scan > 30:
-                    known |= descendants(proc.pid)  # Windows has no process group to find orphans by
-                    last_scan = time.monotonic()
                 if time.monotonic() > deadline:
                     print(f"\n== stopping: {run_timeout_seconds(cfg) / 60:.1f} minutes are up", flush=True)
                     code = -9
@@ -1092,12 +1209,16 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
     finally:
         stopped = True
         if proc is not None:
-            if IS_WINDOWS:
-                known |= descendants(proc.pid)
-            if execution_alive(proc.pid, known):  # timed out, or the tool exited leaving processes behind
-                stopped = stop_execution(cfg, runner_name, proc.pid, known)
-        if not stopped:
-            quarantine(cfg, runner_name, proc.pid, known, "processes still alive after the run")
+            try:  # timed out, or the tool exited leaving processes behind
+                leftover = (container.active() > 0) if (container and container.handle) else execution_alive(proc.pid)
+            except Unknown:
+                leftover = True
+            if leftover:
+                stopped = stop_execution(cfg, proc.pid, set(), container)
+            if stopped:
+                exec_path(cfg, runner_name).unlink(missing_ok=True)
+            else:
+                quarantine(cfg, runner_name, proc.pid, set(), "processes still alive after the run")
         if r.model == "gemini":
             mine = agy_conversation_for(agy_cache(), r.conf["workdir"])
             if mine and mine != agy_conversation_for(before, r.conf["workdir"]):

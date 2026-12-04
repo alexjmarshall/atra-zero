@@ -375,7 +375,7 @@ class Processes(Base):
         real = d.kill_tree
         d.kill_tree = lambda pid, known=frozenset(): None                           # termination "fails"
         try:
-            self.assertFalse(d.stop_execution(cfg, "sol", proc.pid, set()))
+            self.assertFalse(d.stop_execution(cfg, proc.pid, set()))
         finally:
             d.kill_tree = real
         d.quarantine(cfg, "sol", proc.pid, set(), "test")
@@ -384,6 +384,51 @@ class Processes(Base):
         wakes, notes = self.plan()
         self.assertNotIn("sol", [w.runner.name for w in wakes])
         self.assertTrue(any("QUARANTINED" in n for n in notes))
+        proc.kill(); proc.wait()
+
+    def test_a_dead_wrapper_leaves_no_unsupervised_model(self):
+        marker = self.tmp / "model.pid"
+        self.w.fake("sol", f"""
+            import os, subprocess, time
+            child = subprocess.Popen(["sleep", "300"])                 # the model's own work
+            open({str(marker)!r}, "w").write(f"{{os.getpid()}} {{child.pid}}")
+            print('{{"type":"thread.started","thread_id":"th-w"}}', flush=True)
+            time.sleep(300)
+        """)
+        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
+        conf = json.loads(self.w.cfg_path.read_text())
+        conf["models"] = {"sol": conf["models"]["sol"]}
+        conf["terminal"] = "spawn"
+        self.w.cfg_path.write_text(json.dumps(conf))
+        cfg = self.w.cfg()
+        d.tick(cfg, dry_run=False)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (marker.exists() and d.exec_path(cfg, "sol").exists()):
+            time.sleep(0.2)
+        record = json.loads(d.exec_path(cfg, "sol").read_text())
+        model_pid, work_pid = map(int, marker.read_text().split())
+        os.kill(record["wrapper"], 9)                                               # the wrapper crashes
+        time.sleep(1)
+        self.assertFalse(d.OsLock(d.lock_path(cfg, "sol")).held_elsewhere())        # its lock is free...
+        self.assertTrue(d.pid_alive(work_pid))                                      # ...but the model runs on
+        self.assertTrue(d.runner_busy(cfg, "sol", recover=False))                   # a dry run sees it busy
+        self.assertTrue(d.pid_alive(work_pid))                                      # and touches nothing
+        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"), line(" ", "M1.6", "oracle", prefer="sol"))
+        self.assertFalse(d.runner_busy(cfg, "sol"))                                 # a real check stops it...
+        self.assertFalse(d.pid_alive(work_pid) or d.pid_alive(model_pid))           # ...all of it
+        self.assertFalse(d.exec_path(cfg, "sol").exists())
+
+    def test_an_orphan_that_cannot_be_stopped_is_quarantined(self):
+        cfg = self.w.cfg(kill_confirm_seconds=1)
+        proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        d.write_json(d.exec_path(cfg, "gemini"), {"pid": proc.pid, "token": "t", "wrapper": 999999})
+        real = d.kill_tree
+        d.kill_tree = lambda pid, known=frozenset(): None
+        try:
+            self.assertTrue(d.runner_busy(cfg, "gemini"))
+        finally:
+            d.kill_tree = real
+        self.assertTrue(d.quarantine_path(cfg, "gemini").exists())
         proc.kill(); proc.wait()
 
     def test_descendants_left_by_an_exiting_tool_are_stopped(self):
