@@ -3,11 +3,38 @@ import { deepStrictEqual, match, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import { activeTests, coverageProblems, loadCoverage, type IndexedCheck, type Row, type Run } from '../../scripts/coverage.ts';
 
-test('the manifest has a row for every check in the pinned index, and names only tests that exist', () => {
+test('the manifest has a row for every check in the pinned index, lists every family member, and names only tests that exist', () => {
   const { commit, index, rows, files } = loadCoverage();
   match(commit, /^[0-9a-f]{40}$/);
   strictEqual(index.length, 223);
+  const families = index.filter((c) => c.kind === 'family');
+  strictEqual(families.length, 21);
+  for (const fam of families) {
+    const row = rows.find((r) => r.id === fam.id);
+    strictEqual(row?.members !== null && row?.members !== undefined, true, `${fam.id} lists its members`);
+  }
+  strictEqual(index.find((c) => c.id === 'P6-T2')?.members?.length, 36);
+  strictEqual(index.find((c) => c.id === 'P7-RF')?.members?.length, 34);
+  const part9Count = index
+    .filter((c) => c.kind === 'family' && c.id.startsWith('P9-T'))
+    .reduce((sum, c) => sum + (c.members?.length ?? 0), 0);
+  strictEqual(part9Count, 62);
   deepStrictEqual(coverageProblems(index, rows, files), []);
+});
+
+test('leaving out a refusal code of P7-RF or P6-T2 or a Part 9 proof is refused', () => {
+  const { index: realIndex, rows: realRows, files: realFiles } = loadCoverage();
+  const omitMember = (id: string, member: string): Row[] =>
+    realRows.map((r) => {
+      if (r.id !== id || !r.members) return r;
+      const copy = { ...r.members };
+      delete copy[member];
+      return { ...r, members: copy };
+    });
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P7-RF', 'sodden'), realFiles), ['P7-RF: missing member sodden']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P6-T2', 'door-closed'), realFiles), ['P6-T2: missing member door-closed']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P9-T4', 'T4/58'), realFiles), ['P9-T4: missing member T4/58']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P9-T11', 'T11/90'), realFiles), ['P9-T11: missing member T11/90']);
 });
 
 const files = { read: (file: string) => (['test/a.test.ts', 'package.json', 'test/../a.test.ts', 'test/a.ts'].includes(file) ? "test('it holds', () => {});" : null) };

@@ -48,6 +48,8 @@ export interface IndexedCheck {
   readonly title: string;
   readonly kind: 'case' | 'family' | 'invariant' | 'audit';
   readonly fixture: string;
+  /** Required members derived from the specification's tables (refusal sweeps, Part 9 proofs). */
+  readonly members?: readonly string[];
 }
 
 export interface Files {
@@ -121,7 +123,8 @@ export function coverageProblems(index: readonly IndexedCheck[], rows: readonly 
   const indexed = new Set(index.map((c) => c.id));
   for (const id of byId.keys()) if (!indexed.has(id)) problems.push(`${id}: not in the index`);
 
-  for (const { id, kind } of index) {
+  for (const check of index) {
+    const { id, kind } = check;
     const row = byId.get(id);
     if (!row) {
       problems.push(`${id}: no row`);
@@ -140,6 +143,9 @@ export function coverageProblems(index: readonly IndexedCheck[], rows: readonly 
       } else {
         const members = Object.entries(row.members);
         if (members.length === 0) problems.push(`${id}: a family with no members`);
+        for (const required of check.members ?? []) {
+          if (!Object.hasOwn(row.members, required)) problems.push(`${id}: missing member ${required}`);
+        }
         for (const [name, run] of members) checkRun(`${id}, ${name}`, run);
       }
     } else {
@@ -164,8 +170,30 @@ export function loadCoverage(): { commit: string; index: IndexedCheck[]; rows: R
 function pin(repo: string, commit: string): void {
   const git = (...a: string[]): string => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
   const full = git('rev-parse', '--verify', `${commit}^{commit}`).trim();
-  const { checks } = JSON.parse(git('show', `${full}:zero/spec/ledger/index.json`)) as { checks: IndexedCheck[] };
-  const lines = checks.map(({ id, title, kind, fixture }) => `    ${JSON.stringify({ id, title, kind, fixture })}`);
+  const { checks } = JSON.parse(git('show', `${full}:zero/spec/ledger/index.json`)) as {
+    checks: (IndexedCheck & { readonly refusals?: readonly string[] })[];
+  };
+  const part9 = git('show', `${full}:zero/spec/09 Defects Not to Carry Over.md`);
+  const part9Members = new Map<string, string[]>();
+  for (const match of part9.matchAll(/^\|\s*(T(\d+)\/\d+)\s*\|/gm)) {
+    const family = `P9-T${match[2]}`;
+    const list = part9Members.get(family) ?? [];
+    list.push(match[1]!);
+    part9Members.set(family, list);
+  }
+  const lines = checks.map(({ id, title, kind, fixture, refusals }) => {
+    let members: readonly string[] | undefined;
+    if (id === 'P6-T2' || id === 'P7-RF') {
+      if (!refusals || refusals.length === 0) throw new Error(`${id}: no refusals in index.json`);
+      members = refusals;
+    } else if (kind === 'family' && id.startsWith('P9-T')) {
+      const list = part9Members.get(id);
+      if (!list || list.length === 0) throw new Error(`${id}: no members found in Part 9`);
+      members = list;
+    }
+    const entry: IndexedCheck = members ? { id, title, kind, fixture, members } : { id, title, kind, fixture };
+    return `    ${JSON.stringify(entry)}`;
+  });
   writeFileSync(here('coverage/index.json'), `{\n  "repository": "alexjmarshall/atra-rpg",\n  "commit": "${full}",\n  "checks": [\n${lines.join(',\n')}\n  ]\n}\n`);
   console.log(`${checks.length} checks at ${full}`);
 }
