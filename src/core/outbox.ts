@@ -3,18 +3,16 @@
 // and 9), over two small interfaces: the device's storage, and the link to the engine.
 //
 // Its rules:
-// - A submission is saved before it is shown as sent, and is never changed after.
+// - A submission is saved with its required operation before it is shown as sent, and
+//   neither is changed after. The operation is never inferred from the payload's words
+//   or from interface state (Part 8, section 6, ruling #26).
 // - One item at a time, in the sender's order. The first item that isn't final is
 //   *pending* and the rest are *queued*, in every state the storage ever holds.
 // - Before every send the engine is asked about the item's token. Only *unknown*
-//   sends it, with the token it has always had.
+//   sends it, with the operation, payload, generation and token it has always had.
 // - An item's final state is saved with its receipt, in one write.
 // - Nothing from an earlier generation is sent. What the restored store doesn't hold
-//   is *returned*, its words kept.
-//
-// **Not decided here: where an item's operation is kept.** A request names its operation
-// (*message*, *aside*, *correction* and so on), but the specification's outbox item has
-// no field for it. The link is given the whole item, and finds the operation itself.
+//   is *returned*, keeping its words and its operation until dismissed or composed again.
 //
 // The browser's and the desktop's storage come later, as does telling when a taken
 // item's event is in the table's projection (M2).
@@ -26,16 +24,35 @@ import { readJson } from './strict-json.ts';
 
 export type JsonObject = { readonly [name: string]: Json };
 
+/** Operations a player's table may place in its outbox (Part 8, section 6). */
+export type TableOperation = 'message' | 'aside';
+
+/** Operations the steward's client may place in its outbox (Part 8, section 6). */
+export type StewardOperation = 'correction' | 'session' | 'close' | 'release' | 'acknowledgement';
+
+/** What an outbox item asks for, as its admission will record it. */
+export type OutboxOperation = TableOperation | StewardOperation;
+
+const TABLE_OPERATIONS: ReadonlySet<string> = new Set<TableOperation>(['message', 'aside']);
+const STEWARD_OPERATIONS: ReadonlySet<string> = new Set<StewardOperation>(['correction', 'session', 'close', 'release', 'acknowledgement']);
+
 /** One submission, as `crash:outbox-item` has it. */
 export interface OutboxItem {
   readonly sender: Sender;
   readonly generation: number;
   readonly seq: number;
   readonly token: string;
+  readonly operation: OutboxOperation;
   readonly payload: JsonObject;
   readonly state: 'queued' | 'pending' | 'taken' | 'refused' | 'returned';
   /** The receipt that settled it: present when taken or refused, and only then. */
   readonly receipt?: JsonObject;
+}
+
+/** A refused or returned submission handed back to the composer for editing. */
+export interface OutboxDraft {
+  readonly operation: OutboxOperation;
+  readonly payload: JsonObject;
 }
 
 export interface OutboxChange {
@@ -112,7 +129,10 @@ export class Outbox {
     if (sender.party !== 'relay' && sender.party !== 'steward') throw new RangeError(`a ${sender.party} keeps no outbox`);
     checkGeneration(of.generation);
     const { last, items } = await of.storage.load();
-    if (items.some((i) => !sameSender(i.sender, sender))) throw new Error("the storage holds another sender's outbox");
+    for (const item of items) {
+      if (!sameSender(item.sender, sender)) throw new Error("the storage holds another sender's outbox");
+      checkOperation(sender, item.operation);
+    }
     const ordered = [...items].sort((a, b) => a.seq - b.seq);
     const generation = Math.max(of.generation, ...ordered.map((i) => i.generation));
     return new Outbox(sender, generation, of.storage, of.link, of.randomness, last, ordered);
@@ -124,14 +144,15 @@ export class Outbox {
   }
 
   /**
-   * Saves a submission, and resolves once it may be shown as sent. `replaces` names a
-   * refused or returned item he has composed again: it goes in the same write.
+   * Saves a submission with its operation, and resolves once it may be shown as sent.
+   * `replaces` names a refused or returned item composed again: it goes in the same write.
    */
-  submit(payload: JsonObject, replaces?: number): Promise<OutboxItem> {
+  async submit(operation: OutboxOperation, payload: JsonObject, replaces?: number): Promise<OutboxItem> {
+    const validOperation = checkOperation(this.#sender, operation);
     // Copied now, so that nothing the composer does later reaches it.
     const composed = readJson(canonicalJson(payload));
     if (typeof composed !== 'object' || composed === null || Array.isArray(composed)) throw new RangeError('a payload is an object');
-    return this.#write(() => {
+    const put = await this.#write(() => {
       if (replaces !== undefined && !['refused', 'returned'].includes(this.#item(replaces).state)) {
         throw new RangeError(`item ${replaces} is neither refused nor returned`);
       }
@@ -140,11 +161,25 @@ export class Outbox {
         generation: this.#generation,
         seq: this.#last + 1,
         token: toHex(this.#randomness.bytes(TOKEN_BYTES)),
+        operation: validOperation,
         payload: composed as JsonObject,
         state: 'queued',
       };
       return { put: [item], remove: replaces === undefined ? [] : [replaces] };
-    }).then((put) => put[0]!);
+    });
+    return put[0]!;
+  }
+
+  /** Returns a fresh copy of a refused or returned item's operation and payload for the composer. */
+  draft(seq: number): OutboxDraft {
+    const item = this.#item(seq);
+    if (!['refused', 'returned'].includes(item.state)) {
+      throw new RangeError(`item ${seq} is neither refused nor returned`);
+    }
+    return {
+      operation: item.operation,
+      payload: readJson(canonicalJson(item.payload)) as JsonObject,
+    };
   }
 
   /** Lets a final item go: one he dismisses, or a taken one whose event is in his projection. */
@@ -220,8 +255,8 @@ export class Outbox {
     await this.#write(() => {
       // Dismissed while the engine was being asked.
       if (!this.#items.some((i) => i.seq === item.seq)) return { put: [], remove: [] };
-      const { sender, generation, seq, token, payload } = item;
-      return { put: [{ sender, generation, seq, token, payload, ...to }], remove: [] };
+      const { sender, generation, seq, token, operation, payload } = item;
+      return { put: [{ sender, generation, seq, token, operation, payload, ...to }], remove: [] };
     });
   }
 
@@ -263,6 +298,16 @@ function isFinal(item: OutboxItem): boolean {
 
 function checkGeneration(generation: number): void {
   if (!Number.isSafeInteger(generation) || generation < 1) throw new RangeError(`not a generation: ${generation}`);
+}
+
+/** Checks that an operation belongs to the sender's role vocabulary (Part 8, section 6). */
+export function checkOperation(sender: Sender, operation: unknown): OutboxOperation {
+  if (typeof operation !== 'string') throw new RangeError('an outbox item requires an operation');
+  const allowed = sender.party === 'relay' ? TABLE_OPERATIONS : sender.party === 'steward' ? STEWARD_OPERATIONS : null;
+  if (allowed === null || !allowed.has(operation)) {
+    throw new RangeError(`operation "${operation}" is not permitted for a ${sender.party}`);
+  }
+  return operation as OutboxOperation;
 }
 
 async function reach(call: Promise<LinkAnswer>): Promise<LinkAnswer | 'lost'> {
