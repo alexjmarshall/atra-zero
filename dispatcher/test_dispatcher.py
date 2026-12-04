@@ -77,7 +77,7 @@ class World:
                              "prompt_file": "prompts/claude-local.md" if model == "claude" else f"prompts/{model}.md"}
         self.cfg_path = root / "dispatcher.json"
         self.cfg_path.write_text(json.dumps({"dispatcher_clone": str(self.clone), "state_dir": str(self.state),
-                                             "terminal": "inline", "git_preflight": False, "models": models}))
+                                             "terminal": "inline", "git_preflight": False, "recovery_enabled": False, "models": models}))
         os.environ["ATRA_DISPATCHER_CONFIG"] = str(self.cfg_path)
         os.environ.pop("ATRA_DISPATCHER_NOW", None)
         os.environ.pop("ATRA_DISPATCHER_AUTHOR_BASE", None)
@@ -566,6 +566,97 @@ class MultiTaskEvidence(Base):
                      "task: M1.1 oracle   outcome: idle"):
             _, outcome, progress = d.published_evidence(cfg, job, snap, body)
             self.assertFalse(d.successful_run(0, True, outcome, progress))
+
+
+class StructuredResults(Base):
+    def setUp(self):
+        super().setUp()
+        self.w.queue(line("a", "M1.AH", "amend"), line(" ", "M1.ADI", "amend"))
+        self.cfg = self.w.cfg()
+        self.job = {"runner": "claude-b", "model": "claude", "token": "0712f30778da",
+                    "ops": self.w.snap(self.cfg).sha, "work": "merge"}
+        self.rows = [{"task": "M1.AH", "work": "merge", "outcome": "done"},
+                     {"task": "M1.ADI", "work": "amend", "outcome": "review_pending"}]
+
+    def body(self, rows):
+        return ("agent: claude   runner: claude-b\ndispatch: 0712f30778da\n"
+                "task: M1.AH amend (merge); then M1.ADI amend (delegated, draft)   "
+                "outcome: done (M1.AH); waiting for review (M1.ADI)\n"
+                "results: " + json.dumps({"version": 1, "results": rows}) + "\n")
+
+    def advance(self):
+        self.w.queue(line("x", "M1.AH", "amend"),
+                     line("r", "M1.ADI", "amend", sha="fc4e240"))
+        return self.w.snap(self.cfg)
+
+    def test_real_claude_b_log_and_structured_results(self):
+        snap = self.advance()
+        body = self.body(self.rows)
+        self.w.push_ops(**{"log/2026-12-04T2259Z-claude.md": body})
+        expected = ("claude-b:M1.ADI", "done", True)
+        self.assertEqual(d.run_evidence(self.cfg, self.job), expected)
+        self.assertEqual(d.published_evidence(self.cfg, self.job, snap, body.split("results:")[0]), expected)
+        self.assertTrue(d.successful_run(0, True, *expected[1:]))
+
+    def test_malformed_or_duplicate_results_do_not_fall_back_to_successful_prose(self):
+        snap = self.advance()
+        body = self.body(self.rows)
+        for invalid in (body + "results: {}\n", body.replace('"version": 1', '"version": true'),
+                        body.replace('"version": 1', '"version": 2'),
+                        self.body(self.rows + [self.rows[0]]),
+                        body.replace("runner: claude-b", "runner: claude-a"),
+                        body.replace('"work": "merge"', '"work": "guess"'),
+                        body.replace('"outcome": "done"', '"outcome": "probably done"'),
+                        body.split("results:")[0] + "results: invalid\n"):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(d.published_evidence(self.cfg, self.job, snap, invalid),
+                                 (None, "invalid structured results", False))
+
+    def test_result_requires_substantive_progress_and_review_revision(self):
+        self.w.queue(line("a", "M1.AH", "amend", by="claude-b", lease="2026-12-04T12:50Z"),
+                     line("r", "M1.ADI", "amend"))
+        snap = self.w.snap(self.cfg)
+        self.assertFalse(d.published_evidence(self.cfg, self.job, snap, self.body(self.rows))[2])
+        self.w.queue(line("x", "M1.AH", "amend"), line("r", "M1.ADI", "amend"))
+        self.assertFalse(d.published_evidence(self.cfg, self.job, self.w.snap(self.cfg), self.body(self.rows))[2])
+
+    def test_idle_waiting_and_failed_results(self):
+        snap = self.advance()
+        idle = self.body([{"task": "idle", "work": "idle", "outcome": "idle"}])
+        self.assertEqual(d.published_evidence(self.cfg, self.job, snap, idle), (None, "idle", False))
+        waiting = self.body([{"task": "M1.ADI", "work": "amend", "outcome": "waiting"}])
+        self.assertEqual(d.published_evidence(self.cfg, self.job, snap, waiting), (None, "waiting", False))
+        for failure in ("failed", "lease_lost"):
+            rows = [self.rows[0], dict(self.rows[1], outcome=failure)]
+            result = d.published_evidence(self.cfg, self.job, snap, self.body(rows))
+            self.assertFalse(d.successful_run(0, True, *result[1:]))
+
+
+class CheckpointClaims(Base):
+    def test_claim_is_actual_not_predicted_and_cached_when_offline(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"), line(" ", "M1.2", "oracle"))
+        job = {"runner": "sol", "task": "M1.1", "ops": self.w.snap(cfg).sha, "token": "abcdef012345"}
+        claim = line(" ", "M1.2", "oracle", by="sol", lease="2026-12-04T12:50Z")
+        self.w.queue(line(" ", "M1.1", "oracle"), claim)
+        snap = self.w.snap(cfg)
+        claims = d.checkpoint_claims(job, snap, NOW, final=True)
+        self.assertEqual([t.id for t in claims], ["M1.2"])
+        d.cache_checkpoint_claims(cfg, job, snap, claims)
+        cached, milestone = d.cached_checkpoint_claims(cfg, job, NOW)
+        self.assertEqual([t.line for t in cached], [claim])
+        self.assertEqual(milestone, "m1-book")
+        self.w.queue(line(" ", "M1.1", "oracle"), line(" ", "M1.2", "oracle", by="gemini",
+                     lease="2026-12-04T13:50Z"))
+        self.assertEqual(d.checkpoint_claims(job, self.w.snap(cfg), NOW, final=True), [])
+
+    def test_recovered_authors_are_not_eligible_to_review(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.1", "build", prefer="gemini"))
+        self.w.task_branch("M1.1", "Agent: gemini\nRunner: gemini\nRecovered-From-Runner: claude-b")
+        snap = self.w.snap(cfg)
+        task = next(t for t in d.parse_queue(snap.queue) if t.id == "M1.1")
+        self.assertEqual(d.task_authors(cfg, task, "m1-book"), {"gemini", "claude-b"})
 
 
 class UsageRecovery(Base):
