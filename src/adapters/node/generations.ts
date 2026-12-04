@@ -415,6 +415,10 @@ function buildCampaign(root: string, genesis: Genesis): void {
     throw new BookDamaged('genesis', 'the root is not empty: a campaign is created once');
   }
   const parent = dirname(resolve(root));
+  // The ancestors this call makes, nearest first: each one's entry, in the directory
+  // above it, must be durable before the campaign is reported created (B0; pin 5).
+  const made: string[] = [];
+  for (let dir = parent; !existsSync(dir) && dirname(dir) !== dir; dir = dirname(dir)) made.push(dir);
   mkdirSync(parent, { recursive: true });
   const staged = mkdtempSync(join(parent, `.atra-new-${basename(resolve(root))}-`));
   try {
@@ -436,7 +440,12 @@ function buildCampaign(root: string, genesis: Genesis): void {
     rmSync(staged, { recursive: true, force: true });
     throw error;
   }
+  // The campaign's own entry, then each made ancestor's, up through the parent of the
+  // highest made (ruling #43). A failing barrier fails creation, but the published
+  // campaign stays: `campaignGenesis` reads its record back, and creating it again is
+  // refused.
   fsyncDir(parent);
+  for (const dir of made) fsyncDir(dirname(dir));
 }
 
 /**
