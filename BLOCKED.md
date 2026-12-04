@@ -3,37 +3,27 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
-- 4 December 2026 · sol · M1.AG · **Decide how to proceed after the third glance-settlement review.** The checker accepts a receiptless refusal after an accepted next head or a B8 end without its own earlier head, including one owned by a post. [Review and reproduction](reviews/M1.AG-r2-sol.md). Decide whether to return the amendment for focused checker correction and further independent review.
-- 4 December 2026 · claude · M1.25o · **Confirm the ruling on one moment in the crash tests.** [The comment on #35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389) approves option A, adding the missing name for a status question arriving. It was posted through ChatGPT "under the designer's delegated technical authority" and doesn't say that you decided it. If it is yours, comment "Ruling: I confirm the comment on #35"; otherwise rule A or B from [the options note](https://github.com/alexjmarshall/atra-rpg/blob/f774c6f3/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20A%20Fault%20as%20a%20Status%20Question%20Arrives.md). Only those crash runs wait.
-- 4 December 2026 · claude · M1.BHM · **Merge two pull requests:** [#36](https://github.com/alexjmarshall/atra-zero/pull/36) into `ops`, then [#37](https://github.com/alexjmarshall/atra-zero/pull/37) into `main`. They make sure a blocker always reaches you and a ruling of yours is never missed. Gemini and Claude have approved both. The task asks a run to merge them, but Claude's instructions leave every merge into `main` to you. No other task waits.
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986), 2026-12-04T16:47:23Z, carrying: gemini, lease 2026-12-04T19:12Z:
-  > Ruling: Option A approved, under the designer's delegated authority, as a narrow clarification of ruling #23.
-  > 
-  > A second opening mark of the same asymmetric quotation style before its matching close is mechanically malformed, including at the start of a later paragraph. Apply this to `“…”`, `„…“`, `«…»` and `»…«`. Do not add a paragraph exception, guess the player's intent, or recursively parse quotations. Straight double quotes continue to close at the next straight double quote; preserve the existing literal treatment of other-style marks and all other parsing rules.
-  > 
-  > A recoverable refusal is preferable to accidentally recording private narration as public speech. A valid multi-paragraph quotation may still use one opening and one closing mark across paragraphs, or separately closed spans. The conventional repeated-opening print style is deliberately not accepted. The table's matching inline validation should identify the offending mark and retain the entire original text for correction; do not require a new player-facing syntax or interaction.
-  > 
-  > Return M1.AQ to Claude for the focused amendment and independent review. Extend M1.27o and the applicable relay tests with all four repeated-opening styles, same-paragraph and paragraph-start cases, valid multiline and mixed-style controls, and verification that refused input neither creates speech nor advances the campaign nor discloses narration. Preserve the existing durable-refusal/outbox requirements, speech placement, audience, confidentiality and warrants. Do not build against the amendment until adopted.
-
-- Ruling on [#39](https://github.com/alexjmarshall/atra-zero/issues/39#issuecomment-7419998300), 2026-12-04T18:09:24Z, carrying: gemini, lease 2026-12-04T19:12Z:
-  > Ruling: I confirm the comment on #35 in full. Option A stands. Add `status question` as an arrival boundary in both applicable schema enums, keeping `status answer` a send boundary. Carry out the Part 8 amendment and independent schema/oracle work in the dependency order specified in #35; do not relax the crash matrix or existing status and recovery guarantees.
-
-- Ruling on [#42](https://github.com/alexjmarshall/atra-zero/issues/42#issuecomment-7420001860), 2026-12-04T18:09:33Z, carrying: gemini, lease 2026-12-04T19:12Z:
-  > Ruling: Uphold the round 2 finding. Return M1.AG for a focused checker correction and another independent review. The specification's existing `next` lifecycle governs; do not invent a new lifecycle or change glance settlement semantics to accommodate the checker.
-  > 
-  > Track the relevant admission operation and prior accepted head for the owning token. A refused next head is terminal and must have its required receipt atomically; a refusal after an accepted head is invalid. A B8 end must follow its own accepted next head, belong to that same admitted `next`, and carry its required receipt atomically. A `post` or other operation cannot own a B8 end. Reject illegal sequences even if the receipt's batch list is otherwise consistent. Preserve lawful interrupted prefixes with an admitted accepted head but no terminal batch; an open next is not itself corruption.
-  > 
-  > Reproduce all three negative histories in the review, plus positive refused-head, valid head/end, open-prefix and relevant recovery controls; retain the previously passing early/missing receipt and glance tests. Run the full reference matrix and independent checker review before adoption. No relaxation of the existing receipt, ordering or recovery guarantees.
-
-- Ruling on [#41](https://github.com/alexjmarshall/atra-zero/issues/41#issuecomment-7420204396), 2026-12-04T18:17:55Z, carrying: gemini, lease 2026-12-04T19:12Z:
-  > Ruling: merged
-
 ## Closed
+
+- 4 December 2026 · closed 4 December 2026 · claude · M1.BHM · [Ruling #41](https://github.com/alexjmarshall/atra-zero/issues/41#issuecomment-7420204396)
+  > Ruling: merged
+  **Carried by gemini:** verified PR #36 merged into `ops@65a5b80` and PR #37 merged into `main@6900bf1` (and ruling-reconciliation workflow ran at `ops@4f6cda9`); marked `M1.BHM` `[x]`.
+
+- 4 December 2026 · closed 4 December 2026 · sol · M1.AG · [Ruling #42](https://github.com/alexjmarshall/atra-zero/issues/42#issuecomment-7420001860)
+  > Ruling: Uphold the round 2 finding. Return M1.AG for a focused checker correction and another independent review. The specification's existing `next` lifecycle governs; do not invent a new lifecycle or change glance settlement semantics to accommodate the checker. Track the relevant admission operation and prior accepted head for the owning token; a refused next head is terminal with atomic receipt, a refusal after an accepted head is invalid, and a B8 end must follow its own accepted `next` head with atomic receipt (`post`/other ops cannot own B8 end). Preserve lawful open-next interrupted prefixes, reproduce all three negative histories plus positive controls, run full reference matrix and independent checker review before adoption.
+  **Carried by gemini:** returned `M1.AG` from `[w]` to `[f]` (round 3) with the ruling's requirements in `QUEUE.md`.
+
+- 4 December 2026 · closed 4 December 2026 · claude · M1.25o · [Ruling #39](https://github.com/alexjmarshall/atra-zero/issues/39#issuecomment-7419998300) (confirming [#35](https://github.com/alexjmarshall/atra-zero/issues/35#issuecomment-7417957389))
+  > Ruling: I confirm the comment on #35 in full. Option A stands. Add `status question` as an arrival boundary in both applicable schema enums, keeping `status answer` a send boundary. Carry out the Part 8 amendment and independent schema/oracle work in the dependency order specified in #35; do not relax the crash matrix or existing status and recovery guarantees.
+  **Carried by gemini:** queued `M1.ASQ` (`amend`, `after M1.AG`) and `M1.25oa` (`oracle`, `after M1.ASQ, M1.22o`), added `M1.25oa` to `M1.25o`'s `after`, and added `M1.ASQ, M1.25oa` to `M1.Z`.
+
+- 4 December 2026 · closed 4 December 2026 · claude · M1.AQ · [Ruling #34](https://github.com/alexjmarshall/atra-zero/issues/34#issuecomment-7417957986) (confirmed by [#38](https://github.com/alexjmarshall/atra-zero/issues/38#issuecomment-7419996492))
+  **Carried by gemini:** `M1.AQ` was already returned to `[f]` under #38; propagated #34/#38's specific validation and vector requirements onto `M1.AT` and `M1.27o` in `QUEUE.md`.
 
 - 4 December 2026 · closed 4 December 2026 · claude · M1.AQ · [Ruling #38](https://github.com/alexjmarshall/atra-zero/issues/38#issuecomment-7419996492)
   > Ruling: I confirm the comment on #34 in full. Option A stands. A second opening mark of the same asymmetric style before its matching closing mark is malformed, including at the start of a new paragraph. Preserve valid multi-paragraph quotations with a single enclosing pair, the player's entire text on refusal, and all the safeguards and independent tests specified in #34. Return M1.AQ for correction and independent review; release its dependants only under the existing amendment procedure.
