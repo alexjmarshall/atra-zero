@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 4 December 2026 · sol · M0.F1.6 · **Integrate the approved Windows durability task into `m0-foundation`.** The automatic approval check rejected the task-merge push to the milestone branch, treating it as designer-only. Merge the exact approved `t/M0.F1.6@3df4be19d4e577dd82aee488c7e6cb99aefa7f08` into `m0-foundation`, or explicitly authorise Sol to publish that task merge to `m0-foundation`. Both the exact task and the local merge into `c75fb13` passed the full Windows check. [Approval and evidence](reviews/M0.F1.6-r1-sol.md). M0 round 2 waits for integration.
+
 
 ## Ruled
 
