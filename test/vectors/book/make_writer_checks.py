@@ -48,7 +48,7 @@ def cases(check):
     aside = entry("aside", "relay", {"close": "alex"}, NONE, {
         "from": "player", "player": "alex", "text": "May I check the rule?",
     })
-    span = entry("world", "engine", "patent", present("lienhart"), {
+    span = entry("world", "engine", "sealed", NONE, {
         "what": "span",
         "fields": {
             "from": {"day": DAY, "minute": 540}, "to": {"day": DAY, "minute": 570},
@@ -85,8 +85,8 @@ def cases(check):
          ["payload", "fields", "nights"], -1, world_fields, False),
         ("person record validates against the dispatched registration schema", person,
          ["payload", "record", "home"], 1, prepared_record, False),
-        ("history lines precede the entry", person,
-         ["payload", "record", "history", 0, "day"], DAY, prepared_record, True),
+        ("future history lines are refused", person,
+         ["payload", "record", "history", 0, "day"], "1495-09-17", prepared_record, True),
         ("a player character's sheet names him", person,
          ["payload", "record", "sheet", "person"], "veit", prepared_record, True),
     ]

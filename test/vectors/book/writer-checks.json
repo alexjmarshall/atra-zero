@@ -221,13 +221,9 @@
       "entry": {
         "kind": "world",
         "writer": "engine",
-        "class": "patent",
+        "class": "sealed",
         "audience": {
-          "present": [
-            {
-              "who": "lienhart"
-            }
-          ]
+          "none": true
         },
         "fiction": {
           "day": "1495-09-16"
@@ -353,7 +349,7 @@
       }
     },
     {
-      "name": "history lines precede the entry",
+      "name": "future history lines are refused",
       "entry": {
         "kind": "prepared",
         "writer": "preparer",
@@ -410,7 +406,7 @@
           0,
           "day"
         ],
-        "replacement": "1495-09-16"
+        "replacement": "1495-09-17"
       },
       "expected": {
         "original": "commit",
