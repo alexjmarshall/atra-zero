@@ -5,7 +5,7 @@ import { holdFor, takeNext, type Delivery, type Dependency, type Hold, type Item
 type Named = Item & { readonly name: string };
 
 const timer = (name: string, at: number, commit = 1, more: Partial<Timer> = {}): Named => ({ name, kind: 'timer', at, position: { commit, n: 0 }, ...more });
-const owed = (name: string, at: number, commit = 1, more: Partial<Owed> = {}): Named => ({ name, kind: 'owed', at, position: { commit, n: 0 }, ...more });
+const owed = (name: string, at: number, entry = 1, more: Partial<Owed> = {}): Named => ({ name, kind: 'owed', at, entry, ...more });
 const delivery = (name: string, at: number, arrival = 1, more: Partial<Delivery> = {}): Named => ({ name, kind: 'delivery', at, arrival, ...more });
 
 /** The names in the order the writer takes them, all at one clock reading. */
@@ -32,9 +32,27 @@ test('the item that became eligible first is taken first, however late the write
   deepStrictEqual(order([timer('wait', 90), delivery('finding', 91)], 92), ['wait', 'finding']);
 });
 
-test('at one instant: timers by position, then deliveries in the order handed over', () => {
-  const items = [delivery('b', 5, 2), timer('y', 5, 3), delivery('a', 5, 1), owed('x', 5, 2, { position: { commit: 2, n: 1 } }), timer('w', 5, 2)];
-  deepStrictEqual(order(items, 5), ['w', 'x', 'y', 'a', 'b']);
+test('at one instant: owed occasions by their entries, timers by position, then deliveries in the order handed over', () => {
+  const items = [
+    delivery('b', 5, 2),
+    timer('y', 5, 2, { position: { commit: 2, n: 1 } }),
+    owed('a later divergence', 5, 3701),
+    timer('z', 5, 3),
+    delivery('a', 5, 1),
+    owed('a divergence', 5, 3700),
+    timer('x', 5, 2),
+  ];
+  deepStrictEqual(order(items, 5), ['a divergence', 'a later divergence', 'x', 'y', 'z', 'a', 'b']);
+  // An item eligible earlier still goes first, whatever its kind.
+  deepStrictEqual(order([owed('run', 6), timer('wait', 5), delivery('message', 4)], 6), ['message', 'wait', 'run']);
+});
+
+test("a preparer's death confirmed as its run's deadline falls due: the deadline first", () => {
+  const run = { occasion: '["pass",3700]' };
+  const death = (at: number): Named => delivery('death', at, 1, run);
+  deepStrictEqual(order([death(299), timer('deadline', 300, 1, run)], 301), ['death', 'deadline']);
+  deepStrictEqual(order([death(300), timer('deadline', 300, 1, run)], 301), ['deadline', 'death']);
+  deepStrictEqual(order([death(301), timer('deadline', 300, 1, run)], 301), ['deadline', 'death']);
 });
 
 test('a timer is due only while the clock has reached it; what has arrived or is owed stays eligible', () => {

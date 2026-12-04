@@ -26,19 +26,14 @@ export interface Timer extends Work {
   readonly position: Position;
 }
 
-/**
- * An occasion whose run may start. It is ordered as a timer, but is eligible from the
- * commit that made it owed, whatever the clock does after.
- *
- * The caller gives its position. Section 8 orders timers by their records' positions, and
- * an occasion never yet run has no record: what stands for one is the designer's to rule.
- */
+/** An occasion whose run may start, eligible from the commit that made it owed, whatever the clock does after. */
 export interface Owed extends Work {
   readonly kind: 'owed';
-  readonly position: Position;
+  /** The book entry that made it owed (section 9's table), never its packet's cutoff. */
+  readonly entry: number;
 }
 
-/** What has arrived, numbered in the order it was handed over. */
+/** What has arrived, a preparer's confirmed death included, numbered in the order it was handed over. */
 export interface Delivery extends Work {
   readonly kind: 'delivery';
   readonly arrival: number;
@@ -94,10 +89,16 @@ function allowed(item: Item, hold: Hold): boolean {
   return (item.occasion !== undefined && hold.occasions.has(item.occasion)) || (item.wait !== undefined && hold.waits.has(item.wait));
 }
 
-/** The first to become eligible; at one instant, timers by position, then deliveries as they arrived. */
+const RANK = { owed: 0, timer: 1, delivery: 2 } as const;
+
+/**
+ * The first to become eligible; at one instant, owed occasions by the entries that made
+ * them owed, then timers by position, then deliveries as they arrived.
+ */
 function compare(a: Item, b: Item): number {
   if (a.at !== b.at) return a.at - b.at;
-  if (a.kind === 'delivery') return b.kind === 'delivery' ? a.arrival - b.arrival : 1;
-  if (b.kind === 'delivery') return -1;
-  return a.position.commit - b.position.commit || a.position.n - b.position.n;
+  if (a.kind === 'owed' && b.kind === 'owed') return a.entry - b.entry;
+  if (a.kind === 'timer' && b.kind === 'timer') return a.position.commit - b.position.commit || a.position.n - b.position.n;
+  if (a.kind === 'delivery' && b.kind === 'delivery') return a.arrival - b.arrival;
+  return RANK[a.kind] - RANK[b.kind];
 }
