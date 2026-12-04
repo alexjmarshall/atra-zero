@@ -1,0 +1,363 @@
+// The writer's checks: what JSON Schema can't say about an entry, because it compares
+// one field with another or one entry with another (Part 1, section 4's table; section
+// 8, order and commitment). The writer runs them on a whole batch before it commits;
+// one broken check refuses the whole batch, and nothing of it is written.
+//
+// Here (M1.9, first part):
+//   - the class's player is the payload's player (said, whispered, aside);
+//   - the audience is that player's character alone (said, whispered);
+//   - a whisper of imagination or gift cites an earlier return, or for imagination a
+//     memory entry close to that player (section 5); whether the return carries a
+//     filled slot for him is M1.9b's, with Part 2's slot shapes;
+//   - a correction's class and audience are those of the entries it cites (section 10,
+//     ruling #31), by `correctionVisibility` (M1.8), reading `cites` and `concerns`
+//     together as M1.8 does, and requiring exactly what it computes (so two
+//     close entries of different players give `{ "present": [] }`, not `none`);
+//   - a person record's history lines are dated strictly before the fiction day of the
+//     entry that writes it (ruling #32, section 20), and a player character's sheet
+//     names him (section 14);
+//   - a world entry's `fields` validate against the schema its `what` names, and a world
+//     entry whose `what` has no row is refused (Part 4, section 11, with Part 3's,
+//     Part 5's, Part 6's and Part 9's rows); a prepared entry's `what`, `record` and
+//     `known_to` validate as Part 6's `preparer:item`;
+//   - a choice sealed ahead is refused once a player message has arrived in its scene
+//     since the narrator's last post, and a choice in answer names a player message in
+//     its scene written after that post (section 8).
+//
+// Not here, and whose:
+//   - the batch's consecutive numbers, `batch` and `prev`: `buildBatch` (M1.1);
+//   - the warrant rule (section 9), and the records `enter` writes (person history and
+//     sheet among them) when an `enter` return carries them: M1.9b and the verbs (M2);
+//   - a declaration answering a pending stop in an open fight (Part 3, section 4.2): M3;
+//   - speech: its heading, span and speaker, its audience by placement, placing quoted
+//     words, drafts, `releases` and `accepts` (Part 2, section 2): M2, the calls and
+//     posts that place them;
+//   - the shown audience as the scene's company less a post's narrowing: M2, the post;
+//   - which message a seal ahead governs at a table moment (`ext:table-moment`): later.
+import { canonicalJson, type Json } from './canonical.ts';
+import { correctionVisibility, type Audience, type BookEntry, type CorrectionVisibilityOptions } from './audience.ts';
+import type { EntryClass } from './book.ts';
+import { julianDay, parseDate } from './julian.ts';
+import type { SchemaError, SchemaSet } from './schema.ts';
+
+/** What the checks read of the book already written, and of its registry. */
+export interface CheckBook {
+  /** A committed entry by its number, decoded; undefined if there is none. */
+  entry(seq: number): BookEntry | undefined;
+  /** The character a player plays, by the registry; undefined if he plays none. */
+  characterOf(player: string): string | undefined;
+  /** Narrowings in force, for a correction's audience (section 7). */
+  readonly narrowings?: CorrectionVisibilityOptions['narrowings'];
+}
+
+export interface CheckContext {
+  readonly book: CheckBook;
+  readonly schemas: SchemaSet;
+}
+
+export type CheckName =
+  | 'class-player'
+  | 'audience-character'
+  | 'whisper-voices'
+  | 'correction-visibility'
+  | 'history-date'
+  | 'sheet-person'
+  | 'world-dispatch'
+  | 'prepared-dispatch'
+  | 'sealed-ahead'
+  | 'in-answer';
+
+export interface CheckProblem {
+  /** The entry's place in the batch, from 0. */
+  readonly index: number;
+  readonly check: CheckName;
+  readonly reason: string;
+  readonly errors?: readonly SchemaError[];
+}
+
+/** A batch the writer's checks refuse. Nothing of it is written. */
+export class ChecksRefused extends Error {
+  readonly problems: readonly CheckProblem[];
+  constructor(problems: readonly CheckProblem[]) {
+    const first = problems[0]!;
+    super(`entry ${first.index} of the batch: ${first.check}: ${first.reason}`);
+    this.name = 'ChecksRefused';
+    this.problems = problems;
+  }
+}
+
+/**
+ * The world's dispatch: each `what` and the schema its `fields` validate against
+ * (Part 4, section 11; Part 3, section 9; Part 5, A24 and A27; Part 6, section 12;
+ * Part 9, A65).
+ */
+export const WORLD_SCHEMAS: Readonly<Record<string, string>> = Object.freeze({
+  // Part 4, section 11
+  span: 'urn:atra:zero:scheduler:span',
+  due: 'urn:atra:zero:scheduler:due',
+  prevented: 'urn:atra:zero:scheduler:prevented',
+  lapsed: 'urn:atra:zero:scheduler:lapsed',
+  unknown: 'urn:atra:zero:scheduler:unknown',
+  landing: 'urn:atra:zero:scheduler:landing',
+  night: 'urn:atra:zero:scheduler:night',
+  envelope: 'urn:atra:zero:scheduler:envelope',
+  weather: 'urn:atra:zero:record:weather',
+  turn: 'urn:atra:zero:scheduler:turn',
+  row: 'urn:atra:zero:scheduler:row',
+  roll: 'urn:atra:zero:scheduler:roll',
+  body: 'urn:atra:zero:scheduler:body',
+  stroke: 'urn:atra:zero:scheduler:stroke',
+  trial: 'urn:atra:zero:scheduler:trial',
+  pass: 'urn:atra:zero:scheduler:pass',
+  account: 'urn:atra:zero:record:account',
+  // Part 6, section 12 (its A23)
+  set: 'urn:atra:zero:preparer:set',
+  answered: 'urn:atra:zero:preparer:answered',
+  divergence: 'urn:atra:zero:preparer:divergence',
+  // Part 3, section 9
+  'fight-step': 'urn:atra:zero:episode:fight:step',
+  'fight-joined': 'urn:atra:zero:episode:fight:joined',
+  'fight-seal': 'urn:atra:zero:episode:fight:seal',
+  'fight-exchange': 'urn:atra:zero:episode:fight:exchange',
+  'fight-act': 'urn:atra:zero:episode:fight:act',
+  wound: 'urn:atra:zero:episode:wound',
+  'wound-course': 'urn:atra:zero:episode:wound-course',
+  death: 'urn:atra:zero:record:death',
+  'fight-nerve': 'urn:atra:zero:episode:fight:nerve',
+  'fight-bid': 'urn:atra:zero:episode:fight:bid',
+  'peace-cried': 'urn:atra:zero:episode:fight:peace-cried',
+  'fight-raised': 'urn:atra:zero:episode:fight:raised',
+  written: 'urn:atra:zero:episode:written',
+  cue: 'urn:atra:zero:interface:cue',
+  'fight-stop': 'urn:atra:zero:episode:fight:stop',
+  'fight-to-heart': 'urn:atra:zero:episode:fight:to-heart',
+  'fight-ended': 'urn:atra:zero:episode:fight:ended',
+  'care-plan': 'urn:atra:zero:episode:care-plan',
+  'care-done': 'urn:atra:zero:episode:care-done',
+  'question-session': 'urn:atra:zero:episode:question-session',
+  ratification: 'urn:atra:zero:episode:ratification',
+  // Part 9, A65, in Part 3's dispatch
+  reservation: 'urn:atra:zero:record:reservation',
+  // Part 5, A24 and A27
+  session: 'urn:atra:zero:knowledge:session',
+  memory: 'urn:atra:zero:knowledge:memory',
+});
+
+const PREPARED_ITEM = 'urn:atra:zero:preparer:item';
+
+type Lookup = (seq: number) => BookEntry | undefined;
+
+/** Every problem the writer's checks find in a batch, in entry order; empty if it stands. */
+export function batchProblems(entries: readonly BookEntry[], context: CheckContext): readonly CheckProblem[] {
+  const inBatch = new Map<number, BookEntry>();
+  for (const e of entries) inBatch.set(e.seq, e);
+  const lookup: Lookup = (seq) => inBatch.get(seq) ?? context.book.entry(seq);
+  const problems: CheckProblem[] = [];
+  entries.forEach((entry, index) => {
+    const add = (check: CheckName, reason: string, errors?: readonly SchemaError[]) =>
+      problems.push(errors === undefined ? { index, check, reason } : { index, check, reason, errors });
+    checkEntry(entry, lookup, context, add);
+  });
+  return problems;
+}
+
+/** Runs the writer's checks on a batch, and refuses it whole if any fails. */
+export function checkBatch(entries: readonly BookEntry[], context: CheckContext): void {
+  const problems = batchProblems(entries, context);
+  if (problems.length > 0) throw new ChecksRefused(problems);
+}
+
+type Add = (check: CheckName, reason: string, errors?: readonly SchemaError[]) => void;
+
+function checkEntry(entry: BookEntry, lookup: Lookup, context: CheckContext, add: Add): void {
+  const payload = entry.payload;
+  switch (entry.kind) {
+    case 'said':
+    case 'whispered':
+    case 'aside': {
+      const player = payload.player;
+      if (typeof player !== 'string' || !isCloseTo(entry.class, player)) {
+        add('class-player', `the class must be close to the payload's player`);
+      }
+      if (entry.kind !== 'aside') {
+        const character = typeof player === 'string' ? context.book.characterOf(player) : undefined;
+        if (character === undefined) add('audience-character', `the payload's player plays no character`);
+        else if (!isCharacterAlone(entry.audience, character)) add('audience-character', `the audience must be ${character} alone`);
+      }
+      if (entry.kind === 'whispered') checkWhisper(entry, lookup, add);
+      break;
+    }
+    case 'correction':
+      checkCorrection(entry, lookup, context, add);
+      break;
+    case 'prepared':
+      checkPrepared(entry, context, add);
+      break;
+    case 'world':
+      checkWorld(entry, context, add);
+      break;
+    case 'return':
+      if (payload.verb === 'choose') checkOrder(entry, lookup, add);
+      break;
+    default:
+      break;
+  }
+}
+
+function isCloseTo(cls: EntryClass, player: string): boolean {
+  return typeof cls === 'object' && cls.close === player;
+}
+
+function isCharacterAlone(audience: Audience, character: string): boolean {
+  if (!('present' in audience) || audience.present.length !== 1) return false;
+  const party = audience.present[0]!;
+  return 'who' in party && party.who === character;
+}
+
+function checkWhisper(entry: BookEntry, lookup: Lookup, add: Add): void {
+  const { voice, voices, player } = entry.payload;
+  if (voice !== 'imagination' && voice !== 'gift') return;
+  if (typeof voices !== 'number' || !Number.isInteger(voices)) {
+    add('whisper-voices', `a whisper of ${String(voice)} cites the return that gave it`);
+    return;
+  }
+  const cited = voices < entry.seq ? lookup(voices) : undefined;
+  if (cited === undefined) {
+    add('whisper-voices', `the whisper cites ${voices}, which is not an earlier entry`);
+    return;
+  }
+  if (cited.kind === 'return') return;
+  const memory =
+    voice === 'imagination' &&
+    cited.kind === 'world' &&
+    cited.payload.what === 'memory' &&
+    typeof player === 'string' &&
+    isCloseTo(cited.class, player);
+  if (!memory) {
+    add('whisper-voices', voice === 'gift'
+      ? `a whisper of gift cites a return`
+      : `a whisper of imagination cites a return, or a memory entry close to its player`);
+  }
+}
+
+function checkCorrection(entry: BookEntry, lookup: Lookup, context: CheckContext, add: Add): void {
+  const seqs = new Set<number>(entry.cites ?? []);
+  const concerns = entry.payload.concerns;
+  if (Array.isArray(concerns)) for (const n of concerns) if (typeof n === 'number') seqs.add(n);
+  const cited: BookEntry[] = [];
+  for (const n of [...seqs].sort((a, b) => a - b)) {
+    const found = n < entry.seq ? lookup(n) : undefined;
+    if (found === undefined) {
+      add('correction-visibility', `the correction cites ${n}, which is not an earlier entry`);
+      return;
+    }
+    cited.push(found);
+  }
+  if (cited.length === 0) return;
+  const options: CorrectionVisibilityOptions = context.book.narrowings === undefined
+    ? { asOf: entry.seq }
+    : { narrowings: context.book.narrowings, asOf: entry.seq };
+  const want = correctionVisibility(cited, options);
+  if (canonicalJson(want.class as Json) !== canonicalJson(entry.class as Json)) {
+    add('correction-visibility', `the correction's class must be ${canonicalJson(want.class as Json)}`);
+  }
+  if (audienceText(want.audience) !== audienceText(entry.audience)) {
+    add('correction-visibility', `the correction's audience must be ${audienceText(want.audience)}`);
+  }
+}
+
+/** An audience's canonical text, its present parties in a fixed order. */
+function audienceText(audience: Audience): string {
+  if (!('present' in audience)) return canonicalJson(audience as unknown as Json);
+  const parties = audience.present.map((p) => canonicalJson(p as unknown as Json)).sort();
+  return `{"present":[${parties.join(',')}]}`;
+}
+
+function checkPrepared(entry: BookEntry, context: CheckContext, add: Add): void {
+  const { what, record, known_to } = entry.payload;
+  const item: { [k: string]: Json } = { what: what ?? null, record: record ?? null };
+  if (known_to !== undefined) item.known_to = known_to;
+  const verdict = context.schemas.validate(PREPARED_ITEM, item);
+  if (!verdict.valid) {
+    add('prepared-dispatch', `the record does not validate as a prepared ${String(what)}`, verdict.errors);
+    return;
+  }
+  if (what === 'person') checkPerson(record as { readonly [k: string]: Json }, entry, add);
+}
+
+/** A person record's history and sheet (section 14), as written by `entry`. */
+function checkPerson(record: { readonly [k: string]: Json }, entry: BookEntry, add: Add): void {
+  const today = dayNumber((entry.fiction as { readonly day?: Json }).day);
+  const history = record.history;
+  if (Array.isArray(history)) {
+    history.forEach((line, i) => {
+      const day = dayNumber((line as { readonly day?: Json }).day);
+      if (today === undefined || day === undefined || day >= today) {
+        add('history-date', `history line ${i} must be dated before the entry's fiction day`);
+      }
+    });
+  }
+  if (record.player !== undefined) {
+    const sheet = record.sheet as { readonly person?: Json } | undefined;
+    if (sheet?.person !== record.handle) add('sheet-person', `a player character's sheet names him`);
+  }
+}
+
+function dayNumber(day: Json | undefined): number | undefined {
+  if (typeof day !== 'string') return undefined;
+  try {
+    return julianDay(parseDate(day));
+  } catch {
+    return undefined;
+  }
+}
+
+function checkWorld(entry: BookEntry, context: CheckContext, add: Add): void {
+  const what = entry.payload.what;
+  const schema = typeof what === 'string' && Object.hasOwn(WORLD_SCHEMAS, what) ? WORLD_SCHEMAS[what] : undefined;
+  if (schema === undefined) {
+    add('world-dispatch', `no world entry is written as ${JSON.stringify(what)}`);
+    return;
+  }
+  const verdict = context.schemas.validate(schema, entry.payload.fields ?? null);
+  if (!verdict.valid) add('world-dispatch', `the fields do not validate as ${schema}`, verdict.errors);
+}
+
+function isPlayerMessage(e: BookEntry): boolean {
+  return e.kind === 'said';
+}
+
+function isPost(e: BookEntry): boolean {
+  return e.writer === 'narrator' && (e.kind === 'shown' || e.kind === 'whispered');
+}
+
+/** The number of the narrator's last post in the entry's scene before it, or 0 for none. */
+function lastPost(entry: BookEntry, lookup: Lookup): number {
+  const scene = entry.scene ?? null;
+  const floor = scene ?? 1;
+  for (let s = entry.seq - 1; s >= floor; s--) {
+    const e = lookup(s);
+    if (e !== undefined && (e.scene ?? null) === scene && isPost(e)) return s;
+  }
+  return 0;
+}
+
+function checkOrder(entry: BookEntry, lookup: Lookup, add: Add): void {
+  const scene = entry.scene ?? null;
+  const post = lastPost(entry, lookup);
+  if (entry.answers === undefined) {
+    for (let s = entry.seq - 1; s > post && s >= (scene ?? 1); s--) {
+      const e = lookup(s);
+      if (e !== undefined && (e.scene ?? null) === scene && isPlayerMessage(e)) {
+        add('sealed-ahead', `a player message (${s}) has arrived since the narrator's last post: seal in answer`);
+        return;
+      }
+    }
+    return;
+  }
+  const n = entry.answers;
+  const answered = n < entry.seq ? lookup(n) : undefined;
+  if (answered === undefined || !isPlayerMessage(answered) || (answered.scene ?? null) !== scene || n <= post) {
+    add('in-answer', `a choice in answer names a player message in its scene since the narrator's last post`);
+  }
+}
