@@ -92,7 +92,7 @@ test('a campaign is never opened, or restored from a copy, with either secret ch
   });
 });
 
-test('creation refuses a record without both secrets, each 32 bytes in hex, and writes nothing', { todo: 'M1.28 makes creation ask for them' }, async () => {
+test('creation refuses a record without both secrets, each 32 bytes in hex, and writes nothing', async () => {
   await withRoot(async (root) => {
     const secrets = secretsFor('missing');
     const { seed, confessional_key } = secrets;
