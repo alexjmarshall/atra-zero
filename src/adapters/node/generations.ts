@@ -19,10 +19,11 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
 import { readJson, StrictJsonError } from '../../core/strict-json.ts';
 import {
@@ -37,8 +38,8 @@ import {
   type FormatCommit,
 } from '../../core/format.ts';
 import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
-import type { Randomness } from '../../core/ports/randomness.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
+import { osRandomness } from './randomness.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
   LogDamaged,
@@ -381,32 +382,82 @@ function openInspected(dir: string, canonicalGenesis: string, create = false): I
   }
 }
 
-/** Creates a new campaign root with generation 1 and its initial journal witness (B0, A73). */
-export function createCampaign(root: string, genesis: Genesis): void {
-  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = admitGenesis(genesis);
-  mkdirSync(root, { recursive: true });
-  mkdirSync(join(root, 'copies'), { recursive: true });
-  const g1 = generationDir(root, 1);
-  mkdirSync(g1, { recursive: true });
-  openInspected(g1, canonicalGenesis, true).close();
-  fsyncDir(g1);
-  const journal = NodeJournal.open(journalPath(root)); // the only open that may create a journal
-  try {
-    journal.witnessInitial();
-  } finally {
-    journal.close();
+/**
+ * The genesis record each installed generation of a root holds, newest first, read
+ * without writing. A store too damaged to say is left out.
+ */
+function heldGeneses(root: string): string[] {
+  const held: string[] = [];
+  for (const generation of listInstalledGenerations(root).reverse()) {
+    try {
+      held.push(NodeStore.heldGenesis(generationStorePath(root, generation)));
+    } catch (error) {
+      if (!(error instanceof StoreDamaged) && !isSqliteDamage(error)) throw error;
+    }
   }
-  fsyncDir(root);
+  return held;
+}
+
+/** The genesis record a created campaign holds, for a caller that lost what `createPlayCampaign` gave it. */
+export function campaignGenesis(root: string): string {
+  const [newest] = heldGeneses(root);
+  if (newest === undefined) throw new BookDamaged('genesis', 'no generation holds a readable genesis record');
+  return newest;
 }
 
 /**
- * Creates a play campaign, making its two secrets (Part 4, section 7; Part 8, B0), and
- * gives its genesis record. A root that already holds a store keeps that store's secrets
- * and is refused: its campaign is opened with its own record.
+ * Creates a new campaign root with generation 1 and its initial journal witness (B0, A73),
+ * from a genesis record made elsewhere. Only fixtures and the conformance build call it:
+ * play creates a campaign with `createPlayCampaign` (`test/unit/genesis.test.ts` checks it).
+ *
+ * The campaign is built whole beside its root and renamed into place, so an interrupted
+ * creation leaves no campaign, and creating it again is a new one.
  */
-export function createPlayCampaign(root: string, randomness: Randomness): string {
-  const genesis = newPlayGenesis(randomness);
+export function createCampaign(root: string, genesis: Genesis): void {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
+  const canonicalGenesis = admitGenesis(genesis);
+  if (existsSync(root) && readdirSync(root).length > 0) {
+    if (campaignGenesis(root) !== canonicalGenesis) throw new BookDamaged('genesis', 'the root holds another genesis record');
+    openJournal(root).close();
+    return; // this very campaign, already created
+  }
+  const parent = dirname(resolve(root));
+  const unfinished = `.atra-new-${basename(resolve(root))}-`; // and mkdtemp's six characters
+  mkdirSync(parent, { recursive: true });
+  const staged = mkdtempSync(join(parent, unfinished));
+  try {
+    mkdirSync(join(staged, 'copies'));
+    const g1 = generationDir(staged, 1);
+    mkdirSync(g1);
+    openInspected(g1, canonicalGenesis, true).close();
+    fsyncDir(g1);
+    const journal = NodeJournal.open(journalPath(staged)); // the only open that may create a journal
+    try {
+      journal.witnessInitial();
+    } finally {
+      journal.close();
+    }
+    fsyncDir(staged);
+    if (existsSync(root)) rmdirSync(root); // empty, or this throws
+    renameSync(staged, root);
+    fsyncDir(parent);
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    throw error;
+  }
+  // What interrupted creations of this campaign left was never a campaign.
+  for (const name of readdirSync(parent)) {
+    if (name.startsWith(unfinished) && name.length === unfinished.length + 6) rmSync(join(parent, name), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Creates a play campaign, making its two secrets from the operating system's source
+ * (Part 4, section 7; Part 8, B0), and gives its genesis record. A root that already
+ * holds a campaign keeps that campaign's secrets and is refused.
+ */
+export function createPlayCampaign(root: string): string {
+  const genesis = newPlayGenesis(osRandomness);
   createCampaign(root, genesis);
   return genesis;
 }
@@ -946,10 +997,21 @@ export async function restoreFromCopy(
     throw new BookDamaged('generation', `copy digest ${actualIdentity} does not match ${copy.identity}`);
   }
 
+  // The campaign's own genesis record governs, not the caller's and the copy's agreement
+  // (Part 4, section 7). With every store too damaged to say, only a copy this campaign
+  // catalogued is known to be its own.
+  const held = heldGeneses(root);
+  if (held.some((text) => text !== canonicalGenesis)) {
+    throw new BookDamaged('genesis', 'the campaign holds another genesis record');
+  }
+
   let intent: IntentRecord;
   {
     const journal = openJournal(root);
     try {
+      if (held.length === 0 && fromJournal(() => journal.lookupCopy(copy.identity)) === null) {
+        throw new BookDamaged('genesis', 'no store can be read to show the copy is of this campaign, and its journal never catalogued it');
+      }
       intent = fromJournal(() => journal.reserveIntent(copy.identity, sourceGeneration));
     } finally {
       journal.close();

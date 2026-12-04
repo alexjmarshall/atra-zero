@@ -138,6 +138,19 @@ export class NodeStore implements Store {
     }
   }
 
+  /** The genesis record the store at `file` holds, read as `openExisting` verifies: nothing is written. */
+  static heldGenesis(file: string): string {
+    const db = NodeStore.#openExistingOnly(file, 'ro');
+    try {
+      const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'genesis'").get();
+      const held = table && (db.prepare('SELECT text FROM genesis WHERE line = 0').get() as { text: string } | undefined);
+      if (!held) throw new StoreDamaged(`${file} is damaged: it has no genesis record`);
+      return held.text;
+    } finally {
+      db.close();
+    }
+  }
+
   /** Opens `file` through a `mode=ro` or `mode=rw` URI, neither of which creates it; absent is damage. */
   static #openExistingOnly(file: string, mode: 'ro' | 'rw'): DatabaseSync {
     const uri = pathToFileURL(file);
