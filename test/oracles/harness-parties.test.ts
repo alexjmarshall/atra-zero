@@ -959,3 +959,81 @@ test('pre-registration report eligibility is not backdated at an exact deadline 
   });
   deepStrictEqual(firstKillLog, ['life2:arrive@1000060:token-survives-0000']);
 });
+
+/** Plays inputs to engines that each register their ports at the given times, and tells what reached them, and when. */
+async function reached(inputs: readonly Input[], lives: readonly { readonly serve: number; readonly onReport: number }[], faults: readonly Fault[] = []): Promise<string[]> {
+  const log: string[] = [];
+  const start = 1_000_000;
+  let life = 0;
+  const starts = ({ clock, supervisor, transport }: Ports): void => {
+    const mine = ++life;
+    const tell = (what: string): void => void log.push(`life ${mine}: ${what}@${clock.now() - start}`);
+    const ports = [
+      { at: lives[mine - 1]!.serve, register: () => transport.serve({
+        connected: (sender) => tell(`connected ${sender.player}`),
+        arrive: async (arrival) => {
+          tell(arrival.kind === 'request' ? arrival.token : arrival.kind);
+          return { kind: 'reply', body: '"ok"' };
+        },
+      }) },
+      { at: lives[mine - 1]!.onReport, register: () => supervisor.onReport((report) => tell(`report of life ${report.run.life}`)) },
+    ].sort((a, b) => a.at - b.at);
+    const register = (): void => {
+      while (ports.length > 0 && ports[0]!.at <= clock.now() - start) ports.shift()!.register();
+      if (ports.length > 0) void clock.arm(start + ports[0]!.at);
+    };
+    clock.onWake(register);
+    register();
+  };
+  const killed: Fault = { boundary: { class: 'arrive', ordinal: 1, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } };
+  const outcome = await play({
+    schedule: { start, until: 1_000, seed: '7', latency: [], ties: ['store', 'time', 'input'], inputs: [says(0, 'alex', 'kill'), ...inputs], faults: [killed, ...faults] },
+    engine: starts,
+  });
+  strictEqual((JSON.parse(outcome.recorded) as Schedule).faults.length, faults.length + 1);
+  return log;
+}
+
+const player = (name: string): Sender => ({ party: 'relay', campaign, player: name });
+const says = (at: number, name: string, token: string): Input => ({ at, kind: 'arrival', arrival: { kind: 'request', sender: player(name), generation: 1, token, operation: 'message', payload: '{}' } });
+const exit: Input = { at: 10, kind: 'report', report: { kind: 'exited', run: { key, n: 1, generation: 1, life: 1 } } };
+const ready = { serve: 0, onReport: 0 };
+
+test('live traffic does not wait for what another sender or port holds from downtime (ruling #46)', async () => {
+  const late = [ready, { serve: 50, onReport: 80 }];
+  deepStrictEqual(await reached([exit, says(20, 'bea', 'bea'), says(55, 'clara', 'clara')], late), ['life 2: clara@55', 'life 2: report of life 1@80', 'life 2: bea@80']);
+  deepStrictEqual(await reached([exit, says(55, 'clara', 'clara')], late), ['life 2: clara@55', 'life 2: report of life 1@80']);
+
+  // One that came before the engine listened is let go when it does.
+  deepStrictEqual(await reached([exit, says(20, 'bea', 'bea'), says(55, 'clara', 'clara')], [ready, { serve: 60, onReport: 80 }]), ['life 2: clara@60', 'life 2: report of life 1@80', 'life 2: bea@80']);
+});
+
+test("a sender's own traffic keeps its order behind what it sent in downtime, and holds up nobody else's", async () => {
+  const inputs: Input[] = [exit, says(20, 'bea', 'bea 1'), { at: 55, kind: 'connection', sender: player('bea') }, { at: 56, kind: 'arrival', arrival: { kind: 'status', sender: player('bea'), generation: 1, token: 'bea 1' } }, says(57, 'clara', 'clara'), says(58, 'bea', 'bea 2')];
+  deepStrictEqual(await reached(inputs, [ready, { serve: 50, onReport: 80 }]), [
+    'life 2: clara@57',
+    'life 2: report of life 1@80',
+    'life 2: bea 1@80',
+    'life 2: connected bea@80',
+    'life 2: status@80',
+    'life 2: bea 2@80',
+  ]);
+});
+
+test('with the ports ready in the other order, live traffic follows what downtime held', async () => {
+  const late = [ready, { serve: 80, onReport: 50 }];
+  const live = says(55, 'clara', 'clara');
+  deepStrictEqual(await reached([exit, says(20, 'bea', 'bea'), live], late), ['life 2: report of life 1@50', 'life 2: bea@80', 'life 2: clara@80']);
+  // The report came second, so it waits for the arrival before it.
+  deepStrictEqual(await reached([says(5, 'bea', 'bea'), exit, live], late), ['life 2: bea@80', 'life 2: report of life 1@80', 'life 2: clara@80']);
+});
+
+test('a kill as live traffic overtakes, or as downtime drains, loses, repeats and reorders nothing', async () => {
+  const inputs = [exit, says(20, 'bea', 'bea 1'), says(55, 'bea', 'bea 2'), says(56, 'clara', 'clara')];
+  const lives = [ready, { serve: 50, onReport: 80 }, ready];
+  const killed = { killed: true, present: false, down: 50 } as const;
+  const asClaraArrives: Fault = { boundary: { class: 'arrive', ordinal: 2, moment: 'arrived', message: 'request' }, verdict: killed };
+  deepStrictEqual(await reached(inputs, lives, [asClaraArrives]), ['life 3: report of life 1@106', 'life 3: bea 1@106', 'life 3: bea 2@106']);
+  const asTheReportDoes: Fault = { boundary: { class: 'supervisor', ordinal: 6, moment: 'exited' }, verdict: killed };
+  deepStrictEqual(await reached(inputs, lives, [asTheReportDoes]), ['life 2: clara@56', 'life 3: bea 1@130', 'life 3: bea 2@130']);
+});

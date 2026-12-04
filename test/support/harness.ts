@@ -216,10 +216,10 @@ export class Harness {
   #life: Life | null = null;
   /** The living engine's handler, once it listens. */
   #listening: TransportHandler | null = null;
-  /** Inputs held during downtime, drained in mixed FIFO order once the next engine's ports are ready. */
-  readonly #downtime: { readonly kind: 'transport' | 'report'; readonly deliver: () => void }[] = [];
-  /** Transport arrivals and connections held during a live life before `transport.serve` registers. */
-  readonly #liveTransport: (() => void)[] = [];
+  /** Inputs that came while no engine lived, in one order for both ports. A report has no sender. */
+  readonly #downtime: { readonly sender: string | null; readonly deliver: () => void }[] = [];
+  /** Arrivals and connections that came while an engine lived, and wait for it to listen or for their sender's earlier ones. */
+  readonly #liveTransport: { readonly sender: string; readonly deliver: () => void }[] = [];
   #draining = false;
   #lives = 0;
   #boundaries = 0;
@@ -280,25 +280,13 @@ export class Harness {
       this.events.push(...events);
     }
     // One handler for every engine, so what the transport holds outlives the one it was sent to.
-    const transportReady = (): boolean =>
-      this.#life !== null &&
-      this.#listening !== null &&
-      this.#liveTransport.length === 0 &&
-      !this.#downtime.some((item) => item.kind === 'transport');
+    const carry = (sender: Sender, deliver: () => void): void => {
+      (this.#life === null ? this.#downtime : this.#liveTransport).push({ sender: senderKey(sender), deliver });
+      this.#drainHeld();
+    };
     this.#engines = {
-      connected: (sender) => {
-        if (transportReady()) this.#listening!.connected(sender);
-        else if (this.#life === null) this.#downtime.push({ kind: 'transport', deliver: () => this.#listening!.connected(sender) });
-        else this.#liveTransport.push(() => this.#listening!.connected(sender));
-      },
-      arrive: (arrival) => {
-        if (transportReady()) return this.#listening!.arrive(arrival);
-        return new Promise<Answer>((resolve, reject) => {
-          const deliver = (): void => void this.#listening!.arrive(arrival).then(resolve, reject);
-          if (this.#life === null) this.#downtime.push({ kind: 'transport', deliver });
-          else this.#liveTransport.push(deliver);
-        });
-      },
+      connected: (sender) => carry(sender, () => this.#listening!.connected(sender)),
+      arrive: (arrival) => new Promise<Answer>((resolve, reject) => carry(arrival.sender, () => void this.#listening!.arrive(arrival).then(resolve, reject))),
     };
     this.#transport.serve(this.#engines);
   }
@@ -438,8 +426,7 @@ export class Harness {
     this.#listening = null;
     this.#lastDue = 0;
     // Unserved transport inputs outlive the killed engine and stay ordered ahead of later downtime inputs.
-    for (const deliver of this.#liveTransport) this.#downtime.push({ kind: 'transport', deliver });
-    this.#liveTransport.length = 0;
+    this.#downtime.push(...this.#liveTransport.splice(0));
     if (killed.down !== undefined) this.#restart = killed;
     // A preparer's process exits when its supervisor's engine does.
     for (const working of [...this.#working]) if (working.run !== null) this.#end(working);
@@ -544,7 +531,7 @@ export class Harness {
     else if (input.kind === 'arrival') this.#watch(life, this.arrive(input.arrival));
     else if (input.kind === 'report') {
       const report = structuredClone(input.report);
-      if (this.#life === null) this.#downtime.push({ kind: 'report', deliver: () => this.#report(this.#life!, report) });
+      if (this.#life === null) this.#downtime.push({ sender: null, deliver: () => this.#report(this.#life!, report) });
       else this.#deliverReport(this.#life, report);
     }
     else if (input.kind === 'barrier') {
@@ -577,7 +564,7 @@ export class Harness {
         const life = this.#life;
         if (life === null || !life.alive) return;
         const down = this.#downtime[0];
-        if (down !== undefined && (down.kind === 'transport' ? this.#listening !== null : life.report !== null)) {
+        if (down !== undefined && (down.sender === null ? life.report !== null : this.#listening !== null)) {
           this.#downtime.shift()!.deliver();
           continue;
         }
@@ -585,11 +572,10 @@ export class Harness {
           this.#report(life, life.heldReports.shift()!);
           continue;
         }
-        if (this.#listening !== null && this.#liveTransport.length > 0 && !this.#downtime.some((item) => item.kind === 'transport')) {
-          this.#liveTransport.shift()!();
-          continue;
-        }
-        return;
+        // Live traffic waits for nothing held from downtime but its own sender's (ruling #46).
+        const next = this.#listening === null ? -1 : this.#liveTransport.findIndex(({ sender }) => !this.#downtime.some((held) => held.sender === sender));
+        if (next === -1) return;
+        this.#liveTransport.splice(next, 1)[0]!.deliver();
       }
     } finally {
       this.#draining = false;
