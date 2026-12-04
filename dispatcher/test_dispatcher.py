@@ -386,7 +386,7 @@ class Processes(Base):
         self.assertTrue(any("QUARANTINED" in n for n in notes))
         proc.kill(); proc.wait()
 
-    def test_a_dead_wrapper_leaves_no_unsupervised_model(self):
+    def test_a_dead_wrapper_fences_its_runner_without_killing_stale_pid(self):
         marker = self.tmp / "model.pid"
         self.w.fake("sol", f"""
             import os, subprocess, time
@@ -407,29 +407,92 @@ class Processes(Base):
             time.sleep(0.2)
         record = json.loads(d.exec_path(cfg, "sol").read_text())
         model_pid, work_pid = map(int, marker.read_text().split())
-        os.kill(record["wrapper"], 9)                                               # the wrapper crashes
-        time.sleep(1)
-        self.assertFalse(d.OsLock(d.lock_path(cfg, "sol")).held_elsewhere())        # its lock is free...
-        self.assertTrue(d.pid_alive(work_pid))                                      # ...but the model runs on
-        self.assertTrue(d.runner_busy(cfg, "sol", recover=False))                   # a dry run sees it busy
-        self.assertTrue(d.pid_alive(work_pid))                                      # and touches nothing
-        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"), line(" ", "M1.6", "oracle", prefer="sol"))
-        self.assertFalse(d.runner_busy(cfg, "sol"))                                 # a real check stops it...
-        self.assertFalse(d.pid_alive(work_pid) or d.pid_alive(model_pid))           # ...all of it
-        self.assertFalse(d.exec_path(cfg, "sol").exists())
-
-    def test_an_orphan_that_cannot_be_stopped_is_quarantined(self):
-        cfg = self.w.cfg(kill_confirm_seconds=1)
-        proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
-        d.write_json(d.exec_path(cfg, "gemini"), {"pid": proc.pid, "token": "t", "wrapper": 999999})
-        real = d.kill_tree
-        d.kill_tree = lambda pid, known=frozenset(): None
         try:
-            self.assertTrue(d.runner_busy(cfg, "gemini"))
+            os.kill(record["wrapper"], 9)
+            time.sleep(1)
+            self.assertFalse(d.OsLock(d.lock_path(cfg, "sol")).held_elsewhere())
+            self.assertTrue(d.pid_alive(work_pid))
+            self.assertTrue(d.runner_busy(cfg, "sol", recover=False))
+            self.assertFalse(d.quarantine_path(cfg, "sol").exists())
+            self.assertTrue(d.pid_alive(work_pid))
+            self.assertTrue(d.runner_busy(cfg, "sol"))
+            self.assertTrue(d.quarantine_path(cfg, "sol").exists())
+            self.assertTrue(d.exec_path(cfg, "sol").exists())
+            self.assertTrue(d.pid_alive(work_pid))  # a stale PID is never killed automatically
+            wakes, _ = self.plan()
+            self.assertNotIn("sol", [w.runner.name for w in wakes])
         finally:
-            d.kill_tree = real
-        self.assertTrue(d.quarantine_path(cfg, "gemini").exists())
-        proc.kill(); proc.wait()
+            # The test itself knows this process group's identity.
+            os.killpg(model_pid, 9)
+
+    def test_stale_provisional_and_malformed_records_are_quarantined(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg()
+        path = d.exec_path(cfg, "gemini")
+        quarantine = d.quarantine_path(cfg, "gemini")
+        for body in (
+            json.dumps({"pid": os.getpid(), "phase": "created"}),
+            json.dumps({"pid": None, "phase": "starting"}),
+            json.dumps({"pid": 0}),
+            json.dumps({"pid": -1}),
+            json.dumps({"pid": "not-a-pid"}),
+            "[]",
+            "{broken",
+        ):
+            with self.subTest(body=body), patch.object(d, "stop_execution") as stop, \
+                    patch.object(d, "execution_alive") as alive:
+                path.write_text(body)
+                self.assertTrue(d.runner_busy(cfg, "gemini", recover=False))
+                self.assertFalse(quarantine.exists())
+                self.assertTrue(d.runner_busy(cfg, "gemini"))
+                self.assertTrue(quarantine.exists())
+                self.assertEqual(path.read_text(), body)
+                stop.assert_not_called()
+                alive.assert_not_called()
+                path.unlink()
+                quarantine.unlink()
+
+    def test_startup_record_precedes_process_creation_and_survives_interruption(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg()
+        token = "test-start"
+        d.write_json(d.sp(cfg, "jobs", f"sol-{token}.json"),
+                     {"title": "test", "task": "M1.5", "prompt": "test", "conversation": None})
+        d.create_exclusive(d.launching_path(cfg, "sol"),
+                           {"token": token, "created": d.now_utc().isoformat()})
+        def interrupted(*args, **kwargs):
+            record = json.loads(d.exec_path(cfg, "sol").read_text())
+            self.assertEqual(record["phase"], "starting")
+            self.assertIsNone(record["pid"])
+            raise KeyboardInterrupt
+        with patch.object(d.subprocess, "Popen", side_effect=interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                d.run(cfg, "sol", token)
+        self.assertTrue(d.exec_path(cfg, "sol").exists())
+        self.assertTrue(d.quarantine_path(cfg, "sol").exists())
+
+    def test_unassigned_windows_process_is_checked_by_original_handle(self):
+        from unittest.mock import Mock, patch
+        cfg = self.w.cfg()
+        proc = Mock()
+        proc.poll.return_value = None
+        job = Mock(handle=123, assigned=False)
+        with patch.object(d, "IS_WINDOWS", True), patch.object(d, "kill_tree") as kill:
+            self.assertTrue(d.finish_execution(cfg, proc, job))
+            proc.kill.assert_called_once()
+            proc.wait.assert_called_once()
+            job.active.assert_not_called()
+            kill.assert_not_called()
+            proc.wait.side_effect = subprocess.TimeoutExpired("fake", 1)
+            self.assertFalse(d.finish_execution(cfg, proc, job))
+
+    def test_invalid_process_group_is_never_signalled(self):
+        from unittest.mock import patch
+        with patch.object(d.os, "killpg") as kill:
+            for pid in (0, -1, None):
+                with self.assertRaises(ValueError):
+                    d.kill_tree(pid)
+            kill.assert_not_called()
 
     def test_descendants_left_by_an_exiting_tool_are_stopped(self):
         marker = self.tmp / "orphan.pid"
