@@ -14,6 +14,19 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#27](https://github.com/alexjmarshall/atra-zero/issues/27#issuecomment-7407008887), 2026-12-04T09:13:02Z, not yet carried out:
+  > Ruling: Option A approved for both questions.
+  > 
+  > 1. A glance's settlement and receipt must be committed atomically, whether settled by a finding or by its deadline. A durable settlement without its required receipt is invalid. Remove the contradictory recovery provisions and reconcile the commit inventory and opening checks. Preserve the separate settlement and final receipt mechanism for `next`.
+  > 
+  > 2. Permit a waiting receipt's `refers` field to name the request's own waiting step. Preserve the distinct meanings of `batches` and `refers`, and require the referenced step to match the durable wait's recorded step. Do not generalise this exception unnecessarily.
+  > 
+  > Preserve the existing deadline, writer ordering, recovery and receipt replay guarantees. A later finding must never change a previously settled waiting answer.
+  > 
+  > Amend the specification, reconcile the checker and add independent positive and negative conformance tests, including the relevant crash boundaries.
+  > 
+  > Address all five implementation findings from Sol's M1.4 review through the ordinary correction and review process.
+
 ## Closed
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.28 · campaign secrets. [Ruling #24](https://github.com/alexjmarshall/atra-zero/issues/24#issuecomment-7406811091)
