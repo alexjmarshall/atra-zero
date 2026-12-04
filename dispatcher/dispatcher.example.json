@@ -13,16 +13,18 @@
       "model": "claude-opus-5-5",
       "permission_mode": "acceptEdits",
       "runner": "claude-a",
-      "prompt_file": "prompts/claude-local.md"
+      "prompt_file": "prompts/claude-local.md",
+      "effort": "high"
     },
     "sol": {
       "workdir": "C:/Users/marsh/Documents/code/atra-zero-sol/atra-zero",
       "add_dirs": [
         "C:/Users/marsh/Documents/code/atra-zero-sol/atra-rpg"
       ],
-      "model": "gpt-6.2",
       "effort": "medium",
-      "runner": "sol"
+      "runner": "sol",
+      "sandbox": "workspace-write",
+      "approval_policy": "never"
     },
     "gemini": {
       "workdir": "C:/Users/marsh/Documents/code/atra-zero-gemini/atra-zero",
@@ -41,5 +43,8 @@
     60
   ],
   "launch_retry_minutes": 5,
-  "reviewer_absent_hours": 3
+  "reviewer_absent_hours": 3,
+  "close_tabs": "on_success",
+  "git_preflight": true,
+  "preflight_retry_minutes": 10
 }

@@ -25,7 +25,6 @@ import datetime as dt
 import json
 import os
 import re
-import shlex
 import signal
 import subprocess
 import sys
@@ -54,6 +53,21 @@ def load_config() -> dict:
     cfg.setdefault("terminal", "wt")            # wt | console | spawn (background, for tests) | inline
     cfg.setdefault("run_timeout_minutes", 55)
     cfg.setdefault("paused", [])
+    cfg.setdefault("close_tabs", "on_success")
+    cfg.setdefault("git_preflight", True)
+    cfg.setdefault("preflight_retry_minutes", 10)
+    if cfg["close_tabs"] not in ("never", "on_success", "always"):
+        raise ValueError("close_tabs must be never, on_success or always")
+    for model, conf in cfg["models"].items():
+        if model == "sol":
+            if conf.get("sandbox", "workspace-write") not in ("read-only", "workspace-write", "danger-full-access"):
+                raise ValueError("invalid Sol sandbox mode")
+            if conf.get("approval_policy", "never") not in ("never", "on-request", "on-failure", "untrusted"):
+                raise ValueError("invalid Sol approval_policy")
+        if model == "gemini":
+            for key in ("model", "effort"):
+                if conf.get(key) and legacy_arg(conf.get("extra_args", []), key) is not None:
+                    raise ValueError(f"Gemini {key}: use the field or extra_args, not both")
     cfg.setdefault("transcript_days", 14)
     cfg.setdefault("backoff_minutes", [10, 20, 40, 60])
     cfg.setdefault("launch_retry_minutes", 5)
@@ -860,6 +874,8 @@ def plan(cfg: dict, snap: Snapshot, now: dt.datetime, observe: bool = False) -> 
                          f"{quarantine_path(cfg, r.name)}")
         elif runner_busy(cfg, r.name, recover=not observe):
             notes.append(f"{r.name}: running or awaiting execution-record verification")
+        elif preflight_in_backoff(cfg, r, now):
+            notes.append(f"{r.name}: Git preflight failed recently; retry after runner backoff")
         else:
             free.append(r)
     wakes: list = []
@@ -998,6 +1014,88 @@ def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
 
 # ================================================================ the run (inside its tab)
 
+def legacy_arg(args: list, key: str) -> str | None:
+    """Recognise existing Gemini extra_args settings for backwards compatibility."""
+    flag = "--" + key
+    for i, arg in enumerate(args):
+        if arg == flag:
+            return args[i + 1] if i + 1 < len(args) else "(missing value)"
+        if arg.startswith(flag + "="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def requested_settings(r: Runner) -> str:
+    m = r.conf
+    args = m.get("extra_args", []) if r.model == "gemini" else []
+    model = m.get("model") or legacy_arg(args, "model") or "client default"
+    effort = m.get("effort") or legacy_arg(args, "effort") or "client default"
+    details = f"requested model: {model}; requested effort: {effort}"
+    if r.model == "sol":
+        details += f"; sandbox: {m.get('sandbox', 'workspace-write')}; approvals: {m.get('approval_policy', 'never')}"
+    elif r.model == "claude":
+        details += f"; permission mode: {m.get('permission_mode', 'client default')}"
+    return details
+
+
+def preflight_enabled(cfg: dict, r: Runner) -> bool:
+    return r.conf.get("git_preflight", cfg.get("git_preflight", True))
+
+
+def preflight_path(cfg: dict, r: Runner) -> Path:
+    return sp(cfg, "runners", f"{r.name}.preflight.json")
+
+
+def preflight_in_backoff(cfg: dict, r: Runner, now: dt.datetime) -> bool:
+    if not preflight_enabled(cfg, r):
+        return False
+    record = read_json(preflight_path(cfg, r), {})
+    try:
+        return now < dt.datetime.fromisoformat(record["next"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def git_preflight(r: Runner) -> str | None:
+    """Host-side, noninteractive read and receive-pack checks; never actually push.
+    Fetch updates local Git metadata only. This cannot test a client's inner sandbox
+    or prove that server-side rules will permit a subsequent real write."""
+    env = os.environ.copy()
+    env.update(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    env.pop("GIT_ASKPASS", None)
+    env.pop("SSH_ASKPASS", None)
+    repos = [(r.conf["workdir"], "ops")] + [(p, "main") for p in r.conf.get("add_dirs", [])]
+    for repo, branch in repos:
+        ref = f"refs/heads/{branch}"
+        commands = (
+            ("fetch", ["fetch", "--quiet", "--no-tags", "origin", ref]),
+            ("dry-run push", ["push", "--dry-run", "--no-verify", "origin", f"FETCH_HEAD:{ref}"]),
+        )
+        for stage, args in commands:
+            try:
+                result = subprocess.run(["git", "-C", repo, "-c", "core.askPass=",
+                                         "-c", "credential.interactive=never", *args],
+                                        env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                                        timeout=20)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return f"{stage} failed for {repo} ({type(e).__name__})"
+            if result.returncode:
+                # Avoid logging raw Git output, which can contain credential-bearing URLs.
+                return f"{stage} failed for {repo} (exit {result.returncode})"
+    return None
+
+
+def wait_for_tab(cfg: dict, successful: bool) -> None:
+    mode = cfg.get("close_tabs", "on_success")
+    if mode == "always" or (mode == "on_success" and successful):
+        return
+    if cfg["terminal"] in ("wt", "console") and sys.stdin is not None and sys.stdin.isatty():
+        try:
+            input("Press Enter to close this tab.")
+        except EOFError:
+            pass
+
+
 def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
     m, prompt, conv = r.conf, job["prompt"], job["conversation"]
     # A command may be an executable or an explicit argv prefix (e.g. Python
@@ -1007,12 +1105,15 @@ def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
     if not prefix or not all(isinstance(part, str) and part for part in prefix):
         raise ValueError("command must be an executable or a nonempty list of arguments")
     if r.model == "sol":
-        cmd = [*prefix, "exec", "--json", "-C", m["workdir"], "--sandbox", "workspace-write",
-               "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=true"]
+        sandbox = m.get("sandbox", "workspace-write")
+        cmd = [*prefix, "exec", "--json", "-C", m["workdir"], "--sandbox", sandbox,
+               "-c", "approval_policy=" + json.dumps(m.get("approval_policy", "never"))]
+        if sandbox == "workspace-write":
+            cmd += ["-c", "sandbox_workspace_write.network_access=true"]
         if m.get("model"):
             cmd += ["-m", m["model"]]
         if m.get("effort"):
-            cmd += ["-c", f'model_reasoning_effort="{m["effort"]}"']
+            cmd += ["-c", "model_reasoning_effort=" + json.dumps(m["effort"])]
         for d in m.get("add_dirs", []):
             cmd += ["--add-dir", d]
         return cmd + (["resume", conv, prompt] if conv else [prompt])
@@ -1020,6 +1121,8 @@ def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
         cmd = [*prefix, "-p", prompt, "--output-format", "stream-json", "--verbose"]
         if m.get("model"):
             cmd += ["--model", m["model"]]
+        if m.get("effort"):
+            cmd += ["--effort", m["effort"]]
         if m.get("permission_mode"):
             cmd += ["--permission-mode", m["permission_mode"]]
         for d in m.get("add_dirs", []):
@@ -1027,6 +1130,9 @@ def build_command(r: Runner, job: dict, cfg: dict, new_session: str) -> list:
         return cmd + (["--resume", conv] if conv else ["--session-id", new_session])
     if r.model == "gemini":
         cmd = [*prefix, "-p", prompt, "--print-timeout", f"{max(1, int(run_timeout_seconds(cfg) // 60))}m"]
+        for key in ("model", "effort"):
+            if m.get(key):
+                cmd += ["--" + key, m[key]]
         for d in m.get("add_dirs", []):
             cmd += ["--add-dir", d]
         return cmd + m.get("extra_args", []) + (["--conversation", conv] if conv else [])
@@ -1068,7 +1174,7 @@ def render(model: str, line: str) -> str | None:
     if model == "claude":
         kind = ev.get("type")
         if kind == "system" and ev.get("subtype") == "init":
-            return f"[conversation {ev.get('session_id')}]"
+            return f"[conversation {ev.get('session_id')}; reported model: {ev.get('model') or 'not reported'}]"
         if kind in ("assistant", "user"):
             out = []
             for b in (ev.get("message") or {}).get("content") or []:
@@ -1124,32 +1230,58 @@ def save_session(cfg: dict, runner: str, key: str, conv: str, drop: str | None =
     write_json(sp(cfg, "sessions", f"{runner}.json"), s)
 
 
-def actual_key(cfg: dict, job: dict) -> str | None:
-    """Which work the run actually did, from the run log that carries its dispatch id. None when no
-    log names it: the association is then unconfirmed, and the conversation isn't filed for reuse."""
+def run_evidence(cfg: dict, job: dict) -> tuple[str | None, str, bool]:
+    """Find the dispatch's published run log and corroborate progress in ops.
+    A log can confirm conversation ownership without proving successful work."""
+    if not all(k in job for k in ("runner", "model", "token")):
+        return None, "incomplete dispatch record", False
     try:
         fetch(cfg)
         snap = snapshot(cfg)
     except Exception:
-        return None
+        return None, "ops unreadable", False
     runner, token = job["runner"], job["token"]
     for name in sorted(snap.logs, reverse=True)[:60]:
         if not LOGNAME.match(name) or model_of(LOGNAME.match(name).group(4)) != job["model"]:
             continue
         body = snap.read(f"log/{name}") or ""
-        if not re.search(rf"dispatch:\s*{re.escape(token)}\b", body):
+        if not re.search(rf"^dispatch:\s*{re.escape(token)}\s*$", body, re.M):
             continue
         tm = re.search(r"^task:\s*(\S+)(.*)$", body, re.M)
         if not tm or tm.group(1).lower().rstrip(",;") in ("idle", "—", "-"):
-            return None
+            return None, "idle", False
         tid, rest = tm.group(1).rstrip(",;"), tm.group(2)
         t = next((t for t in parse_queue(snap.queue) if t.id == tid), None)
         if t and t.is_milestone_review:
-            return f"{runner}:review:{tid.split('.')[0]}"
-        if re.search(r"\breview", rest, re.I):
-            return f"{runner}:review:{tid}"
-        return f"{runner}:{tid}"
-    return None
+            key = f"{runner}:review:{tid.split('.')[0]}"
+        elif re.search(r"\breview", rest.split("outcome:", 1)[0], re.I):
+            key = f"{runner}:review:{tid}"
+        else:
+            key = f"{runner}:{tid}"
+        om = re.search(r"\boutcome:\s*([^\r\n]+)", body)
+        outcome = om.group(1).strip().lower() if om else "outcome not recorded"
+        progress = False
+        try:
+            old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
+            old = next((x for x in parse_queue(old_queue) if x.id == tid), None)
+            progress = t is not None and (old is None or old.line != t.line)
+            if job["work"] == "plan":
+                progress = current_milestone(old_queue) != current_milestone(snap.queue)
+            elif job["work"] == "ruling":
+                old_blocked = git(snap.repo, "show", f"{job['ops']}:BLOCKED.md")
+                progress = old_blocked != snap.blocked
+        except (KeyError, subprocess.CalledProcessError):
+            pass
+        return key, outcome, progress
+    return None, "no published dispatch log", False
+
+
+def actual_key(cfg: dict, job: dict) -> str | None:
+    return run_evidence(cfg, job)[0]
+
+
+def successful_run(code: int | None, stopped: bool, outcome: str, progress: bool) -> bool:
+    return code == 0 and stopped and progress and outcome in ("done", "review approved", "findings", "split")
 
 
 def prune(cfg: dict) -> None:
@@ -1237,16 +1369,31 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
     marker.unlink(missing_ok=True)  # the OS lock now says this runner is busy, for as long as we live
     r = next(x for x in runners(cfg) if x.name == runner_name)
     started = now_utc()
+    settings = requested_settings(r)
+    print(f"== {job['title']} [dispatch {token}]\n== {settings}", flush=True)
+    log(cfg, f"{runner_name} [dispatch {token}] starting: {settings}")
+    if preflight_enabled(cfg, r):
+        failure = git_preflight(r)
+        if failure:
+            write_json(preflight_path(cfg, r),
+                       {"next": (now_utc() + dt.timedelta(minutes=cfg.get("preflight_retry_minutes", 10))).isoformat()})
+            log(cfg, f"{runner_name} [dispatch {token}] Git preflight FAILED: {failure}; no model started")
+            held.release()
+            wait_for_tab(cfg, False)
+            return 1
+        preflight_path(cfg, r).unlink(missing_ok=True)
+        print("== Git preflight passed (host only; not the client sandbox or branch rules)", flush=True)
     cmd = build_command(r, job, cfg, str(uuid.uuid4()))
     piped = r.model in ("sol", "claude")  # agy needs a real terminal: it hangs when piped
     transcript = sp(cfg, "transcripts", f"{runner_name}-{started:%Y%m%dT%H%M%SZ}-{job['task']}.jsonl")
-    print(f"== {job['title']} [dispatch {token}]\n== {' '.join(shlex.quote(x) for x in cmd[:5])} …")
+    print(f"== executable: {cmd[0]}")
     print(f"== transcript {transcript}\n" if piped else "== no transcript for Gemini: Antigravity keeps its own "
           "conversation history (`agy --conversation <id>`)\n", flush=True)
     found = job["conversation"]
     before = agy_cache() if r.model == "gemini" else {}
     deadline = time.monotonic() + run_timeout_seconds(cfg)
     code, proc, container, reader = None, None, None, None
+    outcome, progress = "not confirmed", False
     record = {"pid": None, "token": token, "wrapper": os.getpid(),
               "started": now_utc().isoformat(), "phase": "starting"}
     record_path = exec_path(cfg, runner_name)
@@ -1317,8 +1464,8 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                 found = job["conversation"]
             else:
                 found = None            # ambiguous: record nothing rather than a guess
+        key, outcome, progress = run_evidence(cfg, job)
         if found:
-            key = actual_key(cfg, job)
             if key is None and job["conversation"] == found:
                 key = job["key"]        # a resumed conversation stays where it was
             if key:
@@ -1330,15 +1477,14 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                         write_json(sp(cfg, "sessions", f"{runner_name}.json"), s)
         held.release()
     minutes = (now_utc() - started).total_seconds() / 60
+    success = successful_run(code, stopped, outcome, progress)
+    status = "confirmed progress" if success else "not confirmed successful"
     log(cfg, f"{runner_name} {job['task']} [dispatch {token}] ended: exit {code}, {minutes:.0f} min, "
+             f"{status}; outcome {outcome}; queue/blocker progress {progress}; "
              f"conversation {found or 'not recorded'}")
-    print(f"\n== ended: exit {code}, {minutes:.0f} minutes", flush=True)
-    if cfg["terminal"] in ("wt", "console") and sys.stdin is not None and sys.stdin.isatty():
-        try:
-            input("Press Enter to close this tab.")
-        except EOFError:
-            pass
-    return 0 if code == 0 else 1
+    print(f"\n== ended: exit {code}, {minutes:.0f} minutes; {status} ({outcome})", flush=True)
+    wait_for_tab(cfg, success)
+    return 0 if success else 1
 
 
 # ================================================================ entry points

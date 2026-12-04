@@ -77,7 +77,7 @@ class World:
                              "prompt_file": "prompts/claude-local.md" if model == "claude" else f"prompts/{model}.md"}
         self.cfg_path = root / "dispatcher.json"
         self.cfg_path.write_text(json.dumps({"dispatcher_clone": str(self.clone), "state_dir": str(self.state),
-                                             "terminal": "inline", "models": models}))
+                                             "terminal": "inline", "git_preflight": False, "models": models}))
         os.environ["ATRA_DISPATCHER_CONFIG"] = str(self.cfg_path)
         os.environ.pop("ATRA_DISPATCHER_NOW", None)
         os.environ.pop("ATRA_DISPATCHER_AUTHOR_BASE", None)
@@ -356,6 +356,92 @@ class Backoff(Base):
         self.assertNotIn("M1.1", [v[0] for k, v in self.picks().items() if k == c.runner.name])
         self.w.queue(line(" ", "M1.1", "build", round="1"))
         self.assertEqual(self.picks()[c.runner.name][0], "M1.1")
+
+
+class RuntimeSettings(Base):
+    def test_client_settings_and_secure_default(self):
+        cfg = self.w.cfg()
+        rs = {r.model: r for r in d.runners(cfg)}
+        job = {"prompt": "test", "conversation": None}
+        sol = rs["sol"]
+        cmd = d.build_command(sol, job, cfg, "new")
+        self.assertEqual(cmd[cmd.index("--sandbox") + 1], "workspace-write")
+        self.assertIn('approval_policy="never"', cmd)
+        sol.conf.update(sandbox="danger-full-access", approval_policy="never", model="chosen-sol", effort="high")
+        cmd = d.build_command(sol, job, cfg, "new")
+        self.assertEqual(cmd[cmd.index("--sandbox") + 1], "danger-full-access")
+        self.assertNotIn("sandbox_workspace_write.network_access=true", cmd)
+        self.assertIn('model_reasoning_effort="high"', cmd)
+        self.assertIn("chosen-sol", d.requested_settings(sol))
+        for name in ("claude", "gemini"):
+            runner = rs[name]
+            runner.conf.update(model="chosen-model", effort="high")
+            cmd = d.build_command(runner, job, cfg, "new")
+            self.assertEqual(cmd[cmd.index("--model") + 1], "chosen-model")
+            self.assertEqual(cmd[cmd.index("--effort") + 1], "high")
+        gemini = rs["gemini"]
+        gemini.conf.pop("model"); gemini.conf.pop("effort")
+        gemini.conf["extra_args"] = ["--model=old-model", "--effort", "medium"]
+        self.assertIn("old-model", d.requested_settings(gemini))
+        self.assertIn("medium", d.requested_settings(gemini))
+
+    def test_preflight_read_and_dry_run_push_without_remote_changes(self):
+        before = self.w.git("ls-remote", "origin")
+        runner = d.Runner("sol", "sol", {"workdir": str(self.w.work), "add_dirs": [str(self.w.clone)]})
+        self.assertIsNone(d.git_preflight(runner))
+        self.assertEqual(self.w.git("ls-remote", "origin"), before)
+        runner.conf["workdir"] = str(self.tmp / "missing")
+        self.assertIn("fetch failed", d.git_preflight(runner))
+
+    def test_failed_preflight_prevents_model_launch_and_backs_off_runner(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg(git_preflight=True)
+        token = "test-preflight"
+        d.write_json(d.sp(cfg, "jobs", f"sol-{token}.json"),
+                     {"title": "test", "task": "M1.5", "prompt": "test", "conversation": None})
+        d.create_exclusive(d.launching_path(cfg, "sol"),
+                           {"token": token, "created": d.now_utc().isoformat()})
+        with patch.object(d, "git_preflight", return_value="authentication failed"), \
+                patch.object(d.subprocess, "Popen") as popen:
+            self.assertEqual(d.run(cfg, "sol", token), 1)
+            popen.assert_not_called()
+        self.assertFalse(d.runner_busy(cfg, "sol"))
+        runner = next(r for r in d.runners(cfg) if r.name == "sol")
+        self.assertTrue(d.preflight_in_backoff(cfg, runner, d.now_utc()))
+        self.assertFalse(d.preflight_in_backoff(cfg, runner, d.now_utc() + dt.timedelta(minutes=11)))
+
+    def test_exit_zero_is_not_task_success_and_tab_policy(self):
+        from unittest.mock import patch
+        self.assertFalse(d.successful_run(0, True, "no published dispatch log", False))
+        self.assertFalse(d.successful_run(0, True, "done", False))
+        self.assertFalse(d.successful_run(0, False, "done", True))
+        self.assertFalse(d.successful_run(1, True, "done", True))
+        self.assertFalse(d.successful_run(0, True, "waiting", True))
+        self.assertTrue(d.successful_run(0, True, "review approved", True))
+        cfg = self.w.cfg(terminal="wt")
+        with patch.object(d.sys.stdin, "isatty", return_value=True), patch("builtins.input") as prompt:
+            d.wait_for_tab(cfg, True)
+            prompt.assert_not_called()
+            d.wait_for_tab(cfg, False)
+            prompt.assert_called_once()
+            prompt.reset_mock()
+            d.wait_for_tab(dict(cfg, close_tabs="always"), False)
+            prompt.assert_not_called()
+            d.wait_for_tab(dict(cfg, close_tabs="never"), True)
+            prompt.assert_called_once()
+
+    def test_published_log_needs_queue_progress(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
+        snap = self.w.snap(cfg)
+        job = {"runner": "sol", "model": "sol", "token": "abc123", "ops": snap.sha, "work": "oracle"}
+        self.assertEqual(d.run_evidence(cfg, {}), (None, "incomplete dispatch record", False))
+        self.assertEqual(d.run_evidence(cfg, job), (None, "no published dispatch log", False))
+        self.w.push_ops(**{"log/2026-12-04T1200Z-sol.md":
+                          "agent: sol   runner: sol\ndispatch: abc123\ntask: M1.5 oracle   outcome: done\n"})
+        self.assertEqual(d.run_evidence(cfg, job), ("sol:M1.5", "done", False))
+        self.w.queue(line("x", "M1.5", "oracle", prefer="sol"))
+        self.assertEqual(d.run_evidence(cfg, job), ("sol:M1.5", "done", True))
 
 
 class Processes(Base):
