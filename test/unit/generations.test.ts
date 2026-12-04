@@ -23,8 +23,9 @@ import {
   type CopyStep,
 } from '../../src/adapters/node/generations.ts';
 import { readPrefix, writePrefix } from '../../src/core/format.ts';
+import { playGenesis } from '../support/play-genesis.ts';
 
-const genesis = '{"campaign":"gen-unit"}';
+const genesis = playGenesis('gen-unit');
 const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
 const spec = new SchemaSet(bundle);
 
@@ -90,7 +91,7 @@ test('G4 prefix, copy identity, anchor digest and generation record match the sp
       strictEqual(text.endsWith('\n'), true);
       const lines = text.slice(0, -1).split('\n');
       strictEqual(lines.length, 2);
-      strictEqual(lines[0], '{"genesis":{"campaign":"gen-unit"}}');
+      strictEqual(lines[0], `{"genesis":${genesis}}`);
       notStrictEqual(copyIdentity(1, 1, prefix), anchorDigest(1, 1, prefix));
     } finally {
       first.store.close();

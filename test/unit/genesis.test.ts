@@ -1,11 +1,12 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BookDamaged } from '../../src/adapters/node/journal.ts';
-import { anchorSession, createCampaign, openActive, openGeneration, restoreFromCopy, takeCheckedCopy } from '../../src/adapters/node/generations.ts';
+import { anchorSession, campaignGenesis, createCampaign, createPlayCampaign, openActive, openGeneration, restoreFromCopy, takeCheckedCopy } from '../../src/adapters/node/generations.ts';
 import { ConformanceGenesis } from '../../src/conformance/genesis.ts';
 import { admitGenesis, GenesisRefused, newPlayGenesis, playSecrets } from '../../src/core/genesis.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
@@ -78,7 +79,8 @@ test('P7-I13: every campaign entry point refuses each record, and writes nothing
     createCampaign(join(root, 'play'), play);
     const copy = await takeCheckedCopy(join(root, 'play'), play, 0);
     const before = readdirSync(join(root, 'play'), { recursive: true }).sort();
-    for (const [name, record] of Object.entries(refused)) {
+    const incomplete = { 'no secrets': {}, 'no confessional key': { seed: a }, 'no seed': { confessional_key: b } };
+    for (const [name, record] of Object.entries({ ...refused, ...incomplete })) {
       const text = JSON.stringify(record);
       throws(() => createCampaign(join(root, 'new'), text), GenesisRefused, name);
       strictEqual(existsSync(join(root, 'new')), false, name);
@@ -90,6 +92,114 @@ test('P7-I13: every campaign entry point refuses each record, and writes nothing
     }
     deepStrictEqual(readdirSync(join(root, 'play'), { recursive: true }).sort(), before);
   });
+});
+
+test('creating a campaign makes its secrets once: creating it again is refused, and keeps them', async () => {
+  await withRoot(async (root) => {
+    const campaign = join(root, 'campaign');
+    const genesis = createPlayCampaign(campaign);
+    throws(() => createPlayCampaign(campaign), (e) => e instanceof BookDamaged && e.failed === 'genesis');
+    strictEqual(await campaignGenesis(campaign), genesis, 'a caller that lost the record reads it back');
+    const opened = await openActive(campaign, genesis);
+    try {
+      strictEqual(await opened.store.genesis(), genesis);
+    } finally {
+      opened.close();
+    }
+    notStrictEqual(createPlayCampaign(join(root, 'another')), genesis);
+    deepStrictEqual(readdirSync(root).sort(), ['another', 'campaign'], 'nothing is left beside them');
+  });
+});
+
+test('a creation killed before its witness leaves no campaign, and creating it again makes a new one', async () => {
+  await withRoot(async (root) => {
+    const campaign = join(root, 'campaign');
+    const url = (path: string): string => JSON.stringify(new URL(`../../src/adapters/node/${path}`, import.meta.url).href);
+    const script = `const { NodeJournal } = await import(${url('journal.ts')});
+      const { createPlayCampaign } = await import(${url('generations.ts')});
+      NodeJournal.prototype.witnessInitial = () => process.exit(77);
+      createPlayCampaign(${JSON.stringify(campaign)});`;
+    const killed = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+    strictEqual(killed.status, 77, killed.stderr);
+    strictEqual(existsSync(campaign), false);
+    strictEqual(readdirSync(root).length, 1, 'only what it had staged');
+    const [left] = readdirSync(root);
+    // Other campaigns, one of them named as a staged creation of this one would be.
+    const neighbours = ['.atra-new-campaign-ABC123', 'campaign-second'].map((name) => ({ name, genesis: createPlayCampaign(join(root, name)) }));
+    const genesis = createPlayCampaign(campaign);
+    (await openActive(campaign, genesis)).close();
+    deepStrictEqual(readdirSync(root).sort(), [...neighbours.map((n) => n.name), left, 'campaign'].sort(), 'nothing beside it is deleted');
+    for (const { name, genesis: own } of neighbours) strictEqual(await campaignGenesis(join(root, name)), own);
+  });
+});
+
+test('a campaign\'s record is never read from a generation its journal has not accepted', async () => {
+  await withRoot(async (root) => {
+    const [one, two] = [join(root, 'one'), join(root, 'two')];
+    const [first, second] = [createPlayCampaign(one), createPlayCampaign(two)];
+    const foreign = await takeCheckedCopy(two, second, 0);
+    const damaged = (e: unknown): boolean => e instanceof BookDamaged && e.failed === 'generation';
+    const plant = (generation: number): void => {
+      mkdirSync(join(one, `g${generation}`));
+      copyFileSync(join(two, 'g1', 'store.sqlite'), join(one, `g${generation}`, 'store.sqlite'));
+    };
+
+    plant(2); // neither an intent nor a witness
+    await rejects(campaignGenesis(one), damaged);
+    await rejects(restoreFromCopy(one, second, foreign), damaged);
+    deepStrictEqual(readdirSync(join(one, 'g2')), ['store.sqlite'], 'the foreign store is not opened');
+    rmSync(join(one, 'g2'), { recursive: true });
+    strictEqual(await campaignGenesis(one), first);
+
+    // An intent reserved generation 2, but what stands there isn't its installation.
+    const own = await takeCheckedCopy(one, first, 0);
+    await rejects(restoreFromCopy(one, first, own, (step) => { if (step === 'after-intent') throw new Error('stopped'); }), /stopped/);
+    plant(2);
+    await rejects(campaignGenesis(one), damaged);
+    await rejects(restoreFromCopy(one, second, foreign), damaged);
+    rmSync(join(one, 'g2'), { recursive: true });
+    strictEqual(await campaignGenesis(one), first);
+
+    // Once restored, its record is read from the generation the journal witnessed.
+    await restoreFromCopy(one, first, own);
+    strictEqual(await campaignGenesis(one), first);
+  });
+});
+
+test("a restore is refused where the record and the copy agree but are another campaign's", async () => {
+  await withRoot(async (root) => {
+    const [one, two] = [join(root, 'one'), join(root, 'two')];
+    const [first, second] = [createPlayCampaign(one), createPlayCampaign(two)];
+    const foreign = await takeCheckedCopy(two, second, 0);
+    const damaged = (e: unknown): boolean => e instanceof BookDamaged && e.failed === 'genesis';
+    await rejects(restoreFromCopy(one, second, foreign), damaged);
+    const opened = await openActive(one, first);
+    strictEqual(opened.generation, 1);
+    strictEqual(opened.journalState.latestIntent, null, 'nothing was reserved');
+    opened.close();
+
+    // With its store unreadable, a campaign still takes back its own copy, and no other's.
+    const own = await takeCheckedCopy(one, first, 0);
+    const store = join(one, 'g1', 'store.sqlite');
+    for (const suffix of ['-wal', '-shm']) rmSync(store + suffix, { force: true });
+    writeFileSync(store, Buffer.alloc(8192, 'not a database '));
+    await rejects(restoreFromCopy(one, second, foreign), BookDamaged);
+    await restoreFromCopy(one, first, own);
+    (await openActive(one, first)).close();
+  });
+});
+
+test('no source but the conformance build creates a campaign from a record it is given', () => {
+  const src = fileURLToPath(new URL('../../src/', import.meta.url));
+  for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
+    if (!file.endsWith('.ts') || file.startsWith('conformance')) continue;
+    // Its definition, and its name quoted in a comment, are all that may appear.
+    const uses = readFileSync(join(src, file), 'utf8').match(/(?<!`|export function )\bcreateCampaign\b/g);
+    strictEqual(uses, null, `${file} creates a campaign from a record`);
+    strictEqual(/\bbuildCampaign\b/.test(readFileSync(join(src, file), 'utf8')), file.endsWith('generations.ts'), file);
+  }
+  const adapter = readFileSync(join(src, 'adapters', 'node', 'generations.ts'), 'utf8');
+  strictEqual(adapter.match(/\bbuildCampaign\(/g)?.length, 3, 'its definition, and the two creations');
 });
 
 test("a conformance campaign runs on play's code, and play can't open it or restore its copy", async () => {

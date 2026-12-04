@@ -5,16 +5,15 @@
 //   and in the hex Part 7's schema gives a conformance record's.
 // - Every campaign entry point (`adapters/node/generations.ts`) admits the record it
 //   is given through `admitGenesis`, before it touches anything. It refuses the mark
-//   `conformance` and a forcing table, whatever either holds, and the published test
-//   secrets. The store and the log inspector lie beneath those entry points.
+//   `conformance` and a forcing table, whatever either holds, the published test
+//   secrets, and a record without both secrets. The store and the log inspector lie
+//   beneath those entry points.
+// - The secrets are made once, by `newPlayGenesis`, when the campaign is created (Part 4,
+//   section 7; Part 8, B0). Nothing else makes them: a campaign is opened, copied and
+//   restored only with the record its store already holds.
 // - A conformance record gets past only as an `AdmittedGenesis` object, which no file,
 //   call or copy can carry. Only `src/conformance/` makes one, and no other source
 //   imports it (`test/unit/genesis.test.ts` checks both).
-//
-// **Not decided here: when a play campaign's secrets are made.** Part 8 (B0) has the
-// genesis record written at the campaign's creation, and Part 6, section 4, has the
-// secrets made when its first registration commits. So `admitGenesis` doesn't ask for
-// the secrets; `playSecrets` does, for whoever opens a campaign to play.
 import { canonicalJson, type Json } from './canonical.ts';
 import { SECRET_BYTES, type Secrets } from './draw.ts';
 import { toHex } from './hash.ts';
@@ -44,8 +43,21 @@ export type Genesis = string | AdmittedGenesis;
 export function admitGenesis(genesis: Genesis): string {
   if (genesis instanceof AdmittedGenesis) return genesis.text;
   const record = readJson(genesis);
-  refuseConformance(record);
+  playRecord(record);
   return canonicalJson(record);
+}
+
+/** The two secrets of a play record, refused unless it holds exactly them. */
+function playRecord(record: Json): Secrets {
+  refuseConformance(record);
+  if (typeof record !== 'object' || record === null || Array.isArray(record)) {
+    throw new GenesisRefused('a genesis record is an object');
+  }
+  const fields = record as { readonly [name: string]: Json };
+  if (Object.keys(fields).sort().join() !== 'confessional_key,seed') {
+    throw new GenesisRefused('a play genesis record holds "seed" and "confessional_key", and nothing else');
+  }
+  return secretsOf(fields);
 }
 
 function refuseConformance(value: Json): void {
@@ -75,15 +87,7 @@ export function newPlayGenesis(randomness: Randomness): string {
 
 /** Checks a play campaign's genesis record whole, and gives its secrets. */
 export function playSecrets(genesis: string): Secrets {
-  const record = readJson(admitGenesis(genesis));
-  if (typeof record !== 'object' || record === null || Array.isArray(record)) {
-    throw new GenesisRefused('a genesis record is an object');
-  }
-  const fields = record as { readonly [name: string]: Json };
-  if (Object.keys(fields).sort().join() !== 'confessional_key,seed') {
-    throw new GenesisRefused('a play genesis record holds "seed" and "confessional_key", and nothing else');
-  }
-  return secretsOf(fields);
+  return playRecord(readJson(genesis));
 }
 
 /** The two secrets of a record, from their hex. */
