@@ -6,6 +6,19 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { bytesToHex, concatBytes as nobleConcat, utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalBytes } from './canonical.ts';
 
+/** SHA-256 taken in portions: `update` each in order, then `digest` once. */
+export function sha256Stream(): { update(bytes: Uint8Array): void; digest(): Uint8Array } {
+  const hash = nobleSha256.create();
+  return {
+    update(bytes: Uint8Array): void {
+      hash.update(bytes);
+    },
+    digest(): Uint8Array {
+      return hash.digest();
+    },
+  };
+}
+
 /** SHA-256 of bytes. */
 export function sha256(bytes: Uint8Array): Uint8Array {
   return nobleSha256(bytes);

@@ -11,6 +11,8 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  readSync,
+  writeSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -23,7 +25,17 @@ import {
 import { dirname, join } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
 import { readJson, StrictJsonError } from '../../core/strict-json.ts';
-import { anchorDigest, copyIdentity, FormatRefused, readPrefix, writePrefix } from '../../core/format.ts';
+import {
+  anchorDigest,
+  copyIdentity,
+  copyIdentityDigest,
+  FormatRefused,
+  PrefixReader,
+  PrefixWriter,
+  readPrefix,
+  writePrefix,
+  type FormatCommit,
+} from '../../core/format.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -49,6 +61,22 @@ export interface CheckedCopy {
   readonly sourceGeneration: number;
 }
 
+/** The steps of taking a checked copy a test may act at (M0.F1.4): `published` falls after the rename, before the read-back. */
+export type CopyStep = 'published';
+
+/** How a checked copy is taken: the bounds of its portions, and a test's hook. */
+export interface CopyOptions {
+  /** The most commits read from the store, or committed to the scratch store, at once (pin 6). */
+  readonly chunkCommits?: number;
+  /** The most bytes read from the published copy at once. */
+  readonly chunkBytes?: number;
+  readonly onStep?: (step: CopyStep) => void;
+}
+
+/** The default bounds of a checked copy's portions. */
+export const COPY_CHUNK_COMMITS = 256;
+export const COPY_CHUNK_BYTES = 1 << 20;
+
 export interface OpenedGeneration {
   readonly generation: number;
   readonly store: NodeStore;
@@ -63,7 +91,7 @@ export interface OpenedGeneration {
   /** Anchors a durable session commit in the restore journal under the held lock (A73). */
   anchorSession(commit: number): Promise<AnchorRecord>;
   /** Takes and verifies a checked copy through `at` under the held lock (S6, G4). */
-  takeCheckedCopy(at: number): Promise<CheckedCopy>;
+  takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy>;
   /** Closes the store, releases the generation lock, and closes the journal. */
   close(): void;
 }
@@ -586,9 +614,9 @@ async function openVerifiedGeneration(
         const digest = await computeAnchorDigest(store, generation, commit);
         return journal.recordAnchor(generation, commit, digest);
       },
-      async takeCheckedCopy(at: number): Promise<CheckedCopy> {
+      async takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy> {
         ensureOpen();
-        return verifyAndWriteCheckedCopy(root, store, journal, generation, at);
+        return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options);
       },
       close(): void {
         if (closed) return;
@@ -615,52 +643,226 @@ async function computeAnchorDigest(store: NodeStore, generation: number, commit:
   return anchorDigest(generation, commit, prefixBytes);
 }
 
+/** A G4 commit as a plan for a scratch store: G4 carries no row, so one is built here, as `parsePrefixBytes` does. */
+function planFromFormat(c: FormatCommit): CommitPlan {
+  return {
+    commit: c.commit,
+    row: { text: canonicalJson({ commit: c.commit, entries: c.entries.length, records: c.records.length }) },
+    entries: c.entries,
+    records: c.records,
+  };
+}
+
+function chunkBound(value: number | undefined, fallback: number, what: string): number {
+  const bound = value ?? fallback;
+  if (!Number.isSafeInteger(bound) || bound < 1) throw new RangeError(`${what} must be a positive integer, not ${bound}`);
+  return bound;
+}
+
+/** Writes all of `bytes` at the descriptor's position. */
+function writeAll(fd: number, bytes: Uint8Array): void {
+  let written = 0;
+  while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written);
+}
+
+/**
+ * Exports lines `0..at` of the store in G4 format to the open file `fd`, reading at
+ * most `chunkCommits` commits from the store at once (pin 6), and returns the copy's
+ * identity taken over the bytes as they are written.
+ */
+async function exportToFile(store: NodeStore, fd: number, sourceGeneration: number, at: number, chunkCommits: number): Promise<string> {
+  const writer = new PrefixWriter(await store.genesis());
+  const identity = copyIdentityDigest(sourceGeneration, at);
+  const put = (line: string): void => {
+    const bytes = Buffer.from(line + '\n', 'utf8');
+    identity.update(bytes);
+    writeAll(fd, bytes);
+  };
+  put(writer.genesisLine);
+  for (let from = 1; from <= at; from += chunkCommits) {
+    const to = Math.min(at, from + chunkCommits - 1);
+    for (const c of await store.commits(from, to)) put(writer.line(c));
+  }
+  return identity.hex();
+}
+
+/**
+ * Reads the published copy back where it is kept (pin 6: "read back and verified
+ * where it is kept"), in portions of at most `chunkBytes` bytes: each line strictly
+ * (`PrefixReader`), its commits rebuilt in a scratch store `chunkCommits` at a time,
+ * and the copy's identity taken over the bytes read. Returns that identity, the
+ * scratch store's own export's identity (the round trip), and the commit count.
+ */
+async function readBackCopy(
+  file: string,
+  scratchFile: string,
+  sourceGeneration: number,
+  at: number,
+  chunkCommits: number,
+  chunkBytes: number,
+): Promise<{ readonly identity: string; readonly rebuilt: string; readonly commits: number }> {
+  const reader = new PrefixReader();
+  const identity = copyIdentityDigest(sourceGeneration, at);
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  let scratch: NodeStore | null = null;
+  let batch: CommitPlan[] = [];
+  const flush = async (): Promise<void> => {
+    for (const plan of batch) await scratch!.commit(plan);
+    batch = [];
+  };
+  const line = async (bytes: Uint8Array): Promise<void> => {
+    let text: string;
+    try {
+      text = decoder.decode(bytes);
+    } catch {
+      throw new FormatRefused('genesis', 'the file is not valid UTF-8');
+    }
+    const read = reader.line(text);
+    if (read === null) {
+      scratch = NodeStore.open(scratchFile, reader.genesis!);
+      return;
+    }
+    batch.push(planFromFormat(read));
+    if (batch.length >= chunkCommits) await flush();
+  };
+
+  const fd = openSync(file, 'r');
+  try {
+    const buffer = Buffer.alloc(chunkBytes);
+    let carry: Buffer = Buffer.alloc(0);
+    let first = true;
+    for (;;) {
+      const got = readSync(fd, buffer, 0, chunkBytes, null);
+      if (got === 0) break;
+      const chunk = buffer.subarray(0, got);
+      identity.update(chunk);
+      let data: Buffer = carry.length === 0 ? chunk : Buffer.concat([carry, chunk]);
+      if (first && data.length >= 3) {
+        if (data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) throw new FormatRefused('genesis', 'the file begins with a byte-order mark');
+        first = false;
+      }
+      let start = 0;
+      for (let lf = data.indexOf(0x0a, start); lf !== -1; lf = data.indexOf(0x0a, start)) {
+        await line(data.subarray(start, lf));
+        start = lf + 1;
+      }
+      // Only the unfinished line is carried, copied out of the reused buffer.
+      carry = Buffer.from(data.subarray(start));
+      data = carry;
+    }
+    if (carry.length > 0 || reader.genesis === null) {
+      throw new FormatRefused('genesis', 'the last line does not end with a line feed');
+    }
+    await flush();
+    const commits = reader.commits;
+    const rebuilt = copyIdentityDigest(sourceGeneration, at);
+    const store = scratch as NodeStore | null;
+    if (store === null) throw new FormatRefused('genesis', 'the copy holds no genesis line');
+    const writer = new PrefixWriter(await store.genesis());
+    rebuilt.update(Buffer.from(writer.genesisLine + '\n', 'utf8'));
+    for (let from = 1; from <= commits; from += chunkCommits) {
+      const to = Math.min(commits, from + chunkCommits - 1);
+      for (const c of await store.commits(from, to)) rebuilt.update(Buffer.from(writer.line(c) + '\n', 'utf8'));
+    }
+    return { identity: identity.hex(), rebuilt: rebuilt.hex(), commits };
+  } finally {
+    closeSync(fd);
+    (scratch as NodeStore | null)?.close();
+  }
+}
+
+/**
+ * Takes a checked copy of lines `0..at` (Part 11, section 8, pin 6; S6; G4), every
+ * stage in bounded portions (M0.F1.4, S8): the store is exported `chunkCommits`
+ * commits at a time into a temporary file in `copies/`, its identity taken as it is
+ * written; the file is fsynced and renamed into place, its directory fsynced; then
+ * the copy is **read back where it is kept** (S2), in portions of `chunkBytes`,
+ * strictly, rebuilt in a scratch store and exported again, and only when the bytes
+ * read back, and the rebuilt store's export, both carry the identity is the copy
+ * catalogued in the journal. A failed check catalogues nothing and removes the file
+ * it published. A copy already kept under the same name that still reads back with
+ * its identity is a prior verified copy: it is kept, never replaced, and reused.
+ */
 async function verifyAndWriteCheckedCopy(
   root: string,
   store: NodeStore,
   journal: NodeJournal,
   sourceGeneration: number,
   at: number,
+  options: CopyOptions = {},
 ): Promise<CheckedCopy> {
+  const chunkCommits = chunkBound(options.chunkCommits, COPY_CHUNK_COMMITS, 'chunkCommits');
+  const chunkBytes = chunkBound(options.chunkBytes, COPY_CHUNK_BYTES, 'chunkBytes');
   const head = await store.head();
-  if (at < 0 || at > head.commit) {
+  if (!Number.isSafeInteger(at) || at < 0 || at > head.commit) {
     throw new RangeError(`cannot copy commit ${at}; head is ${head.commit}`);
   }
-  const bytes = await exportStorePrefix(store, at);
-  const parsed = parsePrefixBytes(bytes);
   const copiesDir = join(root, 'copies');
   mkdirSync(copiesDir, { recursive: true });
-  const scratchDir = mkdtempSync(join(copiesDir, 'check-'));
+  const workDir = mkdtempSync(join(copiesDir, 'check-'));
   try {
-    const scratch = NodeStore.open(join(scratchDir, 'store.sqlite'), parsed.genesisText);
+    // 1. Export, in bounded portions, to a temporary file, fsynced.
+    const temp = join(workDir, 'copy.jsonl');
+    const fd = openSync(temp, 'w');
+    let identity: string;
     try {
-      for (const commit of parsed.commits) await scratch.commit(commit);
-      const rebuilt = await exportStorePrefix(scratch, parsed.commits.length);
-      if (!Buffer.from(rebuilt).equals(bytes)) {
-        throw new BookDamaged('schema', 'rebuilt copy did not round-trip to identical G4 bytes');
-      }
+      identity = await exportToFile(store, fd, sourceGeneration, at, chunkCommits);
+      fsyncSync(fd);
     } finally {
-      scratch.close();
+      closeSync(fd);
     }
-  } finally {
-    rmSync(scratchDir, { recursive: true, force: true });
-  }
+    const copyFile = join(copiesDir, `copy-${identity.slice(0, 16)}.jsonl`);
+    const check = async (file: string, scratchName: string) =>
+      asDamageAsync(() => readBackCopy(file, join(workDir, scratchName), sourceGeneration, at, chunkCommits, chunkBytes));
+    const verified = (r: { identity: string; rebuilt: string; commits: number }): boolean =>
+      r.identity === identity && r.rebuilt === identity && r.commits === at;
 
-  const identity = copyIdentity(sourceGeneration, at, bytes);
-  const copyFile = join(copiesDir, `copy-${identity.slice(0, 16)}.jsonl`);
-  writeFileDurable(copyFile, bytes);
-  journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
-  return { identity, file: copyFile, at, sourceGeneration };
+    // 2. A prior copy under this name that still verifies is kept, never replaced.
+    let prior = false;
+    if (existsSync(copyFile)) {
+      try {
+        prior = verified(await check(copyFile, 'prior.sqlite'));
+      } catch {
+        prior = false;
+      }
+    }
+    if (!prior) {
+      // 3. Published: renamed into place, its directory fsynced.
+      renameSync(temp, copyFile);
+      fsyncDir(copiesDir);
+      options.onStep?.('published');
+      // 4. Read back where it is kept, before it is catalogued.
+      let result: { identity: string; rebuilt: string; commits: number };
+      try {
+        result = await check(copyFile, 'readback.sqlite');
+      } catch (error) {
+        rmSync(copyFile, { force: true });
+        throw error;
+      }
+      if (!verified(result)) {
+        rmSync(copyFile, { force: true });
+        throw new BookDamaged(
+          'schema',
+          `the copy read back from ${copyFile} does not carry its identity: read ${result.identity}, rebuilt ${result.rebuilt}, ${result.commits} commits, expected ${identity} through ${at}`,
+        );
+      }
+    }
+    // 5. Catalogued only once verified where it is kept.
+    journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
+    return { identity, file: copyFile, at, sourceGeneration };
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
 }
 
 /**
- * Exports a prefix through commit `at` from the active generation, verifies it by
- * importing into a scratch store, writes it durably, and catalogues its identity.
+ * Exports a prefix through commit `at` from the active generation, checks it where it
+ * is kept, and catalogues its identity (`OpenedGeneration.takeCheckedCopy`).
  */
-export async function takeCheckedCopy(root: string, genesis: string, at: number): Promise<CheckedCopy> {
+export async function takeCheckedCopy(root: string, genesis: string, at: number, options?: CopyOptions): Promise<CheckedCopy> {
   const opened = await openActive(root, genesis);
   try {
-    return await opened.takeCheckedCopy(at);
+    return await opened.takeCheckedCopy(at, options);
   } finally {
     opened.close();
   }

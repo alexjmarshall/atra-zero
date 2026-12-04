@@ -19,7 +19,7 @@
 // row, whose fields are the engine's to say): a store that takes a read prefix
 // builds its own rows, and this module builds none.
 import { canonicalJson, type Json } from './canonical.ts';
-import { concatBytes, sha256, toHex, utf8 } from './hash.ts';
+import { sha256Stream, toHex, utf8 } from './hash.ts';
 import { readJson } from './strict-json.ts';
 
 // Both platforms the engine runs on (Node, Workers) have the WHATWG decoder; the
@@ -69,11 +69,31 @@ export class FormatRefused extends Error {
  * matching the `seq` its text carries and continuing the last, gapless from 1.
  */
 export function writePrefix(genesis: string, commits: readonly FormatCommit[]): Uint8Array {
-  const lines: string[] = [canonicalJson({ genesis: readJson(genesis) })];
-  let seq = 0;
-  for (let i = 0; i < commits.length; i++) {
-    const c = commits[i]!;
-    if (c.commit !== i + 1) throw new RangeError(`commit ${c.commit} where ${i + 1} was due`);
+  const writer = new PrefixWriter(genesis);
+  const lines: string[] = [writer.genesisLine];
+  for (const c of commits) lines.push(writer.line(c));
+  return utf8(lines.join('\n') + '\n');
+}
+
+/**
+ * The campaign format written a line at a time, for exports that must not hold a
+ * whole prefix (Part 11, section 8, pin 6: "streamed out in chunks"). Its lines,
+ * each followed by one line feed, are exactly `writePrefix`'s bytes.
+ */
+export class PrefixWriter {
+  /** Line 0, without its line feed. */
+  readonly genesisLine: string;
+  #commit = 0;
+  #seq = 0;
+
+  constructor(genesis: string) {
+    this.genesisLine = canonicalJson({ genesis: readJson(genesis) });
+  }
+
+  /** The next commit's line, without its line feed; commits must run 1, 2, … and entries continue the last `seq`. */
+  line(c: FormatCommit): string {
+    if (c.commit !== this.#commit + 1) throw new RangeError(`commit ${c.commit} where ${this.#commit + 1} was due`);
+    let seq = this.#seq;
     const entries = c.entries.map((e) => {
       const value = readJson(e.text);
       seq += 1;
@@ -83,9 +103,11 @@ export function writePrefix(genesis: string, commits: readonly FormatCommit[]): 
       return value;
     });
     const records = c.records.map((r) => readJson(r.text));
-    lines.push(canonicalJson({ commit: c.commit, entries, records }));
+    const line = canonicalJson({ commit: c.commit, entries, records });
+    this.#commit = c.commit;
+    this.#seq = seq;
+    return line;
   }
-  return utf8(lines.join('\n') + '\n');
 }
 
 /**
@@ -107,22 +129,51 @@ export function readPrefix(bytes: Uint8Array): CampaignPrefix {
   }
   if (!text.endsWith('\n')) throw new FormatRefused('genesis', 'the last line does not end with a line feed');
   const lines = text.slice(0, -1).split('\n');
-
-  const genesisLine = lines[0]!;
-  const top = parseLine(genesisLine, 0, 'genesis');
-  if (!isObject(top) || Object.keys(top).length !== 1 || !('genesis' in top)) {
-    throw new FormatRefused('genesis', 'line 0 must be {"genesis": …} and nothing else');
-  }
-  const genesis = canonicalJson(top.genesis);
-
+  const reader = new PrefixReader();
   const commits: FormatCommit[] = [];
-  let seq = 0;
-  for (let n = 1; n < lines.length; n++) {
-    const value = parseLine(lines[n]!, n, 'schema');
+  for (const line of lines) {
+    const read = reader.line(line);
+    if (read !== null) commits.push(read);
+  }
+  return Object.freeze({ genesis: reader.genesis!, commits: Object.freeze(commits) });
+}
+
+/**
+ * The strict reader a line at a time, for checks that must not hold a whole prefix
+ * (pin 6). Each line is given as decoded text without its line feed; the caller
+ * checks the bytes (no byte-order mark, valid UTF-8, a line feed after every line,
+ * the last included), as `readPrefix` does. A line feed never falls inside a UTF-8
+ * sequence, so decoding each line apart is decoding the whole. Line 0 gives `null`
+ * and sets `genesis`; every later line gives its commit. Throws `FormatRefused`.
+ */
+export class PrefixReader {
+  /** The genesis record's RFC 8785 text, once line 0 has been read. */
+  genesis: string | null = null;
+  #n = 0;
+  #seq = 0;
+
+  /** The number of commit lines read so far. */
+  get commits(): number {
+    return this.genesis === null ? 0 : this.#n - 1;
+  }
+
+  line(text: string): FormatCommit | null {
+    const n = this.#n;
+    if (n === 0) {
+      const top = parseLine(text, 0, 'genesis');
+      if (!isObject(top) || Object.keys(top).length !== 1 || !('genesis' in top)) {
+        throw new FormatRefused('genesis', 'line 0 must be {"genesis": …} and nothing else');
+      }
+      this.genesis = canonicalJson(top.genesis);
+      this.#n = 1;
+      return null;
+    }
+    const value = parseLine(text, n, 'schema');
     if (!isObject(value) || Object.keys(value).length !== 3 || !Array.isArray(value.entries) || !Array.isArray(value.records) || !('commit' in value)) {
       throw new FormatRefused('schema', `line ${n} must be {"commit", "entries", "records"} and nothing else`);
     }
     if (value.commit !== n) throw new FormatRefused('gap', `line ${n} holds commit ${JSON.stringify(value.commit)}`);
+    let seq = this.#seq;
     const entries = (value.entries as readonly Json[]).map((entry) => {
       if (!isObject(entry) || typeof entry.seq !== 'number') {
         throw new FormatRefused('schema', `an entry of commit ${n} carries no seq`);
@@ -132,9 +183,10 @@ export function readPrefix(bytes: Uint8Array): CampaignPrefix {
       return Object.freeze({ seq, text: canonicalJson(entry) });
     });
     const records = (value.records as readonly Json[]).map((record) => Object.freeze({ text: canonicalJson(record) }));
-    commits.push(Object.freeze({ commit: n, entries: Object.freeze(entries), records: Object.freeze(records) }));
+    this.#seq = seq;
+    this.#n = n + 1;
+    return Object.freeze({ commit: n, entries: Object.freeze(entries), records: Object.freeze(records) });
   }
-  return Object.freeze({ genesis, commits: Object.freeze(commits) });
 }
 
 function parseLine(line: string, n: number, failed: FormatFault): Json {
@@ -170,7 +222,37 @@ export function anchorDigest(generation: number, n: number, prefix: Uint8Array):
 }
 
 function framedDigest(tag: string, generation: number, n: number, prefix: Uint8Array): string {
-  if (!Number.isSafeInteger(generation) || generation < 1) throw new RangeError(`generation ${generation} is not a generation`);
-  if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`commit ${n} is not a commit`);
-  return toHex(sha256(concatBytes(utf8(canonicalJson([tag, generation, n]) + '\n'), prefix)));
+  const digest = new FramedDigest(tag, generation, n);
+  digest.update(prefix);
+  return digest.hex();
+}
+
+/**
+ * A copy's identity taken over its bytes in portions (pin 6): the same digest as
+ * `copyIdentity(sourceGeneration, n, prefix)` when the portions, in order, are the
+ * prefix's bytes.
+ */
+export function copyIdentityDigest(sourceGeneration: number, n: number): FramedDigest {
+  return new FramedDigest('atra-zero:copy', sourceGeneration, n);
+}
+
+/** A framed digest fed in portions: the frame's line, then whatever `update` is given. */
+export class FramedDigest {
+  readonly #hash: ReturnType<typeof sha256Stream>;
+
+  constructor(tag: string, generation: number, n: number) {
+    if (!Number.isSafeInteger(generation) || generation < 1) throw new RangeError(`generation ${generation} is not a generation`);
+    if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`commit ${n} is not a commit`);
+    this.#hash = sha256Stream();
+    this.#hash.update(utf8(canonicalJson([tag, generation, n]) + '\n'));
+  }
+
+  update(bytes: Uint8Array): void {
+    this.#hash.update(bytes);
+  }
+
+  /** The digest in lowercase hex; the digest takes no more bytes after. */
+  hex(): string {
+    return toHex(this.#hash.digest());
+  }
 }
