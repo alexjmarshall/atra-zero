@@ -5,15 +5,15 @@ export function openBlockers(markdown) {
   if (start === -1 || lines.lastIndexOf('## Open') !== start) throw new Error('Expected one ## Open section');
   const end = lines.findIndex((line, i) => i > start && /^## /.test(line));
   if (end === -1) throw new Error('Unterminated ## Open section');
-  return [...new Set(lines.slice(start + 1, end).filter(line => line.startsWith('- ')).map(line => line.trimEnd()))];
+  return [...new Set(lines.slice(start + 1, end).map(line => line.trimEnd()).filter(line => line.startsWith('- ')))];
 }
 
 export function issueMatches(issue, line) {
   if (issue.pull_request || !issue.title?.startsWith('Blocker:')) return false;
   // Legacy bodies can contain several blockers; only the first owns the issue.
   // Match its full original line, never the truncated title or task id alone.
-  const first = (issue.body ?? '').split(/\r?\n/).find(l => l.startsWith('- '));
-  return first?.trimEnd() === line;
+  const first = (issue.body ?? '').split(/\r?\n/).map(l => l.trimEnd()).find(l => l.startsWith('- '));
+  return first === line;
 }
 
 export function isRuling(comment, designer) {

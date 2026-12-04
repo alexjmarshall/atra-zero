@@ -66,3 +66,22 @@ test('partial failure is safe to retry against freshly fetched issues', () => {
   assert.equal(f.run(doc(a,b)).length,1);
   assert.equal(f.issues.length,2);
 });
+
+test('empty bullets are ignored and cannot generate duplicate issues', () => {
+  const f = fixture();
+  const blanks = ['-', '- ', '-   ', '- \t'];
+  assert.deepEqual(openBlockers(doc(...blanks)), []);
+  assert.deepEqual(f.run(doc(...blanks)), []);
+  const mixed = doc(...blanks, a + '  ', '- ').replaceAll('\n', '\r\n');
+  assert.deepEqual(openBlockers(mixed), [a]);
+  assert.equal(f.run(mixed).length, 1);
+  assert.equal(f.run(mixed).length, 0);
+  assert.equal(f.issues.length, 1);
+});
+test('ignore blank bullets before the first real legacy blocker', () => {
+  const legacy = {...existing(a,31),body:'Old notification\n\n- \n-   \n'+a+'\n'+b};
+  const f = fixture([legacy]);
+  assert.equal(f.run(doc(a,b)).length, 1);
+  assert.equal(f.run(doc(a,b)).length, 0);
+  assert.equal(f.issues.length, 2);
+});
