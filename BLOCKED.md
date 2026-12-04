@@ -15,6 +15,19 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#25](https://github.com/alexjmarshall/atra-zero/issues/25#issuecomment-7406735769), 2026-12-04T09:01:34Z, not yet carried out:
+  > Ruling: Option A approved.
+  > 
+  > Use the canonical occasion key `["z1", "correction", generation, token]`, taking the generation and token from the correction's original admitted request.
+  > 
+  > Derive the salt within the engine using the existing Part 4 algorithm and campaign seed. Preserve all existing confidentiality, audience, warrant and correction requirements.
+  > 
+  > Exact resends and recovery of an original admission must preserve its identity and salt. Distinct admitted correction requests must have distinct keys, even when they cite the same blind entry.
+  > 
+  > If a future extension permits multiple blind entries from one correction request, require a stable per-request entry discriminator before introducing that extension.
+  > 
+  > Amend the specification and add independent conformance vectors covering salt derivation, distinct corrections, exact resends, interrupted commits, restoration and unchanged model projections.
+
 ## Closed
 
 - 3 December 2026 · closed 3 December 2026 · sol · M0.F2.2 · The designer explicitly authorised publishing the tested task merge. Integrated into m0-foundation at 0f93714 and opened M0 round 3.
