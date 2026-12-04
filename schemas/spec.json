@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "5de4d0d56fea6075b6756a86249c542dbc455396",
+    "commit": "7b352a5f2a492b911470e155f1c53a060f325b26",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -3362,7 +3362,7 @@
             "type": "integer",
             "minimum": 1
           },
-          "description": "Entries the reply returns that the request didn't write."
+          "description": "Entries the reply returns that the request didn't write. For waiting only: its wait's step and nothing else, even where the request wrote that step itself."
         },
         "records": {
           "type": "array",
