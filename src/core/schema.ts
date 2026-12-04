@@ -61,6 +61,11 @@ export class SchemaSet {
     return this.#schemas.has(id);
   }
 
+  /** Returns the raw JSON Schema object with this `$id`, if present. */
+  schema(id: string): Readonly<Record<string, unknown>> | undefined {
+    return this.#schemas.get(id) as Readonly<Record<string, unknown>> | undefined;
+  }
+
   /** Validates an instance against the schema with this `$id`, collecting every error. */
   validate(id: string, instance: unknown): Verdict {
     const schema = this.#schemas.get(id);
