@@ -1,5 +1,5 @@
-// A message's speech: each run of words set in double quotation marks, in order (Part 1,
-// section 5). The split reads punctuation only, never meaning.
+// A message's speech: its words in double quotation marks, in order (Part 1, section 5). The
+// split reads punctuation only, never meaning. The relay and the player's table both use it.
 
 /** Each opening mark, and the mark that closes it. */
 const CLOSES: ReadonlyMap<string, string> = new Map([
@@ -9,21 +9,23 @@ const CLOSES: ReadonlyMap<string, string> = new Map([
   ['«', '»'],
   ['»', '«'],
 ]);
-const MARKS = /["“”„«»]/u;
-const WORD = /[\p{L}\p{N}]/u;
+const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u;
 
-/** `unclosed`: the message ends first. `nested`: another mark comes first. `wordless`: no words inside. */
-export type OpenCase = 'unclosed' | 'nested' | 'wordless';
+/**
+ * `unclosed`: a quotation never ends. `reopened`: a quotation's own opening mark comes again
+ * before it ends. `unopened`: a `”` that closes nothing.
+ */
+export type Malformed = 'unclosed' | 'reopened' | 'unopened';
 
-/** A quotation section 5 doesn't say how to split. The designer rules on each case; until then there is no answer. */
-export class SpansUndecided extends Error {
-  readonly open: OpenCase;
-  /** Where its opening mark stands in the text. */
+/** A message whose quotation marks don't pair. It is refused whole, for its player to mend. */
+export class MalformedQuotation extends Error {
+  readonly malformed: Malformed;
+  /** Where the mark at fault stands in the text. */
   readonly at: number;
-  constructor(open: OpenCase, at: number) {
-    super(`the quotation at ${at} is ${open}, which Part 1, section 5, leaves open`);
-    this.name = 'SpansUndecided';
-    this.open = open;
+  constructor(malformed: Malformed, at: number) {
+    super(`the quotation mark at ${at} is ${malformed}`);
+    this.name = 'MalformedQuotation';
+    this.malformed = malformed;
     this.at = at;
   }
 }
@@ -32,15 +34,16 @@ export class SpansUndecided extends Error {
 export function speechSpans(text: string): readonly string[] {
   const spans: string[] = [];
   for (let at = 0; at < text.length; at++) {
-    const closing = CLOSES.get(text.charAt(at));
+    const opening = text.charAt(at);
+    if (opening === '”') throw new MalformedQuotation('unopened', at);
+    const closing = CLOSES.get(opening);
     if (closing === undefined) continue;
-    const length = text.slice(at + 1).search(MARKS);
-    if (length < 0) throw new SpansUndecided('unclosed', at);
-    const end = at + 1 + length;
-    if (text.charAt(end) !== closing) throw new SpansUndecided('nested', at);
+    const end = text.indexOf(closing, at + 1);
+    if (end < 0) throw new MalformedQuotation('unclosed', at);
+    const again = text.indexOf(opening, at + 1);
+    if (again >= 0 && again < end) throw new MalformedQuotation('reopened', again);
     const words = text.slice(at + 1, end);
-    if (!WORD.test(words)) throw new SpansUndecided('wordless', at);
-    spans.push(words);
+    if (LETTER_OR_NUMBER.test(words)) spans.push(words);
     at = end;
   }
   return spans;
