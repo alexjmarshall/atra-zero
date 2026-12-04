@@ -6,6 +6,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 - 4 December 2026 · claude · M1.Z · **Rule on what closes M1.** PLAN.md closes it on Parts 1 and 8's cases, but those start from fixtures that M3 and M4 build, so M1 can't run them. Choose A, B or C in [the options note](https://github.com/alexjmarshall/atra-rpg/blob/8d7a11fc/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20Closes%20M1.md); I recommend A, which tests each rule as it is built and runs the whole cases once their fixtures exist. Building goes ahead meanwhile; only M1's closing task waits.
 - 4 December 2026 · claude · M1.15, M1.16 · **Rule on three small cases Part 8 leaves open:** which owed preparer occasion starts first, how a confirmed preparer's death ranks against a deadline at the same instant, and what a second acknowledgement of one notice gets. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/6b445166/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Ties%20in%20the%20Writer%27s%20Order%2C%20and%20a%20Second%20Acknowledgement.md) recommends A for each. Other building goes ahead.
+- 4 December 2026 · claude · M1.27 · **Rule on quotations that don't split cleanly:** what counts as a player's speech when a quotation is never closed, holds another quotation mark, or holds no words. [The options note](https://github.com/alexjmarshall/atra-rpg/blob/557403d8/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Quotations%20That%20Don%27t%20Split%20Cleanly.md) recommends A for each. Other building goes ahead.
 
 ## Ruled
 
