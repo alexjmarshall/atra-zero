@@ -1489,6 +1489,110 @@ def forget_confirmed_claim(cfg: dict, runner: str, key: str, conversation: str) 
         write_json(interrupted_path(cfg, runner), keep)
 
 
+SUCCESS_OUTCOMES = ("done", "review approved", "findings", "split")
+LOG_OUTCOMES = (*SUCCESS_OUTCOMES, "waiting", "idle", "lease lost")
+TASK_ID_IN_LOG = re.compile(r"(?<![\w.])M\d+\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*(?![\w.])")
+
+
+def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple[str | None, str, bool]:
+    """A run can do more than one task. Verify each explicitly reported outcome
+    against the corresponding task, not just the first word in the log."""
+    runner = job["runner"]
+    tm = re.search(r"^task:\s*([^\r\n]+)", body, re.M)
+    if not tm:
+        return None, "idle", False
+    task_text, separator, outcome_text = tm.group(1).partition("outcome:")
+    if not separator:
+        om = re.search(r"^outcome:\s*([^\r\n]+)", body, re.M)
+        outcome_text = om.group(1) if om else ""
+    outcome_text = outcome_text.strip().lower()
+    if task_text.strip().lower() in ("idle", "—", "-"):
+        return None, "idle", False
+    tasks = {t.id: t for t in parse_queue(snap.queue)}
+    try:
+        old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
+        old = {t.id: t for t in parse_queue(old_queue)}
+    except (KeyError, subprocess.CalledProcessError):
+        old_queue, old = None, {}
+    # Split multi-task logs at explicit task IDs. The work kind belongs to the
+    # corresponding segment, so a review of one task cannot rename another.
+    matches = list(TASK_ID_IN_LOG.finditer(task_text))
+    descriptions = {}
+    for i, match in enumerate(matches):
+        descriptions[match.group()] = task_text[match.end():matches[i + 1].start() if i + 1 < len(matches) else len(task_text)]
+    tids = list(descriptions)
+
+    def task_key(tid: str) -> str:
+        t = tasks.get(tid) or old.get(tid)
+        if t and t.is_milestone_review:
+            return f"{runner}:review:{tid.split('.')[0]}"
+        if re.search(r"\breview\b", descriptions.get(tid, ""), re.I):
+            return f"{runner}:review:{tid}"
+        return f"{runner}:{tid}"
+
+    def task_changed(tid: str) -> bool:
+        t = tasks.get(tid)
+        return old_queue is not None and t is not None and (tid not in old or old[tid].line != t.line)
+
+    def rulings_changed() -> bool:
+        try:
+            return git(snap.repo, "show", f"{job['ops']}:BLOCKED.md") != snap.blocked
+        except (KeyError, subprocess.CalledProcessError):
+            return False
+
+    # No task ID is sometimes legitimate for planning, rulings or a run log
+    # written in older free form. Preserve the single-log association.
+    fallback = task_key(tids[0]) if len(tids) == 1 else None
+    if not tids:
+        first = task_text.strip().split()[0]
+        fallback = f"{runner}:{first.rstrip(',;')}"
+    if outcome_text in LOG_OUTCOMES:
+        if len(tids) == 1:
+            return fallback, outcome_text, task_changed(tids[0])
+        if not tids:
+            if job.get("work") == "plan":
+                changed = old_queue is not None and current_milestone(old_queue) != current_milestone(snap.queue)
+                return fallback, outcome_text, changed
+            if job.get("work") == "ruling":
+                return fallback, outcome_text, rulings_changed()
+        # An unqualified outcome spanning several task IDs is ambiguous.
+        return fallback, outcome_text, False
+    if not outcome_text:
+        return fallback, "outcome not recorded", False
+
+    # Real logs also report, e.g., "M1.4 waiting; rulings done; M1.1 review
+    # approved". An unresolved or unrecognised clause keeps the tab visible.
+    verified = []
+    for clause in outcome_text.split(";"):
+        clause = clause.strip()
+        match = re.fullmatch(r"(m\d+\.[a-z0-9]+(?:\.[a-z0-9]+)*|rulings?)\s+(" +
+                             "|".join(LOG_OUTCOMES) + r")", clause)
+        if not match:
+            return fallback, outcome_text, False
+        subject, outcome = match.groups()
+        if subject.startswith("ruling"):
+            if not re.search(r"\brulings?\b", task_text, re.I):
+                return fallback, outcome_text, False
+            if outcome in SUCCESS_OUTCOMES and rulings_changed():
+                verified.append((None, outcome))
+            elif outcome != "waiting":
+                return fallback, outcome_text, False
+        else:
+            tid = next((t for t in tids if t.lower() == subject), None)
+            if not tid:
+                return fallback, outcome_text, False
+            if outcome in SUCCESS_OUTCOMES and task_changed(tid):
+                verified.append((task_key(tid), outcome))
+            elif outcome != "waiting":
+                return fallback, outcome_text, False
+    if verified:
+        # Retain the last confirmed task association, rather than incorrectly
+        # filing a review conversation under an earlier unrelated task.
+        key, outcome = next((v for v in reversed(verified) if v[0]), verified[-1])
+        return key or fallback, outcome, True
+    return fallback, outcome_text, False
+
+
 def run_evidence(cfg: dict, job: dict) -> tuple[str | None, str, bool]:
     """Find the dispatch's published run log and corroborate progress in ops.
     A log can confirm conversation ownership without proving successful work."""
@@ -1499,39 +1603,14 @@ def run_evidence(cfg: dict, job: dict) -> tuple[str | None, str, bool]:
         snap = snapshot(cfg)
     except Exception:
         return None, "ops unreadable", False
-    runner, token = job["runner"], job["token"]
+    token = job["token"]
     for name in sorted(snap.logs, reverse=True)[:60]:
         if not LOGNAME.match(name) or model_of(LOGNAME.match(name).group(4)) != job["model"]:
             continue
         body = snap.read(f"log/{name}") or ""
         if not re.search(rf"^dispatch:\s*{re.escape(token)}\s*$", body, re.M):
             continue
-        tm = re.search(r"^task:\s*(\S+)(.*)$", body, re.M)
-        if not tm or tm.group(1).lower().rstrip(",;") in ("idle", "—", "-"):
-            return None, "idle", False
-        tid, rest = tm.group(1).rstrip(",;"), tm.group(2)
-        t = next((t for t in parse_queue(snap.queue) if t.id == tid), None)
-        if t and t.is_milestone_review:
-            key = f"{runner}:review:{tid.split('.')[0]}"
-        elif re.search(r"\breview", rest.split("outcome:", 1)[0], re.I):
-            key = f"{runner}:review:{tid}"
-        else:
-            key = f"{runner}:{tid}"
-        om = re.search(r"\boutcome:\s*([^\r\n]+)", body)
-        outcome = om.group(1).strip().lower() if om else "outcome not recorded"
-        progress = False
-        try:
-            old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
-            old = next((x for x in parse_queue(old_queue) if x.id == tid), None)
-            progress = t is not None and (old is None or old.line != t.line)
-            if job["work"] == "plan":
-                progress = current_milestone(old_queue) != current_milestone(snap.queue)
-            elif job["work"] == "ruling":
-                old_blocked = git(snap.repo, "show", f"{job['ops']}:BLOCKED.md")
-                progress = old_blocked != snap.blocked
-        except (KeyError, subprocess.CalledProcessError):
-            pass
-        return key, outcome, progress
+        return published_evidence(cfg, job, snap, body)
     return None, "no published dispatch log", False
 
 
@@ -1540,7 +1619,7 @@ def actual_key(cfg: dict, job: dict) -> str | None:
 
 
 def successful_run(code: int | None, stopped: bool, outcome: str, progress: bool) -> bool:
-    return code == 0 and stopped and progress and outcome in ("done", "review approved", "findings", "split")
+    return code == 0 and stopped and progress and outcome in SUCCESS_OUTCOMES
 
 
 def prune(cfg: dict) -> None:

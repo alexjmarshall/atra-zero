@@ -444,6 +444,46 @@ class RuntimeSettings(Base):
         self.assertEqual(d.run_evidence(cfg, job), ("sol:M1.5", "done", True))
 
 
+class MultiTaskEvidence(Base):
+    def test_real_multi_task_log_checks_each_named_outcome(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.4", "build"), line("r", "M1.1", "build"))
+        job = {"runner": "sol", "model": "sol", "token": "abc", "ops": self.w.snap(cfg).sha, "work": "review"}
+        self.w.queue(line("w", "M1.4", "build"), line("a", "M1.1", "build"))
+        self.w.push_ops(**{"BLOCKED.md": "# Blockers\n\n## Closed\n\n- ruling carried out\n",
+                          "log/2026-12-04T0900Z-sol.md":
+                          "dispatch: abc\ntask: M1.4 review round 0; rulings 24 and 26; M1.1 review round 1   "
+                          "outcome: M1.4 waiting; rulings done; M1.1 review approved\n"})
+        key, outcome, progress = d.run_evidence(cfg, job)
+        self.assertEqual((key, outcome, progress), ("sol:review:M1.1", "review approved", True))
+        self.assertTrue(d.successful_run(0, True, outcome, progress))
+        self.assertFalse(d.successful_run(1, True, outcome, progress))
+
+    def test_ruling_wake_followed_by_actual_review(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.AK", "amend"))
+        job = {"runner": "sol", "model": "sol", "token": "abc", "ops": self.w.snap(cfg).sha, "work": "ruling"}
+        self.w.queue(line("f", "M1.AK", "amend"))
+        self.w.push_ops(**{"log/2026-12-04T0912Z-sol.md":
+                          "dispatch: abc\ntask: rulings 21, 22, 23 and 27, then M1.AK amend review round 0   outcome: findings\n"})
+        self.assertEqual(d.run_evidence(cfg, job), ("sol:review:M1.AK", "findings", True))
+
+    def test_ambiguous_or_unverified_outcomes_do_not_close(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.4", "build"), line("r", "M1.1", "build"))
+        job = {"runner": "sol", "model": "sol", "token": "abc", "ops": self.w.snap(cfg).sha, "work": "review"}
+        self.w.queue(line("w", "M1.4", "build"), line("a", "M1.1", "build"))
+        snap = self.w.snap(cfg)
+        for outcome in ("done", "M1.4 waiting; M1.1 lease lost",
+                        "M1.1 review approved; M1.4 unknown", "M1.9 review approved"):
+            with self.subTest(outcome=outcome):
+                _, status, progress = d.published_evidence(cfg, job, snap,
+                    "task: M1.4 review; M1.1 review   outcome: " + outcome)
+                self.assertFalse(d.successful_run(0, True, status, progress))
+        self.assertEqual(d.published_evidence(cfg, job, snap,
+                         "task: M1.1 review   outcome: waiting"), ("sol:review:M1.1", "waiting", True))
+
+
 class UsageRecovery(Base):
     def test_structured_limits_and_reset_times(self):
         stamp = int((NOW + dt.timedelta(hours=3)).timestamp())
