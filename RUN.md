@@ -99,6 +99,8 @@ results: {"version":1,"results":[{"task":"M1.1","work":"build","outcome":"review
 
 **Machine-readable results.** For every dispatched run, add exactly one `results:` line with a single JSON object in the above version-1 format. Keep the ordinary prose fields for humans. List actual tasks in order of completion, one final entry per task, with `task`, `work` and `outcome` and no extra keys. Work is one of `build`, `oracle`, `amend`, `review`, `findings`, `merge`, `consolidate`, `close`, `process`, `reassign`, `plan`, `ruling`, `idle`. Outcome is one of `done`, `review_pending` (published candidate ready for independent review), `review_approved`, `findings`, `split`, `waiting` (blocked, not awaiting ordinary review), `idle`, `lease_lost`, `failed`. Use `{"task":"RULING","work":"ruling","outcome":"done"}` for rulings, `{"task":"PLAN-after-M1","work":"plan","outcome":"done"}` for planning, and only `{"task":"idle","work":"idle","outcome":"idle"}` for an idle run. Do not assert success for unpublished work. A missing field uses the old prose parser for compatibility; a malformed field does not. The dispatcher still corroborates progress and process cleanup; this is not a review, approval or gate.
 
+**Verify the handoff before ending.** On `origin/ops`, confirm the required review, approval, queue transition, claim release and run log are published. A verdict alone is unfinished work. If you cannot merge an approved ordinary task, release it at `[a]`.
+
 Commit (with the queue changes you've made) and push to `ops`, resetting and redoing on rejection as in step 4. Every commit, on any branch, ends with these trailers (after any attribution lines your session requires):
 
 ```
