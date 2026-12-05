@@ -22,10 +22,15 @@
 // *copy* record, or a copy was interrupted (the platform holds it torn). Each is taken again at its position when
 // the book next opens: the session's receipt's commit, the copy's source generation the receipt's, its identity
 // Part 11's G4 over exactly that prefix (the same identity as the first attempt's, since it is the same copy).
-// The checks require, after phase 1's opening commit and its boundary kept: a whole copy put by the platform,
-// verified, before the commit holding its *copy* record; exactly one *copy* record in the store, naming the copy's
-// identity, the generation, the receipt it holds and the session, at its own commit and the store's last entry; no
-// entry written; nothing written to the journal (the anchor is already there).
+// The checks require phase 1 kept as at any opening (section 9, steps 1 to 3; A74): nothing written before its
+// administrative commit, which comes first and holds the *opening* record alone, of the generation, a new life and
+// the release the store's latest opening ran under (no other is presented here), valid by its schema; no store
+// installed during the opening, not even one of the same bytes. Then, after that commit: the whole copy, exact in its
+// identity, source generation, receipt position and image, put by the platform after the administrative commit and
+// before the commit holding its *copy* record (each put's payload is kept as it was put, so a later put can't stand
+// in for an earlier one); exactly one *copy* record in the store, naming the copy's identity, the generation, the
+// receipt it holds and the session, at its own commit and the store's last entry; no entry written; nothing written
+// to the journal (the anchor is already there).
 //
 // Not settled here: in which phase the copy is taken again, and whether its *copy* record shares its commit with
 // other ledger records (none is owed here); only that it follows the opening's administrative commit, which holds
@@ -64,7 +69,8 @@ export class WindowKept extends Kept {
       },
       copies: {
         list: () => this.copies.map((c) => JSON.parse(c) as Copy),
-        put: async (c) => { this.copies.push(text(c)); this.events.push('copy:put'); },
+        // The payload as it was put, by its index in `copies`: the trace binds each put to exactly what it held.
+        put: async (c) => { this.copies.push(text(c)); this.events.push(`copy:put#${this.copies.length - 1}`); },
       },
     };
   }
@@ -123,6 +129,14 @@ async function checkCopyRetaken(engine: WindowUnderTest, kept: WindowKept, platf
     problems.push(`${where}: the first commit the opening wrote is ${text(first ?? null)}, not phase 1's opening record alone, commit ${n}, generation 1, a new life`);
     return;
   }
+  // Phase 1 as at any opening (section 9, steps 1 to 3): the release read from the store's latest opening (A74),
+  // the record valid by its schema, nothing written before the administrative commit, and nothing installed.
+  const opening = first.records[0]!;
+  if (opening['release'] !== lives.at(-1)?.['release']) problems.push(`${where}: the opening names release ${text(opening['release'] ?? null)}, not ${text(lives.at(-1)?.['release'] ?? null)}, the release the store's latest opening ran under`);
+  if (!schemas.validate('urn:atra:zero:crash:record', opening).valid) problems.push(`${where}: the opening record breaks its schema`);
+  if (events[0] !== 'commit') problems.push(`${where}: the opening's first write was ${events[0] ?? 'none'}, not phase 1's administrative commit, and phase 1 writes nothing before it (${events.join(', ')})`);
+  const strange = events.filter((e) => e !== 'commit' && !e.startsWith('copy:put#'));
+  if (strange.length) problems.push(`${where}: the opening wrote ${strange.join(', ')}, and it installs no store, not even one of the same bytes (${events.join(', ')})`);
   if (added.some((c) => c.entries.length)) problems.push(`${where}: the opening wrote entries`);
   const copies = added.flatMap((c) => c.records.map((r) => ({ c, r }))).filter(({ r }) => r.kind === 'copy');
   if (copies.length !== 1) { problems.push(`${where}: the opening wrote ${copies.length} copy records, not one: the copy is taken again at its position and recorded`); return; }
@@ -134,11 +148,17 @@ async function checkCopyRetaken(engine: WindowUnderTest, kept: WindowKept, platf
   if (!same(position, { at, commit: c.commit, n: c.records.indexOf(r) })) problems.push(`${where}: the copy record's position ${text(position)} is not its place in commit ${c.commit}`);
   if (c.commit !== n + added.indexOf(c) || added.some((x, i) => x.commit !== n + i)) problems.push(`${where}: the opening's commits are not numbered on from ${n}`);
   if (!schemas.validate('urn:atra:zero:crash:record', r).valid) problems.push(`${where}: the copy record breaks its schema`);
-  // Taken again: a whole copy put, verified, before the commit that records it (B21).
-  const puts = kept.copies.slice(kept.copies.length - events.filter((e) => e === 'copy:put').length).map((x) => JSON.parse(x) as Copy);
-  if (!puts.some((p) => same(p, sessionCopy))) problems.push(`${where}: no whole copy of the store at the session's receipt was taken again (${puts.length} put): ${text(puts.map((p) => [p.identity, p.position, p.commits.length]))}`);
-  const commitsBeforeRecord = events.slice(0, events.indexOf('copy:put')).filter((e) => e === 'commit').length;
-  if (events.indexOf('copy:put') < 0 || commitsBeforeRecord > added.indexOf(c)) problems.push(`${where}: the copy record was committed before its copy was put (${events.join(', ')})`);
+  // Taken again: the exact whole copy put, verified, after the administrative commit and before the commit that
+  // records it (B21), each put judged by the payload it held when it was put.
+  const putOf = (e: string): Copy => JSON.parse(kept.copies[Number(e.slice('copy:put#'.length))]!) as Copy;
+  const show = (ps: readonly Copy[]): string => text(ps.map((p) => [p.identity, p.generation, p.position, p.commits.length]));
+  const commitsAt = events.flatMap((e, i) => (e === 'commit' ? [i] : []));
+  const recordAt = commitsAt[added.indexOf(c)] ?? events.length;
+  const between = events.slice((commitsAt[0] ?? 0) + 1, recordAt).filter((e) => e.startsWith('copy:put#')).map(putOf);
+  if (!between.some((p) => same(p, sessionCopy))) problems.push(`${where}: no whole copy of the store at the session's receipt was taken again after phase 1's commit and before the commit recording it (put in between: ${show(between)}; all puts: ${show(events.filter((e) => e.startsWith('copy:put#')).map(putOf))})`);
+  const firstPut = events.findIndex((e) => e.startsWith('copy:put#'));
+  const commitsBeforeRecord = events.slice(0, firstPut).filter((e) => e === 'commit').length;
+  if (firstPut < 0 || commitsBeforeRecord > added.indexOf(c)) problems.push(`${where}: the copy record was committed before its copy was put (${events.join(', ')})`);
   if (commitsBeforeRecord < 1) problems.push(`${where}: the copy was taken before phase 1's opening commit (${events.join(', ')})`);
   const latestKept = (kept.copies.map((x) => JSON.parse(x) as Copy).filter((x) => x.identity === sessionCopy.identity).at(-1));
   if (!same(latestKept, sessionCopy)) problems.push(`${where}: the platform's latest copy named ${sessionCopy.identity} is not whole`);
