@@ -183,6 +183,8 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'damage-run-ended-without-start',
     'damage-release-used-twice',
     'damage-fifth-refusal-split',
+    'damage-glance-receipt-missing-or-late',
+    'damage-waiting-receipt-wrong-step',
     'damage-generation-not-increasing',
     'restore-table-events-and-outbox',
     'restore-open-wait',
@@ -202,6 +204,7 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'same-words-new-item',
     'mixed-operations-same-words',
     'refused-tap-reply-lost',
+    'malformed-message-refused-and-corrected',
   ],
   'P8-L4': [
     'correction-outbox',

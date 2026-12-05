@@ -307,6 +307,8 @@
       "damage-run-ended-without-start": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
       "damage-release-used-twice": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
       "damage-fifth-refusal-split": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
+      "damage-glance-receipt-missing-or-late": {"milestone":"M1","needs":["M1's opening tests for a glance settled by its deadline or its finding with its receipt missing or in a later commit (M1.18oc)"],"status":"waiting","tests":[]},
+      "damage-waiting-receipt-wrong-step": {"milestone":"M1","needs":["M1's opening tests for a waiting receipt naming another step than its wait's (M1.18oc)"],"status":"waiting","tests":[]},
       "damage-generation-not-increasing": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
       "restore-table-events-and-outbox": {"milestone":"M2","needs":["streams and catch-up (M2)"],"status":"waiting","tests":[]},
       "restore-open-wait": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
@@ -325,7 +327,8 @@
       "racing-resends": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
       "same-words-new-item": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
       "mixed-operations-same-words": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
-      "refused-tap-reply-lost": {"milestone":"M3","needs":["the fight episode and taps (M3)"],"status":"waiting","tests":[]}
+      "refused-tap-reply-lost": {"milestone":"M3","needs":["the fight episode and taps (M3)"],"status":"waiting","tests":[]},
+      "malformed-message-refused-and-corrected": {"milestone":"M1","needs":["M1's outbox and request tests for a malformed message's atomic refusal, its resend and the queued message behind it (M1.10o, ruling #29)"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L4", "mechanism": {"due":"M1","tests":[]}, "members": {
       "correction-outbox": {"milestone":"M1","needs":["M1's outbox and correction tests (M1.10o, M1.13)"],"status":"waiting","tests":[]},
