@@ -27,10 +27,10 @@
 // after the copy's image, as M1.4o's log "a session's copy restored in a new generation" holds it and the
 // specification's checker accepts it.
 //
-// What waits for M1.18of: the restored world's messages (Lienhart's table asked for events gets
-// `generation-changed`; his queued, pending and *taken* messages come back *returned*; Barbara's glance settled
-// once at opening by its deadline, and her status question answered with its receipt; an old generation's
-// preparer submission refused `attempt-closed`). They need the outbox and request oracles' interfaces (M1.10o).
+// The restored world's messages (Lienhart's table asked for events gets `generation-changed`; his queued, pending
+// and *taken* messages come back *returned*; Barbara's glance settled once at opening by its deadline, and her
+// status question answered with its receipt; an old generation's preparer submission refused `attempt-closed`)
+// are M1.18of's, in restored-messages-vectors.ts.
 // What waits for M2's streams: the table's catch-up from the start of the restored stream, and the restored
 // generation's inherited disclosure carried into each reader's projection (Part 8, section 10, cursors and pages).
 import { createHash } from 'node:crypto';
