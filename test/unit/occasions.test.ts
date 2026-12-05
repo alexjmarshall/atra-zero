@@ -11,7 +11,7 @@ import { deepStrictEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OccasionKind, RecordDraft, Run as LedgerRun } from '../../src/core/ledger.ts';
 import { takeNext, type Item } from '../../src/core/order.ts';
-import { deliver, Occasions, RESEND_MS, RUN_MS, type Failure, type ReportDelivery } from '../../src/core/occasions.ts';
+import { deliver, Occasions, RESEND_MS, RUN_MS, type Failure, type ReportDelivery, type RunTimer } from '../../src/core/occasions.ts';
 import type { DurableCommit } from '../../src/core/waits.ts';
 import { cases, type Kind, type Outcome, type Run, type Step } from '../oracles/occasions-vectors.ts';
 
@@ -58,7 +58,7 @@ function play(steps: readonly Step[]): Outcome {
       if (!up) return;
       const due = occasions.timers().filter((x) => x.at <= t * S).sort((a, b) => a.at - b.at)[0];
       if (due === undefined) return;
-      if (!failed(occasions.onDeadline(due.occasion, due.at), due.at / S)) return;
+      if (!failed(occasions.onDeadline(due, due.at), due.at / S)) return;
     }
   };
   const runOf = (s: { run: number; life: number }): LedgerRun => ({ key: KEY, n: s.run, generation: 1, life: s.life });
@@ -169,11 +169,18 @@ test("r0-F2: the running run's request is sent every thirty seconds until its en
   // busy, or the timer held behind a `next`), and the run is still running, so it is sent again.
   const { o: p } = started('an answer');
   deepStrictEqual([270_000, 299_999, RUN_MS, RUN_MS + RESEND_MS - 1, RUN_MS + RESEND_MS].map((t) => p.sendsDue(t).length), [1, 0, 1, 0, 1]);
-  // The clock stepped back past the last sending: the thirty seconds count from where it now reads.
-  deepStrictEqual([200_000, 100_000, 129_999, 130_000].map((t) => p.sendsDue(t).length), [0, 0, 0, 1]);
   // The deadline's failure committed: nothing more is sent for that run.
-  commitEnd(o.onDeadline(KEY, RUN_MS)!);
+  commitEnd(o.onDeadline(o.timers()[0]!, RUN_MS)!);
   deepStrictEqual(o.sendsDue(RUN_MS + 10 * RESEND_MS), []);
+});
+
+test('r1-F2: a resend is due thirty seconds after the last actual sending; an early call or a clock stepped back changes nothing', () => {
+  // Sol's control: sent at 270 s, so due again at 300 s; the clock stepped back to 200 s and polled on the way.
+  const { o } = started('an answer');
+  deepStrictEqual([270_000, 200_000, 229_999, 230_000, 299_999, 300_000].map((t) => o.sendsDue(t).length), [1, 0, 0, 0, 0, 1]);
+  // The same schedule without the polls during the step: the same sendings.
+  const { o: p } = started('an answer');
+  deepStrictEqual([270_000, 299_999, 300_000].map((t) => p.sendsDue(t).length), [1, 0, 1]);
 });
 
 test("r0-F2: an accepted submission's durable end stops the sending", () => {
@@ -185,42 +192,72 @@ test("r0-F2: an accepted submission's durable end stops the sending", () => {
 });
 
 /**
- * r0-F1: a death delivered at `arrived` and the run's deadline, taken in the writer's order (order.ts's `takeNext`)
- * by a writer first free at `free`, each decided as the item taken says. Returns each item's failure, in order.
+ * A death delivered at `arrived`, and run 1's deadline at RUN_MS, taken in the writer's order (order.ts's
+ * `takeNext`) at each instant of `free` that the writer is free (the operational clock then; it may step back).
+ * Each item is decided as taken; a failure is committed and the next run started at that instant, its timer
+ * joining the order, as the engine does. Returns each item taken with its effect, and the run running at the end.
  */
-function deathAndDeadline(arrived: number, free: number, report?: LedgerRun): string[] {
+function deathAndDeadline(arrived: number, free: readonly number[], report?: LedgerRun): { taken: string[]; running?: LedgerRun } {
   const { o, commitEnd } = started('the pass', 2);
   const run = o.running(KEY)!;
   const items: Item[] = [...o.timers(), deliver({ kind: 'exited', run: report ?? run }, arrived, 1)];
   const taken: string[] = [];
-  for (let item = takeNext(items, free); item !== undefined; item = takeNext(items, free)) {
-    items.splice(items.indexOf(item), 1);
-    const f = item.kind === 'timer' ? o.onDeadline(KEY, item.at) : o.onReport(item as ReportDelivery);
-    taken.push(`${item.kind}: ${f === undefined ? 'nothing' : (f.records[0] as { failure: string }).failure}`);
-    if (f !== undefined) commitEnd(f);
+  let commit = 10;
+  for (const now of free) {
+    for (let item = takeNext(items, now); item !== undefined; item = takeNext(items, now)) {
+      items.splice(items.indexOf(item), 1);
+      const f = item.kind === 'timer' ? o.onDeadline(item as RunTimer, now) : o.onReport(item as ReportDelivery);
+      const what = item.kind === 'timer' ? `timer run ${(item as RunTimer).run.n}` : 'delivery';
+      taken.push(`${what}: ${f === undefined ? 'nothing' : (f.records[0] as { failure: string }).failure}`);
+      if (f === undefined) continue;
+      commitEnd(f);
+      const next = o.start(KEY, 1, 2, now);
+      if (next !== undefined) {
+        commit += 1;
+        o.observe({ commit, entries: [], records: [{ text: JSON.stringify({ ...next, position: { commit, at: 5, n: 0 } }) }] });
+        items.push(...o.timers());
+      }
+    }
   }
-  return taken;
+  const running = o.running(KEY);
+  return { taken, ...(running === undefined ? {} : { running }) };
 }
 
+const runTwo = { key: KEY, n: 2, generation: 1, life: 2 };
+
 test('r0-F1: a death that became eligible before the deadline is the death, however late the writer takes it', () => {
-  deepStrictEqual(deathAndDeadline(299_000, 302_000), ['delivery: preparer died', 'timer: nothing']);
-  deepStrictEqual(deathAndDeadline(299_000, 299_500), ['delivery: preparer died']);
+  deepStrictEqual(deathAndDeadline(299_000, [302_000]), { taken: ['delivery: preparer died', 'timer run 1: nothing'], running: runTwo });
+  deepStrictEqual(deathAndDeadline(299_000, [299_500]).taken, ['delivery: preparer died']);
 });
 
 test('r0-F1: a death at the deadline or after it comes after the timer, which times the run out; the death writes nothing', () => {
-  deepStrictEqual(deathAndDeadline(RUN_MS, 302_000), ['timer: timed out', 'delivery: nothing']);
-  deepStrictEqual(deathAndDeadline(301_000, 302_000), ['timer: timed out', 'delivery: nothing']);
+  deepStrictEqual(deathAndDeadline(RUN_MS, [302_000]), { taken: ['timer run 1: timed out', 'delivery: nothing'], running: runTwo });
+  deepStrictEqual(deathAndDeadline(301_000, [302_000]), { taken: ['timer run 1: timed out', 'delivery: nothing'], running: runTwo });
+});
+
+test('r1-F1: the clock stepped back before the writer is free: the timer is not due, the death is selected and is the death', () => {
+  // Sol's control: deadline 300 s; the death arrives at 301 s (and at 300 s) while the writer is busy; the clock
+  // steps back to 299 s before it is free. Then, back past the deadline, run 1's stale timer touches nothing:
+  // one failure, and run 2, started at 299 s, runs on.
+  for (const arrived of [301_000, RUN_MS]) {
+    deepStrictEqual(deathAndDeadline(arrived, [299_000, 302_000]), { taken: ['delivery: preparer died', 'timer run 1: nothing'], running: runTwo });
+  }
+});
+
+test('r1-F1: a timer taken when not due, after a step back, times nothing out', () => {
+  const { o } = started('the pass', 2);
+  equal(o.onDeadline(o.timers()[0]!, RUN_MS - 1), undefined);
+  equal(o.running(KEY)?.n, 1);
 });
 
 test("r0-F1: an exit of an earlier life, or of another number, confirms nothing in the writer's order", () => {
-  deepStrictEqual(deathAndDeadline(299_000, 302_000, { key: KEY, n: 1, generation: 1, life: 1 }), ['delivery: nothing', 'timer: timed out']);
-  deepStrictEqual(deathAndDeadline(299_000, 302_000, { key: KEY, n: 2, generation: 1, life: 2 }), ['delivery: nothing', 'timer: timed out']);
+  deepStrictEqual(deathAndDeadline(299_000, [302_000], { key: KEY, n: 1, generation: 1, life: 1 }).taken, ['delivery: nothing', 'timer run 1: timed out']);
+  deepStrictEqual(deathAndDeadline(299_000, [302_000], runTwo).taken, ['delivery: nothing', 'timer run 1: timed out']);
 });
 
-test("a lost connection confirms nothing; a report taken out of order at or past the deadline gets the deadline's failure", () => {
+test('a lost connection confirms nothing; a confirmed exit of the running run is its death', () => {
   const { o } = started('the pass', 2);
   const run = o.running(KEY)!;
   equal(o.onReport(deliver({ kind: 'lost', run }, 10, 1)), undefined);
   equal((o.onReport(deliver({ kind: 'exited', run }, 10, 1))?.records[0] as { failure?: string }).failure, 'preparer died');
-  equal((o.onReport(deliver({ kind: 'exited', run }, RUN_MS, 1))?.records[0] as { failure?: string }).failure, 'timed out');
 });

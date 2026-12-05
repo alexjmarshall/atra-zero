@@ -79,7 +79,7 @@ class Engine {
   async deadline(key: string): Promise<Failure> {
     const due = this.occasions.timers().find((t) => t.occasion === key)!;
     this.clock.set(due.at);
-    const f = this.occasions.onDeadline(key, this.clock.now())!;
+    const f = this.occasions.onDeadline(due, this.clock.now())!;
     await this.fail(f);
     return f;
   }

@@ -64,9 +64,10 @@ export type Admitted =
   /** Its run is running: the writer's checks decide. */
   | { readonly as: 'live'; readonly run: Run };
 
-/** A run's deadline, as the writer's order takes it. */
+/** A run's deadline, as the writer's order takes it: bound to its own run, so it can time out no other. */
 export interface RunTimer extends Timer {
   readonly occasion: string;
+  readonly run: Run;
 }
 
 /** A supervisor's report as the writer's order takes it: a delivery, eligible from the instant it was handed over. */
@@ -87,8 +88,8 @@ export function occasionKey(key: { readonly [field: string]: import('./canonical
 
 export class Occasions {
   readonly #kept = new Map<string, Kept>();
-  /** When each running run's request was last sent, by occasion: the transport's, never durable. */
-  readonly #sent = new Map<string, number>();
+  /** When each running run's request is next due to be sent again, by occasion: the transport's, never durable. */
+  readonly #resendAt = new Map<string, number>();
   /** Submissions admitted whose receipt is not yet read. */
   readonly #pending = new Map<string, { run: Run; ordinal: number }>();
 
@@ -114,7 +115,7 @@ export class Occasions {
           if (kept.running !== undefined) throw new RangeError(`${r.run.key}: a run started while another runs`);
           kept.running = { run: r.run, deadline: Date.parse(r.deadline), position: { commit: r.position.commit, n: r.position.n }, refused: new Set() };
           kept.runs.push({ run: r.run });
-          this.#sent.delete(r.run.key);
+          this.#resendAt.delete(r.run.key);
           break;
         }
         case 'run ended': {
@@ -123,7 +124,7 @@ export class Occasions {
           kept.running = undefined;
           kept.runs[kept.runs.length - 1]!.ended = r.outcome;
           if (r.outcome === 'failed') kept.failures += 1;
-          this.#sent.delete(r.run.key);
+          this.#resendAt.delete(r.run.key);
           break;
         }
         case 'occasion closed': {
@@ -184,13 +185,17 @@ export class Occasions {
   /** The running runs' deadlines, for the writer's order. */
   timers(): RunTimer[] {
     return [...this.#kept.entries()].flatMap(([occasion, k]) =>
-      k.running === undefined ? [] : [{ kind: 'timer' as const, at: k.running.deadline, position: k.running.position, occasion }]);
+      k.running === undefined ? [] : [{ kind: 'timer' as const, at: k.running.deadline, position: k.running.position, occasion, run: k.running.run }]);
   }
 
-  /** What the run's deadline commits, once due at `now`: its failure, *timed out*. Nothing if it has ended. */
-  onDeadline(key: string, now: number): Failure | undefined {
-    const r = this.#kept.get(key)?.running;
-    return r === undefined || r.deadline > now ? undefined : this.#fail(key, 'timed out');
+  /**
+   * What a run's deadline timer commits when the writer's order takes it, due at `now`: its run's failure, *timed
+   * out*. A run fails *timed out* only here. Nothing if that run has ended, even if another run of the occasion
+   * now runs, and nothing if the timer is not due (the clock stepped back since it was: section 8).
+   */
+  onDeadline(timer: RunTimer, now: number): Failure | undefined {
+    const r = this.#kept.get(timer.occasion)?.running;
+    return r === undefined || !sameRun(r.run, timer.run) || r.deadline > now ? undefined : this.#fail(timer.occasion, 'timed out');
   }
 
   /**
@@ -198,17 +203,18 @@ export class Occasions {
    * and life, fails it *preparer died*. A lost connection, or an exit of another run or an earlier life,
    * confirms nothing, and so does one for a run already ended (ruling #22: it writes nothing).
    *
-   * It is decided as the writer's order took it (`delivery`, made by `deliver`), by the instant it became
-   * eligible, never by when the writer was free to take it (section 8 orders by eligibility). One that became
-   * eligible before the run's deadline is the death, however late it is taken. One that became eligible at or
-   * after the deadline comes after the deadline's timer (at one instant, timers first: ruling #22), which the
-   * order takes first and which ends the run; taken first anyway, it gets the deadline's failure, never the death.
+   * It is decided as the writer's order took it (`delivery`, made by `deliver`), and never judges the run's
+   * deadline itself: a timeout is only the deadline's timer, taken when the order selects it (`onDeadline`). The
+   * order decides which comes first, by when each became eligible: a deadline due no later than the report's
+   * arrival is taken first (at one instant, timers first: ruling #22), ends the run, and leaves the report
+   * nothing to do; a report selected while the timer is not due (not yet, or no longer, the clock having
+   * stepped back) is the death.
    */
   onReport(delivery: ReportDelivery): Failure | undefined {
-    const { report, at } = delivery;
+    const { report } = delivery;
     const r = this.#kept.get(report.run.key)?.running;
     if (r === undefined || !confirmsExit(report, r.run)) return undefined;
-    return this.#fail(report.run.key, r.deadline <= at ? 'timed out' : 'preparer died');
+    return this.#fail(report.run.key, 'preparer died');
   }
 
   /** How a submission for `run` with `ordinal` is to be taken (section 7, *A submission*). */
@@ -266,16 +272,16 @@ export class Occasions {
    * The running runs whose request is due to be sent, first or again, at `now`; marks them sent. A run's
    * request is sent every thirty seconds until its end is durable (an accepted submission ends it too): a
    * deadline due but not yet committed ends nothing, so the sending goes on (section 7; Part 6, section 2).
-   * Only a run whose start is durable is here, so nothing is sent before its record. If the operational
-   * clock has stepped back past the last sending, the thirty seconds count from where it now reads.
+   * Only a run whose start is durable is here, so nothing is sent before its record. Each resend is a deadline,
+   * thirty seconds after the last actual sending: a call before it, an early wake or a clock stepped back,
+   * finds nothing due and changes nothing (Part 11, section 7).
    */
   sendsDue(now: number): Run[] {
     const due: Run[] = [];
     for (const [key, k] of this.#kept) {
       if (k.running === undefined) continue;
-      let last = this.#sent.get(key);
-      if (last !== undefined && now < last) { last = now; this.#sent.set(key, now); }
-      if (last === undefined || now - last >= RESEND_MS) { due.push(k.running.run); this.#sent.set(key, now); }
+      const next = this.#resendAt.get(key);
+      if (next === undefined || now >= next) { due.push(k.running.run); this.#resendAt.set(key, now + RESEND_MS); }
     }
     return due;
   }
