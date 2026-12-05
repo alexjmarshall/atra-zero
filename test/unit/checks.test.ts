@@ -127,18 +127,71 @@ const whisper = (seq: number, voice: string, voices?: number) => entry(seq, {
 });
 
 test('a whisper of gift or imagination cites an earlier return, or for imagination his memory entry', () => {
-  const ret = entry(2, { kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, payload: { verb: 'next', part: 'gift', fields: {} } });
-  const memory = (close: string) => entry(3, { kind: 'world', writer: 'engine', class: { close }, audience: { present: [{ who: 'lienhart' }] }, payload: { what: 'memory', fields: {} } });
+  const ret = entry(2, { kind: 'return', writer: 'engine', class: { close: 'alex' }, audience: { present: [{ who: 'lienhart' }] }, payload: { verb: 'next', part: 'gift', fields: { who: 'lienhart', occasion: 'a sacred time', gift: 'compunction' } } });
+  const memory = (close: string) => entry(3, { kind: 'world', writer: 'engine', class: { close }, audience: { present: [{ who: close === 'alex' ? 'lienhart' : 'dorle' }] }, payload: { what: 'memory', fields: {} } });
   deepStrictEqual(checksOf([whisper(5, 'gift', 2)], ctx(book([ret]))), []);
-  deepStrictEqual(checksOf([whisper(5, 'imagination', 2)], ctx(book([ret]))), []);
   deepStrictEqual(checksOf([whisper(5, 'gift')], ctx(book([ret]))), ['whisper-voices']);
   deepStrictEqual(checksOf([whisper(5, 'gift', 7)], ctx(book([ret]))), ['whisper-voices']);
   deepStrictEqual(checksOf([whisper(5, 'gift', 4)], ctx(book([ret, said(4)]))), ['whisper-voices']);
   deepStrictEqual(checksOf([whisper(5, 'sense')], ctx(book([ret]))), []);
-  // Memory: imagination only, and only his.
+  // Memory: imagination only, and only his. No return carries an imagination slot.
   ok(batchProblems([whisper(5, 'imagination', 3)], ctx(book([memory('alex')]))).every((p) => p.check !== 'whisper-voices'));
   deepStrictEqual(checksOf([whisper(5, 'imagination', 3)], ctx(book([memory('bea')]))).filter((c) => c === 'whisper-voices'), ['whisper-voices']);
   deepStrictEqual(checksOf([whisper(5, 'gift', 3)], ctx(book([memory('alex')]))).filter((c) => c === 'whisper-voices'), ['whisper-voices']);
+  deepStrictEqual(checksOf([whisper(5, 'imagination', 2)], ctx(book([ret]))), ['whisper-voices']);
+});
+
+test('a gift whisper\'s return carries a filled gift slot for that player (section 5; Part 2, section 3)', () => {
+  const close = (player: string, character: string) => ({ class: { close: player }, audience: { present: [{ who: character }] } });
+  const part = (verb: string, partName: string, fields: Record<string, unknown>, vis = close('alex', 'lienhart')) =>
+    entry(2, { kind: 'return', writer: 'engine', ...vis, payload: { verb, part: partName, fields } as never });
+  const heart = { outcome: 'weighed', line: 'nothing', unbidden: 'nothing' };
+  const gift = (e: BookEntry) => checksOf([whisper(5, 'gift', 2)], ctx(book([e])));
+  // Each carrier, filled, stands.
+  deepStrictEqual(gift(part('heart', 'result', { ...heart, gift: 'the hesitation' })), []);
+  deepStrictEqual(gift(part('ask', 'devotion', { result: 'dryness', gift: 'compunction' })), []);
+  deepStrictEqual(gift(part('ask', 'confession', { stage: 'the result', gift: 'compunction' })), []);
+  deepStrictEqual(gift(part('next', 'gift', { who: 'lienhart', occasion: 'a death he witnessed', gift: 'compunction' })), []);
+  // Nothing, or an empty slot, is no gift.
+  deepStrictEqual(gift(part('heart', 'result', { ...heart, gift: 'nothing' })), ['whisper-voices']);
+  deepStrictEqual(gift(part('ask', 'devotion', { result: 'dryness', gift: '' })), ['whisper-voices']);
+  deepStrictEqual(gift(part('ask', 'devotion', { result: 'dryness' })), ['whisper-voices']);
+  // Another player's slot, or another character's next:gift, is not his.
+  deepStrictEqual(gift(part('heart', 'result', { ...heart, gift: 'the hesitation' }, close('bea', 'dorle'))), ['whisper-voices']);
+  deepStrictEqual(gift(part('next', 'gift', { who: 'dorle', occasion: 'a death he witnessed', gift: 'compunction' })), ['whisper-voices']);
+  // A part with no slot, or a sealed copy of one, carries none.
+  deepStrictEqual(gift(part('ask', 'price', { gift: 'compunction' })), ['whisper-voices']);
+  deepStrictEqual(gift(part('heart', 'result', { ...heart, gift: 'the hesitation' }, { class: 'sealed', audience: { none: true } } as never)), ['whisper-voices']);
+  deepStrictEqual(gift(entry(2, { kind: 'world', writer: 'engine', class: { close: 'alex' }, audience: { present: [{ who: 'lienhart' }] }, payload: { what: 'cue', fields: { gift: 'compunction' } } as never })).filter((c) => c === 'whisper-voices'), ['whisper-voices']);
+});
+
+test('a close world row\'s audience is its player\'s character alone (M1.9 r2, N1)', () => {
+  const world = (what: string, cls: unknown, audience: unknown) => entry(5, { kind: 'world', writer: 'engine', class: cls as never, audience: audience as never, payload: { what, fields: {} } });
+  const dispatch = (e: BookEntry) => checksOf([e]).filter((c) => c === 'world-dispatch').length;
+  // Schema errors on the empty fields are the same in each; only the audience differs.
+  for (const what of ['memory', 'cue', 'fight-stop', 'roll', 'fight-raised']) {
+    const base = dispatch(world(what, { close: 'alex' }, { present: [{ who: 'lienhart' }] }));
+    strictEqual(dispatch(world(what, { close: 'alex' }, { present: [{ who: 'dorle' }] })), base + 1, what);
+    strictEqual(dispatch(world(what, { close: 'alex' }, { present: [{ who: 'lienhart' }, { who: 'dorle' }] })), base + 1, what);
+    strictEqual(dispatch(world(what, { close: 'carl' }, { present: [{ who: 'lienhart' }] })), base + 1, `${what}: a player with no character`);
+  }
+  // Sealed roll and fight-raised leave the man's audience to the step.
+  const sealed = dispatch(world('roll', 'sealed', { present: [{ who: 'veit' }] }));
+  strictEqual(sealed, dispatch(world('roll', 'sealed', { present: [{ who: 'lienhart' }] })));
+});
+
+test('a person record a return registers is held to the history and sheet checks', () => {
+  const registered = (record: Record<string, unknown>) => entry(4, {
+    kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true },
+    payload: { verb: 'ask', part: 'registered', fields: { handle: 'veit', names: ['Veit'], sex: 'man', estate: 'burgher', home: 'steltz', household: 'veits-house', ...record } } as never,
+  });
+  deepStrictEqual(checksOf([registered({ history: [{ day: '1495-09-15', line: 'He came.' }] })]), []);
+  deepStrictEqual(checksOf([registered({ history: [{ day: '1495-09-16', line: 'He came.' }] })]), ['history-date']);
+  const sheet = (who: string) => ({ person: who, faculties: { Intellect: 7, Command: 7, Ardour: 7, Sense: 7, Desire: 7, Wit: 7, Vigour: 7 }, arts: [] });
+  deepStrictEqual(checksOf([registered({ player: 'carl', sheet: sheet('veit') })]), []);
+  deepStrictEqual(checksOf([registered({ player: 'carl', sheet: sheet('lienhart') })]), ['sheet-person']);
+  // A registered place is not a person, and is not held to them.
+  deepStrictEqual(checksOf([entry(4, { kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, payload: { verb: 'ask', part: 'registered', fields: { history: [{ day: '1500-01-01', line: 'x' }] } } as never })]), []);
 });
 
 const person = (history: readonly { day: string; line: string }[], extra: Record<string, unknown> = {}) => entry(1, {
