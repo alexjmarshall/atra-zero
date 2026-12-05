@@ -10,7 +10,7 @@ import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import { requestDigest, submissionToken, type OccasionKind, type RecordDraft, type Run } from '../../src/core/ledger.ts';
-import { Occasions, RUN_MS, type Failure } from '../../src/core/occasions.ts';
+import { deliver, Occasions, RUN_MS, type Failure } from '../../src/core/occasions.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { FakeSupervisor } from '../../src/core/testing/fake-supervisor.ts';
@@ -128,7 +128,9 @@ test("M1.15: the supervisor's confirmed exit of the running run fails it; a lost
   const e = new Engine();
   const supervisor = new FakeSupervisor();
   const failures: Failure[] = [];
-  supervisor.onReport((report) => { const f = e.occasions.onReport(report, e.clock.now()); if (f !== undefined) failures.push(f); });
+  let arrivals = 0;
+  // Each report is handed over as a delivery at the instant it arrives, and decided as the writer's order takes it.
+  supervisor.onReport((report) => { const f = e.occasions.onReport(deliver(report, e.clock.now(), ++arrivals)); if (f !== undefined) failures.push(f); });
   await e.open([[KEY, 'the pass', 0]]);
   const first = (await e.start(KEY))!;
   await e.open([[KEY, 'the pass', 0]]);

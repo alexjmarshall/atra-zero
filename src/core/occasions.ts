@@ -14,7 +14,7 @@
 // makes an occasion owed (section 9's table), which the caller names to `owe`.
 import { canonicalJson } from './canonical.ts';
 import type { Notice, OccasionKind, Position, RecordDraft, Run } from './ledger.ts';
-import type { Timer } from './order.ts';
+import type { Delivery, Timer } from './order.ts';
 import { confirmsExit, type SupervisorReport } from './ports/supervisor.ts';
 import type { DurableCommit } from './waits.ts';
 
@@ -67,6 +67,17 @@ export type Admitted =
 /** A run's deadline, as the writer's order takes it. */
 export interface RunTimer extends Timer {
   readonly occasion: string;
+}
+
+/** A supervisor's report as the writer's order takes it: a delivery, eligible from the instant it was handed over. */
+export interface ReportDelivery extends Delivery {
+  readonly occasion: string;
+  readonly report: SupervisorReport;
+}
+
+/** The delivery a supervisor's report becomes, handed over at operational time `at`, the `arrival`th handed over. */
+export function deliver(report: SupervisorReport, at: number, arrival: number): ReportDelivery {
+  return { kind: 'delivery', at, arrival, occasion: report.run.key, report };
 }
 
 /** An occasion's key: the canonical JSON of Part 6, section 2's key, the same on the wire and in the ledger. */
@@ -185,14 +196,19 @@ export class Occasions {
   /**
    * What a supervisor's report commits (pin 10): a confirmed exit of the running run, of this generation
    * and life, fails it *preparer died*. A lost connection, or an exit of another run or an earlier life,
-   * confirms nothing. A run whose deadline is due at `now` has timed out first (ruling #22): the caller
-   * takes due timers before deliveries, so this sees the run already ended.
+   * confirms nothing, and so does one for a run already ended (ruling #22: it writes nothing).
+   *
+   * It is decided as the writer's order took it (`delivery`, made by `deliver`), by the instant it became
+   * eligible, never by when the writer was free to take it (section 8 orders by eligibility). One that became
+   * eligible before the run's deadline is the death, however late it is taken. One that became eligible at or
+   * after the deadline comes after the deadline's timer (at one instant, timers first: ruling #22), which the
+   * order takes first and which ends the run; taken first anyway, it gets the deadline's failure, never the death.
    */
-  onReport(report: SupervisorReport, now: number): Failure | undefined {
+  onReport(delivery: ReportDelivery): Failure | undefined {
+    const { report, at } = delivery;
     const r = this.#kept.get(report.run.key)?.running;
     if (r === undefined || !confirmsExit(report, r.run)) return undefined;
-    if (r.deadline <= now) return this.#fail(report.run.key, 'timed out');
-    return this.#fail(report.run.key, 'preparer died');
+    return this.#fail(report.run.key, r.deadline <= at ? 'timed out' : 'preparer died');
   }
 
   /** How a submission for `run` with `ordinal` is to be taken (section 7, *A submission*). */
@@ -246,12 +262,19 @@ export class Occasions {
     return { kind: 'notice raised', notice };
   }
 
-  /** The running runs whose request is due to be sent, first or again, at `now`; marks them sent. */
+  /**
+   * The running runs whose request is due to be sent, first or again, at `now`; marks them sent. A run's
+   * request is sent every thirty seconds until its end is durable (an accepted submission ends it too): a
+   * deadline due but not yet committed ends nothing, so the sending goes on (section 7; Part 6, section 2).
+   * Only a run whose start is durable is here, so nothing is sent before its record. If the operational
+   * clock has stepped back past the last sending, the thirty seconds count from where it now reads.
+   */
   sendsDue(now: number): Run[] {
     const due: Run[] = [];
     for (const [key, k] of this.#kept) {
-      if (k.running === undefined || k.running.deadline <= now) continue;
-      const last = this.#sent.get(key);
+      if (k.running === undefined) continue;
+      let last = this.#sent.get(key);
+      if (last !== undefined && now < last) { last = now; this.#sent.set(key, now); }
       if (last === undefined || now - last >= RESEND_MS) { due.push(k.running.run); this.#sent.set(key, now); }
     }
     return due;

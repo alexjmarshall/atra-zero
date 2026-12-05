@@ -10,7 +10,8 @@
 import { deepStrictEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OccasionKind, RecordDraft, Run as LedgerRun } from '../../src/core/ledger.ts';
-import { Occasions, RESEND_MS, RUN_MS, type Failure } from '../../src/core/occasions.ts';
+import { takeNext, type Item } from '../../src/core/order.ts';
+import { deliver, Occasions, RESEND_MS, RUN_MS, type Failure, type ReportDelivery } from '../../src/core/occasions.ts';
 import type { DurableCommit } from '../../src/core/waits.ts';
 import { cases, type Kind, type Outcome, type Run, type Step } from '../oracles/occasions-vectors.ts';
 
@@ -79,8 +80,8 @@ function play(steps: readonly Step[]): Outcome {
       case 'die-at-commit': dieAt = s.after ?? 0; break;
       case 'kill': up = false; break;
       case 'lost': ok(occasions.sendsDue(s.at * S + RESEND_MS).length <= 1); break;
-      case 'died': failed(occasions.onReport({ kind: 'exited', run: runOf(s) }, s.at * S), s.at); break;
-      case 'disconnect': failed(occasions.onReport({ kind: 'lost', run: occasions.running(KEY) ?? runOf({ run: 1, life }) }, s.at * S), s.at); break;
+      case 'died': failed(occasions.onReport(deliver({ kind: 'exited', run: runOf(s) }, s.at * S, 1)), s.at); break;
+      case 'disconnect': failed(occasions.onReport(deliver({ kind: 'lost', run: occasions.running(KEY) ?? runOf({ run: 1, life }) }, s.at * S, 1)), s.at); break;
       case 'submit': {
         const token = `r${s.run}.l${s.life}.s${s.ordinal}`;
         if (replies[token] !== undefined) break;
@@ -148,26 +149,78 @@ test('M1.15: a finding with two failures is exhausted, and starts nothing withou
   deepStrictEqual(out.notices, [{ kind: 'preparer-exhausted', n: 2 }]);
 });
 
-test("M1.15: the running run's request is sent again every thirty seconds, and never after its deadline", () => {
+/** An occasion with run 1 of `life` durably started at operational time 0 (its deadline RUN_MS). */
+function started(kind: OccasionKind, life = 1): { o: Occasions; commitEnd: (f: { records: readonly RecordDraft[] }) => void } {
   const o = new Occasions();
-  o.owe(KEY, 'an answer', 5);
-  const draft = o.start(KEY, 1, 1, 0)!;
-  o.observe({ commit: 1, entries: [], records: [{ text: JSON.stringify({ ...draft, position: { commit: 1, at: 5, n: 0 } }) }] });
-  equal(o.sendsDue(0).length, 1);
-  equal(o.sendsDue(RESEND_MS - 1).length, 0);
-  equal(o.sendsDue(RESEND_MS).length, 1);
-  equal(o.sendsDue(RUN_MS).length, 0);
+  o.owe(KEY, kind, 5);
+  let n = 1;
+  const record = (drafts: readonly RecordDraft[]): void => {
+    n += 1;
+    o.observe({ commit: n, entries: [], records: drafts.map((d, i) => ({ text: JSON.stringify({ ...d, position: { commit: n, at: 5, n: i } }) })) });
+  };
+  record([o.start(KEY, 1, life, 0)!]);
+  return { o, commitEnd: (f) => record(f.records) };
+}
+
+test("r0-F2: the running run's request is sent every thirty seconds until its end is durable, past a deadline not yet committed", () => {
+  const { o, commitEnd } = started('an answer');
+  deepStrictEqual([0, RESEND_MS - 1, RESEND_MS].map((t) => o.sendsDue(t).length), [1, 0, 1]);
+  // Sol's control: sent at 270 s; at 299.999 s nothing; at 300 s the deadline is due but uncommitted (the writer
+  // busy, or the timer held behind a `next`), and the run is still running, so it is sent again.
+  const { o: p } = started('an answer');
+  deepStrictEqual([270_000, 299_999, RUN_MS, RUN_MS + RESEND_MS - 1, RUN_MS + RESEND_MS].map((t) => p.sendsDue(t).length), [1, 0, 1, 0, 1]);
+  // The clock stepped back past the last sending: the thirty seconds count from where it now reads.
+  deepStrictEqual([200_000, 100_000, 129_999, 130_000].map((t) => p.sendsDue(t).length), [0, 0, 0, 1]);
+  // The deadline's failure committed: nothing more is sent for that run.
+  commitEnd(o.onDeadline(KEY, RUN_MS)!);
+  deepStrictEqual(o.sendsDue(RUN_MS + 10 * RESEND_MS), []);
 });
 
-test('M1.15: a lost connection, an exit of another life and one of another number confirm nothing', () => {
-  const o = new Occasions();
-  o.owe(KEY, 'the pass', 5);
-  const draft = o.start(KEY, 1, 2, 0)!;
-  o.observe({ commit: 1, entries: [], records: [{ text: JSON.stringify({ ...draft, position: { commit: 1, at: 5, n: 0 } }) }] });
-  const run = { key: KEY, n: 1, generation: 1, life: 2 };
-  equal(o.onReport({ kind: 'lost', run }, 10), undefined);
-  equal(o.onReport({ kind: 'exited', run: { ...run, life: 1 } }, 10), undefined);
-  equal(o.onReport({ kind: 'exited', run: { ...run, n: 2 } }, 10), undefined);
-  equal(o.onReport({ kind: 'exited', run }, 10)?.records[0]?.kind, 'run ended');
-  equal((o.onReport({ kind: 'exited', run }, RUN_MS)?.records[0] as { failure?: string }).failure, 'timed out', 'at its deadline, the deadline is first (ruling #22)');
+test("r0-F2: an accepted submission's durable end stops the sending", () => {
+  const { o, commitEnd } = started('an answer');
+  const run = o.running(KEY)!;
+  equal(o.sendsDue(0).length, 1);
+  commitEnd({ records: o.onAccepted(run, 1) });
+  deepStrictEqual(o.sendsDue(RESEND_MS), []);
+});
+
+/**
+ * r0-F1: a death delivered at `arrived` and the run's deadline, taken in the writer's order (order.ts's `takeNext`)
+ * by a writer first free at `free`, each decided as the item taken says. Returns each item's failure, in order.
+ */
+function deathAndDeadline(arrived: number, free: number, report?: LedgerRun): string[] {
+  const { o, commitEnd } = started('the pass', 2);
+  const run = o.running(KEY)!;
+  const items: Item[] = [...o.timers(), deliver({ kind: 'exited', run: report ?? run }, arrived, 1)];
+  const taken: string[] = [];
+  for (let item = takeNext(items, free); item !== undefined; item = takeNext(items, free)) {
+    items.splice(items.indexOf(item), 1);
+    const f = item.kind === 'timer' ? o.onDeadline(KEY, item.at) : o.onReport(item as ReportDelivery);
+    taken.push(`${item.kind}: ${f === undefined ? 'nothing' : (f.records[0] as { failure: string }).failure}`);
+    if (f !== undefined) commitEnd(f);
+  }
+  return taken;
+}
+
+test('r0-F1: a death that became eligible before the deadline is the death, however late the writer takes it', () => {
+  deepStrictEqual(deathAndDeadline(299_000, 302_000), ['delivery: preparer died', 'timer: nothing']);
+  deepStrictEqual(deathAndDeadline(299_000, 299_500), ['delivery: preparer died']);
+});
+
+test('r0-F1: a death at the deadline or after it comes after the timer, which times the run out; the death writes nothing', () => {
+  deepStrictEqual(deathAndDeadline(RUN_MS, 302_000), ['timer: timed out', 'delivery: nothing']);
+  deepStrictEqual(deathAndDeadline(301_000, 302_000), ['timer: timed out', 'delivery: nothing']);
+});
+
+test("r0-F1: an exit of an earlier life, or of another number, confirms nothing in the writer's order", () => {
+  deepStrictEqual(deathAndDeadline(299_000, 302_000, { key: KEY, n: 1, generation: 1, life: 1 }), ['delivery: nothing', 'timer: timed out']);
+  deepStrictEqual(deathAndDeadline(299_000, 302_000, { key: KEY, n: 2, generation: 1, life: 2 }), ['delivery: nothing', 'timer: timed out']);
+});
+
+test("a lost connection confirms nothing; a report taken out of order at or past the deadline gets the deadline's failure", () => {
+  const { o } = started('the pass', 2);
+  const run = o.running(KEY)!;
+  equal(o.onReport(deliver({ kind: 'lost', run }, 10, 1)), undefined);
+  equal((o.onReport(deliver({ kind: 'exited', run }, 10, 1))?.records[0] as { failure?: string }).failure, 'preparer died');
+  equal((o.onReport(deliver({ kind: 'exited', run }, RUN_MS, 1))?.records[0] as { failure?: string }).failure, 'timed out');
 });
