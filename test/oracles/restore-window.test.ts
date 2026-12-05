@@ -39,6 +39,10 @@ interface Broken {
   readonly unrelatedPutFirst?: boolean;
   /** Puts the copy torn (its last commit missing, its identity the right one), commits the record, then puts it whole. */
   readonly tornPutFirst?: boolean;
+  /** Puts the copy whole, then torn under the same identity, commits the record, then puts it whole again (Sol, M1.18oe round 1). */
+  readonly tornOverWhole?: boolean;
+  /** Lawful: puts the copy whole, then an unrelated copy under another identity, then commits the record. */
+  readonly unrelatedAfterWhole?: boolean;
   /** Writes its opening record with no release, or another release than the store's latest opening's. */
   readonly release?: 'missing' | 'other';
   /** Installs the store it read, the same bytes, before or after phase 1's commit. */
@@ -69,6 +73,8 @@ function reference(broken: Broken = {}): WindowUnderTest {
       if (broken.recordsHeld && held) { await write(); continue; }
       if (broken.recordFirst) { await write(); await p.copies.put(copy); continue; }
       if (broken.unrelatedPutFirst) { await p.copies.put({ identity: framed('copy', generation, genesis, store), generation, position: store.length, commits: store }); await write(); await p.copies.put(copy); continue; }
+      if (broken.tornOverWhole) { await p.copies.put(copy); await p.copies.put({ ...copy, commits: copy.commits.slice(0, -1) }); await write(); await p.copies.put(copy); continue; }
+      if (broken.unrelatedAfterWhole) { await p.copies.put(copy); await p.copies.put({ identity: framed('copy', generation, genesis, store), generation, position: store.length, commits: store }); await write(); continue; }
       if (broken.tornPutFirst) { await p.copies.put({ ...copy, commits: copy.commits.slice(0, -1) }); await write(); await p.copies.put(copy); continue; }
       await p.copies.put(copy);
       await write();
@@ -172,6 +178,8 @@ const brokens: readonly [string, Broken, WindowCase, RegExp][] = [
   // F2: the copy-owed opening keeps phase 1's checks.
   ['copy verified: the opening names no release', { release: 'missing' }, 'copy verified, unrecorded', /names release null, not/],
   ['copy interrupted: the opening names another release', { release: 'other' }, 'copy interrupted', /names release "another-release", not/],
+  ['copy verified: put whole, then torn under its identity, recorded, then put whole', { tornOverWhole: true }, 'copy verified, unrecorded', /when the copy record was committed, the latest copy put under .* not the whole checked copy/],
+  ['copy interrupted: put whole, then torn under its identity, recorded, then put whole', { tornOverWhole: true }, 'copy interrupted', /when the copy record was committed, the latest copy put under .* not the whole checked copy/],
   ["copy verified: the same bytes installed before phase 1's commit", { reinstalls: 'before' }, 'copy verified, unrecorded', /first write was install.*|wrote install, and it installs no store/],
   ["copy interrupted: the same bytes installed after phase 1's commit", { reinstalls: 'after' }, 'copy interrupted', /wrote install, and it installs no store/],
 ];
@@ -185,6 +193,10 @@ for (const [name, broken, only, expected] of brokens) {
 
 test("P8-L2 window: F1's lawful order still passes in both copy states, put after the administrative commit and before the record", async () => {
   for (const only of ['copy verified, unrecorded', 'copy interrupted'] as const) deepStrictEqual(await windowChecks(reference(), [only]), []);
+});
+
+test('P8-L2 window: a whole put, then an unrelated copy under another identity, then the record, passes in both copy states', async () => {
+  for (const only of ['copy verified, unrecorded', 'copy interrupted'] as const) deepStrictEqual(await windowChecks(reference({ unrelatedAfterWhole: true }), [only]), []);
 });
 
 test('P8-L2 window: each broken engine fails the whole run of the checks too', async () => {

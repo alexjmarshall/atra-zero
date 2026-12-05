@@ -156,6 +156,10 @@ async function checkCopyRetaken(engine: WindowUnderTest, kept: WindowKept, platf
   const recordAt = commitsAt[added.indexOf(c)] ?? events.length;
   const between = events.slice((commitsAt[0] ?? 0) + 1, recordAt).filter((e) => e.startsWith('copy:put#')).map(putOf);
   if (!between.some((p) => same(p, sessionCopy))) problems.push(`${where}: no whole copy of the store at the session's receipt was taken again after phase 1's commit and before the commit recording it (put in between: ${show(between)}; all puts: ${show(events.filter((e) => e.startsWith('copy:put#')).map(putOf))})`);
+  // At the record's commit the platform holds the checked copy: the latest put of its identity before that commit
+  // is the exact whole copy, not a torn image that superseded an earlier whole put (Sol, M1.18oe round 1).
+  const heldAtRecord = events.slice(0, recordAt).filter((e) => e.startsWith('copy:put#')).map(putOf).filter((p) => p.identity === sessionCopy.identity).at(-1);
+  if (heldAtRecord !== undefined && !same(heldAtRecord, sessionCopy)) problems.push(`${where}: when the copy record was committed, the latest copy put under ${sessionCopy.identity} was ${show([heldAtRecord])}, not the whole checked copy`);
   const firstPut = events.findIndex((e) => e.startsWith('copy:put#'));
   const commitsBeforeRecord = events.slice(0, firstPut).filter((e) => e === 'commit').length;
   if (firstPut < 0 || commitsBeforeRecord > added.indexOf(c)) problems.push(`${where}: the copy record was committed before its copy was put (${events.join(', ')})`);
