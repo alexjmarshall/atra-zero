@@ -139,7 +139,8 @@ export function checkBook(genesis: string, commits: readonly StoredCommit[], exp
       if (e.kind === 'correction') {
         const speaksOf = object(e.payload, 'correction payload').speaks_of;
         time(speaksOf);
-        demand(canonical(e.fiction) === canonical(speaksOf), 'P4-T17', `correction ${String(e.seq)} must keep speaks_of`);
+        // A present/past correction need not repeat the time it speaks of.
+        if (canonical(e.fiction) !== canonical(speaksOf)) notFuture(e.fiction, obligation.moment, e.seq);
         continue;
       }
       if (correction !== undefined && signature(e).startsWith('return:enter:') && object(correction.payload, 'correction payload').does === 'amend') {

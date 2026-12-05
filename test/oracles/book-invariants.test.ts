@@ -46,7 +46,7 @@ for (const [label, options, message] of [
   ['future minute', { laterMinute: true }, /P4-T17: entry 1 is later/],
   ['future span end', { futureSpan: true }, /P4-T17: entry 1 is later/],
   ['future amended fact matching speaks_of', { futureAmendment: true }, /P4-T17: entry 3 is later/],
-  ['future correction with past speaks_of', { wrongCorrectionDay: true }, /P4-T17: correction 2 must keep speaks_of/],
+  ['future correction with past speaks_of', { wrongCorrectionDay: true }, /P4-T17: entry 2 is later/],
   ['amended fact loses its own day', { wrongAmendedDay: true }, /P4-T17: amended fact 3/],
 ] as const) {
   test(`broken book control: ${label}`, () => throws(() => checkBook(genesis, fixture(options), expected), message));
@@ -84,3 +84,17 @@ test('P4-T17 preserves the explicit correction-entry exception', () => {
   doesNotThrow(() => checkBook(genesis, [{ commit: 1, row: { text: '{}' }, entries: [{ seq: 1, text }], records: [] }],
     { genesis, batches: [{ commit: 1, entries: ['correction:clarify'], moment: now }] }));
 });
+
+// The ordinary time limit is sufficient for a correction that does not need
+// the exception: its envelope may name the present, its payload the past.
+for (const [label, speaksOf] of [
+  ['a past day', earlier],
+  ['today without a minute', { day: now.day }],
+] as const) {
+  test(`P4-T17 accepts a correction dated now speaking of ${label}`, () => {
+    const text = entry(1, 1, sha(genesis), 'correction', now,
+      { concerns: [], does: 'clarify', speaks_of: speaksOf, text: 'Clarification.' }, 'steward');
+    doesNotThrow(() => checkBook(genesis, [{ commit: 1, row: { text: '{}' }, entries: [{ seq: 1, text }], records: [] }],
+      { genesis, batches: [{ commit: 1, entries: ['correction:clarify'], moment: now }] }));
+  });
+}
