@@ -103,10 +103,10 @@ export function checkReleases(book: readonly Passage[], player: string, generati
     strictEqual(record.stream, 'book');
     strictEqual(record.generation, generation);
     deepStrictEqual(record.from, frontier, 'release frontier');
-    const from = frontier;
-    const interval = all.filter(e => (from === 'start' || compare(e, from) > 0) &&
+    const from: EventId | 'start' = frontier;
+    const interval: readonly BookEvent[] = all.filter(e => (from === 'start' || compare(e, from) > 0) &&
       compare(e, record.through) <= 0);
-    const last = interval.at(-1);
+    const last: BookEvent | undefined = interval.at(-1);
     ok(last && key(last) === key(record.through), 'through must end a nonempty candidate interval');
     const expected: EventId[] = [];
     for (const event of interval) {
