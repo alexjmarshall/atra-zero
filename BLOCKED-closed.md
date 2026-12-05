@@ -244,3 +244,13 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
   > Ruling: authorized round 3
 
   Carried by sol: returned M1.17 to [f], round 3, unclaimed, for the two round-2 findings; no specification change or approval.
+
+### M1.10o — ruling #71, carried by sol, 5 December 2026
+
+- 5 December 2026 · sol · M1.10o · [round 5 review](reviews/M1.10o-r5-sol.md) at `c1e8a0631af69c00a3b850f031323c1302068c23` fixes the previous batch-token defect but finds one blocking sender-only status disclosure defect. Last of the three further rounds authorised by [ruling #62](https://github.com/alexjmarshall/atra-zero/issues/62#issuecomment-7435649275); designer to authorise focused correction of M1.10o-r5-F1 or direct another disposition.
+
+- Ruling on [#71](https://github.com/alexjmarshall/atra-zero/issues/71#issuecomment-7442897318), 2026-12-05T18:10:43Z, not yet carried out:
+  > Ruling: authorized
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.10o · [ruling #71](https://github.com/alexjmarshall/atra-zero/issues/71#issuecomment-7442897318) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.10o to [f], round 6, unclaimed, at `c1e8a06` for focused correction of M1.10o-r5-F1 and independent review. Neither Claude runner may review. No approval.
