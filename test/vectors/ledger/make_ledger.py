@@ -1228,6 +1228,17 @@ def _(l):
     n = l.session(); l.take([], rec("copy", generation=1, copy="cd" * 32, session=n, holds=Ref("session")))
 
 
+@lawful("a session opened over an open glance, its copy recorded, then a branch the copy never holds")
+def _(l):
+    """P8-L2's restore world (Part 8, sections 10 and 16): a glance asked and still waiting when the steward opens the
+    session, so the copy holds its admission and open wait; after the copy, a finding run for its occasion started and
+    a table's message admitted and written, which a restore of that copy loses. The copy record's `session` is the
+    session's number, as P8-I5's fold reads it (here its batch is not 1, so the two differ)."""
+    l.glance()
+    l.session(); l.take([], rec("copy", generation=1, copy="cd" * 32, session=l.sessions, holds=Ref("session")))
+    l.start(l.find, 1, "a finding"); l.message()
+
+
 @lawful("a session's copy restored in a new generation")
 def _(l):
     l.restore(2); l.open(); l.message()

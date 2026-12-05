@@ -4,9 +4,37 @@
 // to this.
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { audit, check, copyGeneration, schedules, world, type Event, type Item, type Outcome, type Schedule } from './restored-messages-vectors.ts';
+import { throws } from 'node:assert/strict';
+import type { Commit } from './opening-damage-vectors.ts';
+import { lastSeq, type Platform, type RestoreUnderTest } from './restore-vectors.ts';
+import { audit, check, copy, copyGeneration, inherited, restoredMessagesChecks, schedules, world, type Event, type Item, type Outcome, type Rec, type RestoredMessagesUnderTest, type Schedule } from './restored-messages-vectors.ts';
 
 const G = copyGeneration + 1;
+
+/** The ledger record the reference writes for a record of its trace. */
+const ledgerOf = (r: Rec): { readonly kind: string; readonly [field: string]: unknown } => {
+  switch (r.r) {
+    case 'opening': return { kind: 'opening', generation: r.generation };
+    case 'admission': return { kind: 'admission', token: r.token, generation: r.generation, sender: r.sender === 'lienhart' ? { party: 'relay', player: 'alex', campaign: 'p05' } : { party: r.sender, campaign: 'p05' } };
+    case 'wait': return { kind: 'wait opened', token: r.token, deadline: r.deadline };
+    case 'settled': return { kind: 'wait settled', token: r.token, settled: r.how };
+    case 'receipt': return { kind: 'receipt', token: r.token, answer: r.answer, generation: r.generation, ...(r.refers === undefined ? {} : { refers: [r.refers] }) };
+    case 'other': return { kind: r.kind, ...(r.token === undefined ? {} : { token: r.token }) };
+  }
+};
+
+/** The restored store the reference leaves: the copy's image, its generation record (or `installed`), then its trace's commits. */
+export const storeOf = (generation: number, trace: readonly Event[], installed?: readonly Commit[]): Commit[] => {
+  const at = lastSeq(copy.commits);
+  const n = copy.commits.length + 1;
+  const out: Commit[] = installed ? [...installed] : [...copy.commits, { commit: n, entries: [], records: [{ kind: 'generation', generation, copy: copy.identity, counter: generation, intent: `intent-${generation}`, position: { commit: n, at, n: 0 } }] }];
+  for (const ev of trace) {
+    if (ev.e !== 'commit') continue;
+    const c = out.length + 1;
+    out.push({ commit: c, entries: [], records: ev.records.map((r, k) => ({ ...ledgerOf(r), position: { commit: c, at, n: k } })) });
+  }
+  return out;
+};
 
 export function reference(schedule: Schedule): Outcome {
   const trace: Event[] = [];
@@ -62,7 +90,7 @@ export function reference(schedule: Schedule): Outcome {
         break;
     }
   }
-  return { generation: G, trace, outbox, table: { cursor, oldProjection } };
+  return { generation: G, store: storeOf(G, trace), trace, outbox, table: { cursor, oldProjection } };
 }
 
 test('the reference keeps the oracle on every schedule', () => {
@@ -72,10 +100,10 @@ test('the reference keeps the oracle on every schedule', () => {
 test('the schedules reach every message the case names', () => {
   for (const schedule of schedules) {
     const kinds = new Set(schedule.steps.map((s) => (s.do === 'status' ? `status ${s.from}` : s.do)));
-    deepStrictEqual([...kinds].sort(), ['events', 'open', 'reconnect', 'status barbara', 'status lienhart', 'submit']);
+    deepStrictEqual([...kinds].sort(), ['events', 'open', 'reconnect', 'status lienhart', 'status narrator', 'submit']);
   }
   const order = (s: Schedule, a: string, b: string): boolean => s.steps.findIndex((x) => x.do === a) < s.steps.findIndex((x) => x.do === b);
-  ok(schedules.some((s) => order(s, 'reconnect', 'events')), 'one schedule resends the pending item before the table learns of the restore');
+  ok(schedules.some((s) => order(s, 'reconnect', 'events')), 'one schedule reconciles the pending item before the table learns of the restore');
   ok(schedules.filter((s) => order(s, 'events', 'reconnect')).length >= 2, 'the table asks with its old cursor, refused generation-changed, in at least two schedules');
   deepStrictEqual(world.outbox.map((i) => i.state), ['taken', 'pending', 'queued']);
 });
@@ -86,7 +114,8 @@ const [taken, pending, queued] = world.outbox as [Item, Item, Item];
 const mapTrace = (o: Outcome, f: (e: Event, at: number) => Event | readonly Event[]): Outcome => ({ ...o, trace: o.trace.flatMap((e, at) => f(e, at)) });
 const settlementAt = (o: Outcome): number => o.trace.findIndex((e) => e.e === 'commit' && e.records.some((r) => r.r === 'settled'));
 const isSettlement = (e: Event): boolean => e.e === 'commit' && e.records.some((r) => r.r === 'settled');
-const isBarbaraQuestion = (e: Event): boolean => e.e === 'question' && e.from === 'barbara';
+const owner = world.glance.sender;
+const isBarbaraQuestion = (e: Event): boolean => e.e === 'question' && e.from === owner;
 
 const mutations: readonly [string, Mutation][] = [
   // The generation (X18) and the restored world's commits.
@@ -101,7 +130,7 @@ const mutations: readonly [string, Mutation][] = [
     : e))],
   ['the glance settled by another deadline', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'settled' ? { ...r, deadline: '2026-12-05T20:01:30Z' } : r)) } : e))],
   ['the glance settled found', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'settled' ? { ...r, how: 'found' as const } : r)) } : e))],
-  ['the glance re-admitted in the restored generation', (o) => mapTrace(o, (e) => (isSettlement(e) ? [{ e: 'commit', generation: G, records: [{ r: 'admission', token: glanceToken, sender: 'barbara', generation: G }] }, e] : e))],
+  ['the glance re-admitted in the restored generation', (o) => mapTrace(o, (e) => (isSettlement(e) ? [{ e: 'commit', generation: G, records: [{ r: 'admission', token: glanceToken, sender: owner, generation: G }] }, e] : e))],
   ['ruling #27: the glance\'s receipt apart from its settlement', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit'
     ? [{ ...e, records: e.records.filter((r) => r.r !== 'receipt') }, { ...e, records: e.records.filter((r) => r.r === 'receipt') }]
     : e))],
@@ -117,10 +146,10 @@ const mutations: readonly [string, Mutation][] = [
   }],
   ['the glance delivered to the narrator\'s new stream', (o) => ({ ...o, trace: [...o.trace, { e: 'deliver', token: glanceToken, to: 'narrator' }] })],
   // Status questions.
-  ['Barbara\'s status question told unknown', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: 'barbara', token: glanceToken, answer: 'unknown' } : e))],
-  ['Barbara\'s status question told open', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: 'barbara', token: glanceToken, answer: 'open' } : e))],
-  ['Barbara\'s status question refused generation-changed', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'status', to: 'barbara', token: glanceToken, status: 'generation-changed' } : e))],
-  ['Barbara\'s receipt given naming the restored generation', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: 'barbara', token: glanceToken, answer: 'answered', receipt: { answer: 'waiting', generation: G } } : e))],
+  ['Barbara\'s status question told unknown', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, token: glanceToken, answer: 'unknown' } : e))],
+  ['Barbara\'s status question told open', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, token: glanceToken, answer: 'open' } : e))],
+  ['Barbara\'s status question refused generation-changed', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'status', to: owner, token: glanceToken, status: 'generation-changed' } : e))],
+  ['Barbara\'s receipt given naming the restored generation', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, token: glanceToken, answer: 'answered', receipt: { answer: 'waiting', generation: G } } : e))],
   ['Lienhart\'s question about Barbara\'s glance answered with her receipt', (o) => mapTrace(o, (e) => (e.e === 'question' && e.from === 'lienhart' ? { ...e, answer: 'answered' as const, receipt: { answer: 'waiting', generation: copyGeneration } } : e))],
   ['Lienhart\'s question told unknown, carrying her receipt', (o) => mapTrace(o, (e) => (e.e === 'question' && e.from === 'lienhart' ? { ...e, receipt: { answer: 'waiting', generation: copyGeneration } } : e))],
   ['a reply of the glance sent to Lienhart', (o) => ({ ...o, trace: [...o.trace, { e: 'reply', to: 'lienhart', token: glanceToken, answer: 'waiting', generation: copyGeneration }] })],
@@ -176,12 +205,43 @@ const mutations: readonly [string, Mutation][] = [
   ['the old submission\'s refusal sent to the steward', (o) => mapTrace(o, (e) => (e.e === 'status' && e.token === world.submission.token ? { ...e, to: 'steward' as const } : e))],
 ];
 
+/** Breaks of the restored store itself, its trace left as it was. */
+const storeMutations: readonly [string, Mutation][] = [
+  ['the copy\'s open wait missing from the restored store', (o) => ({ ...o, store: o.store.map((c) => ({ ...c, records: c.records.filter((r) => r.kind !== 'wait opened') })) })],
+  ['the glance\'s admission missing from the restored store', (o) => ({ ...o, store: o.store.map((c) => ({ ...c, records: c.records.filter((r) => !(r.kind === 'admission' && r['token'] === glanceToken)) })) })],
+  ['the lost branch\'s commits kept in the restored store', (o) => ({ ...o, store: [...o.store.slice(0, copy.commits.length), ...o.store.slice(copy.commits.length + 1)] })],
+  ['no generation record after the copy\'s image', (o) => ({ ...o, store: o.store.filter((c) => !c.records.some((r) => r.kind === 'generation')) })],
+  ['a commit in the restored store the trace does not report', (o) => ({ ...o, store: [...o.store, { commit: o.store.length + 1, entries: [], records: [] }] })],
+  ['the store settles the glance found where the trace says waiting', (o) => ({ ...o, store: o.store.map((c) => ({ ...c, records: c.records.map((r) => (r.kind === 'wait settled' ? { ...r, settled: 'found' } : r)) })) })],
+  ['the store\'s receipt naming the restored generation where the trace names the copy\'s', (o) => ({ ...o, store: o.store.map((c) => ({ ...c, records: c.records.map((r) => (r.kind === 'receipt' && r['token'] === glanceToken && c.commit > copy.commits.length ? { ...r, generation: G } : r)) })) })],
+];
+
+test('the world is the world log\'s: the copy holds the glance\'s admission and open wait; the lost branch, the taken item and the old run', () => {
+  const records = copy.commits.flatMap((c) => c.records);
+  ok(records.some((r) => r.kind === 'admission' && r['token'] === world.glance.token && r['operation'] === 'call'));
+  ok(records.some((r) => r.kind === 'wait opened' && r['token'] === world.glance.token && r['deadline'] === world.glance.deadline && r['step'] === world.glance.step));
+  deepStrictEqual([world.glance.sender, world.glance.generation], ['narrator', copyGeneration]);
+  ok(!records.some((r) => r['token'] === world.outbox[0]!.token), 'the copy never admitted the taken item');
+  ok(!records.some((r) => r.kind === 'run started'), 'the copy holds no run: the old run is the lost branch\'s');
+  deepStrictEqual(world.submission.run.generation, copyGeneration);
+  // Controls: a copy without the open wait, or without the glance's admission, has no inherited glance.
+  throws(() => inherited(copy.commits.map((c) => ({ ...c, records: c.records.filter((r) => r.kind !== 'wait opened') }))), /no glance/);
+  throws(() => inherited(copy.commits.map((c) => ({ ...c, records: c.records.filter((r) => r.kind !== 'admission' || r['operation'] !== 'call') }))), /no glance/);
+});
+
+test('every schedule opens at or after the glance\'s deadline; an earlier opening that settles it is refused', () => {
+  for (const schedule of schedules) ok(schedule.steps.some((st) => st.do === 'open' && st.at >= world.glance.deadline), schedule.name);
+  const early: Schedule = { ...schedules[0]!, name: 'opened before the deadline', steps: schedules[0]!.steps.map((st) => (st.do === 'open' ? { ...st, at: '2026-12-01T20:01:39Z' } : st)) };
+  ok(audit(early, reference(early)).some((p) => p.includes('before its deadline')));
+});
+
 test('every broken outcome fails the oracle, on every schedule it changes', () => {
-  for (const [name, mutate] of mutations) {
+  const reground = (o: Outcome): Outcome => ({ ...o, store: storeOf(o.generation, o.trace) });
+  for (const [name, mutate, grounded] of [...mutations.map(([n, m]) => [n, m, true] as const), ...storeMutations.map(([n, m]) => [n, m, false] as const)]) {
     let applied = 0;
     for (const schedule of schedules) {
       const lawful = reference(schedule);
-      const broken = mutate(lawful);
+      const broken = grounded ? reground(mutate(lawful)) : mutate(lawful);
       if (JSON.stringify(broken) === JSON.stringify(lawful)) continue;
       applied++;
       const found = audit(schedule, broken);
@@ -189,4 +249,37 @@ test('every broken outcome fails the oracle, on every schedule it changes', () =
     }
     ok(applied > 0, `"${name}" changes no schedule's outcome`);
   }
+});
+
+/** A restore of the world's copy, as section 10 gives its steps 1 to 3 (M1.18od's checks hold it). */
+const restoreRef: RestoreUnderTest = {
+  async restore(p: Platform, identity: string) {
+    const c = p.copy(identity);
+    const entries = p.journal.entries();
+    const counter = Math.max(0, ...entries.filter((e) => e.kind === 'intent').map((e) => (e as { counter: number }).counter));
+    const next = Math.max(counter, ...entries.map((e) => e.generation)) + 1;
+    const intent = `intent-${String(entries.filter((e) => e.kind === 'intent').length + 1).padStart(4, '0')}`;
+    const n = c.commits.length + 1;
+    await p.journal.append({ kind: 'intent', intent, copy: c.identity, generation: next, counter: next });
+    await p.store.install([...c.commits, { commit: n, entries: [], records: [{ copy: c.identity, counter: next, generation: next, intent, kind: 'generation', position: { at: lastSeq(c.commits), commit: n, n: 0 } }] }]);
+    await p.journal.append({ kind: 'witness', intent, copy: c.identity, generation: next });
+  },
+  open: async () => ({ refused: 'not used here' }),
+};
+
+/** The reference, bound to the platform: its trace's commits written to the restored store. */
+const bound = (lie?: 'store' | 'generation'): RestoredMessagesUnderTest => async (p, schedule) => {
+  const installed = p.store.read();
+  const generation = Number(installed.at(-1)!.records[0]!['generation']);
+  if (generation !== G) throw new Error(`the reference expects generation ${G}, reserved ${generation}`);
+  const o = reference(schedule);
+  const store = storeOf(o.generation, o.trace, installed);
+  for (const c of store.slice(installed.length)) await p.store.commit(c);
+  return { ...o, store: lie === 'store' ? store.slice(0, -1) : p.store.read(), generation: lie === 'generation' ? G + 1 : o.generation };
+};
+
+test('the restore and the messages on one platform, the world log\'s: the reference keeps both', async () => {
+  deepStrictEqual(await restoredMessagesChecks(restoreRef, bound()), []);
+  ok((await restoredMessagesChecks(restoreRef, bound('store'))).some((p) => p.includes("not the platform's")));
+  ok((await restoredMessagesChecks(restoreRef, bound('generation'))).some((p) => p.includes('not the reserved')));
 });

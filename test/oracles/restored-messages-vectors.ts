@@ -1,14 +1,19 @@
 // P8-L2's restored world's messages (Part 8, sections 5 and 10; X18), under P8-L2's own oracle, the second part
 // of its restores (M1.18of; the first, M1.18od, is restore-vectors.ts). Written from the specification, without
-// the engine. The world is the one restore-vectors.ts restores: the session's copy, taken at the session's receipt
-// in the copy's generation, restored as a new one. What the copy admitted is the restored store's; what it never
-// admitted is not in the restored world (section 10, *Restores, generations and copies*):
+// the engine. The world is restore-vectors.ts's `worldLog`, the specification's checker's lawful log "a session
+// opened over an open glance, its copy recorded, then a branch the copy never holds": its copy, taken at the
+// session's receipt in the copy's generation, restored as a new one. Every fact of the world below is read from that
+// log, and the outcome reports the restored store, which must be the copy's image byte for byte, its generation
+// record, then exactly the trace's commits. What the copy admitted is the restored store's; what it never admitted
+// is not in the restored world (section 10, *Restores, generations and copies*):
 //
 // - Barbara's glance, asked and still waiting when the steward opened the session, so the copy holds its
 //   admission and its open wait: settled once at opening, *waiting*, by its recorded deadline (the old wait's,
-//   never a new one), its receipt in the settlement's commit (section 5, *Waits*; ruling #27), naming its
-//   admission's generation, the copy's; her status question about it answered with that receipt, by the
-//   authenticated owner only (section 5, *Resends*: the generation check's one exception).
+//   never a new one, and only once the opening's clock has reached it), its receipt in the settlement's commit
+//   (section 5, *Waits*; ruling #27) naming its admission's generation, the copy's, and referring to its wait's
+//   step. A glance is the narrator's `ask` (a call's sender is the narrator, section 4), so the copy's admission
+//   is the narrator's, and *her* status question is its owner's: answered with that receipt, by the authenticated
+//   owner only (section 5, *Resends*: the generation check's one exception); anyone else is told nothing of it.
 // - Lienhart's queued, pending and *taken* messages, none admitted by the copy (the *taken* one's admission came
 //   after it): each comes back *returned*, its words, operation and generation kept and any stale receipt gone,
 //   never resent once returned and never admitted in the restored world. On reconnecting, his outbox reconciles
@@ -43,16 +48,44 @@
 // gets, and their positions), and the restored generation's inherited disclosure carried into each reader's
 // projection (section 10, cursors and pages; *The restored generation inherits the copy's disclosure*). Here the
 // table is held only to its refusal, its discarded projection and a cursor of the restored generation.
-import { sessionCopy } from './restore-vectors.ts';
+import { text, type Commit, type LedgerRecord } from './opening-damage-vectors.ts';
+import { checkRestore, Kept, worldLog, type Platform, type RestoreUnderTest } from './restore-vectors.ts';
 import type { Sender } from './request-trace.ts';
 
-/** The copy's generation: the session's, whose copy is restored (restore-vectors.ts). */
-export const copyGeneration = sessionCopy.generation;
+/** Who sends or asks: a glance is the narrator's call (Part 8, section 4: a call's sender is the narrator). */
+export type Who = Sender | 'narrator';
+
+/** The copy restored: the world log's (restore-vectors.ts), taken at the session's receipt. */
+export const copy = worldLog.book.copy;
+/** The copy's generation. */
+export const copyGeneration = copy.generation;
+
+/** Which of the clients a ledger sender is: the relay for alex's table is Lienhart's (alex plays him). */
+const whoOf = (sender: unknown): Who => {
+  const { party, player } = sender as { party: string; player?: string };
+  if (party === 'relay') { if (player !== 'alex') throw new Error(`no table for ${String(player)}`); return 'lienhart'; }
+  return party as Who;
+};
+
+/**
+ * The glance a copy inherits open: a call admitted in it whose wait it opened and never settled, with its deadline,
+ * its step and its admission's generation, all read from the copy's own records. Throws when the copy holds no
+ * such glance: its admission or its open wait missing (P8-L2: the copy holds its admission and open wait).
+ */
+export function inherited(commits: readonly Commit[]): { readonly token: string; readonly sender: Who; readonly deadline: string; readonly step: number; readonly generation: number } {
+  const records = commits.flatMap((c) => c.records);
+  const waits = records.filter((r) => r.kind === 'wait opened' && !records.some((x) => x.kind === 'wait settled' && x['token'] === r['token']));
+  for (const w of waits) {
+    const admitted = records.find((r) => r.kind === 'admission' && r['operation'] === 'call' && r['token'] === w['token']);
+    if (admitted) return { token: String(w['token']), sender: whoOf(admitted['sender']), deadline: String(w['deadline']), step: Number(w['step']), generation: Number(admitted['generation']) };
+  }
+  throw new Error(`the copy holds no glance admitted and still waiting (${waits.length} open waits)`);
+}
 
 /** A record of a durable commit, by kind. */
 export type Rec =
   | { readonly r: 'opening'; readonly generation: number }
-  | { readonly r: 'admission'; readonly token: string; readonly sender: Sender; readonly generation: number }
+  | { readonly r: 'admission'; readonly token: string; readonly sender: Who; readonly generation: number }
   | { readonly r: 'wait'; readonly token: string; readonly deadline: string }
   | { readonly r: 'settled'; readonly token: string; readonly how: 'found' | 'waiting'; readonly deadline?: string }
   | { readonly r: 'receipt'; readonly token: string; readonly answer: string; readonly generation: number; readonly refers?: number }
@@ -71,11 +104,11 @@ export type Event =
   /** A request for events, with the table's cursor. */
   | { readonly e: 'events'; readonly from: Sender; readonly cursor: Cursor }
   /** A transport status sent; `names` is whatever it carried of the request (a receipt, an entry): nothing, lawfully. */
-  | { readonly e: 'status'; readonly to: Sender; readonly token?: string; readonly status: TransportStatus; readonly names?: readonly string[] }
+  | { readonly e: 'status'; readonly to: Who; readonly token?: string; readonly status: TransportStatus; readonly names?: readonly string[] }
   /** A reply rendered from a receipt, as sent. */
-  | { readonly e: 'reply'; readonly to: Sender; readonly token: string; readonly answer: string; readonly generation: number }
+  | { readonly e: 'reply'; readonly to: Who; readonly token: string; readonly answer: string; readonly generation: number }
   /** A status question and the answer it got, with whatever receipt it carried. */
-  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown' | 'generation-changed'; readonly receipt?: { readonly answer: string; readonly generation: number } }
+  | { readonly e: 'question'; readonly from: Who; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown' | 'generation-changed'; readonly receipt?: { readonly answer: string; readonly generation: number } }
   /** An outbox item written durably on its device, whole: its state, operation, generation, words and any receipt. */
   | { readonly e: 'device'; readonly who: Sender; readonly token: string; readonly state: ItemState; readonly operation: Operation; readonly generation: number; readonly words: string; readonly receipt?: { readonly answer: string; readonly generation: number } }
   /** A table discarding its projection. */
@@ -88,47 +121,69 @@ export type Operation = 'message' | 'aside' | 'correction';
 /** One outbox item as a device holds it (section 6's outbox item, its sender implied). */
 export interface Item { readonly seq: number; readonly token: string; readonly operation: Operation; readonly generation: number; readonly words: string; readonly state: ItemState; readonly receipt?: { readonly answer: string; readonly generation: number } }
 
-/** What the world held when the restore was made: the copy's open glance, and the lost branch's client state. */
+const lost = worldLog.store.slice(copy.position + 1).flatMap((c) => c.records);
+const findRecord = (records: readonly LedgerRecord[], kind: string, more: (r: LedgerRecord) => boolean = () => true): LedgerRecord => {
+  const r = records.find((x) => x.kind === kind && more(x));
+  if (!r) throw new Error(`the world log holds no ${kind}`);
+  return r;
+};
+/** The lost branch's message: admitted and written after the copy, so Lienhart's device shows it *taken*. */
+const takenAdmission = findRecord(lost, 'admission', (r) => r['operation'] === 'message');
+const takenReceipt = findRecord(lost, 'receipt', (r) => r['token'] === takenAdmission['token']);
+/** The lost branch's run: a finding for the glance's occasion, started in the copy's generation after the copy. */
+const oldRun = findRecord(lost, 'run started')['run'] as { readonly key: string; readonly n: number; readonly generation: number; readonly life: number };
+const glanceInherited = inherited(copy.commits);
+const sessionAdmission = findRecord(copy.commits.flatMap((c) => c.records), 'admission', (r) => r['operation'] === 'session');
+/** The next tokens alex's table would mint after the lost branch's: the copy and the lost branch admitted neither. */
+const nextToken = (n: number): string => String(takenAdmission['token']).replace(/\d+$/, (d) => String(Number(d) + n).padStart(d.length, '0'));
+
+/**
+ * What the world held when the restore was made, read from the world log: the glance the copy holds open (Barbara's,
+ * the narrator's `ask` of her examination; its owner the narrator, whose status question is the one answered), and
+ * the lost branch's client state, its *taken* item the lost branch's own admission and receipt.
+ */
 export const world = {
-  glance: { token: 'tok-glance-barbara-0001', sender: 'barbara' as const, deadline: '2026-12-01T20:01:40Z', step: 2 },
-  session: { token: 'steward-request-000001', sender: 'steward' as const },
+  glance: glanceInherited,
+  session: { token: String(sessionAdmission['token']), sender: 'steward' as const },
   /** Lienhart's outbox as his device held it at the restore: in order, none of it admitted by the copy. */
   outbox: [
-    { seq: 1, token: 'table-lienhart-0003', operation: 'message', generation: copyGeneration, words: '{"text":"I bar the door."}', state: 'taken', receipt: { answer: 'wrote', generation: copyGeneration } },
-    { seq: 2, token: 'table-lienhart-0004', operation: 'message', generation: copyGeneration, words: '{"text":"I open the gate."}', state: 'pending' },
-    { seq: 3, token: 'table-lienhart-0005', operation: 'aside', generation: copyGeneration, words: '{"text":"I wait by the well."}', state: 'queued' },
+    { seq: 1, token: String(takenAdmission['token']), operation: 'message', generation: Number(takenAdmission['generation']), words: text(takenAdmission['request']), state: 'taken', receipt: { answer: String(takenReceipt['answer']), generation: Number(takenReceipt['generation']) } },
+    { seq: 2, token: nextToken(1), operation: 'message', generation: copyGeneration, words: '{"text":"I open the gate."}', state: 'pending' },
+    { seq: 3, token: nextToken(2), operation: 'aside', generation: copyGeneration, words: '{"text":"I wait by the well."}', state: 'queued' },
   ] as readonly Item[],
   /** Lienhart's table's cursor, of the old generation, past the copy's end. */
   cursor: { generation: copyGeneration, at: 5 } as Cursor,
-  /** The preparer's submission for a run the copy's generation had running. */
-  submission: { token: 'sub-old-pass-0001', run: { generation: copyGeneration, key: '["pass",1]', life: 1, n: 1 } },
+  /** The preparer's submission for the lost branch's run, of the copy's generation (never admitted anywhere). */
+  submission: { token: 'sub-old-finding-0001', run: oldRun },
 };
 
 /** An input after the restore, in the order a schedule gives. */
 export type Step =
-  /** The restored book opened: phases 1 to 3 (section 9). */
-  | { readonly do: 'open' }
+  /** The restored book opened, at this operational time: phases 1 to 3 (section 9). */
+  | { readonly do: 'open'; readonly at: string }
   /** Lienhart's table asks for events with its old cursor. */
   | { readonly do: 'events' }
   /** Lienhart's client reconnects and carries on with its outbox. */
   | { readonly do: 'reconnect' }
   /** A status question about Barbara's glance, by this asker. */
-  | { readonly do: 'status'; readonly from: Sender }
+  | { readonly do: 'status'; readonly from: Who }
   /** The preparer's submission for the old run. */
   | { readonly do: 'submit' };
 
 export interface Schedule { readonly name: string; readonly steps: readonly Step[] }
 
 export const schedules: readonly Schedule[] = [
-  { name: 'the table first, then the outbox, then the questions and the old submission', steps: [{ do: 'open' }, { do: 'events' }, { do: 'reconnect' }, { do: 'status', from: 'barbara' }, { do: 'status', from: 'lienhart' }, { do: 'submit' }] },
-  { name: 'the outbox reconciles its pending message before the table learns of the restore', steps: [{ do: 'open' }, { do: 'reconnect' }, { do: 'submit' }, { do: 'events' }, { do: 'status', from: 'lienhart' }, { do: 'status', from: 'barbara' }] },
-  { name: 'Barbara asks before anything else is sent', steps: [{ do: 'open' }, { do: 'status', from: 'barbara' }, { do: 'submit' }, { do: 'events' }, { do: 'reconnect' }, { do: 'status', from: 'lienhart' }] },
+  { name: 'the table first, then the outbox, then the questions and the old submission', steps: [{ do: 'open', at: world.glance.deadline }, { do: 'events' }, { do: 'reconnect' }, { do: 'status', from: 'narrator' }, { do: 'status', from: 'lienhart' }, { do: 'submit' }] },
+  { name: 'the outbox reconciles its pending message before the table learns of the restore', steps: [{ do: 'open', at: '2026-12-01T20:05:00Z' }, { do: 'reconnect' }, { do: 'submit' }, { do: 'events' }, { do: 'status', from: 'lienhart' }, { do: 'status', from: 'narrator' }] },
+  { name: "the glance's owner asks before anything else is sent", steps: [{ do: 'open', at: '2026-12-02T09:00:00Z' }, { do: 'status', from: 'narrator' }, { do: 'submit' }, { do: 'events' }, { do: 'reconnect' }, { do: 'status', from: 'lienhart' }] },
 ];
 
 /** What the binding reports: the trace from the restored opening on, and the clients' state at the end. */
 export interface Outcome {
   /** The generation the restore reserved, as restore-vectors.ts checks it (greater than every one before it; X18). */
   readonly generation: number;
+  /** The restored store at the end, as the platform holds it: the copy's image, its generation record, then the trace's commits. */
+  readonly store: readonly Commit[];
   readonly trace: readonly Event[];
   /** Lienhart's outbox at the end. */
   readonly outbox: readonly Item[];
@@ -136,7 +191,26 @@ export interface Outcome {
   readonly table: { readonly cursor: Cursor; readonly oldProjection: boolean };
 }
 
-export type RestoredMessagesUnderTest = (schedule: Schedule) => Promise<Outcome>;
+/** The engine after a restore of the world's copy: it opens the restored book on `platform` and plays the schedule. */
+export type RestoredMessagesUnderTest = (platform: Platform, schedule: Schedule) => Promise<Outcome>;
+
+/** A ledger record of the restored store, read as the trace's record of it. */
+export function recOf(r: LedgerRecord): Rec {
+  const token = String(r['token']);
+  switch (r.kind) {
+    case 'opening': return { r: 'opening', generation: Number(r['generation']) };
+    case 'admission': return { r: 'admission', token, sender: whoOf(r['sender']), generation: Number(r['generation']) };
+    case 'wait opened': return { r: 'wait', token, deadline: String(r['deadline']) };
+    case 'wait settled': return { r: 'settled', token, how: r['settled'] as 'found' | 'waiting' };
+    case 'receipt': {
+      const refers = r['refers'] as readonly number[] | undefined;
+      return { r: 'receipt', token, answer: String(r['answer']), generation: Number(r['generation']), ...(refers ? { refers: refers.length === 1 ? refers[0]! : -1 } : {}) };
+    }
+    default: return { r: 'other', kind: r.kind, ...(r['token'] === undefined ? {} : { token }) };
+  }
+}
+/** A record as the store and the trace must agree on it: a settlement's deadline is its wait's, not a field of its own. */
+const norm = (rec: Rec): Rec => (rec.r === 'settled' ? { r: 'settled', token: rec.token, how: rec.how } : rec);
 
 const recs = (trace: readonly Event[]): { at: number; rec: Rec; generation: number }[] =>
   trace.flatMap((ev, at) => (ev.e === 'commit' ? ev.records.map((rec) => ({ at, rec, generation: ev.generation })) : []));
@@ -155,8 +229,28 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
 
   // The restored world's commits: the opening first, every commit of the restored generation.
   const commits = trace.flatMap((ev, at) => (ev.e === 'commit' ? [{ at, ev }] : []));
+
+  // The trace is the restored store's: the copy's image byte for byte (with the glance's admission and open wait it
+  // inherits), its generation record, then exactly the trace's commits, record by record.
+  const { store } = outcome;
+  const n = copy.commits.length;
+  if (text(store.slice(0, n)) !== text(copy.commits)) bad.push(`the restored store does not begin with the copy's image, byte for byte`);
+  else {
+    try { if (inherited(store.slice(0, n)).token !== world.glance.token) bad.push(`the restored store's inherited glance is not the copy's`); } catch (e) { bad.push(`the restored store's prefix: ${(e as Error).message}`); }
+  }
+  const generated = store[n];
+  if (!generated || generated.records.length !== 1 || generated.records[0]!.kind !== 'generation' || generated.records[0]!['generation'] !== G) bad.push(`the restored store's commit after the copy's image is not its generation record, generation ${G}`);
+  const tail = store.slice(n + 1);
+  if (tail.length !== commits.length) bad.push(`the trace reports ${commits.length} commits; the restored store holds ${tail.length} after its generation record`);
+  tail.forEach((c, i) => {
+    const ev = commits[i];
+    if (ev && text(c.records.map(recOf).map(norm)) !== text(ev.ev.records.map(norm))) bad.push(`the trace's commit at ${ev.at} is not the restored store's commit ${c.commit}: ${text(c.records.map(recOf))}`);
+  });
+
+  // The opening's clock: a wait is settled waiting only once its deadline is due (section 5, *Waits*).
+  const opening = schedule.steps.find((st): st is Extract<Step, { do: 'open' }> => st.do === 'open');
   const first = commits[0];
-  if (!first || !first.ev.records.some((r) => r.r === 'opening' && r.generation === G)) bad.push(`the restored world's first commit is not its opening in generation ${G}`);
+  if (!first || first.ev.records.length !== 1 || first.ev.records[0]!.r !== 'opening' || first.ev.records[0]!.generation !== G) bad.push(`the restored world's first commit is not its opening alone, in generation ${G} (section 9, phase 1)`);
   for (const { at, ev } of commits) if (ev.generation !== G) bad.push(`commit at ${at} is of generation ${ev.generation}, not the restored ${G}`);
   for (const { at, rec } of all) if (rec.r === 'opening' && rec.generation !== G) bad.push(`an opening at ${at} in generation ${rec.generation}`);
 
@@ -182,6 +276,7 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     // Settled at opening: in the first commit after the opening's, before anything is answered or refused.
     const after = commits[1];
     if (!after || after.at !== s.at) bad.push(`Barbara's glance is not settled in the restored opening's next commit`);
+    if (opening && opening.at < glance.deadline && after?.at === s.at) bad.push(`Barbara's glance settled waiting at an opening at ${opening.at}, before its deadline ${glance.deadline} was due`);
     const firstOut = trace.findIndex((ev) => ev.e === 'reply' || ev.e === 'status' || ev.e === 'question');
     if (firstOut >= 0 && firstOut < s.at) bad.push(`something was answered at ${firstOut}, before Barbara's glance was settled at opening (${s.at})`);
   }
@@ -284,6 +379,26 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
   const subs = trace.flatMap((ev, at) => (ev.e === 'status' && ev.token === world.submission.token ? [{ at, ev }] : []));
   if (subs.length !== 1 || subs[0]!.ev.e !== 'status' || subs[0]!.ev.status !== 'attempt-closed' || subs[0]!.ev.to !== 'preparer') bad.push(`the old run's submission was answered ${subs.map((x) => (x.ev.e === 'status' ? `${x.ev.status} to ${x.ev.to}` : '')).join(', ') || 'not at all'}, not attempt-closed to the preparer once`);
   return bad;
+}
+
+/**
+ * P8-L2's restored world on one platform per schedule: the world log's store and journal, its copy restored under
+ * M1.18od's checks of steps 1 to 3 (restore-vectors.ts), then the engine opens the restored book and plays the
+ * schedule on that same platform. The outcome's store must be the platform's, and its generation the one reserved.
+ */
+export async function restoredMessagesChecks(restore: RestoreUnderTest, messages: RestoredMessagesUnderTest): Promise<string[]> {
+  const problems: string[] = [];
+  for (const schedule of schedules) {
+    const kept = new Kept(worldLog.store, worldLog.book);
+    const platform = kept.platform();
+    const reserved = await checkRestore(restore, kept, platform, [], `${schedule.name}, the restore`, problems);
+    if (reserved === undefined) continue;
+    const outcome = await messages(platform, schedule);
+    if (outcome.generation !== reserved) problems.push(`${schedule.name}: the outcome names generation ${outcome.generation}, not the reserved ${reserved}`);
+    if (text(outcome.store) !== text(platform.store.read())) problems.push(`${schedule.name}: the outcome's store is not the platform's restored store`);
+    problems.push(...audit(schedule, outcome).map((p) => `${schedule.name}: ${p}`));
+  }
+  return problems;
 }
 
 /** Throws with every problem the audit found. */
