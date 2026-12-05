@@ -131,28 +131,35 @@ export function checkReleases(book: readonly Passage[], player: string, generati
   return [...released.values()].map(r => r.event);
 }
 
-/** The copy's already adjudicated projection, rebased; do not re-evaluate against
- * the final book. This is an expected output, not an implementation of restore. */
-export function rebaseProjection(events: readonly BookEvent[], generation: number): readonly BookEvent[] {
-  return events.map(e => ({ ...e, generation }));
+/** The old generation as it stood when the copy was taken, and what it did after. */
+export interface CopiedGeneration {
+  /** The commit the copy was taken at: everything at or before it is in the copy. */
+  readonly copyAt: number;
+  readonly generation: number;
+  /** The old generation's book and this reader's release records, the copy's and after. */
+  readonly book: readonly Passage[];
+  readonly records: readonly Release[];
 }
 
-/** Expected new-generation projection after the copy's release prefix, followed
- * by new releases. Old records are verified in their actual old generation.
- * Rebase only the oracle's copy of the historical records, not the store.
- * In this synthetic subset the new branch uses increasing commit positions.
+/** Expected new-generation projection after a restore (Part 8, section 10): the copy's
+ * release records are inherited, rebased to the new generation by trigger and place;
+ * releases the old generation made after the copy are lost with it; new releases
+ * extend the inherited frontier. The old generation's records are verified in their
+ * own generation first, after-copy ones included, so a vector can show what is lost.
+ * Rebases only the oracle's copy of the historical records, not the store.
+ * In this synthetic subset the new branch uses commit positions after the copy's.
  */
-export function checkRestoreReleases(copyBook: readonly Passage[], copyRecords: readonly Release[],
-  restoredBook: readonly Passage[], newRecords: readonly Release[], player: string,
-  oldGeneration: number, newGeneration: number): readonly BookEvent[] {
-  ok(newGeneration > oldGeneration, 'restore generation must increase');
+export function checkRestoreReleases(old: CopiedGeneration, restoredBook: readonly Passage[],
+  newRecords: readonly Release[], player: string, newGeneration: number): readonly BookEvent[] {
+  ok(newGeneration > old.generation, 'restore generation must increase');
+  checkReleases(old.book, player, old.generation, old.records);
+  const copyBook = old.book.filter(p => p.commit <= old.copyAt);
+  const inherited = old.records.filter(r => r.position.commit <= old.copyAt);
   deepStrictEqual(restoredBook.slice(0, copyBook.length), copyBook, 'copy book prefix');
-  checkReleases(copyBook, player, oldGeneration, copyRecords);
-  const cut = Math.max(0, ...copyBook.map(p => p.commit), ...copyRecords.map(r => r.position.commit));
-  ok(restoredBook.slice(copyBook.length).every(p => p.commit > cut) &&
-    newRecords.every(r => r.position.commit > cut), 'restore extends copy commit prefix');
+  ok(restoredBook.slice(copyBook.length).every(p => p.commit > old.copyAt) &&
+    newRecords.every(r => r.position.commit > old.copyAt), 'restore extends copy commit prefix');
   return checkReleases(restoredBook, player, newGeneration,
-    [...copyRecords.map(r => ({ ...r, generation: newGeneration })), ...newRecords]);
+    [...inherited.map(r => ({ ...r, generation: newGeneration })), ...newRecords]);
 }
 
 /** Compare the complete observed book-event page, rejecting extra metadata. */

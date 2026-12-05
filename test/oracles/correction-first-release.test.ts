@@ -50,4 +50,11 @@ test('current readability of every direct and recursive citation, not its old re
   const broken = new Map(entries);
   broken.delete(1);
   ok(!canReadEntry(nested, dorle, { asOf: 3, lookupEntry: broken, narrowings }));
+  // The narrowing correction cites the entry it narrows: the player it excludes can't
+  // read that entry once it is committed, so he can't read the narrowing either.
+  const lienhart = { role: 'player', player: 'alex', character: 'lienhart' } as const;
+  const atNarrowing = { asOf: 4, narrowings, lookupEntry: entries, schemas };
+  strictEqual(canReadEntry(narrow, dorle, atNarrowing), false);
+  strictEqual(deliverEntry(narrow, dorle, atNarrowing), undefined);
+  strictEqual(canReadEntry(narrow, lienhart, atNarrowing), true);
 });

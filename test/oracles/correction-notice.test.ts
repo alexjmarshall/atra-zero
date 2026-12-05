@@ -1,6 +1,6 @@
 import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { candidates, checkPage, checkReleases, checkRestoreReleases, rebaseProjection, type BookEvent, type EventId,
+import { candidates, checkPage, checkReleases, checkRestoreReleases, type BookEvent, type EventId,
   type Passage, type Release } from './correction-notice.ts';
 
 // Deliberate gaps between book commits allow ledger-only releases. Every
@@ -63,14 +63,37 @@ test('R7: unaffected reader gets the source and its corrections, never the errat
   deepStrictEqual(checkReleases(book, 'alex', 1, [release(9, 6, 'start', i(6), [], 'alex')]),
     [event(1), event(2), event(3), event(4), event(5), event(6)]);
 });
-test('restore expectation: copy inherits decisions, uses new generation, drops later releases', () => {
-  const copyBook = book.filter(p => p.commit <= 6);
-  const copied = checkReleases(copyBook, 'cy', 1, [source, corrections]);
-  deepStrictEqual(rebaseProjection(copied, 2),
-    [event(1), event(2), event(3)].map(e => ({ ...e, generation: 2 })));
-  // A different copy after a withholding must not resurrect the withheld entries.
-  const copiedOffline = checkReleases(book, 'cy', 1, [offline]);
-  deepStrictEqual(rebaseProjection(copiedOffline, 3), [{ ...event(6), generation: 3 }]);
+test("restore: the copy's decisions are inherited at the new generation; new releases extend its frontier", () => {
+  // Copy taken at commit 5, after the corrections' release; the old generation went on
+  // to release the erratum at commit 9, and the restored branch plays the same book.
+  const old = { copyAt: 5, generation: 1, book, records: [source, corrections, afterAll] };
+  const newRecord = { ...afterAll, generation: 2 };
+  const expected = [event(1), event(2), event(3), erratum, event(6)].map(e => ({ ...e, generation: 2 }));
+  deepStrictEqual(checkRestoreReleases(old, book, [newRecord], 'cy', 2), expected);
+  // Withheld in the copy stays withheld: a copy after an offline release keeps 1 to 4 withheld.
+  const offlineCopy = { copyAt: 9, generation: 1, book, records: [offline] };
+  deepStrictEqual(checkRestoreReleases(offlineCopy, book, [], 'cy', 3), [{ ...event(6), generation: 3 }]);
+  throws(() => checkRestoreReleases(old, book, [{ ...newRecord, from: 'start' }], 'cy', 2), /release frontier/);
+  throws(() => checkRestoreReleases(old, book,
+    [{ ...newRecord, withheld: [...newRecord.withheld, i(4, 1)] }], 'cy', 2), /incorrect withheld set/);
+  throws(() => checkRestoreReleases(old, book, [], 'cy', 1), /restore generation/);
+});
+test('restore: releases made after the copy are lost with the old generation', () => {
+  // Copy taken at commit 1, before any release. The old generation then released the
+  // source (commit 2) and, after the narrowing, the erratum (commit 9).
+  const old = { copyAt: 1, generation: 1, book, records: [source, afterSource] };
+  deepStrictEqual(checkReleases(book, 'cy', 1, old.records), [event(1), erratum, event(6)]);
+  // The restored branch, offline through the narrowing: nothing of the old release
+  // survives, so the source and its corrections are withheld and no erratum is due.
+  const lawful = { ...release(9, 6, 'start', i(6), [i(1), i(2), i(3), i(4), i(4, 1)]), generation: 2 };
+  deepStrictEqual(checkRestoreReleases(old, book, [lawful], 'cy', 2), [{ ...event(6), generation: 2 }]);
+  // An engine that keeps the lost release's frontier, or decides the erratum from it, is refused.
+  throws(() => checkRestoreReleases(old, book, [{ ...release(9, 6, i(1), i(6), [i(2), i(3), i(4)]), generation: 2 }], 'cy', 2),
+    /release frontier/);
+  throws(() => checkRestoreReleases(old, book, [{ ...release(9, 6, 'start', i(6), [i(1), i(2), i(3), i(4)]), generation: 2 }], 'cy', 2),
+    /incorrect withheld set/);
+  // A copy taken after the release keeps it, and the same restored records are then refused.
+  throws(() => checkRestoreReleases({ ...old, copyAt: 2 }, book, [lawful], 'cy', 2), /release frontier/);
 });
 test('adversarial release records: missing/extra erratum, direct/nested leak, prior-release requirement, recalled event', () => {
   const mutants: { records: readonly Release[]; reason: RegExp }[] = [
@@ -97,22 +120,6 @@ test('erratum page carries only the event identity and the already released entr
   strictEqual(Object.keys(erratum).sort().join(','), 'at,entry,generation,kind,n,stream');
 });
 
-test('restore: inherited frontier extends with erratum, but post-copy disclosure cannot survive', () => {
-  const copyBook = book.filter(p => p.commit <= 6);
-  const newRecord = { ...afterAll, generation: 2 };
-  const expected = [event(1), event(2), event(3), erratum, event(6)]
-    .map(e => ({ ...e, generation: 2 }));
-  deepStrictEqual(checkRestoreReleases(copyBook, [source, corrections], book, [newRecord], 'cy', 1, 2), expected);
-  // The same book in a copy taken before any release: a release after that
-  // copy on the abandoned branch cannot establish entitlement.
-  deepStrictEqual(checkRestoreReleases(book.slice(0, 1), [], book,
-    [{ ...offline, generation: 3 }], 'cy', 1, 3), [{ ...event(6), generation: 3 }]);
-  throws(() => checkRestoreReleases(copyBook, [source, corrections], book,
-    [{ ...newRecord, from: 'start' }], 'cy', 1, 2), /release frontier/);
-  throws(() => checkRestoreReleases(copyBook, [source, corrections], book,
-    [{ ...newRecord, withheld: [...newRecord.withheld, i(4, 1)] }], 'cy', 1, 2), /incorrect withheld set/);
-  throws(() => checkRestoreReleases(copyBook, [source, corrections], book, [], 'cy', 1, 1), /restore generation/);
-});
 test('opened source: a durably released opening qualifies for an erratum; a withheld opening does not', () => {
   const sealedBook: readonly Passage[] = [
     { seq: 1, at: 1, commit: 1, readers: both, sealed: true },
