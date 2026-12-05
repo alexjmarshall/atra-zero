@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "b52209c7cfa0564850f7db0c89cc4edb4937b727",
+    "commit": "9c1459f635e4a6ec0639382cff593f088829ec15",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -33,7 +33,7 @@
       },
       {
         "path": "zero/spec/08 The Crash Matrix.md",
-        "schemas": 20
+        "schemas": 23
       },
       {
         "path": "zero/spec/09 Defects Not to Carry Over.md",
@@ -4263,6 +4263,70 @@
           }
         }
       ],
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:aside": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:aside",
+      "title": "A player's aside to the narrator, as his table submits it",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "x-prose": true,
+          "description": "His words: the aside entry's text."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:message": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:message",
+      "title": "A player's message, as his table submits it and the relay carries it",
+      "type": "object",
+      "required": [
+        "character",
+        "text"
+      ],
+      "properties": {
+        "character": {
+          "$ref": "urn:atra:zero:book:handle",
+          "description": "His player character: registered with him as its player."
+        },
+        "text": {
+          "type": "string",
+          "x-prose": true,
+          "description": "His words, exactly as typed: the said entry's text."
+        },
+        "declares": {
+          "$ref": "urn:atra:zero:episode:fight:declaration",
+          "description": "Inside a fight, a tap: the said entry's declares (Part 3, section 4.2)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:session": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:session",
+      "title": "The steward's opening of a session",
+      "type": "object",
+      "required": [
+        "players"
+      ],
+      "properties": {
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:atra:zero:book:handle"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Who is at the table: the session entry's players. Its number is the engine's."
+        }
+      },
       "additionalProperties": false
     },
     "urn:atra:zero:crash:run": {
