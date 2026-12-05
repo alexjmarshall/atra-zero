@@ -121,7 +121,7 @@ export const scenarios: readonly Scenario[] = [
 const same = (a: unknown, b: unknown): boolean => text(a) === text(b);
 
 /** The platform these checks keep for one scenario. */
-class Kept {
+export class Kept {
   journal: string[] = created.map(text);
   store: string[];
   readonly events: string[] = [];
@@ -147,10 +147,10 @@ class Kept {
 }
 
 const generationsOf = (commits: readonly Commit[]): LedgerRecord[] => commits.flatMap((c) => c.records).filter((r) => r.kind === 'generation');
-const lastSeq = (commits: readonly Commit[]): number => Math.max(0, ...commits.flatMap((c) => c.entries.map((e) => e.seq)));
+export const lastSeq = (commits: readonly Commit[]): number => Math.max(0, ...commits.flatMap((c) => c.entries.map((e) => e.seq)));
 
 /** Steps 1 to 3 of one restore, held to section 10; the reserved generation, or undefined when the steps were wrong. */
-async function checkRestore(engine: RestoreUnderTest, kept: Kept, platform: Platform, reserved: number[], where: string, problems: string[]): Promise<number | undefined> {
+export async function checkRestore(engine: RestoreUnderTest, kept: Kept, platform: Platform, reserved: number[], where: string, problems: string[]): Promise<number | undefined> {
   const journalBefore = [...kept.journal];
   const storeBefore = kept.store.map((c) => JSON.parse(c) as Commit);
   const eventsBefore = kept.events.length;
@@ -182,8 +182,12 @@ async function checkRestore(engine: RestoreUnderTest, kept: Kept, platform: Plat
   return intent.generation;
 }
 
-/** Step 4, phase 1's opening, held to its boundary: the store as it stood, byte for byte, and one appended commit holding the opening record alone. */
-async function checkOpening(engine: RestoreUnderTest, kept: Kept, platform: Platform, latest: number, where: string, problems: string[]): Promise<Commit[] | undefined> {
+/**
+ * Step 4, phase 1's opening, held to its boundary: the store as it stood, byte for byte, and one appended commit
+ * holding the opening record alone. With `witness`, an installation not yet witnessed (section 9, step 2): the
+ * opening writes that witness to the journal before anything else, and nothing more to it (M1.18oe).
+ */
+export async function checkOpening(engine: RestoreUnderTest, kept: Kept, platform: Platform, latest: number, where: string, problems: string[], witness?: JournalEntry): Promise<Commit[] | undefined> {
   const storeBefore = [...kept.store];
   const journalBefore = [...kept.journal];
   const eventsBefore = kept.events.length;
@@ -191,7 +195,11 @@ async function checkOpening(engine: RestoreUnderTest, kept: Kept, platform: Plat
   const events = kept.events.slice(eventsBefore);
   if (opened.refused !== undefined) { problems.push(`${where}: refused ${opened.refused}`); return undefined; }
   if (opened.generation !== latest) problems.push(`${where}: opened in generation ${String(opened.generation)}, not the reserved ${latest}`);
-  if (!same(kept.journal, journalBefore)) problems.push(`${where}: the opening wrote to the journal, and the installation was already witnessed`);
+  if (witness === undefined && !same(kept.journal, journalBefore)) problems.push(`${where}: the opening wrote to the journal, and the installation was already witnessed`);
+  if (witness !== undefined) {
+    if (!same(kept.journal, [...journalBefore, text(witness)])) problems.push(`${where}: the opening's journal writes were ${text(kept.journal.slice(journalBefore.length))}, not the installation's witness alone, ${text(witness)}`);
+    if (events[0] !== 'journal:witness') problems.push(`${where}: the opening's first write was ${events[0] ?? 'none'}, not the witness, and the installation is witnessed before anything else`);
+  }
   if (events.filter((e) => !e.startsWith('journal:')).join() !== 'commit') { problems.push(`${where}: the opening's writes were ${events.join(', ') || 'none'}, not one appended commit`); return undefined; }
   if (!same(kept.store.slice(0, storeBefore.length), storeBefore) || kept.store.length !== storeBefore.length + 1) { problems.push(`${where}: the opening changed the store it opened, not only appending its commit`); return undefined; }
   const before = storeBefore.map((c) => JSON.parse(c) as Commit);
