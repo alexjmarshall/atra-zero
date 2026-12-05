@@ -1,6 +1,6 @@
 # Process proposal: fewer review round trips
 
-5 December 2026. Drafted by Claude (claude-a) in the designer's chat, at his request. Task: `M1.RR`. No agents spawned. No approval claimed.
+5 December 2026. Drafted by Claude (claude-a) in the designer's chat, at his request. Task: `M1.RR`. Revision 2 answers Sol's [round 0 review](../M1.RR-r0-sol.md) (findings F1 to F4); the [response](../M1.RR-r0-claude-response.md) maps each finding to its change. No agents spawned. No approval claimed.
 
 ## Why
 
@@ -9,54 +9,66 @@ Of the 212 runs logged between the dispatcher's start (4 December, 16:55Z) and 5
 Four habits drive this:
 
 - every finding sends a task back, including naming and style;
-- each later round reviews the whole task again;
+- each later round reviews the whole task again, even when nothing it relied on has changed;
 - authors hand over tasks whose own oracle tests would have caught the finding;
 - every run on a task reads every earlier review of it, and a task that keeps failing review keeps returning whole.
 
-This proposal changes none of the independence, approval, gate, lease or escalation rules. It changes which findings send a task back, what a later round reviews and reads, what an author checks before handing over, and when a task may be split.
+This proposal changes none of the independence, approval, gate, lease or escalation rules. It changes which findings send a task back, when a later round may review only the change, what an author checks before handing over, which history a run reads, and when a task may be split.
+
+## Where the text goes
+
+After M1.RS merges, *Review of a task* and *Findings on your own task* live in `procedures/task-work.md`, and step 2 stays in RUN.md. The text below goes wherever those passages then live. The paragraphs replace the review bullet's **Findings:** sentence and follow that bullet. Only the step 2 change touches the RUN.md core, and it is about the same length as the text it replaces.
 
 ## The change
 
-In RUN.md step 5, *Review of a task (`[r]`)*, the sentence beginning **Findings:** is replaced, and three paragraphs follow the bullet. If M1.RS has moved this text into a procedure file by the time this is adopted, the same text goes wherever *Review of a task* then lives.
+### Review of a task
 
-> **Findings, in one pass.** Report every finding you have in one review, each marked **blocking** or **non-blocking**. A finding is blocking when the task is wrong against the specification or its own statement; settles a gap the specification leaves open; lacks a test the task's behaviour needs; fails a check; breaks a rule that never bends; or would make later work build on something wrong. Everything else is non-blocking: naming, style, comments, structure, extra tests beyond what the behaviour needs, wording. When unsure, mark it blocking and say why in one sentence.
+> **Findings, in one pass.** Report every finding in one review, each with a stable ID (`<task>-r<round>-F<n>`) and marked **blocking** or **non-blocking**. A finding is blocking when the task is wrong against the specification, a ruling or its own statement; settles a gap the specification leaves open; lacks a test its behaviour needs, or has inadequate tests; fails a check; breaks a rule that never bends; has a problem of authority, provenance, attribution or confidentiality; or would make later work build on something wrong. Such a problem is blocking even if it looks like wording or structure. Everything else is non-blocking: naming, style, comments, structure, extra tests beyond what the behaviour needs, wording. When unsure, mark it blocking and say why in one sentence.
 >
-> **Only blocking findings send a task back.** If there are none, approve. List the non-blocking findings in the review, under *Notes*. The approval binds the exact commit, so notes are never fixed after approval. The author may queue one follow-up task gathering the notes worth doing, or leave them for the milestone review. If any finding is blocking, set `[f]`, round +1, `by —`, and the author answers only the blocking findings. A third round still goes to the designer, and only blocking rounds count toward it.
+> **Only blocking findings send a task back.** Approve only when there is no blocking finding *and* every condition for approval holds: an eligible independent reviewer, the required reading and execution or evidence, exact-revision checks, and any special eligibility. A review you can't complete (missing access or evidence) is released at `[r]` as incomplete: neither an approval nor a correction round. Non-blocking findings go in the review under *Notes*. They are never fixed after approval, since the approval binds the exact commit. The author may queue one follow-up task for the notes worth doing; the milestone review reads them. If any finding is blocking, set `[f]`, round +1, `by —`. A third round still goes to the designer. A substantive disagreement on a delegated amendment's eligibility goes straight to him under `procedures/rulings.md`, not through correction rounds.
 >
-> **A later round reviews the change.** In round 2 and after, read the diff from the previously reviewed `sha` to the new one, the earlier review and the author's response. Check that each blocking finding is resolved, and run the full tests. Widen the review only where the diff touches code beyond the findings. A new blocking finding on code unchanged since the last review is allowed only if it is real, and the review says why the last round missed it.
+> **A later round may review the change.** From the first correction review on, a reviewer may focus on the diff from the previously reviewed `sha` and on each blocking finding's resolution, but only if:
 >
-> **Authors check before asking.** Before setting `[r]`, run the task's oracle partner's tests along with the unit tests and type check, once the partner is `[x]`, or on its branch if it is under review. Record the result in the status clause. Don't hand over a task whose own oracle fails.
+> - the earlier review pinned its candidate and recorded what it examined; and
+> - nothing it relied on has changed since: the specification parts, rulings, milestone base, dependencies, oracle and interfaces.
+>
+> Otherwise, examine the affected code, or the whole task, independently. Do the same if you didn't do the earlier examination yourself, or can't verify it: a new reviewer uses earlier reports as a map, not as its own judgement. Widen wherever the change's reach or your own doubt calls for it, unchanged code included; when you raise a finding on code unchanged since the last round, say briefly why it is new. Exact-revision tests and every required check run as before.
+>
+> **Authors check before asking.** Before setting `[r]` on a `build` task with an oracle partner, run the partner's tests against your exact candidate. Do it in a disposable integration of your candidate with the oracle's exact revision: its merged revision if it is `[x]`, its head if it is under review. Never change authoritative tests to do it. Record both revisions, the command and the results in the status clause or your response. If the partner isn't built yet, or covers mechanisms not yet built, say which coverage is deferred and why; don't wait for it, and don't skip a required test. If you think the oracle is wrong, raise it with its owner (a finding on the oracle task, or a blocker) rather than handing over against a failure you haven't explained. Oracle, `amend`, `process` and PR tasks keep their own required checks and get no invented partner.
 
-In step 5, *Findings (`[f]`) on your own task*, "Answer each finding" becomes "Answer each blocking finding".
+### Findings on your own task
 
-In step 2, "any file in `reviews/` about the task you take" becomes:
+"Answer each finding" becomes "Answer each blocking finding". Then add:
 
-> the latest review of your task and the response to it, and an older review only where those refer back to it. A response carries forward, by number, any earlier finding still disputed or deferred, so later rounds don't need the older files.
+> **Split rather than bounce** (`build` and `oracle` tasks only; amendments and gated PRs keep their own procedures). If round 2's blocking findings show the task is too large to settle in one more round, you may split it. Narrow the task to a part that can be reviewed and merged on its own, and queue the rest as new tasks, all in one push. Each new piece takes:
+>
+> - the task's `area`, so the pieces run one at a time;
+> - its round count, its outstanding findings, its ruling links and its recorded contributors.
+>
+> In the same push, add the new pieces to the `after` of every task that names the original. Don't split off anything the first part needs to be correct. If no sound split exists, answer the findings or escalate as usual.
 
-After *Findings (`[f]`) on your own task*, a new paragraph:
+### Step 2 (RUN.md)
 
-> **Split rather than bounce.** If round 2's blocking findings show the task is too large to settle in one more round, you may split it instead of answering it whole: narrow the task to the part you can finish, and queue the rest as new tasks whose `after` names it. Each piece keeps the task's round count, so a piece that reaches a third round still goes to the designer. Split only into pieces that can each be reviewed and merged on their own.
+The reviews clause becomes:
 
-Not included: reading only the specification sections a task names. RUN.md asks a run to read in full any part of the specification it relies on, and that full reading is how most of M1's gaps were found. Whether to narrow it waits for M1.TU's usage figures, which will show whether specification reading is a large cost.
+> the `reviews/` files that set or change what the task must do: its brief, ruling links, designer instructions, and special-procedure and recovery records. Of its review history, read the latest review and its response, plus an older review where they refer to it or where you need its evidence. A response carries forward each unresolved or deferred finding by stable ID, with its report link, substance and disposition.
+
+Not included: reading only the specification sections a task names. RUN.md asks a run to read in full any part of the specification it relies on, and that full reading is how most of M1's gaps were found. Whether to narrow it waits for M1.TU's usage figures.
 
 ## Scope
 
-These rules apply to task reviews: `build`, `oracle` and `amend` tasks, and gated pull requests reviewed as `review` tasks. They do not apply to milestone reviews, which keep the review cycle in `procedures/milestones.md`.
+These rules apply to task reviews: `build`, `oracle` and `amend` tasks, and gated pull requests reviewed as `review` tasks, with any special procedure also applying. They do not apply to milestone reviews, which keep the review cycle in `procedures/milestones.md`.
 
 ## What is not proposed
 
-- No change to who may review or approve, the exact-commit approval, the gate, `needs` counts, leases, areas, or the third-round escalation to the designer.
+- No change to who may review or approve, the exact-commit approval, the gate, `needs` counts, leases, areas, delegated-amendment eligibility, or the third-round escalation to the designer.
 - No fix-after-approval path: a non-blocking note never changes an approved commit.
-- No limit on catching real defects. A later round may still raise a new blocking finding; it only has to say why the earlier round missed it.
+- No limit on catching real defects: a reviewer may always widen, and may raise a blocking finding on any code.
 - No way round the third-round escalation: split pieces keep their round count.
 
 ## Risks for the reviewer to weigh
 
-- *Non-blocking may hide real problems.* A reviewer could mark a real defect non-blocking. The rule's fallback is "when unsure, blocking"; notes stay visible to the milestone review.
-- *Change-only re-review may miss a regression outside the diff.* The full tests still run, and the review widens where the diff reaches beyond the findings.
-- *Reading less history can drop an earlier decision.* The response must carry forward any finding still disputed or deferred.
-- *Splitting adds tasks and lines,* and could scatter one problem across pieces. It is optional, and limited to pieces that can each be reviewed and merged on their own.
-
-## Adoption
-
-This proposal edits text that M1.RS is consolidating now, so it is reviewed as a proposal and applied after M1.RS merges, on top of the consolidated text. The designer decides whether to adopt it during M1. Review: by a model other than Claude (Sol or Gemini). The reviewer decides how to check it.
+- *Non-blocking may hide real problems.* The definition of blocking now names authority, provenance and test adequacy, and its fallback is "when unsure, blocking"; notes stay visible to the milestone review.
+- *Change-only review may miss a regression outside the diff.* It is allowed only when the earlier examination is pinned and nothing it relied on changed; the reviewer widens wherever reach or doubt calls for it; the full tests still run.
+- *Reading less history can drop an earlier decision.* Briefs, rulings and special records are still read in full; unresolved findings are carried forward by stable ID with their substance.
+- *Splitting adds tasks and lines.* It is optional, limited to `build` and `oracle` tasks, and the pieces share the original area and dependents, so nothing proceeds on a part-done whole.
