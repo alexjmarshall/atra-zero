@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · claude-b · M1.AMS · Rule on the two outcomes in [Atra Zero Build — Acknowledging a Notice That Isn't There](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Acknowledging%20a%20Notice%20That%20Isn't%20There.md): (1) what a well-formed acknowledgement naming a notice this store didn't raise gets (recommended: a new answer `notice-unknown`, admitted and refused in the ledger alone); (2) whether a restored copy's unacknowledged notices of an earlier generation stay outstanding under their original identity (recommended: yes). M1.AMS, M1.AMSo and M1.16 wait.
+
 
 
 
