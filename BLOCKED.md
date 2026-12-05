@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.RGF · **Rule on the narrow remaining historical-binding finding at PR #47 `0722947`.** The three round-2 transitions pass, but identical approval bytes under a wrong and subsequently corrected basename collapse to one name per blob, so later deletion or re-rename can omit the former valid SHA's main status. [Round 3 review](reviews/M1.RGF-r3-sol.md). Recommend one focused map-to-set correction (demonstrated locally: 31/31 controls pass, versus candidate 29/31), two regression tests and ordinary full independent verification; or explicitly rule on the residual risk. Infrastructure split-execution approval exclusion still applies. PR #48 remains downstream.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
