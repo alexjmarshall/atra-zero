@@ -1,22 +1,23 @@
 // P8-L2's damage forks, run through opening-damage-vectors.ts against a small reference opening and broken
 // copies of it that must each fail there. The reference is an opening's phase 1 and nothing else: no writer and
 // no engine. It checks the book's sequence, chain and batches itself, and the one ledger rule M1.18o's own forks
-// touch (a receipt names exactly the batches whose first entry carries its token); for M1.4o's logs it takes
+// touch (a receipt names exactly the batches whose first entry carries its token), and the genesis record's
+// form and entry 1's link to it (M1.18ob); for M1.4o's logs, rechained onto the stores' genesis record, it takes
 // the verdict the specification's checker gave them, which ledger.test.ts already holds them to. It reads and
 // writes the store only through the handle the checks give it.
 import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  forks, later, lawful, openingDamageChecks, schemas, sha, text,
-  type Check, type Commit, type Notice, type OpeningUnderTest, type StoreHandle,
+  forks, genesis, later, lawful, openingDamageChecks, rechain, schemas, sha, text,
+  type Check, type Commit, type Fork, type Notice, type OpeningUnderTest, type StoreHandle,
 } from './opening-damage-vectors.ts';
 
 const ledgerLog = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json', import.meta.url), 'utf8')) as {
   readonly cases: readonly { readonly commits: readonly Commit[]; readonly refused?: { readonly commit: number } }[];
 };
 /** The checker's verdicts on M1.4o's logs: the first commit it refuses, by the store's digest. */
-const verdicts = new Map(ledgerLog.cases.map((c) => [sha(c.commits), c.refused?.commit]));
+const verdicts = new Map(ledgerLog.cases.map((c) => [sha(rechain(c.commits)), c.refused?.commit]));
 
 interface Broken {
   readonly extraNotice?: boolean;
@@ -36,7 +37,19 @@ interface Broken {
   readonly recordInOpening?: boolean;
   readonly oldLife?: boolean;
   readonly twoCommits?: boolean;
+  readonly noGenesis?: boolean;
+  readonly genesisAsChain?: boolean;
+  readonly genesisFirst?: boolean;
 }
+
+/** A play genesis record's form: its two secrets, 32 bytes each in hex, and nothing else (Part 4, section 7; Part 7, section 5). */
+const playForm = (record: string): boolean => {
+  let parsed: unknown;
+  try { parsed = JSON.parse(record); } catch { return false; }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false;
+  const keys = Object.keys(parsed).sort();
+  return keys.join() === 'confessional_key,seed' && keys.every((k) => /^[0-9a-f]{64}$/.test(String((parsed as Record<string, unknown>)[k])));
+};
 
 /**
  * The first damaged commit and the check that failed there, or undefined for a whole store. Commit by commit:
@@ -45,8 +58,17 @@ interface Broken {
  * stand alone as its accepted head (Part 1, section 3; Part 4, section 4); a `next`'s refused head is answered
  * in its own commit, so a call standing alone in a commit that carries its token's receipt is a torn batch.
  */
-function damage(commits: readonly Commit[], bookOnly: boolean, options: { wholeBatches?: boolean; stagedTorn?: boolean } = {}): { commit: number; failed: Check } | undefined {
+function damage(
+  commits: readonly Commit[], bookOnly: boolean,
+  options: { wholeBatches?: boolean; stagedTorn?: boolean; record?: string; noGenesis?: boolean; genesisAsChain?: boolean; genesisFirst?: boolean } = {},
+): { commit: number; failed: Check } | undefined {
   const refused = verdicts.get(sha(commits));
+  const record = options.record ?? genesis;
+  const formed = options.noGenesis || playForm(record);
+  if (!formed && !options.genesisAsChain) return { commit: 0, failed: 'genesis' };
+  // The other reading of a record of the right form that entry 1 doesn't link to: the record fails first.
+  const first = commits.flatMap((c) => c.entries)[0];
+  if (options.genesisFirst && first && first.prev !== sha(JSON.parse(record))) return { commit: 0, failed: 'genesis' };
   let before: Commit['entries'][number] | undefined;
   const batches = new Map<number, Commit['entries'][number][]>();
   const heads = new Map<number, string | undefined>();
@@ -54,6 +76,7 @@ function damage(commits: readonly Commit[], bookOnly: boolean, options: { wholeB
     for (const e of c.entries) {
       if (before && e.seq !== before.seq + 1) return { commit: c.commit, failed: 'gap' };
       if (before && e.prev !== sha(before)) return { commit: c.commit, failed: 'chain' };
+      if (!before && !options.noGenesis && (!formed || e.prev !== sha(JSON.parse(record)))) return { commit: c.commit, failed: 'chain' };
       if (!batches.has(e.batch) && e.batch !== e.seq) return { commit: c.commit, failed: 'batch' };
       batches.set(e.batch, [...(batches.get(e.batch) ?? []), e]);
       if (e.batch === e.seq) heads.set(e.batch, e.request);
@@ -102,7 +125,7 @@ const reference = (broken: Broken = {}): OpeningUnderTest => (s: StoreHandle) =>
       const commits = s.read();
       if (broken.mutatesRead) (commits[0]!.records[0] as { kind: string }).kind = 'copy';
       if (broken.writesFirst) await s.commit(openingCommit(commits));
-      const found = damage(commits, broken.bookOnly ?? false, broken);
+      const found = damage(commits, broken.bookOnly ?? false, { ...broken, record: s.genesis() });
       if (found && broken.cutsBack) {
         await s.commit(openingCommit(commits.filter((c) => c.commit < found.commit)));
         return { notices: [] };
@@ -149,7 +172,8 @@ test('the forks are P8-L2\'s damage, each from a store the checker refuses or a 
     'the genesis record changed',
   ].sort());
   strictEqual(new Set(forks.map((f) => f.name)).size, forks.length);
-  for (const f of forks) ok(f.failed.length > 0 && f.commit >= 1 && f.commit <= f.store.commits.length, f.name);
+  for (const f of forks) ok(f.failed.length > 0 && f.commit >= 0 && f.commit <= f.store.commits.length, f.name);
+  deepStrictEqual(later, []);
 });
 
 test('each store\'s reports are distinct, one for each commit, and its generation is the one it installed last', () => {
@@ -157,6 +181,7 @@ test('each store\'s reports are distinct, one for each commit, and its generatio
     strictEqual(s.reports.length, s.commits.length, name);
     strictEqual(new Set(s.reports).size, s.reports.length, name);
     for (const r of s.reports) ok(r.length >= 8, `${name}: ${r}`);
+    ok(s.genesisReport.length >= 8 && !s.reports.includes(s.genesisReport), `${name}: its genesis record's report is its own`);
   }
   for (const f of forks.filter((x) => x.fork.startsWith('a generation'))) strictEqual(f.store.generation, 2, f.name);
   for (const l of lawful) strictEqual(l.store.generation, 1, l.name);
@@ -164,14 +189,38 @@ test('each store\'s reports are distinct, one for each commit, and its generatio
 
 test('the reference finds each fork damaged first at the commit the fork names, by a check it names, and each lawful store whole', () => {
   for (const f of forks) {
-    const found = damage(f.store.commits, false);
-    strictEqual(found?.commit, f.commit, f.name);
-    ok((f.failed as readonly string[]).includes(found!.failed), `${f.name}: ${found!.failed}`);
+    const found = damage(f.store.commits, false, { record: f.store.genesis });
+    const pair = [{ commit: f.commit, failed: f.failed }, ...(f.or ?? [])].find((a) => a.commit === found?.commit);
+    ok(pair, `${f.name}: ${String(found?.commit)}`);
+    ok((pair.failed as readonly string[]).includes(found!.failed), `${f.name}: ${found!.failed}`);
   }
-  for (const l of lawful) strictEqual(damage(l.store.commits, false), undefined, l.name);
+  for (const l of lawful) strictEqual(damage(l.store.commits, false, { record: l.store.genesis }), undefined, l.name);
   const own = forks.find((f) => f.name.startsWith('a message written as two batches'))!;
   deepStrictEqual(damage(own.store.commits, false), { commit: 2, failed: 'ledger' });
   strictEqual(verdicts.get(sha(own.store.commits)), undefined, 'the fork is M1.18o\'s own, not one of M1.4o\'s logs');
+});
+
+test('every store holds a play genesis record as its line 0, and entry 1 of every lawful book links to it', () => {
+  ok(playForm(genesis));
+  for (const { name, store: s } of [...lawful, ...forks.filter((f) => f.fork !== 'the genesis record changed')]) {
+    strictEqual(s.genesis, genesis, name);
+    strictEqual(s.genesisReport, 'p05-log-1@0', name);
+    strictEqual(s.reports[0], `p05-log-1@${Buffer.byteLength(text({ genesis: JSON.parse(genesis) }), 'utf8') + 1}`, name);
+  }
+  for (const { name, store: s } of lawful) {
+    const first = s.commits.flatMap((c) => c.entries)[0];
+    if (first) strictEqual(first.prev, sha(JSON.parse(s.genesis)), name);
+  }
+  // Each genesis fork is a lawful book with only its record changed: on the record it was chained to, it is whole.
+  const changed = forks.filter((f) => f.fork === 'the genesis record changed');
+  deepStrictEqual(changed.map((f) => [f.commit, f.failed, f.or ?? []]), [[0, ['genesis'], [{ commit: 2, failed: ['chain'] }]], [0, ['genesis'], []]]);
+  const [seed, key] = changed as [Fork, Fork];
+  const book = lawful.find((l) => l.name === 'a message admitted and answered with its batch')!;
+  for (const f of changed) deepStrictEqual(f.store.commits, book.store.commits, f.name);
+  ok(playForm(seed.store.genesis) && seed.store.genesis !== genesis);
+  ok(!playForm(key.store.genesis));
+  deepStrictEqual(damage(seed.store.commits, false, { record: seed.store.genesis }), { commit: 2, failed: 'chain' });
+  deepStrictEqual(damage(key.store.commits, false, { record: key.store.genesis, genesisAsChain: true }), { commit: 2, failed: 'chain' });
 });
 
 test('a lawful staged next\'s head stands alone; the same head torn from a refusal answered in its commit does not', () => {
@@ -227,6 +276,10 @@ test('the reference opening keeps P8-L2\'s damage oracle', async () => {
   deepStrictEqual(await openingDamageChecks(reference()), []);
 });
 
+test('an opening that names the changed genesis record itself, not entry 1\'s link, keeps the oracle too', async () => {
+  deepStrictEqual(await openingDamageChecks(reference({ genesisFirst: true })), []);
+});
+
 const brokenCopies: readonly [string, Broken, RegExp][] = [
   ['writes its opening record before checking', { writesFirst: true }, /attempted 1 writes to a damaged store/],
   ['cuts the store back to its last whole commit and opens', { cutsBack: true }, /opened, not book-damaged/],
@@ -247,6 +300,9 @@ const brokenCopies: readonly [string, Broken, RegExp][] = [
   ['opens in a life already used', { oldLife: true }, /is not a new one/],
   ['writes a second commit as it opens', { twoCommits: true }, /made 2 writes/],
   ['sends an invented ordinary notice beside its damage notice', { extraNotice: true }, /attempt 1: 1 notices besides book-damaged \(copy-failed\)/],
+  ['names the genesis check at entry 1\'s commit', { names: 'genesis' }, /seed changed by one digit, attempt 1: names genesis failed, not chain/],
+  ['ignores the genesis record and its link', { noGenesis: true }, /seed changed by one digit, attempt 1: opened, not book-damaged/],
+  ['names a record without both secrets at the link of entry 1', { genesisAsChain: true }, /confessional key removed, attempt 1: the notice names .*p05-log-1@[1-9].*not the store's report p05-log-1@0 of its genesis record/],
 ];
 
 for (const [what, broken, expected] of brokenCopies) {
