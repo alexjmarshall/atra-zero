@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.15o · Third findings round ([review](reviews/M1.15o-r2-sol.md), exact candidate `766ce67`). The adopted rule is clear; the oracle accepts two illegal fused commits (late finding with next end, and finding with prior wait opening). Designer to authorise another focused correction round or otherwise resolve the task. Recommended: enforce distinct ordered commits and add the two exact-case regression controls. No specification amendment needed. [w], round 3, released.
+
 
 ## Ruled
 
