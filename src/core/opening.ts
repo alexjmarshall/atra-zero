@@ -306,6 +306,62 @@ export interface BookKnowledge {
   readOptions(entry: BookEntry, reader: BookReader): Omit<ReadOptions, 'narrowings' | 'asOf' | 'lookupEntry'>;
 }
 
+const DRAFT_FIELDS = ['releases', 'offers', 'accepts', 'carries', 'declines'] as const;
+const POST_PART_KINDS: ReadonlySet<string> = new Set(['shown', 'whispered', 'aside']);
+
+/**
+ * Whether a batch holding a call holds that call's whole return, by its typed verb (Part 1, sections 3
+ * and 5; Part 2, sections 3 and 11). `answered` says whether the batch head's request is answered in the
+ * batch's commit. Returns the entry at fault and why, or undefined for a whole batch.
+ *
+ * - Speech may head the batch; the call is the batch's first call, and no return stands before it.
+ * - An ordinary call is followed by at least one part of its own return: a return entry with the call's
+ *   verb. A return of another verb is not its return, nor is one before it.
+ * - `next`, whose return is written in stages: an accepted head may stand alone as its first stage (no
+ *   return in the batch), unless its request is answered in its commit, which only a refusal is (Part 4,
+ *   section 4; A9).
+ * - `post`, whose return is only ever its refusal: a refused post is its call and its `refused` part, and
+ *   none of its parts reaches a player; a post that stands writes its call only where it carries a
+ *   draft's fields (releases, offers, accepts, carries, declines), followed by its parts, one entry each,
+ *   in the order the call gives them, a whisper as whispered and an aside part as an aside.
+ *
+ * How several calls in one batch would pair is not adopted; this checks the batch's first call.
+ */
+export function callBatchProblem(entries: readonly BookEntry[], answered: boolean): { readonly seq: number; readonly reason: string } | undefined {
+  const at = entries.findIndex((e) => e.kind === 'call');
+  if (at < 0) return undefined;
+  const call = entries[at]!;
+  const verb = (call.payload as { readonly verb?: Json }).verb;
+  const early = entries.slice(0, at).find((e) => e.kind === 'return');
+  if (early !== undefined) return { seq: early.seq, reason: 'a return before its call in its batch' };
+  const after = entries.slice(at + 1);
+  const own = after.filter((e) => e.kind === 'return' && (e.payload as { readonly verb?: Json }).verb === verb);
+  if (verb === 'post') {
+    const parts = after.filter((e) => e.writer === 'narrator' && POST_PART_KINDS.has(e.kind));
+    if (own.length > 0) {
+      const other = own.find((e) => (e.payload as { readonly part?: Json }).part !== 'refused');
+      if (other !== undefined) return { seq: other.seq, reason: 'a post return that is not its refusal' };
+      if (parts.length > 0) return { seq: parts[0]!.seq, reason: 'a refused post with its parts written' };
+      return undefined;
+    }
+    const fields = ((call.payload as { readonly fields?: Json }).fields ?? {}) as Record<string, Json>;
+    if (!DRAFT_FIELDS.some((k) => Object.hasOwn(fields, k))) {
+      return { seq: call.seq, reason: "a post call with neither its refusal nor a draft's fields" };
+    }
+    const given = Array.isArray(fields.parts) ? (fields.parts as readonly Record<string, Json>[]) : [];
+    const expected = given.map((p) => (Object.hasOwn(p, 'aside') ? 'aside' : Object.hasOwn(p, 'whisper') ? 'whispered' : 'shown'));
+    const written = parts.map((e) => e.kind);
+    if (expected.length !== written.length || expected.some((k, i) => k !== written[i])) {
+      return { seq: call.seq, reason: `a standing post whose parts are not written as its call gives them (${expected.join(', ')}; written ${written.join(', ') || 'none'})` };
+    }
+    return undefined;
+  }
+  if (own.length > 0) return undefined;
+  const anyReturn = entries.some((e) => e.kind === 'return');
+  if (verb === 'next' && !anyReturn && !answered) return undefined;
+  return { seq: call.seq, reason: anyReturn ? `a ${String(verb)} call without its own return after it in its batch` : 'a call without its return in its batch' };
+}
+
 /**
  * The checks of step 2 as this build runs them: each batch by the writer's checks
  * (checks.ts), against the book before it; and each receipt's named entries (its
@@ -334,21 +390,16 @@ export function phaseOneChecks(schemas: SchemaSet, knowledge: BookKnowledge): Ph
           },
         });
         for (const p of problems) found.push({ commit: commitOf(first), at: `entry ${entries[p.index]!.seq}`, reason: `${p.check}: ${p.reason}` });
-        // A call and its return are one batch, except `next`, whose accepted head may stand alone as its
-        // first stage; a refused head is answered in its own commit, so a lone `next` call whose request is
-        // answered in that commit is a torn batch (Part 1, section 3, A9; Part 4, section 4).
-        // Speech may head a call batch (Part 1, sections 3 and 5): the call is the batch's first call, wherever
-        // it stands, and the request the receipt answers is the batch head's.
+        // A call's batch must hold its whole return, by the call's typed verb (callBatchProblem).
         const [head] = entries;
-        const call = entries.find((e) => e.kind === 'call');
-        if (head !== undefined && call !== undefined && !entries.some((e) => e.kind === 'return')) {
+        if (head !== undefined && entries.some((e) => e.kind === 'call')) {
           const commit = commitOf(first);
           const answered = (reading.commits.find((c) => c.commit === commit)?.records ?? []).some((r) => {
             const record = readJson(r.text) as { readonly kind?: Json; readonly token?: Json };
             return record.kind === 'receipt' && record.token === (head as BookEntry & { request?: string }).request;
           });
-          const staged = (call.payload as { readonly verb?: Json }).verb === 'next' && !answered;
-          if (!staged) found.push({ commit, at: `entry ${call.seq}`, reason: 'a call without its return in its batch' });
+          const problem = callBatchProblem(entries, answered);
+          if (problem !== undefined) found.push({ commit, at: `entry ${problem.seq}`, reason: problem.reason });
         }
       }
       return found;
