@@ -34,7 +34,10 @@ export const invalidCases: readonly Invalid[] = [
   invalid('message naming an NPC', 'message', { ...message, character: 'clerk' }, unregistered('/character')),
   invalid('message naming an absent character', 'message', { ...message, character: 'absent' }, unregistered('/character')),
   invalid('schema refusal precedes registration and quotation checks', 'message', { character: 'greta', text: malformed, player: 'barbara' }, schema('/player')),
-  invalid('registration refusal precedes quotation check', 'message', { character: 'greta', text: malformed }, unregistered('/character')),
+  // A message both unregistered and malformed is left out: Part 8 §5 says `unregistered`
+  // "then, for a message, `quotation-malformed`", which does not settle whether the
+  // reply holds one refusal or both. Its expectation waits on the delegated amendment
+  // M1.AMQ and its oracle M1.AMQo; this oracle chooses neither.
   invalid('quotation refusal after schema and registration checks', 'message', { character: 'hans', text: malformed }, { code: 'quotation-malformed', path: '/text/6' }),
   invalid('aside without text', 'aside', {}, schema('/text')),
   invalid('aside with nonstring text', 'aside', { text: 17 }, schema('/text')),
