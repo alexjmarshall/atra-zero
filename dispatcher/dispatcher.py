@@ -914,8 +914,9 @@ def wake_text(c: Candidate, token: str = "") -> str:
                       "gone. Follow RUN.md from step 0; under *Milestones*, the next milestone's first task is yours: "
                       "break it into tasks in QUEUE.md from PLAN.md and the specification.")
     if c.work == "reassign":
-        return who + (f"The dispatcher woke you because {c.reason}. Follow RUN.md from step 0; under *The review "
-                      "cycle*, apply the reassignment rule exactly, or add its blocker.")
+        return who + (f"The dispatcher woke you because {c.reason}. Follow RUN.md from step 0; read "
+                      "procedures/milestones.md in full and apply *The review cycle*'s reassignment rule "
+                      "exactly, or add its blocker.")
     head = c.task.line.split(" · **", 1)[0]
     return who + (f"The dispatcher woke you for {c.task.id} ({c.work}): {c.reason}.\n"
                   f"Its queue line as the dispatcher read it: {head}\n"
