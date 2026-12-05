@@ -25,10 +25,11 @@ interface Broken {
   readonly bookOnly?: boolean;
   readonly freshReport?: boolean;
   readonly noOpening?: boolean;
+  readonly wholeBatches?: boolean;
 }
 
 /** The first damaged commit and the check that failed there, or undefined for a whole store. */
-function damage(commits: readonly Commit[], bookOnly: boolean): { commit: number; failed: Check } | undefined {
+function damage(commits: readonly Commit[], bookOnly: boolean, wholeBatches = false): { commit: number; failed: Check } | undefined {
   const entries = commits.flatMap((c) => c.entries.map((e) => ({ e, commit: c.commit })));
   for (const [i, { e, commit }] of entries.entries()) {
     if (i === 0) continue;
@@ -36,6 +37,14 @@ function damage(commits: readonly Commit[], bookOnly: boolean): { commit: number
     if (e.seq !== before.seq + 1) return { commit, failed: 'gap' };
     if (e.prev !== sha(before)) return { commit, failed: 'chain' };
   }
+  // A call and its return are one batch (Part 1, section 3): a batch headed by a call holds a return.
+  const batches = new Map<number, { commit: number; kinds: unknown[] }>();
+  for (const { e, commit } of entries) {
+    const b = batches.get(e.batch) ?? { commit, kinds: [] };
+    b.kinds.push(e['kind']);
+    batches.set(e.batch, b);
+  }
+  for (const { commit, kinds } of batches.values()) if (!wholeBatches && kinds[0] === 'call' && !kinds.includes('return')) return { commit, failed: 'batch' };
   if (bookOnly) return undefined;
   for (const c of commits) {
     for (const r of c.records) {
@@ -61,7 +70,7 @@ const reference = (broken: Broken = {}): OpeningUnderTest => (s) => {
     async open() {
       attempts += 1;
       if (broken.writesFirst) commits.push(openingCommit());
-      const found = damage(broken.writesFirst ? commits.slice(0, -1) : commits, broken.bookOnly ?? false);
+      const found = damage(broken.writesFirst ? commits.slice(0, -1) : commits, broken.bookOnly ?? false, broken.wholeBatches);
       if (found && broken.cutsBack) {
         commits = commits.filter((c) => c.commit < found.commit);
         commits.push(openingCommit());
@@ -136,6 +145,7 @@ const brokenCopies: readonly [string, Broken, RegExp][] = [
   ['names the wrong check', { names: 'schema' }, /names schema failed/],
   ['checks the book and not the ledger', { bookOnly: true }, /opened, not book-damaged/],
   ['sends a new notice at each attempt', { freshReport: true }, /two different notices/],
+  ['takes every batch for whole', { wholeBatches: true }, /torn after its call.*opened, not book-damaged/],
   ['opens a whole store without its opening record', { noOpening: true }, /wrote no opening commit/],
 ];
 

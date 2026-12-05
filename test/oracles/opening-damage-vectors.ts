@@ -119,10 +119,30 @@ const gap = (): Fork => {
   return { fork: 'a gap', name: c.name, store: store(c.commits), failed: ['gap'] };
 };
 
+/**
+ * A batch missing an entry, presented by a store that breaks S3: the store's last commit torn after a call and
+ * presented whole, with no tail reported. A call and its return are one batch (Part 1, section 3), so the
+ * batch is not whole; nothing after it in the book breaks the sequence or the chain. Its records are left as
+ * the commit wrote them, so they too may disagree with the book, but only after the batch they follow.
+ */
+const shortBatch = (): Fork => {
+  const c = log('a next refused, with its admission and receipt');
+  if (c.refused) throw new Error(`${c.name} is unlawful`);
+  const last = c.commits.at(-1)!;
+  if (last.entries.map((e) => e['kind']).join() !== 'call,return') throw new Error(`${c.name}: not a call and its return`);
+  return {
+    fork: 'a batch missing an entry, presented by a store that breaks S3',
+    name: "a refused next's commit torn after its call and presented whole",
+    store: store([...c.commits.slice(0, -1), { ...last, entries: last.entries.slice(0, 1) }]),
+    failed: ['batch'],
+  };
+};
+
 export const forks: readonly Fork[] = [
   changedByte(),
   removed(),
   gap(),
+  shortBatch(),
   ledgerFork('a receipt naming a batch that doesn\'t carry its token', 'a receipt naming its own batch and another\'s', 'receipt-batches'),
   ledgerFork('a receipt naming a batch that doesn\'t carry its token', 'a receipt naming a batch another request wrote', 'receipt-batches'),
   unnamedBatch(),
@@ -140,7 +160,6 @@ export const forks: readonly Fork[] = [
 
 /** P8-L2's damage forks that wait for part 2 of M1.18o (M1.18ob), with what each needs. */
 export const later: readonly { readonly fork: string; readonly needs: string }[] = [
-  { fork: 'a batch missing an entry, presented by a store that breaks S3', needs: 'a store double that breaks S3, and batches whole by their kinds (Part 1)' },
   { fork: 'the genesis record changed', needs: 'a genesis record with the book (M1.3, M1.28o\'s fixtures)' },
 ];
 
