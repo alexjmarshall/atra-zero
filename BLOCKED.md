@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.17 · Round 2 review raises two blocking batch-kind completeness findings at `27bcc09dc37f9c1702d5f2d2fc452b2743d089ed` ([review](reviews/M1.17-r2-sol.md)). A lawful successful draft-carrying post is refused; an unrelated or preceding return can satisfy a call. Round 3 requires designer direction: recommend focused correction under adopted Parts 1/2/8, no specification change, then independent re-review.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
