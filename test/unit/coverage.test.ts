@@ -19,6 +19,9 @@ test('the manifest has a row for every check in the pinned index, lists every fa
   const p8m = index.find((c) => c.id === 'P8-M')?.members ?? [];
   strictEqual(p8m.includes('B0'), false, 'B0 stays in setup, outside P8-M');
   strictEqual(p8m.includes('B22'), false, 'B22 stays under P8-L2, outside P8-M');
+  strictEqual(p8m.includes('B14') || p8m.includes('B15'), false, 'rows section 11 marks outside P05 are not required of the matrix');
+  strictEqual(p8m.includes('B1') && p8m.includes('B21') && p8m.includes('X18'), true);
+  strictEqual(index.find((c) => c.id === 'P8-L4')?.members?.includes('notice-acknowledged-twice'), true);
   strictEqual(p8m.includes('m1-scenarios-recovery-boundaries'), true);
   strictEqual(p8m.includes('m1-scenarios-waits-downtimes-and-clock-steps'), true);
   const p8l2 = index.find((c) => c.id === 'P8-L2')?.members ?? [];
@@ -55,6 +58,8 @@ test('leaving out a refusal code of P7-RF or P6-T2, a Part 8 fork or matrix obli
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L13', 'opening-priority-order'), realFiles), ['P8-L13: missing member opening-priority-order']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'm1-scenarios-recovery-boundaries'), realFiles), ['P8-M: missing member m1-scenarios-recovery-boundaries']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X1'), realFiles), ['P8-M: missing member X1']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'B12'), realFiles), ['P8-M: missing member B12']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L4', 'notice-acknowledged-twice'), realFiles), ['P8-L4: missing member notice-acknowledged-twice']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P9-T4', 'T4/58'), realFiles), ['P9-T4: missing member T4/58']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P9-T11', 'T11/90'), realFiles), ['P9-T11: missing member T11/90']);
 });

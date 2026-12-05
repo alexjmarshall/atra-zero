@@ -331,7 +331,8 @@
       "correction-outbox": {"milestone":"M1","needs":["M1's outbox and correction tests (M1.10o, M1.13)"],"status":"waiting","tests":[]},
       "session-opening-outbox": {"milestone":"M1","needs":["M1's outbox and session tests (M1.10o, M1.19)"],"status":"waiting","tests":[]},
       "release-outbox-and-crash": {"milestone":"M1","needs":["M1's steward and occasion tests (M1.15o, M1.16)"],"status":"waiting","tests":[]},
-      "notice-acknowledgement-outbox": {"milestone":"M1","needs":["M1's steward and occasion tests (M1.15o, M1.16)"],"status":"waiting","tests":[]}
+      "notice-acknowledgement-outbox": {"milestone":"M1","needs":["M1's steward and occasion tests (M1.15o, M1.16)"],"status":"waiting","tests":[]},
+      "notice-acknowledged-twice": {"milestone":"M1","needs":["M1's steward and opening tests: two acknowledgements of one notice, their resends, and the same after a restart (M1.15o, M1.18o)"],"status":"waiting","tests":[]}
     }},
     {"id":"P8-L5","mechanism":{"due":"M1","tests":[]},"run":{"milestone":"M4","needs":["P05's kit, registered"],"status":"waiting","tests":[]}},
     {"id": "P8-L6", "mechanism": {"due":"M1","tests":[]}, "members": {
@@ -438,7 +439,7 @@
     {"id": "P9-T3", "mechanism": {"due":"M3","tests":[]}, "members": {
       "T3/34": {"milestone":"M4","needs":["P05's kit, registered"],"status":"waiting","tests":[]},
       "T3/35": {"milestone":"M3","needs":["local-law place dials and court hearing scheduler (M3)"],"status":"waiting","tests":[]},
-      "T3/36": {"milestone":"M3","needs":["default court-day scheduler and place entries (M3)"],"status":"waiting","tests":[]},
+      "T3/36": {"milestone":"M4","needs":["the default court-day scheduler (M3)","Strasbourg's council and the official in P05's kit, registered (M4)"],"status":"waiting","tests":[]},
       "T3/37": {"milestone":"M3","needs":["custody record, detention/release and keeping charges (M3)"],"status":"waiting","tests":[]},
       "T3/47": {"milestone":"M3","needs":["noncombat obligation breach settlement (M3)"],"status":"waiting","tests":[]}
     }},

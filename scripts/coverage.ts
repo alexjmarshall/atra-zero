@@ -208,6 +208,7 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'session-opening-outbox',
     'release-outbox-and-crash',
     'notice-acknowledgement-outbox',
+    'notice-acknowledged-twice',
   ],
   'P8-L6': [
     'pass-fail-crash-fail',
@@ -297,8 +298,13 @@ const PART8_MATRIX_SCENARIO_MEMBERS: readonly string[] = [
   'fortnight-double-faults',
 ];
 
-/** Commit kinds kept apart from P8-M's clean base matrix (Part 8 §§11, 28): B0 is setup, B14 outside P05, B22 under P8-L2. */
-const PART8_MATRIX_EXCLUDED_COMMITS = new Set(['B0', 'B14', 'B22']);
+/**
+ * Commit kinds kept apart from P8-M's clean base matrix by Part 8 §28: B0 (genesis) is setup and
+ * B22 (a restore's installation) is crossed by P8-L2 under its own oracle. Rows section 11 marks
+ * *outside P05* are left out as well, read from the table itself, since section 13's coverage
+ * fails only on a commit kind not so marked that no trace wrote.
+ */
+const PART8_MATRIX_EXCLUDED_COMMITS = new Set(['B0', 'B22']);
 
 function pin(repo: string, commit: string): void {
   const git = (...a: string[]): string => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -308,8 +314,10 @@ function pin(repo: string, commit: string): void {
   };
   const part8 = git('show', `${full}:zero/spec/08 The Crash Matrix.md`);
   const part8Commits: string[] = [];
-  for (const match of part8.matchAll(/^\|\s*(B\d+)\s*\|/gm)) {
+  for (const match of part8.matchAll(/^\|\s*(B\d+)\s*\|(.*)\|\s*$/gm)) {
     const id = match[1]!;
+    const crossedBy = match[2]!.split('|').at(-1)!.trim();
+    if (/outside P05/.test(crossedBy)) continue;
     if (!PART8_MATRIX_EXCLUDED_COMMITS.has(id) && !part8Commits.includes(id)) part8Commits.push(id);
   }
   const part8Broken: string[] = [];
