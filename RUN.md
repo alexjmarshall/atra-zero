@@ -67,7 +67,7 @@ If nothing is open, log idle (step 9) and end. Never invent work.
 
 Follow step 2's procedures for task work, merging and reconciliation, chat-mode review and manual Gemini relay, rulings, amendments and milestones.
 
-**6. Approvals.** **One formal approval.** Apply *The rules that never bend* above, including the designer's separate manual milestone review. See [rollout](reviews/process/one-formal-approval.md). Until PR #49 is adopted, the deployed gate still implements the former count; do not evade it or alter branch protections. Review the changed PR normally, and use its own PR gate workflow on the approved revision to deploy the new policy. Any earlier procedure requiring a second formal approval is superseded by this express instruction; historical review reports and approval records remain evidence.
+**6. Approvals.** **One formal approval.** Apply *The rules that never bend* above, including the designer's separate manual milestone review. See [rollout](reviews/process/one-formal-approval.md). Any earlier procedure requiring a second formal approval is superseded by this express instruction; historical review reports and approval records remain evidence.
 
 An approval is a file `approvals/<full commit sha>-<you>.md` that begins:
 
