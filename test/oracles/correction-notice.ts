@@ -1,0 +1,141 @@
+// M1.ACNo — independent synthetic book-release oracle (Part 1 §24,
+// Part 5 §12, Part 8 R7/§10/G6). No engine or specification-checker imports.
+// Deliberately limited to patent entries, whole-entry openings and narrowing
+// in scripted M1 traces. Field openings, actual streams and rendering are M2.
+import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+
+export interface EventId { readonly at: number; readonly n: number }
+export interface BookEvent extends EventId {
+  readonly generation: number;
+  readonly stream: 'book';
+  readonly kind: 'entry' | 'opening' | 'erratum';
+  readonly entry: number;
+}
+export interface Passage {
+  readonly seq: number;
+  readonly at: number;
+  readonly commit: number;
+  // Independently scripted written candidate audience (authenticated players).
+  readonly readers: readonly string[];
+  readonly sealed?: true;
+  readonly cites?: readonly number[];
+  readonly narrows?: { readonly entry: number; readonly to: readonly string[] };
+  readonly opens?: readonly { readonly entry: number; readonly readers: readonly string[] }[];
+}
+export interface Release {
+  readonly position: { readonly commit: number; readonly at: number; readonly n: number };
+  readonly kind: 'released';
+  readonly reader: { readonly party: 'table'; readonly player: string };
+  readonly stream: 'book';
+  readonly generation: number;
+  readonly from: EventId | 'start';
+  readonly through: EventId;
+  readonly withheld: readonly EventId[];
+}
+const id = (e: EventId): EventId => ({ at: e.at, n: e.n });
+const key = (e: EventId): string => e.at + ':' + e.n;
+const compare = (a: EventId, b: EventId): number => a.at - b.at || a.n - b.n;
+
+function allowed(book: readonly Passage[], entry: Passage, player: string, before: number): boolean {
+  return entry.readers.includes(player) && !book.some(p =>
+    p.commit < before && p.narrows?.entry === entry.seq && !p.narrows.to.includes(player));
+}
+function opened(book: readonly Passage[], entry: Passage, player: string, before: number): boolean {
+  return !entry.sealed || book.some(p => p.commit < before &&
+    p.opens?.some(o => o.entry === entry.seq && o.readers.includes(player)));
+}
+function readable(book: readonly Passage[], seq: number, player: string, before: number,
+  visited: ReadonlySet<number> = new Set()): boolean {
+  const p = book.find(x => x.seq === seq);
+  if (!p || p.commit >= before || visited.has(seq) || !allowed(book, p, player, before) ||
+      !opened(book, p, player, before)) return false;
+  return (p.cites ?? []).every(c => c < seq &&
+    readable(book, c, player, before, new Set([...visited, seq])));
+}
+
+/** Enumerate candidates before release decisions, including withheld ones. */
+export function candidates(book: readonly Passage[], player: string, generation: number): readonly BookEvent[] {
+  const events: BookEvent[] = [];
+  const batches = [...new Set(book.map(p => p.at))].sort((a, b) => a - b);
+  for (const at of batches) {
+    const batch = book.filter(p => p.at === at);
+    const add = (kind: BookEvent['kind'], entry: number): void => {
+      events.push({ generation, stream: 'book', at,
+        n: events.filter(e => e.at === at).length, kind, entry });
+    };
+    for (const p of [...batch].sort((a, b) => a.seq - b.seq)) {
+      if (!p.sealed && p.readers.includes(player)) add('entry', p.seq);
+    }
+    const openings = batch.flatMap(p => p.opens ?? []).filter(o => o.readers.includes(player));
+    for (const o of openings.sort((a, b) => a.entry - b.entry)) add('opening', o.entry);
+    const targets = new Set<number>();
+    for (const p of batch) {
+      const narrowing = p.narrows;
+      if (!narrowing || narrowing.to.includes(player)) continue;
+      const source = book.find(e => e.seq === narrowing.entry);
+      ok(source && source.seq < p.seq, 'narrowing must name earlier passage');
+      if (allowed(book, source, player, p.commit) &&
+          events.some(e => e.entry === source.seq && e.kind !== 'erratum' && e.at < at)) {
+        targets.add(source.seq);
+      }
+    }
+    for (const seq of [...targets].sort((a, b) => a - b)) add('erratum', seq);
+  }
+  return events;
+}
+
+/** Refuses an incorrect interval rather than silently correcting its decisions.
+ * The supplied book and commit order come from the independently scripted trace;
+ * records are observations under test, not inputs to candidate enumeration.
+ */
+export function checkReleases(book: readonly Passage[], player: string, generation: number,
+  records: readonly Release[]): readonly BookEvent[] {
+  const all = candidates(book, player, generation);
+  const released = new Map<string, { event: BookEvent; commit: number }>();
+  let frontier: EventId | 'start' = 'start';
+  let lastCommit = 0;
+  for (const record of records) {
+    const commit = record.position.commit;
+    ok(commit > lastCommit, 'release commit order');
+    lastCommit = commit;
+    strictEqual(record.kind, 'released');
+    deepStrictEqual(record.reader, { party: 'table', player });
+    strictEqual(record.stream, 'book');
+    strictEqual(record.generation, generation);
+    deepStrictEqual(record.from, frontier, 'release frontier');
+    const from = frontier;
+    const interval = all.filter(e => (from === 'start' || compare(e, from) > 0) &&
+      compare(e, record.through) <= 0);
+    const last = interval.at(-1);
+    ok(last && key(last) === key(record.through), 'through must end a nonempty candidate interval');
+    const expected: EventId[] = [];
+    for (const event of interval) {
+      const trigger = book.find(p => p.seq === event.at);
+      ok(trigger && trigger.commit < commit, 'release before durable trigger');
+      let permitted: boolean;
+      if (event.kind === 'erratum') {
+        permitted = [...released.values()].some(r => r.event.kind !== 'erratum' &&
+          r.event.entry === event.entry && r.commit < trigger.commit);
+      } else {
+        permitted = readable(book, event.entry, player, commit);
+      }
+      if (permitted) released.set(key(event), { event, commit });
+      else expected.push(id(event));
+    }
+    deepStrictEqual(record.withheld.map(key).sort(), expected.map(key).sort(),
+      'incorrect withheld set at commit ' + commit);
+    frontier = id(record.through);
+  }
+  return [...released.values()].map(r => r.event);
+}
+
+/** The copy's already adjudicated projection, rebased; do not re-evaluate against
+ * the final book. This is an expected output, not an implementation of restore. */
+export function rebaseProjection(events: readonly BookEvent[], generation: number): readonly BookEvent[] {
+  return events.map(e => ({ ...e, generation }));
+}
+
+/** Compare the complete observed book-event page, rejecting extra metadata. */
+export function checkPage(actual: unknown, expected: readonly BookEvent[]): void {
+  deepStrictEqual(actual, expected.map(event => ({ event })), 'book event page');
+}
