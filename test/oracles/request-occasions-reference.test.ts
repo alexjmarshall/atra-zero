@@ -124,6 +124,22 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
     deepStrictEqual(books(h).map(e=>[e.kind,e.key]),[['head',pass],['source',pass],['prepared',pass],['source',ruling],['prepared',ruling],['end',pass],['play','held play']]);
     equal(starts(h)[1]?.cutoff,4);
   });
+  it('a notice durable but unreported at a kill is owed on opening; never sent before the store reports it',()=>{
+    const s=schedule([source(finding,'finding')],650);
+    const h=checked(s,{call:6,present:true,down:10});
+    deepStrictEqual(h.trace.filter(m=>m.what==='notice').map(m=>[m.at,m.id,m.after]),[[610,'6',7]]);
+    equal(starts(h).length,2);
+  });
+  it('an exact accepted resend and a closed-attempt refusal are reads even under another next hold',()=>{
+    const s=schedule([source(answer,'answer'),sub(5,id(answer),1,'accept','earlier'),source(finding,'finding',10,true),
+      sub(20,id(answer),1,'accept','earlier'),sub(21,id(answer),2,'accept','late'),sub(50,id(finding))],100);
+    const h=checked(s);
+    const replay=h.trace.filter(m=>m.id===submissionToken(id(answer),1));
+    deepStrictEqual(replay.map(m=>[m.at,JSON.parse(m.content).answer]),[[5,'accepted'],[20,'accepted']]);
+    deepStrictEqual(status(h,submissionToken(id(answer),2)),['attempt-closed']);
+    equal(h.trace.find(m=>m.id===submissionToken(id(answer),2))?.at,21);
+    equal(recs(h).filter(r=>r.kind==='admission'&&r.run?.key===answer).length,1);
+  });
   it('G3 checks every store boundary of a two-failure passage, including absent/present and write failure',()=>{
     const s=schedule([source(pass,'pass')],1100), clean=R(s);
     deepStrictEqual(G(clean,clean,s),[]);

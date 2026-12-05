@@ -74,6 +74,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   let order = 0;
   const requests = new Map<string, number>();
   const notices = new Map<number, number>();
+  const owedNotices = new Set<number>();
   const eligibility = new Map<string, number>();
   const all = () => store.flatMap(c => c.records);
   const starts = () => all().filter((r): r is Started => r.kind === 'start');
@@ -92,7 +93,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     trace.push({ at: now, to, what, id, content, delivered, after: store.length });
   function halt(seconds: number) {
     fired = true; atFault = store.slice(); down = [now, now + seconds]; up = false; reopenAt = now + seconds;
-    eligibility.clear(); requests.clear(); notices.clear();
+    eligibility.clear(); requests.clear(); notices.clear(); owedNotices.clear();
     queue = queue.map(q => ({ ...q, eligible: reopenAt }));
     throw new Stopped();
   }
@@ -110,11 +111,13 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     life=(all().filter((r): r is Extract<OccasionRecord,{kind:'opening'}>=>r.kind==='opening').at(-1)?.life??0)+1;
     commit([{kind:'opening',life}, ...active().map(s => ({kind:'run end' as const, run:s.run,outcome:'interrupted' as const}))]);
     if (atFault) afterPhase1 = store.slice();
+    for(const c of store)if(c.records.some(r=>r.kind==='notice')&&!all().some(r=>r.kind==='ack'&&r.notice===c.n))owedNotices.add(c.n);
     up = true;
   }
   function sendNotice(c: OccasionCommit, n: Notice) {
     send('steward','notice',String(position(c)),json(n));
     notices.set(position(c),now+60);
+    owedNotices.delete(position(c));
   }
   function sendRun(s: Started) {
     send('preparer','run request',runName(s.run),json({run:s.run,cutoff:s.cutoff,deadline:s.deadline}),connected);
@@ -154,6 +157,24 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     else send(a.sender,'reply',a.token,render(receipt(a.token)!),!lost);
     return true;
   }
+  function requestOf(i: OccasionInput): Admission|undefined {
+    if(i.do==='submit')return {kind:'admission',token:submissionToken(i.run,i.ordinal),sender:'preparer',payload:json({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})}),run:i.run,ordinal:i.ordinal};
+    if(i.do==='release')return {kind:'admission',token:i.token,sender:'steward',payload:json({operation:'release',key:i.key})};
+    if(i.do==='ack')return {kind:'admission',token:i.token,sender:'steward',payload:json({operation:'ack',notice:i.notice})};
+  }
+  // An already admitted exact resend, a collision or a closed attempt is a read,
+  // not a write. A new submission is checked again when taken by the writer.
+  function readOnly(i: OccasionInput): boolean {
+    const a=requestOf(i);if(!a)return false;
+    const lost=i.do==='submit'&&!!i.lose;
+    if(existing(a,lost))return true;
+    const claimed=queue.map(q=>requestOf(q.input)).find(x=>x?.token===a.token);
+    if(claimed&&(claimed.sender!==a.sender||claimed.payload!==a.payload)){
+      send(a.sender,'status',a.token,claimed.sender!==a.sender?'token-foreign':'token-mismatch',!lost);return true;
+    }
+    if(i.do==='submit'&&!active().some(s=>same(s.run,i.run))){send('preparer','status',a.token,'attempt-closed',!lost);return true;}
+    return false;
+  }
   function deliver(i: OccasionInput) {
     if(i.do==='source'||i.do==='next'){
       if(i.do==='next'){
@@ -171,7 +192,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     if(i.do==='disconnect'||i.do==='connect'||i.do==='steward-connect')return; // handled at arrival, outside writer
     if(i.do==='submit'){
       const token=submissionToken(i.run,i.ordinal);
-      const a:Admission={kind:'admission',token,sender:'preparer',payload:json({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})}),run:i.run,ordinal:i.ordinal};
+      const a=requestOf(i)!;
       if(existing(a,i.lose))return; // receipt before the live-run check
       const s=active().find(s=>same(s.run,i.run));
       if(!s){send('preparer','status',token,'attempt-closed',!i.lose);return;}
@@ -188,7 +209,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       send('preparer','reply',token,render(r),!i.lose);return;
     }
     if(i.do==='release'){
-      const a:Admission={kind:'admission',token:i.token,sender:'steward',payload:json({operation:'release',key:i.key})};
+      const a=requestOf(i)!;
       if(existing(a))return;
       const n=failures(i.key)+1;
       const ok=source(i.key)?.occasion==='finding'&&n>=3&&!closed(i.key)&&!active().some(s=>s.run.key===i.key)&&!grant(i.key,n);
@@ -196,7 +217,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       answer(a,r,ok?[{kind:'grant',key:i.key,number:n,token:i.token}]:[]);return;
     }
     if(i.do==='ack'){
-      const a:Admission={kind:'admission',token:i.token,sender:'steward',payload:json({operation:'ack',notice:i.notice})};
+      const a=requestOf(i)!;
       if(existing(a))return;
       if(!store.some(c=>c.n===i.notice&&c.records.some(r=>r.kind==='notice')))throw Error('schedule acknowledges nonexistent notice');
       answer(a,{kind:'receipt',token:i.token,answer:'acknowledged',content:'acknowledged'},[{kind:'ack',notice:i.notice,token:i.token}]);return;
@@ -225,7 +246,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
         add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key));
     }
     for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n)){
-      const due=notices.get(c.n)??c.at+60;
+      const due=owedNotices.has(c.n)?now:(notices.get(c.n)??c.at+60);
       if(due<=now)add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r));
     }
     for(const q of queue){
@@ -236,6 +257,9 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{deliver(i);queue=queue.filter(x=>x!==q)}catch(e){if(e instanceof Stopped&&fault&&'call' in fault&&fault.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
     }
     return out.sort((a,b)=>a.since-b.since||a.rank-b.rank||a.pos-b.pos);
+  }
+  function releaseReads(){
+    for(const q of [...queue])if(readOnly(q.input))queue=queue.filter(x=>x!==q);
   }
   function resends(){
     for(const s of active())if((requests.get(runName(s.run))??Infinity)<=now)sendRun(s);
@@ -256,15 +280,17 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
         if(up)for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n))sendNotice(c,r);
         continue;
       }
+      if(up&&readOnly(i))continue;
       queue.push({input:i,eligible:up?now:reopenAt,order:++order});
     }
     try{
       // A known failed write reopens before any further writer item, even at the same instant.
       if(up){
-        for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);}
+        releaseReads();
+        for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);releaseReads();}
         resends();
       }
-    }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt){opening();for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);}resends();}}
+    }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt){opening();releaseReads();for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);releaseReads();}resends();}}
   }
   return {store,trace,supervisor,...(unreportedCommit===undefined?{}:{unreportedCommit}),...(atFault?{atFault}:{}),...(afterPhase1?{afterPhase1}:{}),...(down?{down}:{})};
 }
@@ -386,6 +412,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           s.failures++;
           if(r.why==='timed out'){
             if(c.at<start.deadline)fail('G3: early timeout');
+            if(schedule.inputs.some(i=>i.do==='died'&&same(i.run,r.run)&&i.at>=actual.store.find(x=>x.records.includes(start))!.at&&i.at<start.deadline))fail('G3: timeout overtook earlier confirmed death');
           }else if(r.why==='submissions refused'){
             if(refused.get(id)?.size!==5)fail('G3: failure not earned by five distinct refusals');
           }else if(r.why==='preparer died'){
