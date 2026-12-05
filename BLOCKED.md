@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.18of · Third correction round requires designer ruling: [round 2 review](reviews/M1.18of-r2-sol.md), exact `c19e7514434c807505f7a73f391bfe249032dfa8`. F1: preserve inherited batch 1 in glance receipt; F2: reject unrelated fictional entries in coherent restored-store/trace observations. Recommend focused correction of both and independent exact-revision review; no specification change.
+
 
 
 
