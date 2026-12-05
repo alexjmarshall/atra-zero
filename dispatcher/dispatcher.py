@@ -1882,25 +1882,29 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
                 log(cfg, f"{r.name}: queue unavailable; preserving previously verified work locally")
         if not claims:
             return
-        roots = {}
+        # One dispatch can register the same worktree for several tasks.
+        # Preserve every record; directory iteration order must not decide
+        # whether the current claim has a valid registration.
+        roots: dict[Path, list[dict]] = {}
         for root in [r.conf["workdir"], *r.conf.get("add_dirs", [])]:
             for path in recovery.worktrees(root, deadline):
-                roots[path.resolve()] = None
+                roots.setdefault(path.resolve(), [])
         registry = state / "recovery-registrations" / r.name / job["token"]
         for item in registry.glob("*.json"):
             record = recovery.load_json(item, {})
             if isinstance(record, dict) and isinstance(record.get("path"), str):
-                roots[Path(record["path"]).resolve()] = record
+                roots.setdefault(Path(record["path"]).resolve(), []).append(record)
         saved = []
-        for path, registered in roots.items():
+        for path, registrations in roots.items():
             if time.monotonic() >= deadline:
                 break
             try:
                 kind = recovery.repo_kind(path, deadline)
                 branch = recovery.worktree_branch(path, deadline)
                 for t in claims:
-                    bound = bool(registered and registered.get("task") == t.id and registered.get("claim") == t.line
-                                 and registered.get("branch") == branch and registered.get("kind") == kind)
+                    bound = any(record.get("task") == t.id and record.get("claim") == t.line
+                                and record.get("branch") == branch and record.get("kind") == kind
+                                for record in registrations)
                     if not recovery.permitted_branch(kind, branch, t.id, t.kind, t.state, bound):
                         continue
                     folder, omitted = recovery.save_snapshot(state, r.name, t.id, job["token"], path,

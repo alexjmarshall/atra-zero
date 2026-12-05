@@ -291,7 +291,8 @@ def save_snapshot(state, runner, task, token, path, kind, branch, milestone, con
                 "claim_state": claim_line[3:4] if claim_line.startswith("- [") else None,
                 "files": sorted(payload), "deleted": deleted, "omitted_count": omitted,
                 "phase": phase, "captured_at": dt.datetime.now(dt.timezone.utc).isoformat()}
-    # Deduplicate identical content without depending on wall clock or phase.
+    # Deduplicate identical snapshots within a phase, ignoring wall clock.
+    # A final snapshot records final-phase metadata even when the payload is unchanged.
     fingerprint = hashlib.sha256(json.dumps({k: v for k, v in manifest.items()
                         if k != "captured_at"}, sort_keys=True).encode())
     for name, value in sorted(payload.items()):

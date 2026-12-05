@@ -674,6 +674,83 @@ class CheckpointClaims(Base):
         self.assertEqual(folders[0].parent.parent.name, "M1.1")
         self.assertIn("test/part.ts", self.w.git("status", "--porcelain", "--untracked-files=all"))
 
+    def test_sequential_registrations_for_same_ops_worktree_are_order_independent(self):
+        from unittest.mock import patch
+        os.environ["ATRA_DISPATCHER_NOW"] = NOW.isoformat()
+        cfg = self.w.cfg(recovery_enabled=True, recovery_publish=False)
+        first, second = "M1.2", "M1.10"
+        self.w.queue(line("r", first, "review"), line("r", second, "review"))
+        token = "abcdef012345"
+        job = {"runner": "sol", "task": first, "ops": self.w.snap(cfg).sha, "token": token}
+        d.write_json(d.sp(cfg, "jobs", f"sol-{token}.json"), job)
+        d.write_json(d.exec_path(cfg, "sol"), {"token": token, "started": NOW.isoformat()})
+
+        # Use a separate ops clone for both reviews, leaving the fixture's
+        # queue-publishing clone and dispatcher clone on their local origin.
+        worktree = self.tmp / "review-clone"
+        sh(self.tmp, "git", "clone", "-q", "-b", "ops", str(self.w.origin), str(worktree))
+        sh(worktree, "git", "remote", "set-url", "origin",
+           "https://github.com/alexjmarshall/atra-zero.git")
+        cfg["models"]["sol"]["workdir"] = str(worktree)
+        runner = next(r for r in d.runners(cfg) if r.name == "sol")
+        reviews = worktree / "reviews"
+        reviews.mkdir()
+        state = Path(cfg["state_dir"])
+        registry = state / "recovery-registrations" / "sol" / token
+
+        def register(tid):
+            self.assertEqual(d.register_checkpoint(cfg, ["sol", token, tid, str(worktree)]), 0)
+
+        def folder_for(tid):
+            folders = [p for p in d.recovery.pending(state, "sol")
+                       if p.parent.parent.name == tid]
+            self.assertEqual(len(folders), 1, f"missing or duplicate recovery for {tid}")
+            return folders[0]
+
+        def snapshot_value(tid):
+            folder = folder_for(tid)
+            meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+            return meta["sha"], sh(folder / "objects.git", "git", "show",
+                                   f"{meta['sha']}:payload/reviews/{tid}-notes.md")
+
+        claim = lambda tid, lease: line("r", tid, "review", by="sol", lease=lease)
+        self.w.queue(claim(first, "2026-12-04T12:50Z"), line("r", second, "review"))
+        register(first)
+        (reviews / f"{first}-notes.md").write_text("first review\n", encoding="utf-8")
+        d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+        first_sha, first_value = snapshot_value(first)
+        self.assertEqual(first_value, "first review\n")
+
+        self.w.queue(line("x", first, "review"), claim(second, "2026-12-04T12:50Z"))
+        register(second)
+        self.assertEqual(len(list(registry.glob("*.json"))), 2)
+        real_glob = Path.glob
+
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                def ordered_glob(path, pattern):
+                    entries = real_glob(path, pattern)
+                    if path == registry and pattern == "*.json":
+                        return iter(sorted(entries, reverse=reverse))
+                    return entries
+                # Force both possible enumeration orders, not OS-dependent luck.
+                value = f"second review {reverse}\n"
+                (reviews / f"{second}-notes.md").write_text(value, encoding="utf-8")
+                with patch.object(Path, "glob", ordered_glob):
+                    d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+                second_sha, second_value = snapshot_value(second)
+                self.assertEqual(second_value, value)
+                self.assertEqual(snapshot_value(first), (first_sha, first_value))
+
+        # A stale registration is still not authority for a new claim.
+        self.w.queue(line("x", first, "review"), claim(second, "2026-12-04T13:00Z"))
+        (reviews / f"{second}-notes.md").write_text("new lease, not yet registered\n", encoding="utf-8")
+        d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+        self.assertEqual(snapshot_value(second), (second_sha, second_value))
+        register(second)
+        d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+        self.assertEqual(snapshot_value(second)[1], "new lease, not yet registered\n")
+
     def test_recovered_authors_are_not_eligible_to_review(self):
         cfg = self.w.cfg()
         self.w.queue(line("r", "M1.1", "build", prefer="gemini"))
