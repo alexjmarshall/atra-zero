@@ -1,157 +1,129 @@
-// The player's outbox oracle (outbox-vectors.ts) against a small reference of a table, relay and writer, and
-// broken copies of it that the oracle must catch (X10, X11 and the rest). The reference is only a model of what
-// sections 5 and 6 ask; M1.10 and M1.12 bind the real engine to the same `check()`.
+// The player's outbox oracle (outbox-vectors.ts) against a small reference (outbox-reference.ts) that recovers
+// lawfully at every cut, and against broken traces made from the reference's: each keeps the same final store
+// or device and breaks one relation (X10, X11, Sol's round 0 controls, and the rest), and the oracle must refuse
+// every one.
 import { ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  audit, check, schedules, type Commit, type DeviceItem, type Event, type Fault, type Item, type Outcome, type Schedule,
-} from './outbox-vectors.ts';
+import { audit, check, expectedOf, payloadOf, schedules, type Item, type Outcome, type Schedule } from './outbox-vectors.ts';
+import { simulate, type RefItem } from './outbox-reference.ts';
+import type { Event, Rec } from './request-trace.ts';
 
-interface Flaws {
-  /** X10: a table that drops a pending item when it restarts. */
-  readonly dropsPending?: boolean;
-  /** X11: a table that resends a pending item with a fresh token. */
-  readonly freshToken?: boolean;
-  /** Sends every item at once, not waiting for the one before to be final. */
-  readonly noOrder?: boolean;
-  /** Judges a resent token again, admitting it a second time. */
-  readonly rejudges?: boolean;
-  /** Admits each of two racing resends, not joining the one worker. */
-  readonly twoWorkers?: boolean;
-  /** Writes a malformed message's words as a said entry. */
-  readonly malformedSpeaks?: boolean;
-  /** Passes a refused message on to the other tables. */
-  readonly refusedDelivered?: boolean;
-  /** Works the operation out from the words: the same words as an earlier message are a message. */
-  readonly operationFromWords?: boolean;
-  /** Makes an item final with no receipt (a send that got no reply taken as written). */
-  readonly finalWithoutReceipt?: boolean;
-}
-
-function reference(flaws: Flaws = {}) {
-  return async (schedule: Schedule): Promise<Outcome> => {
-    const events: Event[] = [];
-    const commits: Commit[] = [];
-    const outbox: DeviceItem[] = schedule.items.map((item, i) => ({
-      seq: i + 1, token: item.token, operation: item.operation, words: item.words, state: 'queued' as DeviceItem['state'],
-    }));
-    const wordsSeen = new Map<string, string>();
-    const faultOf = (i: number): Fault | undefined => schedule.faults.find((f) => f.item === i)?.fault;
-
-    const judge = (item: Item, token: string): Commit => {
-      let operation: string = item.operation;
-      if (flaws.operationFromWords) operation = wordsSeen.get(item.words) ?? operation;
-      wordsSeen.set(item.words, operation);
-      if (item.form === 'malformed' && !flaws.malformedSpeaks) {
-        return { token, operation, words: item.words, batch: 'none', receipt: 'refused', code: 'quotation-malformed', effects: false };
-      }
-      if (item.form === 'bad-tap') {
-        return { token, operation, words: item.words, batch: 'none', receipt: 'refused', code: 'not-an-answer', effects: false };
-      }
-      return { token, operation, words: item.words, batch: operation === 'aside' ? 'aside' : 'said', receipt: 'wrote', effects: true };
-    };
-    const receiptOf = (token: string) => commits.find((c) => c.token === token);
-    /** The writer takes one delivery; returns its receipt, or none if the engine died first. */
-    const engine = (item: Item, token: string, die?: 'before-durable'): Commit | undefined => {
-      const held = receiptOf(token);
-      if (held && !flaws.rejudges) return held;
-      const commit = judge(item, token);
-      if (die === 'before-durable') return undefined;
-      commits.push(commit);
-      if (commit.receipt === 'wrote' || flaws.refusedDelivered) events.push({ e: 'deliver', token, to: 'barbara' });
-      return commit;
-    };
-    const finish = (i: number, token: string, commit: Commit) => {
-      events.push({ e: 'reply', token, answer: commit.receipt, ...(commit.code ? { code: commit.code } : {}) });
-      const state = commit.receipt === 'refused' ? 'refused' : 'taken';
-      events.push({ e: 'final', token, state });
-      outbox[i] = { ...outbox[i]!, state };
-    };
-
-    const run = (i: number): void => {
-      const item = schedule.items[i]!;
-      let token = item.token;
-      const fault = faultOf(i);
-      const send = () => events.push({ e: 'send', token, operation: item.operation, words: item.words });
-      outbox[i] = { ...outbox[i]!, state: 'pending' };
-      if (fault === 'table-after-durable') { /* restarted: status unknown, so it sends now */ }
-      send();
-      let commit: Commit | undefined;
-      switch (fault) {
-        case 'table-after-send':
-          commit = engine(item, token);
-          if (flaws.dropsPending) { outbox.splice(i, 1, { ...outbox[i]!, state: 'returned' }); return; }
-          break; // restarted: the status question answers with the receipt
-        case 'relay-holding':
-          if (flaws.freshToken) token = `${token}-fresh`;
-          send(); // restarted: status unknown, resent exactly as composed
-          commit = engine(item, token);
-          break;
-        case 'engine-before-durable':
-          engine(item, token, 'before-durable');
-          if (flaws.finalWithoutReceipt) {
-            events.push({ e: 'final', token, state: 'taken' });
-            outbox[i] = { ...outbox[i]!, state: 'taken' };
-            return;
-          }
-          send(); // status unknown after the restart: resent
-          commit = engine(item, token);
-          break;
-        case 'engine-before-reply':
-        case 'reply-lost':
-          commit = engine(item, token);
-          send(); // the resend gets the receipt's reply
-          commit = engine(item, token);
-          break;
-        case 'racing-resends':
-          send(); send();
-          commit = engine(item, token);
-          if (flaws.twoWorkers) commits.push({ ...commit! });
-          commit = engine(item, token);
-          break;
-        default:
-          commit = engine(item, token);
-      }
-      finish(i, token, commit!);
-    };
-
-    if (flaws.noOrder) {
-      // Every item handed over first, and only then the replies.
-      const first = schedule.items.map((item) => {
-        events.push({ e: 'send', token: item.token, operation: item.operation, words: item.words });
-        return engine(item, item.token)!;
-      });
-      first.forEach((commit, i) => finish(i, schedule.items[i]!.token, commit));
-    } else {
-      for (let i = 0; i < schedule.items.length; i++) run(i);
-    }
-    return { events, commits, outbox };
+function refItem(item: Item): RefItem {
+  const x = expectedOf(item);
+  return {
+    token: item.token, operation: item.operation, payload: payloadOf(item),
+    judge: () => ({ owned: x.owned.map((kind): Rec => ({ r: 'entry', id: `${kind}:${item.token}`, kind, token: item.token })), reply: x.reply }),
+    deliverTo: ['narrator', 'barbara'],
   };
 }
 
-test('the reference meets every P8-L3 schedule', async () => {
-  for (const schedule of schedules) check(schedule, await reference()(schedule));
+export function reference(schedule: Schedule): Outcome {
+  return simulate('lienhart', schedule.items.map(refItem), schedule.faults);
+}
+
+test('the reference meets every P8-L3 schedule', () => {
+  for (const schedule of schedules) check(schedule, reference(schedule));
 });
 
-const broken: readonly [string, Flaws, (s: Schedule) => boolean][] = [
-  ['X10: drops a pending item on restart', { dropsPending: true }, (s) => s.faults.some((f) => f.fault === 'table-after-send')],
-  ['X11: resends with a fresh token', { freshToken: true }, (s) => s.faults.some((f) => f.fault === 'relay-holding')],
-  ['sends the second before the first is final', { noOrder: true }, (s) => s.items.length > 1],
-  ['judges a resent token again', { rejudges: true }, (s) => s.faults.some((f) => ['reply-lost', 'engine-before-reply', 'racing-resends'].includes(f.fault))],
-  ['two workers for racing resends', { twoWorkers: true }, (s) => s.faults.some((f) => f.fault === 'racing-resends')],
-  ['a malformed message written as speech', { malformedSpeaks: true }, (s) => s.items.some((i) => i.form === 'malformed')],
-  ['a refused message passed to the other tables', { refusedDelivered: true }, (s) => s.items.some((i) => i.form)],
-  ['the operation worked out from the words', { operationFromWords: true }, (s) => s.items.some((i) => i.operation === 'aside')],
-  ['made final without its receipt', { finalWithoutReceipt: true }, (s) => s.faults.some((f) => f.fault === 'engine-before-durable')],
+type Mutation = (o: Outcome, s: Schedule) => Outcome | undefined;
+const idx = (t: readonly Event[], p: (e: Event) => boolean) => t.findIndex(p);
+const move = (t: readonly Event[], from: number, to: number): Event[] => {
+  const out = [...t];
+  const [ev] = out.splice(from, 1);
+  out.splice(to, 0, ev!);
+  return out;
+};
+const first = (s: Schedule) => s.items[0]!.token;
+const second = (s: Schedule) => s.items[1]!.token;
+const commitOf = (t: readonly Event[], token: string) => idx(t, (e) => e.e === 'commit' && e.records.some((r) => r.r === 'receipt' && r.token === token));
+
+const mutations: readonly [string, Mutation][] = [
+  // Sol's round 0 controls (F2), each on the final store and device unchanged.
+  ['no client events at all', (o) => ({ ...o, trace: o.trace.filter((e) => e.e === 'commit') })],
+  ['the first item made final before its commit is durable', (o, s) => {
+    const f = idx(o.trace, (e) => e.e === 'final' && e.token === first(s));
+    return { ...o, trace: move(o.trace, f, commitOf(o.trace, first(s))) };
+  }],
+  ['a reply sent before its receipt is durable', (o, s) => {
+    const r = idx(o.trace, (e) => e.e === 'reply' && e.token === first(s));
+    return r < 0 ? undefined : { ...o, trace: move(o.trace, r, commitOf(o.trace, first(s))) };
+  }],
+  ['the second item sent before the first is final', (o, s) => {
+    const send = idx(o.trace, (e) => e.e === 'send' && e.token === second(s));
+    return { ...o, trace: move(o.trace, send, idx(o.trace, (e) => e.e === 'final' && e.token === first(s))) };
+  }],
+  ['the device\'s receipts swapped between two items', (o, s) => {
+    const a = o.outbox[0]!, b = o.outbox[1]!;
+    if (JSON.stringify(a.receipt) === JSON.stringify(b.receipt)) return undefined;
+    void s;
+    return { ...o, outbox: [{ ...a, receipt: b.receipt }, { ...b, receipt: a.receipt }, ...o.outbox.slice(2)] };
+  }],
+  ['the final written with another item\'s receipt', (o, s) => {
+    const other = o.outbox[1]!.receipt;
+    return { ...o, trace: o.trace.map((e) => (e.e === 'final' && e.token === first(s) ? { ...e, receipt: other! } : e)) };
+  }],
+  // The store.
+  ['no commits at all', (o) => ({ ...o, trace: o.trace.filter((e) => e.e !== 'commit') })],
+  ['the first item written twice (judged again on its resend)', (o, s) => {
+    const c = commitOf(o.trace, first(s));
+    return { ...o, trace: [...o.trace.slice(0, c + 1), o.trace[c]!, ...o.trace.slice(c + 1)] };
+  }],
+  ['its admission and receipt split over two commits', (o, s) => {
+    const c = commitOf(o.trace, first(s));
+    const ev = o.trace[c] as Extract<Event, { e: 'commit' }>;
+    const ad = ev.records.filter((r) => r.r === 'admission');
+    const rest = ev.records.filter((r) => r.r !== 'admission');
+    return { ...o, trace: [...o.trace.slice(0, c), { e: 'commit', records: ad }, { e: 'commit', records: rest }, ...o.trace.slice(c + 1)] };
+  }],
+  ['the operation worked out from the words', (o) => ({
+    ...o,
+    trace: o.trace.map((e) => (e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'admission' && r.operation === 'aside' ? { ...r, operation: 'message' } : r)) } : e)),
+  })],
+  ['a refused message written as speech', (o, s) => {
+    const bad = s.items.find((i) => i.form);
+    if (!bad) return undefined;
+    return { ...o, trace: o.trace.map((e) => (e.e === 'commit' && e.records.some((r) => r.r === 'admission' && r.token === bad.token)
+      ? { ...e, records: [...e.records, { r: 'entry', id: `said:${bad.token}`, kind: 'said', token: bad.token } as Rec] } : e)) };
+  }],
+  ['a refused message sent to the narrator', (o, s) => {
+    const bad = s.items.find((i) => i.form);
+    return bad ? { ...o, trace: [...o.trace, { e: 'deliver', token: bad.token, to: 'narrator' }] } : undefined;
+  }],
+  ['a refusal\'s reply losing its path', (o, s) => {
+    const bad = s.items.find((i) => i.form);
+    if (!bad) return undefined;
+    return { ...o, trace: o.trace.map((e) => (e.e === 'reply' && e.token === bad.token && e.reply.answer === 'refused'
+      ? { ...e, reply: { answer: 'refused', refusals: e.reply.refusals.map((r) => ({ ...r, path: '' })) } } : e)) };
+  }],
+  // The client.
+  ['X10: a pending item dropped on restart', (o) => ({ ...o, outbox: o.outbox.slice(1).map((d, i) => ({ ...d, seq: i + 1 })) })],
+  ['X11: a resend with a fresh token', (o, s) => {
+    const sends = o.trace.map((e, i) => (e.e === 'send' && e.token === first(s) ? i : -1)).filter((i) => i >= 0);
+    if (sends.length < 2) return undefined;
+    const last = sends[sends.length - 1]!;
+    return { ...o, trace: o.trace.map((e, i) => (i === last && e.e === 'send' ? { ...e, token: `${e.token}-fresh` } : e)) };
+  }],
+  ['a status question answered unknown though the store holds its admission', (o) => {
+    const q = idx(o.trace, (e) => e.e === 'question' && e.answer !== 'unknown');
+    return q < 0 ? undefined : { ...o, trace: o.trace.map((e, i) => (i === q && e.e === 'question' ? { e: 'question', from: e.from, token: e.token, answer: 'unknown' } : e)) };
+  }],
+  ['sent again after it was final', (o, s) => {
+    const send = o.trace.find((e) => e.e === 'send' && e.token === first(s))!;
+    const f = idx(o.trace, (e) => e.e === 'final' && e.token === first(s));
+    return { ...o, trace: [...o.trace.slice(0, f + 1), send, ...o.trace.slice(f + 1)] };
+  }],
 ];
 
-for (const [name, flaws, applies] of broken) {
-  test(`the oracle catches a broken copy: ${name}`, async () => {
-    const relevant = schedules.filter(applies);
-    ok(relevant.length > 0, 'some schedule exercises the flaw');
-    for (const schedule of relevant) {
-      const bad = audit(schedule, await reference(flaws)(schedule));
-      ok(bad.length > 0, `${schedule.name} passed with ${name}`);
+for (const [name, mutate] of mutations) {
+  test(`the oracle refuses a broken trace: ${name}`, () => {
+    let tried = 0;
+    for (const schedule of schedules) {
+      const lawful = reference(schedule);
+      const broken = mutate(lawful, schedule);
+      if (!broken || JSON.stringify(broken) === JSON.stringify(lawful)) continue;
+      tried++;
+      ok(audit(schedule, broken).length > 0, `${schedule.name} passed with ${name}`);
     }
+    ok(tried > 0, 'some schedule exercises it');
   });
 }
