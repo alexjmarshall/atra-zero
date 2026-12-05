@@ -1,0 +1,14 @@
+# Recovery and interrupted runs
+
+Part of [RUN.md](../RUN.md); its rules that never bend, claims, switches, approvals and time limits govern. Paths are from the root of `ops` unless stated otherwise; step numbers refer to RUN.md.
+
+**Resuming an interrupted task.** The expired lease means the run stopped without finishing (for example, a usage limit, crash or timeout). After claiming under RUN.md step 4:
+
+1. If your checkout persists (Sol's and Gemini's clones on the designer's computer), first look in it for uncommitted work on that task's branch. If it is there and the claim is yours to take, commit it to the task branch as `WIP: recovered from an interrupted run` and push it.
+2. Read the interrupted run's log, if it wrote one, and the task branch (`t/<id>`) as pushed. Continue from its last pushed commit; never discard it, and never force-push over it.
+3. The interrupted run is fenced: if it is still alive, it checks its claim before every push and stops when it sees yours (RUN.md step 4, *Keep checking your claim*).
+4. Log the run as `resumed from <agent>'s interrupted run` in the handoff.
+
+The dispatcher may also publish task-scoped recovery snapshots in the **private** `atra-rpg` repository, under `recovery/<task>/<runner>/<dispatch>/<source-repo>-<worktree-id>`. It never writes a task branch, milestone, main, approvals or the queue. Recovery snapshots are unreviewed data, not adopted work, and do not extend a lease.
+
+**Before recovering an interrupted task:** obtain a fresh claim under RUN.md step 4, then inspect all its recovery refs in the private design clone (`git ls-remote --heads origin "refs/heads/recovery/<task>/*"` in `atra-rpg`). Fetch the relevant ref explicitly; read `git show FETCH_HEAD:manifest.json`, then inspect files with `git show FETCH_HEAD:payload/<path>`. The manifest identifies source repository, branch, base revision, captured files, deletions, omitted count and original runner. Compare the snapshot with the task branch and adopted authority; apply only still-relevant files/deletions to your own task worktree. Never merge or cherry-pick the synthetic recovery commit, copy its manifest/payload directory into the implementation, discard newer work, or claim another model's recovered work as your own. Attribute the recovered original runner in commits and run logs; independence still applies, including to recovered code. Keep your own actual Agent and Runner trailers and add one exact `Recovered-From-Runner: <original runner>` line for each contributing runner. The dispatcher and milestone gate must treat these contributors as authors. Recovered work still requires ordinary exact-revision review and independent approval. If provenance is uncertain, do not incorporate the payload without a designer ruling. Run the ordinary tests and exact-revision reviews. A snapshot may be partial or stale, and absence of a ref does not prove no local work exists.

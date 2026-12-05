@@ -1,0 +1,5 @@
+# Local dispatched runs
+
+Part of [RUN.md](../RUN.md); read this for every local dispatched run. Interrupted-task and snapshot inspection rules are in [recovery.md](recovery.md), required when that work arises. Paths are from the root of `ops` unless stated otherwise.
+
+**Local dispatched runs:** after claiming, register a separate clone, design amendment branch or ops review worktree using the exact command in your wake prompt; regular linked `t/<task>` worktrees are discovered automatically. Keep a short uncommitted `recovery-notes/<task>.md` in the worktree with the next step, discoveries and open questions. Do not stage it in the task branch or include credentials. The dispatcher samples about every five minutes and once after confirmed process termination while the claim remains identifiable. It captures selected source, tests, specification files and task review notes; it cannot preserve unwritten thoughts, every staged-only version, or files outside verified worktrees. Manual WIP checkpoints remain mandatory.
