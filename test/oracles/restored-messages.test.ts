@@ -6,7 +6,7 @@ import { deepStrictEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { throws } from 'node:assert/strict';
 import type { Commit } from './opening-damage-vectors.ts';
-import { lastSeq, type Platform, type RestoreUnderTest } from './restore-vectors.ts';
+import { lastSeq, worldLog, type Platform, type RestoreUnderTest } from './restore-vectors.ts';
 import { audit, check, copy, copyGeneration, inherited, restoredMessagesChecks, schedules, world, type Event, type Item, type Outcome, type Rec, type RestoredMessagesUnderTest, type Schedule } from './restored-messages-vectors.ts';
 
 const G = copyGeneration + 1;
@@ -31,7 +31,8 @@ export const storeOf = (generation: number, trace: readonly Event[], installed?:
   for (const ev of trace) {
     if (ev.e !== 'commit') continue;
     const c = out.length + 1;
-    out.push({ commit: c, entries: [], records: ev.records.map((r, k) => ({ ...ledgerOf(r), position: { commit: c, at, n: k } })) });
+    const entries = (ev.entries ?? []).map((e, k) => ({ kind: e.kind, batch: e.batch, seq: e.batch + k, prev: '', ...(e.request === undefined ? {} : { request: e.request }) }));
+    out.push({ commit: c, entries, records: ev.records.map((r, k) => ({ ...ledgerOf(r), position: { commit: c, at, n: k } })) });
   }
   return out;
 };
@@ -75,15 +76,18 @@ export function reference(schedule: Schedule): Outcome {
         // Section 6: reconcile the pending item first. A question of the old generation about a token the
         // restored store never admitted is refused generation-changed (section 5's order), so nothing is resent.
         const pending = outbox.find((i) => i.state === 'pending')!;
-        trace.push({ e: 'question', from: 'lienhart', token: pending.token, answer: 'generation-changed' });
+        trace.push({ e: 'question', from: 'lienhart', generation: copyGeneration, token: pending.token, answer: 'generation-changed' });
         learn();
         break;
       }
       case 'status':
         ok(settled);
         trace.push(step.from === glance.sender
-          ? { e: 'question', from: step.from, token: glance.token, answer: 'answered', receipt: { answer: 'waiting', generation: copyGeneration } }
-          : { e: 'question', from: step.from, token: glance.token, answer: 'unknown' });
+          // The owner asks in the generation it last knew, the copy's: the one exception to the generation's fence.
+          ? { e: 'question', from: step.from, generation: copyGeneration, token: glance.token, answer: 'answered', receipt: { answer: 'waiting', generation: copyGeneration } }
+          : knows
+            ? { e: 'question', from: step.from, generation: G, token: glance.token, answer: 'unknown' }
+            : { e: 'question', from: step.from, generation: copyGeneration, token: glance.token, answer: 'generation-changed' });
         break;
       case 'submit':
         trace.push({ e: 'status', to: 'preparer', token: world.submission.token, status: 'attempt-closed' });
@@ -146,10 +150,10 @@ const mutations: readonly [string, Mutation][] = [
   }],
   ['the glance delivered to the narrator\'s new stream', (o) => ({ ...o, trace: [...o.trace, { e: 'deliver', token: glanceToken, to: 'narrator' }] })],
   // Status questions.
-  ['Barbara\'s status question told unknown', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, token: glanceToken, answer: 'unknown' } : e))],
-  ['Barbara\'s status question told open', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, token: glanceToken, answer: 'open' } : e))],
+  ['Barbara\'s status question told unknown', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, generation: copyGeneration, token: glanceToken, answer: 'unknown' } : e))],
+  ['Barbara\'s status question told open', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, generation: copyGeneration, token: glanceToken, answer: 'open' } : e))],
   ['Barbara\'s status question refused generation-changed', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'status', to: owner, token: glanceToken, status: 'generation-changed' } : e))],
-  ['Barbara\'s receipt given naming the restored generation', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, token: glanceToken, answer: 'answered', receipt: { answer: 'waiting', generation: G } } : e))],
+  ['Barbara\'s receipt given naming the restored generation', (o) => mapTrace(o, (e) => (isBarbaraQuestion(e) ? { e: 'question', from: owner, generation: copyGeneration, token: glanceToken, answer: 'answered', receipt: { answer: 'waiting', generation: G } } : e))],
   ['Lienhart\'s question about Barbara\'s glance answered with her receipt', (o) => mapTrace(o, (e) => (e.e === 'question' && e.from === 'lienhart' ? { ...e, answer: 'answered' as const, receipt: { answer: 'waiting', generation: copyGeneration } } : e))],
   ['Lienhart\'s question told unknown, carrying her receipt', (o) => mapTrace(o, (e) => (e.e === 'question' && e.from === 'lienhart' ? { ...e, receipt: { answer: 'waiting', generation: copyGeneration } } : e))],
   ['a reply of the glance sent to Lienhart', (o) => ({ ...o, trace: [...o.trace, { e: 'reply', to: 'lienhart', token: glanceToken, answer: 'waiting', generation: copyGeneration }] })],
@@ -174,16 +178,34 @@ const mutations: readonly [string, Mutation][] = [
   ['the queued item left queued, never returned', (o) => ({ ...mapTrace(o, (e) => (e.e === 'device' && e.token === queued.token ? [] : e)), outbox: o.outbox.map((i) => (i.token === queued.token ? { ...i, state: 'queued' as const } : i)) })],
   ['a returned item\'s words changed', (o) => ({ ...mapTrace(o, (e) => (e.e === 'device' && e.token === pending.token ? { ...e, words: '{"text":"I close the gate."}' } : e)), outbox: o.outbox.map((i) => (i.token === pending.token ? { ...i, words: '{"text":"I close the gate."}' } : i)) })],
   ['the returned items reordered', (o) => ({ ...o, outbox: [...o.outbox].reverse() })],
-  ['the pending item resent after it was returned', (o) => ({ ...o, trace: [...o.trace, { e: 'question', from: 'lienhart', token: pending.token, answer: 'unknown' }, { e: 'send', from: 'lienhart', token: pending.token, operation: pending.operation, generation: copyGeneration, words: pending.words }, { e: 'status', to: 'lienhart', token: pending.token, status: 'generation-changed' }] })],
-  ['the queued item sent in the old generation', (o) => mapTrace(o, (e) => (e.e === 'discard' ? [{ e: 'question', from: 'lienhart', token: queued.token, answer: 'unknown' }, { e: 'send', from: 'lienhart', token: queued.token, operation: queued.operation, generation: copyGeneration, words: queued.words }, { e: 'status', to: 'lienhart', token: queued.token, status: 'generation-changed' }, e] : e))],
+  ['the pending item resent after it was returned', (o) => ({ ...o, trace: [...o.trace, { e: 'question', from: 'lienhart', generation: G, token: pending.token, answer: 'unknown' }, { e: 'send', from: 'lienhart', token: pending.token, operation: pending.operation, generation: copyGeneration, words: pending.words }, { e: 'status', to: 'lienhart', token: pending.token, status: 'generation-changed' }] })],
+  ['the queued item sent in the old generation', (o) => mapTrace(o, (e) => (e.e === 'discard' ? [{ e: 'question', from: 'lienhart', generation: copyGeneration, token: queued.token, answer: 'unknown' }, { e: 'send', from: 'lienhart', token: queued.token, operation: queued.operation, generation: copyGeneration, words: queued.words }, { e: 'status', to: 'lienhart', token: queued.token, status: 'generation-changed' }, e] : e))],
   ['the queued item sent as a new request and admitted in the restored generation', (o) => ({ ...o, trace: [...o.trace,
     { e: 'send', from: 'lienhart', token: queued.token, operation: queued.operation, generation: G, words: queued.words },
     { e: 'commit', generation: G, records: [{ r: 'admission', token: queued.token, sender: 'lienhart', generation: G }, { r: 'receipt', token: queued.token, answer: 'wrote', generation: G }] },
     { e: 'reply', to: 'lienhart', token: queued.token, answer: 'wrote', generation: G }] })],
   ['the taken item\'s old admission carried into the restored store', (o) => ({ ...o, trace: [...o.trace, { e: 'commit', generation: G, records: [{ r: 'admission', token: taken.token, sender: 'lienhart', generation: copyGeneration }] }] })],
+  // Round 1 (M1.18of-r1-F2): an absent request reported open; returns before any refusal told the client.
+  ['the pending item\'s reconciliation told open, a separate refusal before the discard', (o) => mapTrace(o, (e) => (e.e === 'question' && e.token === pending.token
+    ? [{ ...e, answer: 'open' as const }, { e: 'status', to: 'lienhart', status: 'generation-changed' }]
+    : e))],
+  ['the pending item\'s reconciliation in the restored generation fenced generation-changed', (o) => mapTrace(o, (e) => (e.e === 'question' && e.token === pending.token ? { ...e, generation: G } : e))],
+  ['the returns written before the cursor\'s refusal', (o) => {
+    const told = o.trace.findIndex((e) => e.e === 'status' && e.to === 'lienhart' && e.status === 'generation-changed');
+    if (told < 0) return o;
+    const returns = o.trace.filter((e) => e.e === 'device');
+    const rest = o.trace.filter((e) => e.e !== 'device');
+    const at = rest.findIndex((e) => e.e === 'status' && e.to === 'lienhart' && e.status === 'generation-changed');
+    return { ...o, trace: [...rest.slice(0, at), ...returns, ...rest.slice(at)] };
+  }],
+  ['Lienhart\'s old-generation question about the glance told unknown', (o) => mapTrace(o, (e) => (e.e === 'question' && e.from === 'lienhart' && e.token === glanceToken ? { ...e, generation: copyGeneration } : e))],
+  ['the glance\'s question asked by Lienhart about his own pending token, as the narrator', (o) => mapTrace(o, (e) => (e.e === 'question' && e.token === pending.token ? { ...e, from: 'narrator' as const } : e))],
+  // Round 1 (M1.18of-r1-F1): a lost request's batch in both observations; a waiting settlement writing a batch.
+  ['the taken item\'s batch written again in the restored world, coherently in trace and store', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, entries: [{ kind: 'said', batch: 3, request: taken.token }] } : e))],
+  ['the glance\'s waiting receipt naming a batch that doesn\'t carry its token', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'receipt' ? { ...r, batches: [3] } : r)) } : e))],
   // Reconciliation and the lost tokens' statuses (section 6; F3).
   ['the pending item\'s reconciliation answered with a fabricated old receipt', (o) => mapTrace(o, (e) => (e.e === 'question' && e.token === pending.token ? { ...e, answer: 'answered' as const, receipt: { answer: 'wrote', generation: copyGeneration } } : e))],
-  ['a question about the lost taken item answered with its old receipt', (o) => ({ ...o, trace: [...o.trace, { e: 'question', from: 'lienhart', token: taken.token, answer: 'answered', receipt: { answer: 'wrote', generation: copyGeneration } }] })],
+  ['a question about the lost taken item answered with its old receipt', (o) => ({ ...o, trace: [...o.trace, { e: 'question', from: 'lienhart', generation: G, token: taken.token, answer: 'answered', receipt: { answer: 'wrote', generation: copyGeneration } }] })],
   ['the outbox reconnects and resends with no reconciliation', (o) => mapTrace(o, (e) => (e.e === 'question' && e.token === pending.token
     ? [{ e: 'send', from: 'lienhart', token: pending.token, operation: pending.operation, generation: copyGeneration, words: pending.words }, { e: 'status', to: 'lienhart', token: pending.token, status: 'generation-changed' }]
     : e))],
@@ -206,7 +228,15 @@ const mutations: readonly [string, Mutation][] = [
 ];
 
 /** Breaks of the restored store itself, its trace left as it was. */
+const lostSaid = worldLog.store.flatMap((c) => c.entries).find((e) => e['kind'] === 'said')!;
 const storeMutations: readonly [string, Mutation][] = [
+  ['the lost branch\'s said entry appended to the settlement commit, the trace unchanged', (o) => ({ ...o, store: o.store.map((c) => (c.records.some((r) => r.kind === 'wait settled') ? { ...c, entries: [...c.entries, lostSaid] } : c)) })],
+  ['the lost said entry, its request stripped, in a commit both trace and store report', (o) => {
+    const batch = 3;
+    const { request: _gone, ...bare } = lostSaid;
+    const c = o.store.length + 1;
+    return { ...o, trace: [...o.trace, { e: 'commit', generation: G, records: [], entries: [{ kind: 'said', batch }] }], store: [...o.store, { commit: c, entries: [{ ...bare, batch, seq: batch }], records: [] }] };
+  }],
   ['the copy\'s open wait missing from the restored store', (o) => ({ ...o, store: o.store.map((c) => ({ ...c, records: c.records.filter((r) => r.kind !== 'wait opened') })) })],
   ['the glance\'s admission missing from the restored store', (o) => ({ ...o, store: o.store.map((c) => ({ ...c, records: c.records.filter((r) => !(r.kind === 'admission' && r['token'] === glanceToken)) })) })],
   ['the lost branch\'s commits kept in the restored store', (o) => ({ ...o, store: [...o.store.slice(0, copy.commits.length), ...o.store.slice(copy.commits.length + 1)] })],

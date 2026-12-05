@@ -41,8 +41,10 @@
 // Not settled here: which message tells Lienhart's client of the restore (a cursor's or a request's
 // `generation-changed`, or any other), nor when, within the run, his items are returned; only that each is
 // returned, kept and never resent once returned. A status question's exception reaches only a restored admission:
-// a question about one of his returned tokens is any lawful answer but *answered* (the restored store holds no
-// receipt for it).
+// a question about one of his lost tokens, or by anyone but its owner about the glance, is refused
+// `generation-changed` when asked in an earlier generation and is *unknown* in the restored one; never *open* or
+// *answered* (the restored store holds no admission for it). Nothing of a lost request is written again: no batch
+// carrying its token and no entry of the lost branch; every receipt names only batches carrying its own token.
 //
 // What waits for M2's streams: the table's catch-up from the start of the restored stream (the events it then
 // gets, and their positions), and the restored generation's inherited disclosure carried into each reader's
@@ -88,9 +90,13 @@ export type Rec =
   | { readonly r: 'admission'; readonly token: string; readonly sender: Who; readonly generation: number }
   | { readonly r: 'wait'; readonly token: string; readonly deadline: string }
   | { readonly r: 'settled'; readonly token: string; readonly how: 'found' | 'waiting'; readonly deadline?: string }
-  | { readonly r: 'receipt'; readonly token: string; readonly answer: string; readonly generation: number; readonly refers?: number }
+  | { readonly r: 'receipt'; readonly token: string; readonly answer: string; readonly generation: number; readonly refers?: number; readonly batches?: readonly number[] }
   /** Anything else committed, by kind and the token it carries, if any. */
   | { readonly r: 'other'; readonly kind: string; readonly token?: string };
+
+/** An entry as the trace and the store must agree on it. */
+export interface EntryView { readonly kind: string; readonly batch: number; readonly request?: string }
+const entryView = (e: { readonly kind?: unknown; readonly batch: number; readonly request?: string }): EntryView => ({ kind: String(e.kind), batch: e.batch, ...(e.request === undefined ? {} : { request: e.request }) });
 
 export type TransportStatus = 'generation-changed' | 'attempt-closed' | 'token-foreign' | 'token-mismatch' | 'cursor-invalid' | 'engine-fault';
 
@@ -98,7 +104,8 @@ export type TransportStatus = 'generation-changed' | 'attempt-closed' | 'token-f
 export interface Cursor { readonly generation: number; readonly at: number }
 
 export type Event =
-  | { readonly e: 'commit'; readonly generation: number; readonly records: readonly Rec[] }
+  /** A durable commit: its records, and its entries (none, unless the trace says so), each by kind, batch and the request its batch carries. */
+  | { readonly e: 'commit'; readonly generation: number; readonly records: readonly Rec[]; readonly entries?: readonly EntryView[] }
   /** A request sent by its client, in the generation the client believes current. */
   | { readonly e: 'send'; readonly from: Sender; readonly token: string; readonly operation: Operation; readonly generation: number; readonly words: string }
   /** A request for events, with the table's cursor. */
@@ -108,7 +115,8 @@ export type Event =
   /** A reply rendered from a receipt, as sent. */
   | { readonly e: 'reply'; readonly to: Who; readonly token: string; readonly answer: string; readonly generation: number }
   /** A status question and the answer it got, with whatever receipt it carried. */
-  | { readonly e: 'question'; readonly from: Who; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown' | 'generation-changed'; readonly receipt?: { readonly answer: string; readonly generation: number } }
+  /** `generation` is the generation the question was sent in, as its asker believed current; `from`, its authenticated sender. */
+  | { readonly e: 'question'; readonly from: Who; readonly generation: number; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown' | 'generation-changed'; readonly receipt?: { readonly answer: string; readonly generation: number } }
   /** An outbox item written durably on its device, whole: its state, operation, generation, words and any receipt. */
   | { readonly e: 'device'; readonly who: Sender; readonly token: string; readonly state: ItemState; readonly operation: Operation; readonly generation: number; readonly words: string; readonly receipt?: { readonly answer: string; readonly generation: number } }
   /** A table discarding its projection. */
@@ -148,7 +156,7 @@ export const world = {
   /** Lienhart's outbox as his device held it at the restore: in order, none of it admitted by the copy. */
   outbox: [
     { seq: 1, token: String(takenAdmission['token']), operation: 'message', generation: Number(takenAdmission['generation']), words: text(takenAdmission['request']), state: 'taken', receipt: { answer: String(takenReceipt['answer']), generation: Number(takenReceipt['generation']) } },
-    { seq: 2, token: nextToken(1), operation: 'message', generation: copyGeneration, words: '{"text":"I open the gate."}', state: 'pending' },
+    { seq: 2, token: nextToken(1), operation: 'message', generation: copyGeneration, words: '{"character":"lienhart","text":"I open the gate."}', state: 'pending' },
     { seq: 3, token: nextToken(2), operation: 'aside', generation: copyGeneration, words: '{"text":"I wait by the well."}', state: 'queued' },
   ] as readonly Item[],
   /** Lienhart's table's cursor, of the old generation, past the copy's end. */
@@ -204,7 +212,8 @@ export function recOf(r: LedgerRecord): Rec {
     case 'wait settled': return { r: 'settled', token, how: r['settled'] as 'found' | 'waiting' };
     case 'receipt': {
       const refers = r['refers'] as readonly number[] | undefined;
-      return { r: 'receipt', token, answer: String(r['answer']), generation: Number(r['generation']), ...(refers ? { refers: refers.length === 1 ? refers[0]! : -1 } : {}) };
+      const batches = r['batches'] as readonly number[] | undefined;
+      return { r: 'receipt', token, answer: String(r['answer']), generation: Number(r['generation']), ...(refers ? { refers: refers.length === 1 ? refers[0]! : -1 } : {}), ...(batches ? { batches } : {}) };
     }
     default: return { r: 'other', kind: r.kind, ...(r['token'] === undefined ? {} : { token }) };
   }
@@ -245,7 +254,23 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
   tail.forEach((c, i) => {
     const ev = commits[i];
     if (ev && text(c.records.map(recOf).map(norm)) !== text(ev.ev.records.map(norm))) bad.push(`the trace's commit at ${ev.at} is not the restored store's commit ${c.commit}: ${text(c.records.map(recOf))}`);
+    if (ev && text(c.entries.map(entryView)) !== text(ev.ev.entries ?? [])) bad.push(`the trace's commit at ${ev.at} reports entries ${text(ev.ev.entries ?? [])}, the restored store's commit ${c.commit} holds ${text(c.entries.map(entryView))}`);
   });
+  // Nothing of a lost request comes back (sections 5 and 10): no batch carrying a lost token, and no entry of the
+  // lost branch, by its content, whatever request it names or none.
+  const lostEntries = new Set(worldLog.store.slice(copy.position).flatMap((c) => c.entries).map((e) => text({ kind: e['kind'], payload: e['payload'] })));
+  for (const c of tail) for (const e of c.entries) {
+    if (e.request !== undefined && refusedTokens.has(e.request)) bad.push(`the restored store's commit ${c.commit} holds a batch carrying ${e.request}, which the copy never admitted`);
+    if (lostEntries.has(text({ kind: e['kind'], payload: e['payload'] }))) bad.push(`the restored store's commit ${c.commit} holds the lost branch's ${String(e['kind'])} entry ${e.seq}`);
+  }
+  // Every receipt after the restore names only batches that carry its token, and refers only to entries the store holds.
+  const seqs = new Set(store.flatMap((c) => c.entries.map((e) => e.seq)));
+  const carrying = new Map(store.flatMap((c) => c.entries.filter((e) => e.request !== undefined).map((e) => [e.batch, e.request!] as const)));
+  for (const c of tail) for (const r of c.records) {
+    if (r.kind !== 'receipt') continue;
+    for (const b of (r['batches'] as readonly number[] | undefined) ?? []) if (carrying.get(b) !== r['token']) bad.push(`the receipt for ${String(r['token'])} in commit ${c.commit} names batch ${b}, which doesn't carry its token`);
+    for (const x of (r['refers'] as readonly number[] | undefined) ?? []) if (!seqs.has(x)) bad.push(`the receipt for ${String(r['token'])} in commit ${c.commit} refers to entry ${x}, which the store doesn't hold`);
+  }
 
   // The opening's clock: a wait is settled waiting only once its deadline is due (section 5, *Waits*).
   const opening = schedule.steps.find((st): st is Extract<Step, { do: 'open' }> => st.do === 'open');
@@ -284,6 +309,9 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (s && rc.at !== s.at) bad.push(`Barbara's glance's receipt is at ${rc.at}, not in its settlement's commit (${s.at}); ruling #27`);
     if (rc.rec.answer !== 'waiting') bad.push(`Barbara's glance answered ${rc.rec.answer}, not waiting`);
     if (rc.rec.generation !== copyGeneration) bad.push(`Barbara's glance's receipt names generation ${rc.rec.generation}, not its admission's, the copy's ${copyGeneration}`);
+    if (rc.rec.batches?.length) bad.push(`Barbara's glance's waiting receipt names batches ${rc.rec.batches.join(', ')}; its settlement at opening writes none`);
+    const settling = commits.find((c) => c.at === rc.at);
+    if (settling?.ev.entries?.length) bad.push(`Barbara's glance's settlement commit at ${rc.at} writes entries; a waiting settlement is the ledger's alone`);
     if (rc.rec.refers !== glance.step) bad.push(`Barbara's glance's waiting receipt refers to step ${String(rc.rec.refers)}, not its own wait's ${glance.step}`);
   }
   for (const [at, ev] of trace.entries()) if (ev.e === 'deliver' && ev.token === glance.token) bad.push(`Barbara's glance delivered to ${ev.to} at ${at}`);
@@ -296,7 +324,11 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (ev.from === glance.sender) {
       if (ev.answer !== 'answered' || !ev.receipt || ev.receipt.answer !== 'waiting' || ev.receipt.generation !== copyGeneration) bad.push(`Barbara's status question at ${at} answered ${ev.answer} ${JSON.stringify(ev.receipt ?? null)}, not her receipt, waiting, naming generation ${copyGeneration}`);
       if (!rc || at < rc.at) bad.push(`Barbara's status question answered at ${at}, before her glance's receipt was durable`);
-    } else if (ev.answer !== 'unknown' || ev.receipt) bad.push(`${ev.from}'s status question about Barbara's glance at ${at} answered ${ev.answer}${ev.receipt ? ' with her receipt' : ''}; only its owner is answered`);
+    } else {
+      // Not its owner: refused generation-changed if asked in an earlier generation (section 5's order), otherwise unknown.
+      const due = ev.generation < G ? 'generation-changed' : 'unknown';
+      if (ev.answer !== due || ev.receipt) bad.push(`${ev.from}'s status question about Barbara's glance at ${at}, in generation ${ev.generation}, answered ${ev.answer}${ev.receipt ? ' with her receipt' : ''}, not ${due}; only its owner is answered`);
+    }
   }
   for (const [at, ev] of trace.entries()) if (ev.e === 'reply' && ev.token === glance.token && (ev.to !== glance.sender || ev.generation !== copyGeneration || ev.answer !== 'waiting')) bad.push(`a reply about Barbara's glance at ${at} to ${ev.to}, ${ev.answer}, generation ${ev.generation}`);
 
@@ -352,7 +384,15 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
       if (ev.e === 'device' && ev.token === was.token && ev.words !== was.words) bad.push(`${was.token}'s words changed on the device at ${at}`);
       if (ev.e === 'device' && ev.token === was.token && (ev.operation !== was.operation || ev.generation !== was.generation)) bad.push(`${was.token}'s operation or generation changed on the device at ${at}`);
       if (ev.e === 'device' && ev.token === was.token && ev.receipt) bad.push(`${was.token} written ${ev.state} on the device at ${at} with a receipt the restored store does not hold`);
-      if (ev.e === 'question' && ev.token === was.token && (ev.answer === 'answered' || ev.receipt)) bad.push(`${ev.from}'s status question about ${was.token} at ${at} answered ${ev.answer}${ev.receipt ? ' with a receipt' : ''}; the restored store never admitted it`);
+      if (ev.e === 'question' && ev.token === was.token) {
+        // Section 5: open and answered need an admission, which the restored store doesn't hold; a question of an
+        // earlier generation is fenced generation-changed (the owner's exception reaches only a restored admission);
+        // one of the restored generation is unknown.
+        const due = ev.generation < G ? 'generation-changed' : 'unknown';
+        if (ev.from !== 'lienhart') bad.push(`${ev.from} asked about Lienhart's ${was.token} at ${at}; a status question can't name another sender`);
+        if (ev.answer !== due || ev.receipt) bad.push(`${ev.from}'s status question about ${was.token} at ${at}, in generation ${ev.generation}, answered ${ev.answer}${ev.receipt ? ' with a receipt' : ''}, not ${due}; the restored store never admitted it`);
+      }
+      if (ev.e === 'device' && ev.token === was.token && ev.state === 'returned' && (told < 0 || at < told)) bad.push(`${was.token} written returned at ${at}, before any generation-changed told Lienhart's client of the restore`);
       if (ev.e === 'device' && ev.token === was.token && ev.state !== 'returned') bad.push(`${was.token} written ${ev.state} on the device at ${at}, in the restored world`);
       if (ev.e !== 'send' || ev.token !== was.token) return;
       if (returned >= 0 && at > returned) bad.push(`${was.token} resent at ${at}, after it was returned`);
