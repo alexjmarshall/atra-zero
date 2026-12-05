@@ -903,3 +903,7 @@ export function compareWaits(expected: WRun, actual: WRun): string[] {
   if (msgs(actual) !== msgs(expected)) out.push('trace');
   return out;
 }
+
+
+// R part 3: preparer occasions, releases, notices and the writer hold.
+export * from './request-occasions-reference.js';
