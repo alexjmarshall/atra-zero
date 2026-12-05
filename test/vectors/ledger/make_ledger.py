@@ -232,12 +232,15 @@ class Log:
         self.take([], rec("generation", generation=generation, copy="cd" * 32, counter=generation, intent=f"intent-{generation:04d}"))
 
     # Requests
-    def message(self, text="I bar the door."):
+    def message(self, text="I bar the door.", character=None):
+        """A message admitted and written. With `character`, its request is section 36's closed payload (character and
+        text); without, M1.4o's older form, kept so its logs' digests stand."""
         t = self.token("table-alex")
         said = draft("said", "relay", {"close": "alex"}, present("lienhart"),
                      {"player": "alex", "character": "lienhart", "text": text})
         n = self.seq + 1
-        self.take([said], admission(t, "message", {"text": text}, self.generation),
+        request = {"character": character, "text": text} if character else {"text": text}
+        self.take([said], admission(t, "message", request, self.generation),
                   receipt(t, "wrote", self.generation, batches=[n]), token=t)
         return t
 
@@ -1226,6 +1229,19 @@ def tails(l):
 @lawful("a session opened, and its copy recorded")
 def _(l):
     n = l.session(); l.take([], rec("copy", generation=1, copy="cd" * 32, session=n, holds=Ref("session")))
+
+
+@lawful("a session opened over an open glance, its copy recorded, then a branch the copy never holds")
+def _(l):
+    """P8-L2's restore world (Part 8, sections 10 and 16): a glance asked and still waiting when the steward opens the
+    session, so the copy holds its admission and open wait; after the copy, a finding run for its occasion started and
+    a table's message admitted and written, which a restore of that copy loses. The copy record's `session` is the
+    session's number, as P8-I5's fold reads it (here its batch is not 1, so the two differ). The message carries section 36's
+    payload, Lienhart as alex's character; like every log here, it holds no registration (Part 1, section 14, the
+    book's), so alex's registration of Lienhart, which the session's players and the message presuppose, is assumed."""
+    l.glance()
+    l.session(); l.take([], rec("copy", generation=1, copy="cd" * 32, session=l.sessions, holds=Ref("session")))
+    l.start(l.find, 1, "a finding"); l.message(character="lienhart")
 
 
 @lawful("a session's copy restored in a new generation")

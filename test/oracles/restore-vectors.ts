@@ -27,10 +27,10 @@
 // after the copy's image, as M1.4o's log "a session's copy restored in a new generation" holds it and the
 // specification's checker accepts it.
 //
-// What waits for M1.18of: the restored world's messages (Lienhart's table asked for events gets
-// `generation-changed`; his queued, pending and *taken* messages come back *returned*; Barbara's glance settled
-// once at opening by its deadline, and her status question answered with its receipt; an old generation's
-// preparer submission refused `attempt-closed`). They need the outbox and request oracles' interfaces (M1.10o).
+// The restored world's messages (Lienhart's table asked for events gets `generation-changed`; his queued, pending
+// and *taken* messages come back *returned*; Barbara's glance settled once at opening by its deadline, and her
+// status question answered with its receipt; an old generation's preparer submission refused `attempt-closed`)
+// are M1.18of's, in restored-messages-vectors.ts, on `worldLog` below.
 // What waits for M2's streams: the table's catch-up from the start of the restored stream, and the restored
 // generation's inherited disclosure carried into each reader's projection (Part 8, section 10, cursors and pages).
 import { createHash } from 'node:crypto';
@@ -75,7 +75,7 @@ export const framed = (tag: 'copy' | 'prefix', generation: number, record: strin
 
 interface LedgerCase { readonly name: string; readonly commits: readonly Commit[] }
 const ledger = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json', import.meta.url), 'utf8')) as { readonly cases: readonly LedgerCase[] };
-const log = (name: string): Commit[] => {
+export const log = (name: string): Commit[] => {
   const found = ledger.cases.find((c) => c.name === name);
   if (!found) throw new Error(`no ledger log "${name}"`);
   return rechain(found.commits);
@@ -87,8 +87,8 @@ const held = copyAt['holds'] as { readonly commit: number };
 const image = fixture.slice(0, held.commit);
 /** The session's copy's identity under G4, derived for this real-genesis fixture (M1.4o's log holds a stand-in). */
 const identity = framed('copy', Number(copyAt['generation']), genesis, image);
-const withIdentity = (commits: readonly Commit[], field: string): Commit[] =>
-  commits.map((c) => ({ ...c, records: c.records.map((r) => (r.kind === field ? { ...r, copy: identity } : r)) }));
+const withIdentity = (commits: readonly Commit[], field: string, id = identity): Commit[] =>
+  commits.map((c) => ({ ...c, records: c.records.map((r) => (r.kind === field ? { ...r, copy: id } : r)) }));
 
 /** The book before any restore: M1.4o's log of a session opened and its copy recorded, first generation, rechained onto the genesis record, its copy record naming the copy's G4 identity. */
 export const session = withIdentity(fixture, 'copy');
@@ -101,6 +101,28 @@ export const created: readonly JournalEntry[] = [
   { kind: 'witness', intent: 'creation', copy: 'genesis', generation: 1 },
   { kind: 'anchor', generation: 1, commit: held.commit, digest: framed('prefix', 1, genesis, image) },
 ];
+
+/** A book a restore starts from: the copy restored and the journal before any restore. */
+export interface Book { readonly copy: Copy; readonly created: readonly JournalEntry[] }
+export const sessionBook: Book = { copy: sessionCopy, created };
+
+/**
+ * P8-L2's restore world (M1.18of), the specification's checker's lawful log "a session opened over an open glance,
+ * its copy recorded, then a branch the copy never holds", rechained onto the genesis record: a glance asked and still
+ * waiting when the steward opened the session, so its copy holds the glance's admission and open wait; then, after
+ * the copy, the branch a restore loses: a finding run started for the glance's occasion, and a table's message
+ * admitted and written. Its copy record names the copy's G4 identity; its journal, the session's anchor.
+ */
+export const worldLog = (() => {
+  const commits = log('a session opened over an open glance, its copy recorded, then a branch the copy never holds');
+  const at = commits.flatMap((c) => c.records).find((r) => r.kind === 'copy')!;
+  const through = (at['holds'] as { readonly commit: number }).commit;
+  const copied = commits.slice(0, through);
+  const id = framed('copy', Number(at['generation']), genesis, copied);
+  const copy: Copy = { identity: id, generation: Number(at['generation']), position: through, commits: copied };
+  const journal: readonly JournalEntry[] = [created[0]!, { kind: 'anchor', generation: 1, commit: through, digest: framed('prefix', 1, genesis, copied) }];
+  return { store: withIdentity(commits, 'copy', id), book: { copy, created: journal } as Book };
+})();
 
 /** M1.4o's restored log, whose first four commits are the store a restore of this copy and its opening leave (the intent's identity aside), its generation record naming the copy's G4 identity. */
 export const restoredLog = withIdentity(log("a session's copy restored in a new generation"), 'generation');
@@ -122,10 +144,11 @@ const same = (a: unknown, b: unknown): boolean => text(a) === text(b);
 
 /** The platform these checks keep for one scenario. */
 export class Kept {
-  journal: string[] = created.map(text);
+  journal: string[];
   store: string[];
   readonly events: string[] = [];
-  constructor(commits: readonly Commit[]) { this.store = commits.map(text); }
+  readonly book: Book;
+  constructor(commits: readonly Commit[], book: Book = sessionBook) { this.store = commits.map(text); this.book = book; this.journal = book.created.map(text); }
   platform(): Platform {
     return {
       journal: {
@@ -139,8 +162,8 @@ export class Kept {
         install: async (cs) => { this.store = cs.map(text); this.events.push('install'); },
       },
       copy: (wanted) => {
-        if (wanted !== sessionCopy.identity) throw new Error(`no copy ${wanted}`);
-        return JSON.parse(text(sessionCopy)) as Copy;
+        if (wanted !== this.book.copy.identity) throw new Error(`no copy ${wanted}`);
+        return JSON.parse(text(this.book.copy)) as Copy;
       },
     };
   }
@@ -151,6 +174,7 @@ export const lastSeq = (commits: readonly Commit[]): number => Math.max(0, ...co
 
 /** Steps 1 to 3 of one restore, held to section 10; the reserved generation, or undefined when the steps were wrong. */
 export async function checkRestore(engine: RestoreUnderTest, kept: Kept, platform: Platform, reserved: number[], where: string, problems: string[]): Promise<number | undefined> {
+  const sessionCopy = kept.book.copy;
   const journalBefore = [...kept.journal];
   const storeBefore = kept.store.map((c) => JSON.parse(c) as Commit);
   const eventsBefore = kept.events.length;
