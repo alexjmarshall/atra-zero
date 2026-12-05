@@ -17,7 +17,9 @@ export type OccasionInput = Source | Submission
   | { readonly at: number; readonly do: 'disconnect' | 'connect' | 'steward-connect' }
   | { readonly at: number; readonly do: 'play'; readonly token: string }
   | { readonly at: number; readonly do: 'release'; readonly key: string; readonly token: string }
-  | { readonly at: number; readonly do: 'ack'; readonly notice: number; readonly token: string };
+  | { readonly at: number; readonly do: 'ack'; readonly notice: number; readonly token: string }
+  // The operational clock stepped by `by` seconds at `at` (Part 8, section 13, *Downtimes and clock steps*) (M1.23of).
+  | { readonly at: number; readonly do: 'clock'; readonly by: number };
 // The conformance preparer is keyed by key, number, ordinal, not by life (§7).
 // A delivered request starts its script once; a rerun executes the same script
 // under a new run identity. Explicit submissions model late real-preparer inputs.
@@ -25,7 +27,18 @@ export interface OccasionScript { readonly key: string; readonly number: number;
 export interface OccasionSchedule { readonly inputs: readonly OccasionInput[]; readonly until: number; readonly scripts?: readonly OccasionScript[] }
 export type OccasionFault =
   | { readonly at: number; readonly down: number }
-  | { readonly call: number; readonly present: boolean; readonly down: number; readonly failed?: boolean };
+  | { readonly call: number; readonly present: boolean; readonly down: number; readonly failed?: boolean }
+  // Killed just after the `boundary`th boundary the run observed, before the next (section 13's arrive, store, send and
+  // time boundaries) (M1.23of).
+  | { readonly boundary: number; readonly down: number };
+/** A boundary the harness can see (section 13): an input delivered to the engine, a message handed to the transport, a
+ * store call reported durable, or a deadline reached on the operational clock. */
+export interface OBoundary { readonly i: number; readonly t: number; readonly what: 'arrival' | 'send' | 'stored' | 'deadline'; readonly id?: string }
+/** Where a fault fell: store calls so far, the instant, and the boundaries observed before it. */
+export interface OAt { readonly calls: number; readonly t: number; readonly b: number }
+/** One fault that fell: the store it left, the store after its phase 1 (if phase 1 finished), its down window, and the
+ * commit it caught in the store unreported, if any. */
+export interface OFault { readonly atFault: readonly OccasionCommit[]; readonly afterPhase1?: readonly OccasionCommit[]; readonly down: readonly [number, number]; readonly unreportedCommit?: number; readonly at: OAt }
 type Entry = { readonly kind: 'source' | 'head' | 'play' | 'prepared' | 'empty' | 'end'; readonly seq: number; readonly key: string; readonly content?: string };
 type Started = { readonly kind: 'start'; readonly run: RunId; readonly cutoff: number; readonly deadline: number; readonly grant?: number };
 type Ended = { readonly kind: 'run end'; readonly run: RunId; readonly outcome: 'interrupted' | 'committed' | 'failed'; readonly why?: Failure };
@@ -52,6 +65,11 @@ export interface OccasionHistory {
   readonly store: readonly OccasionCommit[]; readonly trace: readonly OccasionMessage[];
   readonly atFault?: readonly OccasionCommit[]; readonly afterPhase1?: readonly OccasionCommit[];
   readonly down?: readonly [number, number]; readonly unreportedCommit?: number; readonly supervisor: readonly { at: number; event: 'died' | 'disconnect' | 'connect'; run?: RunId }[];
+  /** Every fault that fell, in order (M1.23of: up to two); the single-fault fields above are the first's. */
+  readonly faults?: readonly OFault[];
+  /** The first fault's recovery, from the fault until what it interrupted has been taken up again. */
+  readonly recovery?: { readonly from: OAt; readonly to: OAt };
+  readonly boundaries?: readonly OBoundary[];
 }
 const same = (a: RunId, b: RunId) => a.generation === b.generation && a.key === b.key && a.number === b.number && a.life === b.life;
 export const submissionToken = (r: RunId, ordinal: number): string => 'sub-' + createHash('sha256')
@@ -68,13 +86,21 @@ class Stopped extends Error {}
  * from those deliveries: they are folded from the durable record.
  * Store calls in this slice have zero latency (part 2 covers latency races).
  */
-export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionFault): OccasionHistory {
+export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionFault | readonly OccasionFault[]): OccasionHistory {
   const store: OccasionCommit[] = [], trace: OccasionMessage[] = [];
   const supervisor: { at: number; event: 'died' | 'disconnect' | 'connect'; run?: RunId }[] = [];
-  let now = 0, life = 0, calls = 0, seq = 0, fired = false, up = true, reopenAt = 0, connected = true;
-  let atFault: OccasionCommit[] | undefined, afterPhase1: OccasionCommit[] | undefined, down: [number, number] | undefined;
-  let unreportedCommit:number|undefined;
+  let now = 0, life = 0, calls = 0, seq = 0, up = true, reopenAt = 0, connected = true, offset = 0;
+  // Up to two faults, each falling once, in order (M1.23of). A fault planned while the engine is down never falls.
+  const planned: readonly OccasionFault[] = fault === undefined ? [] : Array.isArray(fault) ? fault : [fault as OccasionFault];
+  const done = new Set<OccasionFault>();
+  const fell: { atFault: OccasionCommit[]; afterPhase1?: OccasionCommit[]; down: [number, number]; unreportedCommit?: number; at: OAt }[] = [];
+  const boundaries: OBoundary[] = [];
+  let recovery: { from: OAt; to?: OAt; life: number; keys: string[]; waits: string[]; queued: number[] } | undefined;
+  /** The operational clock: the instant plus every step so far. */
+  const clock = () => now + offset;
   let queue: { input: OccasionInput; eligible: number; order: number }[] = [];
+  /** The delivery being handled: its answer, once handed to the transport, ends the schedule's retention of it. */
+  let current: { input: OccasionInput; eligible: number; order: number } | undefined;
   let order = 0;
   const requests = new Map<string, number>();
   // This is the external preparer's memory, which survives an engine-only kill.
@@ -97,10 +123,30 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   const allowed = (key: string) => !held() || held()?.key === key || source(key)?.parent===held()?.key;
   const receipt = (token: string) => all().find((r): r is Receipt => r.kind === 'receipt' && r.token === token);
   const admitted = (token: string) => all().find((r): r is Admission => r.kind === 'admission' && r.token === token);
-  const send = (to: OccasionMessage['to'], what: OccasionMessage['what'], id: string, content: string, delivered = true) =>
+  /** A boundary seen at `now`; a fault planned just after it falls there. */
+  function mark(what: OBoundary['what'], id?: string) {
+    boundaries.push({ i: boundaries.length + 1, t: now, what, ...(id === undefined ? {} : { id }) });
+    const f = planned.find(x => !done.has(x) && 'boundary' in x && x.boundary === boundaries.length);
+    if (f) halt(f, f.down);
+  }
+  // A delivery's reply or refusal handed to the transport ends the schedule's retention of it: a kill after that never
+  // delivers it again. An engine-fault status does not: the sender tries again (M1.23oe-r1-F1's rule, here).
+  const send = (to: OccasionMessage['to'], what: OccasionMessage['what'], id: string, content: string, delivered = true) => {
     trace.push({ at: now, to, what, id, content, delivered, after: store.length });
-  function halt(seconds: number) {
-    fired = true; atFault = store.slice(); down = [now, now + seconds]; up = false; reopenAt = now + seconds;
+    if (current && (what === 'reply' || what === 'status') && content !== 'engine-fault') { const q = current; queue = queue.filter(x => x !== q); current = undefined; }
+    mark('send', id);
+  };
+  function halt(f: OccasionFault, seconds: number, unreported?: number) {
+    done.add(f);
+    const at = { calls, t: now, b: boundaries.length };
+    fell.push({ atFault: store.slice(), down: [now, now + seconds], ...(unreported === undefined ? {} : { unreportedCommit: unreported }), at });
+    if (!recovery) {
+      const recs = store.flatMap(c => c.records);
+      recovery = { from: at, life, keys: active().map(s => s.run.key),
+        waits: recs.filter((r): r is Extract<OccasionRecord,{kind:'wait'}> => r.kind === 'wait' && !recs.some(x => x.kind === 'settled' && x.key === r.key)).map(r => r.key),
+        queued: queue.map(q => q.order) };
+    }
+    up = false; reopenAt = now + seconds; current = undefined;
     eligibility.clear(); requests.clear(); notices.clear(); owedNotices.clear();
     queue = queue.map(q => ({ ...q, eligible: reopenAt }));
     throw new Stopped();
@@ -108,33 +154,39 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   function commit(records: readonly OccasionRecord[], entries: readonly Omit<Entry,'seq'>[] = []): OccasionCommit {
     const c = { n: store.length + 1, at: now, records, entries: entries.map((e,i) => ({...e, seq: seq+i+1})) };
     calls++;
-    if (!fired && fault && 'call' in fault && calls === fault.call) {
-      if (fault.present && !fault.failed) { store.push(c); seq += entries.length; unreportedCommit=c.n; }
-      halt(fault.down);
+    const f = planned.find(x => !done.has(x) && 'call' in x && x.call === calls) as Extract<OccasionFault, { call: number }> | undefined;
+    if (f) {
+      if (f.present && !f.failed) { store.push(c); seq += entries.length; halt(f, f.down, c.n); }
+      halt(f, f.down);
     }
     store.push(c); seq += entries.length;
+    mark('stored');
     return c;
   }
   function opening() {
     life=(all().filter((r): r is Extract<OccasionRecord,{kind:'opening'}>=>r.kind==='opening').at(-1)?.life??0)+1;
+    up = true; // phase 1's commit is the engine's; a kill at it falls as anywhere else
     commit([{kind:'opening',life}, ...active().map(s => ({kind:'run end' as const, run:s.run,outcome:'interrupted' as const}))]);
-    if (atFault) afterPhase1 = store.slice();
+    const last = fell.at(-1);
+    if (last && !last.afterPhase1) last.afterPhase1 = store.slice();
     for(const c of store)if(c.records.some(r=>r.kind==='notice')&&!all().some(r=>r.kind==='ack'&&r.notice===c.n))owedNotices.add(c.n);
-    up = true;
+    // What the schedule held while the engine was down is delivered now, each a boundary of its own.
+    for (const q of [...queue]) if (queue.includes(q)) mark('arrival', String(q.order));
   }
   function sendNotice(c: OccasionCommit, n: Notice) {
-    send('steward','notice',String(position(c)),json(n));
-    notices.set(position(c),now+60);
+    notices.set(position(c),clock()+60);
     owedNotices.delete(position(c));
+    send('steward','notice',String(position(c)),json(n));
   }
   function sendRun(s: Started) {
-    send('preparer','run request',runName(s.run),json({run:s.run,cutoff:s.cutoff,deadline:s.deadline}),connected);
     requests.set(runName(s.run),now+30);
+    // The preparer has the request once the transport has it: its script runs even if the engine dies just after.
     if(connected&&!scripted.has(runName(s.run))){
       scripted.add(runName(s.run));
       for(const p of schedule.scripts??[])if(p.key===s.run.key&&p.number===s.run.number)
         generated.push({do:'submit',at:now+p.after,run:s.run,ordinal:p.ordinal,candidate:p.candidate,verdict:p.verdict});
     }
+    send('preparer','run request',runName(s.run),json({run:s.run,cutoff:s.cutoff,deadline:s.deadline}),connected);
   }
   function closeRecords(s: Started, why: Failure): OccasionRecord[] {
     const n = failures(s.run.key)+1;
@@ -155,7 +207,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   function start(key: string) {
     const number=failures(key)+1, g=grant(key,number);
     const run:RunId={key,number,life,generation:1};
-    const s:Started={kind:'start',run,cutoff:source(key)!.cutoff,deadline:now+300,...(g?{grant:position(g)}:{})};
+    const s:Started={kind:'start',run,cutoff:source(key)!.cutoff,deadline:clock()+300,...(g?{grant:position(g)}:{})};
     const use:OccasionRecord[] = g && !all().some(r=>r.kind==='use'&&r.grant===position(g)) ? [{kind:'use',grant:position(g),run}] : [];
     commit([s,...use]);sendRun(s);
   }
@@ -243,9 +295,13 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   type Work={id:string;since:number;rank:number;pos:number;act:()=>void};
   function work(): Work[] {
     const out:Work[]=[];
-    const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true,since=now)=>{if(!eligibility.has(id))eligibility.set(id,since);if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
+    // A timer reached is a boundary of its own (section 13, *time*), seen once each time it becomes eligible.
+    const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true,since=now)=>{if(!eligibility.has(id)){eligibility.set(id,since);if(rank===1)mark('deadline',id);}if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
+    // A deadline is operational time: due once the clock reaches it; it became eligible at the instant the clock did so
+    // under the steps so far, and never later than now (section 8).
+    const since=(deadline:number)=>Math.min(now,deadline-offset);
     const h=held();
-    if(h&&!source(h.key))return [{id:'next-source',since:now,rank:0,pos:0,act:()=>commit([{kind:'source',key:h.key,occasion:h.occasion,cutoff:seq+1},...(h.occasion==='finding'?[{kind:'wait' as const,key:h.key,deadline:now+90}]:[])],[{kind:'source',key:h.key}])}];
+    if(h&&!source(h.key))return [{id:'next-source',since:now,rank:0,pos:0,act:()=>commit([{kind:'source',key:h.key,occasion:h.occasion,cutoff:seq+1},...(h.occasion==='finding'?[{kind:'wait' as const,key:h.key,deadline:clock()+90}]:[])],[{kind:'source',key:h.key}])}];
     if(h&&(closed(h.key)||all().some(r=>r.kind==='settled'&&r.key===h.key))&&sources().filter(s=>s.parent===h.key).every(s=>closed(s.key)))return [{id:'next-end',since:now,rank:0,pos:0,act:()=>commit([{kind:'next end',key:h.key}],[{kind:'end',key:h.key}])}];
     for(const s of sources()){
       if(closed(s.key)||active().some(r=>r.run.key===s.key))continue;
@@ -255,59 +311,81 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       add(id,0,s.cutoff,()=>start(s.key),allowed(s.key));
     }
     for(const c of store)for(const [idx,r] of c.records.entries()){
-      if(r.kind==='start'&&active().some(s=>same(s.run,r.run))&&r.deadline<=now)
-        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key),r.deadline);
-      if(r.kind==='wait'&&r.deadline<=now&&!all().some(x=>x.kind==='settled'&&x.key===r.key))
-        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key),r.deadline);
+      if(r.kind==='start'&&active().some(s=>same(s.run,r.run))&&r.deadline<=clock())
+        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key),since(r.deadline));
+      if(r.kind==='wait'&&r.deadline<=clock()&&!all().some(x=>x.kind==='settled'&&x.key===r.key))
+        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key),since(r.deadline));
     }
     for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n)){
-      const due=owedNotices.has(c.n)?now:(notices.get(c.n)??c.at+60);
-      if(due<=now)add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r),true,due);
+      const due=owedNotices.has(c.n)?clock():(notices.get(c.n)??c.at+60);
+      if(due<=clock())add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r),true,since(due));
     }
     for(const q of queue){
       const i=q.input;
       const key=i.do==='submit'||i.do==='died'?i.run.key:i.do==='source'||i.do==='next'||i.do==='release'?i.key:undefined;
       // A new passage, release, or unrelated play cannot enter a held writer.
       if(h&&(!(i.do==='submit'||i.do==='died')||key===undefined||!allowed(key)))continue;
-      out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{deliver(i);queue=queue.filter(x=>x!==q)}catch(e){if(e instanceof Stopped&&fault&&'call' in fault&&fault.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
+      out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{current=q;deliver(i);queue=queue.filter(x=>x!==q);current=undefined}catch(e){if(e instanceof Stopped&&fault&&'call' in fault&&fault.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
     }
     return out.sort((a,b)=>a.since-b.since||a.rank-b.rank||a.pos-b.pos);
   }
   function releaseReads(){
-    for(const q of [...queue])if(readOnly(q.input))queue=queue.filter(x=>x!==q);
+    for(const q of [...queue]){current=q;if(readOnly(q.input))queue=queue.filter(x=>x!==q);current=undefined;}
   }
   function resends(){
     for(const s of active())if((requests.get(runName(s.run))??Infinity)<=now)sendRun(s);
 
   }
+  /** The writer's work at `now`: what may be read without the writer, then each item in order, then the transport's
+   * resends. */
+  function writerWork(){
+    if(!up)return;
+    releaseReads();
+    for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);releaseReads();}
+    resends();
+  }
+  /** Runs `body`; a fault stops the engine. A known failed write (down 0) reopens at once and the writer goes on, before
+   * any further item, even at the same instant; a second fault there falls as anywhere else. */
+  function guard(body:()=>void){
+    try{body();}catch(e){
+      if(!(e instanceof Stopped))throw e;
+      if(!up&&now>=reopenAt)guard(()=>{opening();writerWork();});
+    }
+  }
   for(now=0;now<=schedule.until;now++){
-    try{
-      if(!fired&&fault&&'at'in fault&&now===fault.at)halt(fault.down);
-      if(!up&&now>=reopenAt)opening();
-      if(life===0&&up)opening();
-    }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt)opening();}
+    const kill=up?planned.find(x=>!done.has(x)&&'at' in x&&!('boundary' in x)&&x.at===now):undefined;
+    if(kill){try{halt(kill,kill.down);}catch(e){if(!(e instanceof Stopped))throw e;}}
+    guard(()=>{if((!up&&now>=reopenAt)||(up&&life===0))opening();});
     for(const i of [...schedule.inputs,...generated].filter(x=>x.at===now)){
+      if(i.do==='clock'){offset+=i.by;continue;}
       if(i.do==='connect'||i.do==='disconnect'){
         connected=i.do==='connect';supervisor.push({at:now,event:i.do});continue;
       }
       if(i.do==='died')supervisor.push({at:now,event:'died',run:i.run});
       if(i.do==='steward-connect'){
-        if(up)for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n))sendNotice(c,r);
+        if(up)guard(()=>{for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n))sendNotice(c,r);});
         continue;
       }
-      if(up&&readOnly(i))continue;
-      queue.push({input:i,eligible:up?now:reopenAt,order:++order});
+      // The schedule retains a delivery until it is taken (its answer handed over, or its commit reported); one made
+      // while the engine listens arrives now, a boundary of its own (M1.23of).
+      const q={input:i,eligible:up?now:reopenAt,order:++order};
+      queue.push(q);
+      if(up)guard(()=>mark('arrival',String(q.order)));
     }
-    try{
-      // A known failed write reopens before any further writer item, even at the same instant.
-      if(up){
-        releaseReads();
-        for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);releaseReads();}
-        resends();
-      }
-    }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt){opening();releaseReads();for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);releaseReads();}resends();}}
+    guard(writerWork);
+    // The first fault's recovery ends once what it interrupted has been taken up again: every delivery the schedule
+    // held at it taken, every run active at it run again or its occasion closed, every wait open at it settled, and
+    // every notice owed at opening sent again.
+    if(recovery&&!recovery.to&&up&&life>recovery.life&&!recovery.queued.some(o=>queue.some(q=>q.order===o))
+      &&recovery.keys.every(k=>closed(k)||starts().some(s=>s.run.key===k&&s.run.life>recovery!.life))
+      &&recovery.waits.every(k=>all().some(r=>r.kind==='settled'&&r.key===k))&&owedNotices.size===0)
+      recovery.to={calls,t:now,b:boundaries.length};
   }
-  return {store,trace,supervisor,...(unreportedCommit===undefined?{}:{unreportedCommit}),...(atFault?{atFault}:{}),...(afterPhase1?{afterPhase1}:{}),...(down?{down}:{})};
+  const first=fell[0];
+  return {store,trace,supervisor,
+    ...(first?{atFault:first.atFault,...(first.afterPhase1?{afterPhase1:first.afterPhase1}:{}),down:first.down,...(first.unreportedCommit===undefined?{}:{unreportedCommit:first.unreportedCommit}),faults:fell}:{}),
+    ...(recovery?{recovery:{from:recovery.from,to:recovery.to??{calls,t:schedule.until,b:boundaries.length}}}:{}),
+    boundaries};
 }
 
 /** Exact R comparison in this projection. No production engine output is used as an expectation. */
