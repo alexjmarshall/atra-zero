@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · claude (claude-a) · M1.10o · Third round of findings (RUN.md step 5). The [round 2 review](reviews/M1.10o-r2-claude-a.md) of `t/M1.10o@b67d442` finds Sol's three round 1 findings answered, but the new commit check wrongly refuses a lawful batch of several entries. Under Part 8 section 5 and Part 1 line 146 the token is only on a batch's first entry. **The designer must decide** whether to authorise one more focused correction round for that finding (recommended: per-batch identity in the trace, with the lawful multi-entry control as an acceptance test, then an exact-revision review by a run other than claude-b). No specification change is needed.
 
 
 
