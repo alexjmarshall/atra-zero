@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "7b352a5f2a492b911470e155f1c53a060f325b26",
+    "commit": "1dc72697e9ed076249e3fc46141a46c055fd4797",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -2064,6 +2064,7 @@
                 "status answer",
                 "request",
                 "submission",
+                "status question",
                 "catch-up"
               ],
               "description": "For send and arrive: the message."
@@ -2100,6 +2101,7 @@
                     "enum": [
                       "request",
                       "submission",
+                      "status question",
                       "catch-up"
                     ]
                   }
@@ -17700,7 +17702,18 @@
           "then": {
             "properties": {
               "record": {
-                "$ref": "urn:atra:zero:record:death"
+                "allOf": [
+                  {
+                    "$ref": "urn:atra:zero:record:death"
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -20249,6 +20262,10 @@
         "writer"
       ],
       "properties": {
+        "id": {
+          "type": "integer",
+          "description": "In the view: the entry that first wrote it, read from the book. A stored death (a `death` world entry's fields, Part 3; a registration item's record, Part 6) never carries it."
+        },
         "who": {
           "$ref": "urn:atra:zero:book:handle"
         },
@@ -21043,7 +21060,7 @@
             "additionalProperties": false
           },
           "x-class": "sealed",
-          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated after the entry that writes it. What he means to do is a dated entry, held until its day."
+          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated on the fiction day of the entry that writes it, or later. What he did that day is in the book by its own entries. What he means to do is a dated entry, held until its day."
         },
         "sheet": {
           "$ref": "urn:atra:zero:record:sheet",
