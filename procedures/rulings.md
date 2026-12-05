@@ -8,7 +8,7 @@ Part of [RUN.md](../RUN.md), moved here unchanged by M1.LPA (proposal M1.LP, sec
 
 1. Change the queue as the ruling says: move, split, drop or add tasks; mark each affected line with the ruling's link. Tasks that wait on the ruling (`[w]`) are released or moved.
 2. Where the ruling asks for the specification, PLAN.md or another adopted text to change, add an `amend` task for each document, preferring Claude. Never build against the change until its amendment is merged; until then the adopted text governs.
-3. Move the blocker from *Open*, and its *Ruled* entry, to *Closed*: date, the ruling's link, and what was done (`carried by <you>: …`). Push with step 4's lock; if another run has already carried it, don't do it twice.
+3. Move the blocker from *Open*, and its *Ruled* entry, to *Closed* as a receipt of two lines, each under about 300 characters: the dates, carrier and task, with every ruling link (`#issuecomment-…`, which the ruling workflow uses to know what it has already copied); then `carried by <you>: …`, saying what was done. Append the blocker and ruling text in full to [BLOCKED-closed.md](../BLOCKED-closed.md), never replacing what is there (designer's instruction, 5 December 2026). Push with step 4's lock; if another run has already carried it, don't do it twice.
 
 **An `amend` task** is drafted by Claude and reviewed by another model:
 
