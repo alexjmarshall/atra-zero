@@ -1,6 +1,6 @@
 # Process proposal: fewer review round trips
 
-5 December 2026. Drafted by Claude (claude-a) in the designer's chat, at his request. Task: `M1.RR`. Revision 2 answers Sol's [round 0 review](../M1.RR-r0-sol.md) (findings F1 to F4); the [response](../M1.RR-r0-claude-response.md) maps each finding to its change. No agents spawned. No approval claimed.
+5 December 2026. Drafted by Claude (claude-a) in the designer's chat, at his request. Task: `M1.RR`. Revision 2 answers Sol's [round 0 review](../M1.RR-r0-sol.md) (findings F1 to F4); the [response](../M1.RR-r0-claude-response.md) maps each finding to its change. Revision 3 fits the text to M1.RS as approved at `d9368d2` (PR #64): the reading rule moves from RUN.md's step 2 into `procedures/task-work.md`, because the core has only 104 bytes left under its 20,000-byte cap. No agents spawned. No approval claimed.
 
 ## Why
 
@@ -17,7 +17,7 @@ This proposal changes none of the independence, approval, gate, lease or escalat
 
 ## Where the text goes
 
-After M1.RS merges, *Review of a task* and *Findings on your own task* live in `procedures/task-work.md`, and step 2 stays in RUN.md. The text below goes wherever those passages then live. The paragraphs replace the review bullet's **Findings:** sentence and follow that bullet. Only the step 2 change touches the RUN.md core, and it is about the same length as the text it replaces.
+After M1.RS merges (approved at `d9368d2`), *Review of a task* and *Findings on your own task* live in `procedures/task-work.md`. RUN.md's step 2 sends every task-level build, oracle, review or findings run there, `amend` and gated-PR tasks included, so the rules below reach every task review. The review paragraphs replace the review bullet's **Findings:** sentence and follow that bullet; the reading rule is a new paragraph at the top of `task-work.md`. The RUN.md core changes by one clause in step 2, 32 bytes longer than the text it replaces, inside the 104 bytes of headroom M1.RS leaves.
 
 ## The change
 
@@ -47,11 +47,17 @@ After M1.RS merges, *Review of a task* and *Findings on your own task* live in `
 >
 > In the same push, add the new pieces to the `after` of every task that names the original. Don't split off anything the first part needs to be correct. If no sound split exists, answer the findings or escalate as usual.
 
-### Step 2 (RUN.md)
+### Reading a task's history (`procedures/task-work.md`, first paragraph)
 
-The reviews clause becomes:
+> **What to read about a task.** Read in full the `reviews/` files that set or change what the task must do: its brief, ruling links, designer instructions, and special-procedure and recovery records. Of its review history, read the latest review and its response, plus an older review where they refer to it or where you need its evidence. A response carries forward each unresolved or deferred finding by stable ID, with its report link, substance and disposition.
 
-> the `reviews/` files that set or change what the task must do: its brief, ruling links, designer instructions, and special-procedure and recovery records. Of its review history, read the latest review and its response, plus an older review where they refer to it or where you need its evidence. A response carries forward each unresolved or deferred finding by stable ID, with its report link, substance and disposition.
+### Step 2 (RUN.md core)
+
+In step 2, "all `reviews/` files about the task you take (including its linked `reviews/tasks/<id>.md` brief before any work)" becomes:
+
+> the `reviews/` files about the task you take (its linked `reviews/tasks/<id>.md` brief before any work; review history as task-work.md limits it)
+
+This is 145 bytes against 113, so the core grows by 32 bytes, to about 19,928.
 
 Not included: reading only the specification sections a task names. RUN.md asks a run to read in full any part of the specification it relies on, and that full reading is how most of M1's gaps were found. Whether to narrow it waits for M1.TU's usage figures.
 
