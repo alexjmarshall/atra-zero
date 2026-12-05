@@ -10,19 +10,34 @@ test('the manifest has a row for every check in the pinned index, lists every fa
   const families = index.filter((c) => c.kind === 'family');
   strictEqual(families.length, 21);
   for (const fam of families) {
+    strictEqual(Array.isArray(fam.members) && fam.members.length > 0, true, `${fam.id} has pinned required members`);
     const row = rows.find((r) => r.id === fam.id);
     strictEqual(row?.members !== null && row?.members !== undefined, true, `${fam.id} lists its members`);
   }
   strictEqual(index.find((c) => c.id === 'P6-T2')?.members?.length, 36);
   strictEqual(index.find((c) => c.id === 'P7-RF')?.members?.length, 34);
+  const p8m = index.find((c) => c.id === 'P8-M')?.members ?? [];
+  strictEqual(p8m.includes('B0'), false, 'B0 stays in setup, outside P8-M');
+  strictEqual(p8m.includes('B22'), false, 'B22 stays under P8-L2, outside P8-M');
+  strictEqual(p8m.includes('m1-scenarios-recovery-boundaries'), true);
+  strictEqual(p8m.includes('m1-scenarios-waits-downtimes-and-clock-steps'), true);
+  const p8l2 = index.find((c) => c.id === 'P8-L2')?.members ?? [];
+  strictEqual(p8l2.includes('damage-receipt-names-batch-without-token'), true);
+  strictEqual(p8l2.includes('damage-batch-token-missing-from-receipt'), true);
+  strictEqual(p8l2.includes('restore-installation-b22'), true);
   const part9Count = index
     .filter((c) => c.kind === 'family' && c.id.startsWith('P9-T'))
     .reduce((sum, c) => sum + (c.members?.length ?? 0), 0);
   strictEqual(part9Count, 62);
+  const t458 = rows.find((r) => r.id === 'P9-T4')?.members?.['T4/58'];
+  strictEqual(t458?.status, 'passed');
+  strictEqual(t458?.milestone, 'M1');
+  const t669 = rows.find((r) => r.id === 'P9-T6')?.members?.['T6/69'];
+  strictEqual(t669?.milestone, 'M3');
   deepStrictEqual(coverageProblems(index, rows, files), []);
 });
 
-test('leaving out a refusal code of P7-RF or P6-T2 or a Part 9 proof is refused', () => {
+test('leaving out a refusal code of P7-RF or P6-T2, a Part 8 fork or matrix obligation, or a Part 9 proof is refused', () => {
   const { index: realIndex, rows: realRows, files: realFiles } = loadCoverage();
   const omitMember = (id: string, member: string): Row[] =>
     realRows.map((r) => {
@@ -33,6 +48,13 @@ test('leaving out a refusal code of P7-RF or P6-T2 or a Part 9 proof is refused'
     });
   deepStrictEqual(coverageProblems(realIndex, omitMember('P7-RF', 'sodden'), realFiles), ['P7-RF: missing member sodden']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P6-T2', 'door-closed'), realFiles), ['P6-T2: missing member door-closed']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-mid-book-byte'), realFiles), ['P8-L2: missing member damage-mid-book-byte']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-receipt-names-batch-without-token'), realFiles), ['P8-L2: missing member damage-receipt-names-batch-without-token']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-batch-token-missing-from-receipt'), realFiles), ['P8-L2: missing member damage-batch-token-missing-from-receipt']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'restore-installation-b22'), realFiles), ['P8-L2: missing member restore-installation-b22']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L13', 'opening-priority-order'), realFiles), ['P8-L13: missing member opening-priority-order']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'm1-scenarios-recovery-boundaries'), realFiles), ['P8-M: missing member m1-scenarios-recovery-boundaries']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X1'), realFiles), ['P8-M: missing member X1']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P9-T4', 'T4/58'), realFiles), ['P9-T4: missing member T4/58']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P9-T11', 'T11/90'), realFiles), ['P9-T11: missing member T11/90']);
 });

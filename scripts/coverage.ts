@@ -48,7 +48,7 @@ export interface IndexedCheck {
   readonly title: string;
   readonly kind: 'case' | 'family' | 'invariant' | 'audit';
   readonly fixture: string;
-  /** Required members derived from the specification's tables (refusal sweeps, Part 9 proofs). */
+  /** Required members derived from the specification's tables and named forks (refusal sweeps, Part 8, Part 9). */
   readonly members?: readonly string[];
 }
 
@@ -167,12 +167,157 @@ export function loadCoverage(): { commit: string; index: IndexedCheck[]; rows: R
   return { commit, index: checks, rows, files };
 }
 
+/**
+ * Required members for Part 8's named case families, from Part 8 §§16, 28, 29 and 30.
+ * Kept apart from `coverage/manifest.json` so omitting any fork or schedule fails the check.
+ */
+const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
+  'P8-L2': [
+    'damage-mid-book-byte',
+    'damage-entry-removed',
+    'damage-batch-missing-entry',
+    'damage-gap',
+    'damage-genesis-changed',
+    'damage-receipt-names-batch-without-token',
+    'damage-batch-token-missing-from-receipt',
+    'damage-run-ended-without-start',
+    'damage-release-used-twice',
+    'damage-fifth-refusal-split',
+    'damage-generation-not-increasing',
+    'restore-table-events-and-outbox',
+    'restore-open-wait',
+    'restore-same-copy-twice',
+    'restore-old-generation-submission',
+    'restore-window-intent-only',
+    'restore-window-installed',
+    'restore-installation-b22',
+    'copy-unrecorded',
+    'copy-interrupted',
+  ],
+  'P8-L3': [
+    'ordered-messages-table-kills',
+    'relay-killed-holding-item',
+    'engine-killed-around-first-message',
+    'racing-resends',
+    'same-words-new-item',
+    'mixed-operations-same-words',
+    'refused-tap-reply-lost',
+  ],
+  'P8-L4': [
+    'correction-outbox',
+    'session-opening-outbox',
+    'release-outbox-and-crash',
+    'notice-acknowledgement-outbox',
+  ],
+  'P8-L6': [
+    'pass-fail-crash-fail',
+    'pass-fail-crash-succeed',
+    'pass-death-confirmed-run-1',
+    'answer-interrupted-twice',
+    'finding-exhausted-release-and-rerun',
+    'finding-cutoff-preserved',
+    'five-refusals-atomic-failure',
+    'accepted-submission-reply-lost',
+    'late-submission-from-interrupted-run',
+    'preparer-exit-and-connection-loss',
+    'second-failure-empty-pass-atomic',
+    'search-a34-boundaries',
+  ],
+  'P8-L8': [
+    'offline-opening',
+    'two-openings-table-killed',
+    'two-shown-parts-one-batch',
+    'offline-narrowing-withheld',
+    'online-narrowing-kept',
+    'same-book-two-release-histories',
+    'kill-around-release-record',
+    'replay-and-bad-cursors',
+    'correction-between-pages',
+    'whisper-narrowed',
+    'tap-handoff-between-batches',
+    'offer-asides-stream',
+    'page-split-during-catchup',
+  ],
+  'P8-L9': [
+    'registration-write-failed',
+    'finding-write-failed',
+    'next-stage-write-failed',
+    'registration-and-next-kills',
+    'commit-reply-lost-and-killed',
+    'committed-book-reopened',
+  ],
+  'P8-L10': [
+    'after-sealed-return',
+    'fight-with-stop-posted',
+    'unanswered-message',
+    'open-next',
+    'owed-tap-step',
+  ],
+  'P8-L11': [
+    'glance-waiting-reply-lost',
+    'choose-reply-lost-scene-changed',
+    'token-foreign-and-mismatch',
+    'early-resend-before-commit',
+    'preparer-refusal-reply-lost',
+    'next-stage-write-failed-recovered',
+  ],
+  'P8-L12': [
+    'phase2-answer-submission',
+    'phase2-pass-submission',
+    'phase2-finding-submission',
+    'phase2-ruling-submission',
+    'phase2-player-message-held',
+  ],
+  'P8-L13': [
+    'unrelated-submission-held-during-next',
+    'dependent-ruling-during-next',
+    'queued-player-messages-during-next',
+    'concurrent-players-each-order',
+    'killed-with-unrelated-submission-held',
+    'opening-priority-order',
+    'writer-order-ties-and-late-confirmation',
+  ],
+};
+
+/**
+ * Scenario, boundary, recovery, operational-wait and trace-coverage requirements for P8-M,
+ * from Part 8 §§13–14, staged by milestone as each scenario's prerequisites become available.
+ */
+const PART8_MATRIX_SCENARIO_MEMBERS: readonly string[] = [
+  'm1-scenarios-clean-boundaries',
+  'm1-scenarios-recovery-boundaries',
+  'm1-scenarios-waits-downtimes-and-clock-steps',
+  'm1-trace-coverage-and-checkpoint-control',
+  'm2-scenarios-clean-and-recovery-boundaries',
+  'm3-scenarios-clean-and-recovery-boundaries',
+  'm3-scenarios-waits-downtimes-and-clock-steps',
+  'm4-p05-scenarios-clean-and-recovery-boundaries',
+  'm4-p05-waits-downtimes-and-clock-steps',
+  'm5-full-ledger-matrix-and-trace-census',
+  'fortnight-double-faults',
+];
+
+/** Commit kinds kept apart from P8-M's clean base matrix (Part 8 §§11, 28): B0 is setup, B14 outside P05, B22 under P8-L2. */
+const PART8_MATRIX_EXCLUDED_COMMITS = new Set(['B0', 'B14', 'B22']);
+
 function pin(repo: string, commit: string): void {
   const git = (...a: string[]): string => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
   const full = git('rev-parse', '--verify', `${commit}^{commit}`).trim();
   const { checks } = JSON.parse(git('show', `${full}:zero/spec/ledger/index.json`)) as {
     checks: (IndexedCheck & { readonly refusals?: readonly string[] })[];
   };
+  const part8 = git('show', `${full}:zero/spec/08 The Crash Matrix.md`);
+  const part8Commits: string[] = [];
+  for (const match of part8.matchAll(/^\|\s*(B\d+)\s*\|/gm)) {
+    const id = match[1]!;
+    if (!PART8_MATRIX_EXCLUDED_COMMITS.has(id) && !part8Commits.includes(id)) part8Commits.push(id);
+  }
+  const part8Broken: string[] = [];
+  for (const match of part8.matchAll(/^\|\s*(X\d+)\s*\|/gm)) {
+    const id = match[1]!;
+    if (!part8Broken.includes(id)) part8Broken.push(id);
+  }
+  if (part8Commits.length === 0 || part8Broken.length === 0) throw new Error('P8-M: failed to extract commits or broken engines from Part 8');
   const part9 = git('show', `${full}:zero/spec/09 Defects Not to Carry Over.md`);
   const part9Members = new Map<string, string[]>();
   for (const match of part9.matchAll(/^\|\s*(T(\d+)\/\d+)\s*\|/gm)) {
@@ -186,11 +331,16 @@ function pin(repo: string, commit: string): void {
     if (id === 'P6-T2' || id === 'P7-RF') {
       if (!refusals || refusals.length === 0) throw new Error(`${id}: no refusals in index.json`);
       members = refusals;
+    } else if (id === 'P8-M') {
+      members = [...part8Commits, ...part8Broken, ...PART8_MATRIX_SCENARIO_MEMBERS];
+    } else if (Object.hasOwn(PART8_CASE_FAMILY_MEMBERS, id)) {
+      members = PART8_CASE_FAMILY_MEMBERS[id];
     } else if (kind === 'family' && id.startsWith('P9-T')) {
       const list = part9Members.get(id);
       if (!list || list.length === 0) throw new Error(`${id}: no members found in Part 9`);
       members = list;
     }
+    if (kind === 'family' && (!members || members.length === 0)) throw new Error(`${id}: family has no required members`);
     const entry: IndexedCheck = members ? { id, title, kind, fixture, members } : { id, title, kind, fixture };
     return `    ${JSON.stringify(entry)}`;
   });
