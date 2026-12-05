@@ -67,6 +67,9 @@ export interface PayloadSchedule {
   readonly items: readonly PayloadItem[];
   readonly faults: readonly { readonly item: number; readonly fault: Fault }[];
   readonly refused: string;
+  /** Explicit exact request replay across the engine kill, not the client's
+   * automatic reconciliation after an answered status. */
+  readonly resendAfterRestart?: boolean;
 }
 /** An anchor is observed from the real restore journal, not from the schedule or
  * from a copy record. Resolve its actual generation and commit to the receipt
@@ -99,7 +102,9 @@ export const payloadSchedules: readonly PayloadSchedule[] = invalidCases.flatMap
   const items = c.operation === 'session' ? [first, bad, second] : [bad, following];
   const index = c.operation === 'session' ? 1 : 0;
   return [{ name: c.name + ', clean', items, faults: [], refused: bad.expected.token },
-    ...POINTS.map(fault => ({ name: c.name + ', ' + fault, items, faults: [{ item: index, fault }], refused: bad.expected.token }))];
+    ...POINTS.map(fault => ({ name: c.name + ', ' + fault, items, faults: [{ item: index, fault }], refused: bad.expected.token })),
+    ...(c.operation === 'session' ? [{ name: c.name + ', engine killed before reply, exact resend', items,
+      faults: [{ item: index, fault: 'engine-before-reply' as const }], refused: bad.expected.token, resendAfterRestart: true }] : [])];
 });
 
 const pairs = (faults: readonly ExpectedFault[]): string[] => faults.map(f => JSON.stringify([f.code, f.path])).sort();
@@ -141,9 +146,15 @@ export function auditPayload(schedule: PayloadSchedule, outcome: PayloadOutcome)
   if ((cut === 'reply-lost' || cut === 'racing-resends') && sends.length < 2) bad.push('resend not exercised');
   if (cut === 'engine-before-reply') {
     const send = outcome.trace.findIndex(e => e.e === 'send' && e.token === schedule.refused);
+    const committed = outcome.trace.findIndex(e => e.e === 'commit' && e.records.some(r => r.r === 'receipt' && r.token === schedule.refused));
     const restart = outcome.trace.findIndex((e, i) => i > send && e.e === 'restart');
     const answer = outcome.trace.findIndex(e => (e.e === 'reply' || (e.e === 'question' && e.answer === 'answered')) && e.token === schedule.refused);
-    if (send < 0 || restart <= send || answer <= restart) bad.push('engine-before-reply cut not exercised');
+    if (send < 0 || committed <= send || restart <= committed || answer <= restart) bad.push('engine-before-reply cut not exercised');
+    if (schedule.resendAfterRestart) {
+      const replay = outcome.trace.findIndex((e, i) => i > restart && e.e === 'send' && e.token === schedule.refused);
+      const reply = outcome.trace.findIndex((e, i) => i > replay && e.e === 'reply' && !e.lost && e.token === schedule.refused);
+      if (replay <= restart || reply <= replay || answer <= replay) bad.push('exact post-restart resend and reply not exercised');
+    }
   }
   // Only successful B12 receipts have anchors/copies, and the journal must
   // anchor the successful receipt before any reply or answered status.
@@ -163,7 +174,8 @@ export function auditPayload(schedule: PayloadSchedule, outcome: PayloadOutcome)
     const copies = outcome.trace.map((e, i) => e.e === 'commit' ? e.records.filter(r => r.r === 'ledger' && r.kind === 'copy' && r.refs?.session === receipt.id).map(() => i) : []).flat();
     const firstReply = outcome.trace.findIndex(e => (e.e === 'reply' || (e.e === 'question' && e.answer === 'answered')) && e.token === x.token);
     if (anchors.length !== 1 || anchors[0]! <= commitAt || firstReply < 0 || anchors[0]! >= firstReply) bad.push(x.token + ': B12 anchor absent, repeated or too late');
-    if (copies.length !== 1 || copies[0]! <= commitAt) bad.push(x.token + ': B12 checked copy absent, repeated or too early');
+    if (copies.length !== 1 || anchors.length !== 1 || copies[0]! <= anchors[0]!) bad.push(x.token + ': B12 checked copy absent, repeated or before anchor');
+    if (anchors.length === 1 && outcome.trace.some((e, i) => i <= anchors[0]! && e.e === 'deliver' && e.token === x.token)) bad.push(x.token + ': B12 opening delivered before anchor');
   }
   for (const entry of outcome.sessions) if (!sessionIds.has(entry.entryId)) bad.push('unexpected session entry ' + entry.entryId);
   for (const e of outcome.trace) if (e.e === 'anchor' && !receiptIds.has(e.sessionReceiptId ?? '')) bad.push('anchor not owed by a B12 receipt');

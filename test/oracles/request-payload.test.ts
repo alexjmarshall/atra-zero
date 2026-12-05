@@ -20,6 +20,7 @@ function reference(schedule: PayloadSchedule): PayloadOutcome {
   // must observe engine death/opening, and the journal's own append operation.
   const run = simulate(schedule.items[0]!.expected.sender, items, schedule.faults, {
     onRestart: trace => trace.push({ e: 'notice' }),
+    ...(schedule.resendAfterRestart ? { resendAfterRestart: true } : {}),
   });
   const trace: PayloadEvent[] = [];
   for (const e of run.trace) {
@@ -49,6 +50,28 @@ const mutations: readonly [string, Mutation][] = [
     const next = s.items[s.items.findIndex(i => i.expected.token === s.refused) + 1]!.expected.token;
     const t = [...o.trace]; const at = t.findIndex(e => e.e === 'send' && e.token === next);
     const [event] = t.splice(at, 1); t.splice(t.findIndex(e => e.e === 'final' && e.token === s.refused), 0, event!);
+    return { ...o, trace: t };
+  }],
+  ['restart before refusal durable', (o, s) => {
+    if (s.faults[0]?.fault !== 'engine-before-reply') return undefined;
+    const t = [...o.trace]; const restart = t.findIndex(e => e.e === 'restart');
+    const [marker] = t.splice(restart, 1);
+    t.splice(t.findIndex(e => e.e === 'commit' && e.records.some(r => r.r === 'receipt' && r.token === s.refused)), 0, marker!);
+    return { ...o, trace: t };
+  }],
+  ['status substituted for explicit post-restart replay', (o, s) => s.resendAfterRestart ? reference({ ...s, resendAfterRestart: false }) : undefined],
+  ['accepted copy before anchor', (o, s) => {
+    if (!s.items.some(i => i.session)) return undefined;
+    const t = [...o.trace]; const a = t.findIndex(e => e.e === 'anchor');
+    const c = t.findIndex(e => e.e === 'commit' && e.records.some(r => r.r === 'ledger' && r.kind === 'copy'));
+    const [copy] = t.splice(c, 1); t.splice(a, 0, copy!);
+    return { ...o, trace: t };
+  }],
+  ['accepted session disclosed before anchor', (o, s) => {
+    if (!s.items.some(i => i.session)) return undefined;
+    const t = [...o.trace]; const a = t.findIndex(e => e.e === 'anchor');
+    const d = t.findIndex(e => e.e === 'deliver' && e.token === s.items[0]!.expected.token);
+    const [delivery] = t.splice(d, 1); t.splice(a, 0, delivery!);
     return { ...o, trace: t };
   }],
   ['engine death omitted', (o, s) => s.faults[0]?.fault === 'engine-before-reply' ? { ...o, trace: o.trace.filter(e => e.e !== 'restart') } : undefined],

@@ -5,6 +5,9 @@ import { strictEqual } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { payloadOf, schedules as playerSchedules } from './outbox-vectors.ts';
+import { schedules as stewardSchedules } from './steward-outbox-vectors.ts';
+import { cases as requestCases } from './requests-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 type Operation = 'message' | 'aside' | 'session';
@@ -56,3 +59,16 @@ for (const c of cases) {
     }).valid, true, 'admission preserves the object');
   });
 }
+
+test('legacy M1.10o message, aside and session fixtures satisfy the adopted shapes', () => {
+  // Quotation and stop-answer refusals are semantic, not invalid JSON shapes.
+  for (const s of playerSchedules) for (const item of s.items) {
+    strictEqual(schemas.validate(`urn:atra:zero:crash:request:${item.operation}`, JSON.parse(payloadOf(item))).valid, true, s.name);
+  }
+  for (const s of stewardSchedules) for (const item of s.items) if (item.operation === 'session') {
+    strictEqual(schemas.validate('urn:atra:zero:crash:request:session', JSON.parse(item.payload)).valid, true, s.name);
+  }
+  for (const c of requestCases) for (const step of c.steps) if (step.do === 'send' && step.op === 'message') {
+    strictEqual(schemas.validate('urn:atra:zero:crash:request:message', JSON.parse(step.words)).valid, true, c.name);
+  }
+});
