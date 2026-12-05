@@ -6,7 +6,12 @@
 // joined to its request: an open one waits for its worker, an answered one gets its
 // receipt's reply. A fresh token is claimed once, by its whole identity (the sender as
 // its credential names it, the generation, the operation and the digest), and one worker
-// serves it.
+// serves it: a claim never has two workers at once, whether started by a request or by
+// `resume`. Every status in that order is decided before the operation is looked up or the
+// payload read, so a known token answers its status whatever operation or payload a resend
+// carries (M1.10 round 0, F1). A submission's gate applies after those checks to a fresh
+// request and to a known one with no receipt yet (F4); a receipt, once written, is the
+// answer whatever the run has since become.
 //
 // Operations plug in by name, so later milestones add theirs (M2's tools, M3's `next`)
 // without changing this file. The worker writes through the request's own context, which
@@ -69,8 +74,9 @@ export interface RequestContext {
 /** An operation, plugged in by name. */
 export interface OperationHandler {
   /**
-   * Checks a fresh request before its token is claimed; a status here claims and writes
-   * nothing (a submission whose run isn't running: `attempt-closed`).
+   * Checks a request that has no receipt, after its identity checks: a fresh one before
+   * its token is claimed, or an exact resend of an open one. A status here claims and
+   * writes nothing (a submission whose run isn't running: `attempt-closed`).
    */
   gate?(request: Admitted): TransportStatus | undefined;
   /** Serves the request; must settle it through `context.write` before resolving. */
@@ -115,8 +121,15 @@ interface Claim {
   batches: number[];
   receipt?: Receipt;
   /** Settles when the worker is done: the reply, or the status its waiters get. */
-  readonly done: Promise<Outcome>;
-  readonly finish: (outcome: Outcome) => void;
+  done: Promise<Outcome>;
+  finish: (outcome: Outcome) => void;
+  /** The one worker serving it now, if any. */
+  working?: Promise<void>;
+  /**
+   * The status an earlier worker's known failure left on an admitted, still open claim
+   * with no worker now: what an exact resend gets until a recovery worker settles it.
+   */
+  fault?: TransportStatus;
 }
 
 function deferred(): { promise: Promise<Outcome>; resolve: (o: Outcome) => void } {
@@ -182,33 +195,46 @@ export class RequestDesk {
   resume(token: string): Promise<Answer> {
     const claim = this.#claims.get(token);
     if (claim === undefined || !claim.admitted) return Promise.reject(new RangeError(`no open request ${token}`));
-    if (claim.receipt === undefined) void this.#work(claim);
+    this.#start(claim);
     return this.#answerOf(claim);
   }
 
   /** A request, checked in section 5's order. */
   async request(arrival: { readonly sender: Sender; readonly generation: number; readonly token: string; readonly operation: string; readonly payload: string }): Promise<Answer> {
     const sender = checkSender(arrival.sender);
-    const handler = this.#operations.get(arrival.operation);
-    if (handler === undefined) throw new RequestUnserved(`no operation ${arrival.operation} is served`);
-    const payload = readPayload(arrival.payload);
-    const operation = arrival.operation as Operation;
-    const digest = requestDigest(operation, payload);
-
     if (arrival.generation !== this.#generation()) return status('generation-changed');
     const known = this.#claims.get(arrival.token);
     if (known !== undefined) {
       const k = known.request;
       if (!sameSender(k.sender, sender)) return status('token-foreign');
-      if (k.operation !== operation || k.digest !== digest || k.generation !== arrival.generation) return status('token-mismatch');
+      if (k.operation !== arrival.operation || k.generation !== arrival.generation) return status('token-mismatch');
+      // The same operation: the digest decides. A payload that isn't a JSON object can't be
+      // the admitted request's, whose payload was one.
+      let digest: string;
+      try {
+        digest = requestDigest(k.operation, readPayload(arrival.payload));
+      } catch (e) {
+        if (e instanceof RequestUnserved) return status('token-mismatch');
+        throw e;
+      }
+      if (digest !== k.digest) return status('token-mismatch');
+      if (known.receipt === undefined) {
+        const refused = this.#operations.get(k.operation)?.gate?.(k);
+        if (refused !== undefined) return status(refused);
+      }
       return this.#answerOf(known);
     }
 
+    const handler = this.#operations.get(arrival.operation);
+    if (handler === undefined) throw new RequestUnserved(`no operation ${arrival.operation} is served`);
+    const payload = readPayload(arrival.payload);
+    const operation = arrival.operation as Operation;
+    const digest = requestDigest(operation, payload);
     const request: Admitted = { token: arrival.token, sender, generation: arrival.generation, operation, digest, payload };
     const refused = handler.gate?.(request);
     if (refused !== undefined) return status(refused);
     const claim = this.#claim(request);
-    void this.#work(claim);
+    this.#start(claim);
     return this.#answerOf(claim);
   }
 
@@ -226,6 +252,7 @@ export class RequestDesk {
       return status('generation-changed');
     }
     if (!own) return { kind: 'token', state: 'unknown' };
+    if (claim.receipt === undefined && claim.working === undefined && claim.fault !== undefined) return { kind: 'token', state: 'open' };
     const outcome = await claim.done;
     if (outcome.kind === 'answered') return outcome.answer;
     // A worker that failed before its admission was durable left nothing in the store.
@@ -240,6 +267,7 @@ export class RequestDesk {
   }
 
   async #answerOf(claim: Claim): Promise<Answer> {
+    if (claim.receipt === undefined && claim.working === undefined && claim.fault !== undefined) return status(claim.fault);
     const outcome = await claim.done;
     return outcome.kind === 'answered' ? outcome.answer : status(outcome.status);
   }
@@ -249,6 +277,17 @@ export class RequestDesk {
     const handler = this.#operations.get(claim.request.operation);
     if (handler === undefined) return; // answered again once its operation is served
     claim.finish({ kind: 'answered', answer: { kind: 'reply', body: handler.render(receipt, claim.request) } });
+  }
+
+  /** Starts the claim's one worker, unless it is answered or already being served (F2). */
+  #start(claim: Claim): void {
+    if (claim.receipt !== undefined || claim.working !== undefined) return;
+    if (this.#operations.get(claim.request.operation) === undefined) return;
+    delete claim.fault;
+    const working = this.#work(claim).finally(() => {
+      if (claim.working === working) delete claim.working;
+    });
+    claim.working = working;
   }
 
   async #work(claim: Claim): Promise<void> {
@@ -272,7 +311,18 @@ export class RequestDesk {
       // stops it, and its waiters are left with nothing. Anything else (a known failed
       // write, a commit refused before the store, a broken worker) settled nothing:
       // waiters get `engine-fault`, which is no answer.
-      if (!(error instanceof WriterKilled)) claim.finish({ kind: 'fault', status: 'engine-fault' });
+      if (!(error instanceof WriterKilled)) {
+        claim.finish({ kind: 'fault', status: 'engine-fault' });
+        // An admitted claim stays open in the store: its waiters now got the fault, and a
+        // later recovery worker (`resume`) may still settle it, whose receipt then answers
+        // every later resend and status question (F3). Until then a resend gets the fault.
+        if (claim.admitted) {
+          claim.fault = 'engine-fault';
+          const d = deferred();
+          claim.done = d.promise;
+          claim.finish = d.resolve;
+        }
+      }
       this.#failures.push(error);
     }
   }

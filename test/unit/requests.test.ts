@@ -198,3 +198,102 @@ test('a desk seeded from the fold answers a resend from the stored receipt, and 
   deepStrictEqual(await desk2.request(msg('kkkkkkkkkkkkkkkk', 'other')), { kind: 'status', status: 'token-mismatch' });
   strictEqual((await store.head()).commit, head);
 });
+
+// M1.10 round 0 (reviews/M1.10-r0-sol.md): regressions for each finding.
+
+test('M1.10-r0-F1: a known token gets its status in order, whatever unserved operation or payload a resend carries', async () => {
+  let release!: () => void;
+  const { store, desk } = await setup(messages([], new Promise((r) => (release = r))));
+  const open = desk.request(msg('llllllllllllllll'));
+  const check = async () => {
+    deepStrictEqual(await desk.request({ ...msg('llllllllllllllll', 'x', alex, 2), operation: 'post' }), { kind: 'status', status: 'generation-changed' });
+    deepStrictEqual(await desk.request({ ...msg('llllllllllllllll', 'x', alex, 2), payload: '[1]' }), { kind: 'status', status: 'generation-changed' });
+    deepStrictEqual(await desk.request({ ...msg('llllllllllllllll', 'x', bea), operation: 'post' }), { kind: 'status', status: 'token-foreign' });
+    deepStrictEqual(await desk.request({ ...msg('llllllllllllllll', 'x', bea), payload: 'not json' }), { kind: 'status', status: 'token-foreign' });
+    deepStrictEqual(await desk.request({ ...msg('llllllllllllllll'), operation: 'post' }), { kind: 'status', status: 'token-mismatch' });
+    deepStrictEqual(await desk.request({ ...msg('llllllllllllllll'), payload: '[1]' }), { kind: 'status', status: 'token-mismatch' });
+  };
+  await check(); // while open
+  release();
+  const answer = await open;
+  await check(); // once answered
+  deepStrictEqual(await desk.request(msg('llllllllllllllll')), answer);
+  strictEqual((await store.head()).commit, 1);
+});
+
+/** Leaves an admitted request open in the store (its worker failed after its first commit), then opens a fresh desk on it. */
+async function leftOpen(token: string, handler: OperationHandler) {
+  const half: OperationHandler = {
+    async serve(ctx) { await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('killed'); },
+    render,
+  };
+  const first = await setup(half);
+  await first.desk.request(msg(token));
+  const store = first.store;
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const fold = new LedgerFold(schemas);
+  for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), []);
+  const desk = new RequestDesk({ writer, generation: () => 1, operations: new Map([['message', handler]]) });
+  desk.seed(fold.state);
+  return { store, desk };
+}
+
+test('M1.10-r0-F2: one worker serves a resumed claim, however often it is resumed or resent', async () => {
+  const calls: string[] = [];
+  let release!: () => void;
+  const { store, desk } = await leftOpen('mmmmmmmmmmmmmmmm', messages(calls, new Promise((r) => (release = r))));
+  const a = desk.resume('mmmmmmmmmmmmmmmm');
+  const b = desk.resume('mmmmmmmmmmmmmmmm');
+  const c = desk.request(msg('mmmmmmmmmmmmmmmm'));
+  await new Promise((r) => setTimeout(r, 10));
+  const d = desk.resume('mmmmmmmmmmmmmmmm');
+  release();
+  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  for (const p of [a, b, c, d]) deepStrictEqual(await p, reply);
+  deepStrictEqual(await desk.resume('mmmmmmmmmmmmmmmm'), reply);
+  deepStrictEqual(calls, ['mmmmmmmmmmmmmmmm']);
+  strictEqual((await store.head()).commit, 2);
+});
+
+test('M1.10-r0-F3: after a known failure leaves a claim open, a recovery worker settles it and its receipt answers every later resend', async () => {
+  let fails = true;
+  const flaky: OperationHandler = {
+    async serve(ctx) {
+      if (fails) { fails = false; await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('a known failure'); }
+      await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
+    },
+    render,
+  };
+  const { store, desk } = await setup(flaky);
+  const token = 'nnnnnnnnnnnnnnnn';
+  deepStrictEqual(await desk.request(msg(token)), { kind: 'status', status: 'engine-fault' });
+  // Open in the store, with no worker: a resend gets the fault, a status question says open.
+  deepStrictEqual(await desk.request(msg(token)), { kind: 'status', status: 'engine-fault' });
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token }), { kind: 'token', state: 'open' });
+  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  deepStrictEqual(await desk.resume(token), reply);
+  deepStrictEqual(await desk.request(msg(token)), reply);
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token }), reply);
+  strictEqual((await store.head()).commit, 2);
+  strictEqual(desk.failures.length, 1);
+});
+
+test('M1.10-r0-F4: an exact resend of an open submission meets its gate after the identity checks; a receipt outranks it', async () => {
+  let closed = false;
+  let release!: () => void;
+  const gated: OperationHandler = { ...messages([], new Promise((r) => (release = r))), gate: () => (closed ? 'attempt-closed' : undefined) };
+  const { store, desk } = await setup(gated);
+  const token = 'oooooooooooooooo';
+  const first = desk.request(msg(token));
+  closed = true;
+  // At once, not once the open worker finishes (which here it never would before release).
+  const soon = <T>(p: Promise<T>) => Promise.race([p, new Promise<'pending'>((r) => setTimeout(() => r('pending'), 50))]);
+  deepStrictEqual(await soon(desk.request(msg(token))), { kind: 'status', status: 'attempt-closed' });
+  deepStrictEqual(await desk.request(msg(token, 'x', bea)), { kind: 'status', status: 'token-foreign' });
+  deepStrictEqual(await desk.request(msg(token, 'other')), { kind: 'status', status: 'token-mismatch' });
+  release();
+  const answer = await first;
+  strictEqual(answer.kind, 'reply');
+  deepStrictEqual(await desk.request(msg(token)), answer);
+  strictEqual((await store.head()).commit, 1);
+});
