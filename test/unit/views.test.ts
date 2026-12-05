@@ -4,6 +4,7 @@
 import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { canReadEntry, type BookEntry, type Reader } from '../../src/core/audience.ts';
 import { buildBatch, emptyBook, type BatchContext, type EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
@@ -22,6 +23,8 @@ import {
   type RecordsView,
 } from '../../src/core/records.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { readJson } from '../../src/core/strict-json.ts';
+import { assertDeathIdentity, deathHasNoStoredId, type ObservedDeath } from '../oracles/death-identity.ts';
 import { assertViewStamp, sameViewStamp, viewBytes, ViewCache, type ViewStamp } from '../../src/core/views.ts';
 
 const schemas = new SchemaSet(
@@ -64,6 +67,15 @@ function voidCorrection(
       text,
       voids: [...voids],
     },
+  };
+}
+
+/** Whether `reader` may read entry `seq` of `entries`, as the audience module judges it against the book. */
+function correctionReader(entries: readonly StoredEntry[], reader: Reader): (seq: number) => boolean {
+  const decoded = new Map(entries.map((e) => [e.seq, readJson(e.text) as unknown as BookEntry]));
+  return (seq) => {
+    const entry = decoded.get(seq);
+    return entry !== undefined && canReadEntry(entry, reader, { lookupEntry: decoded, asOf: seq });
   };
 }
 
@@ -350,7 +362,7 @@ test('voiding corrections withdraw records going forward while keeping their his
   deepStrictEqual(after.affairs['gerbott-debt']?.voided, { seq: 11, why: 'entered under the wrong affair' });
   strictEqual(after.affairs['gerbott-debt']?.record.about, 'Gerbott calls in the paper debt.');
 
-  deepStrictEqual(after.bonds['9']?.voided, { seq: 11, why: 'duplicate bond' });
+  deepStrictEqual(after.bonds['9']?.voided, { seq: 11, why: 'duplicate bond', stateBefore: 'binding' });
   strictEqual(activeRecords(after.bonds).length, 0);
 
   deepStrictEqual(after.deaths['10']?.voided, { seq: 11, why: 'Hans was still alive on that day' });
@@ -358,6 +370,58 @@ test('voiding corrections withdraw records going forward while keeping their his
   deepStrictEqual(
     activeRecords(after.deaths).map((d) => d.key),
     ['13'],
+  );
+});
+
+test('a prepared death binds the M1.11o identity oracle: its view carries id, its stored record none (Part 1 §§14, 22)', () => {
+  const entries = buildBook([sampleRegistrationDrafts(9, 10)]);
+  const stored = readJson(entries[9]!.text) as unknown as BookEntry;
+  strictEqual(stored.seq, 10);
+  const storedDeath = stored.payload.record as Record<string, unknown>;
+  strictEqual(deathHasNoStoredId(storedDeath), true, 'the stored registration carries no id');
+
+  const view = buildRecordsView(entries, { schemas });
+  const observe = (v: RecordsView, reader: Reader): ObservedDeath[] =>
+    Object.values(v.deaths).map((d) => ({
+      key: d.key,
+      record: recordForReader(d, reader, schemas) as Record<string, unknown>,
+    }));
+  // Its writer is its registration entry (Part 1 §14, Death and birth).
+  const identity = { who: 'hans-zeller', firstSeq: 10, writer: 10 };
+  for (const reader of [{ role: 'engine' }, { role: 'narrator' }, { role: 'preparer' }] as const) {
+    assertDeathIdentity(identity, observe(view, reader));
+  }
+  strictEqual(schemas.validate('urn:atra:zero:record:death', view.deaths['10']!.record).valid, true);
+  strictEqual(view.deaths['10']!.record.id, 10);
+  // The view is rebuilt from the book, so a later entry leaves the death's identity and writer unchanged.
+  const later = buildBook([
+    sampleRegistrationDrafts(9, 10),
+    [prepared('community', { handle: 'basel', names: ['Basel'], kind: 'town' })],
+  ]);
+  assertDeathIdentity(identity, observe(buildRecordsView(later, { schemas }), { role: 'engine' }));
+
+  // A stored death carrying an id is refused by the view, even where the shared record schema accepts it.
+  const forged = { ...storedDeath, id: 10 };
+  strictEqual(schemas.validate('urn:atra:zero:record:death', forged).valid, true);
+  const forgedEntry: StoredEntry = {
+    seq: 10,
+    text: canonicalJson({ ...stored, payload: { ...stored.payload, record: forged } } as unknown as Json),
+  };
+  throws(
+    () => buildRecordsView([...entries.slice(0, 9), forgedEntry]),
+    (e) => e instanceof RecordViewError && e.seq === 10 && /must not carry an id/.test(e.message),
+  );
+  // A second death for the same person is refused (one writer).
+  throws(
+    () =>
+      buildRecordsView(
+        buildBook([
+          sampleRegistrationDrafts(9, 10),
+          [prepared('death', { ...(storedDeath as { [k: string]: Json }), writer: 11 })],
+        ]),
+        { schemas },
+      ),
+    (e) => e instanceof RecordViewError && e.seq === 11,
   );
 });
 
@@ -557,6 +621,65 @@ test('dated-entry is held from narrator and player in recordForReader until deli
   strictEqual(deliveredNarrator.prose, 'He prepares to betray Dorle at Michaelmas.');
 });
 
+test('a dated entry on its day gives the narrator no option, weight or branch, whatever the delivery predicate (Part 1 §6; Part 6 §4)', () => {
+  // Two plans that differ only in their undrawn options, weights and branches.
+  const plan = (options: Json, branches: Json) =>
+    buildRecordsView(
+      buildBook([
+        [
+          prepared('dated-entry', {
+            kind: 'act',
+            when: { day: '1495-09-29' },
+            who: 'lienhart',
+            preconditions: [{ person: { who: 'lienhart', is: 'free' } }],
+            prose: 'He prepares to betray Dorle at Michaelmas.',
+            branches,
+            options,
+          }),
+        ],
+      ]),
+      { schemas },
+    ).datedEntries['1']!;
+  const a = plan(
+    [
+      { act: 'He betrays Dorle.', weights: { default: 7, warned: 1 }, effect: { nothing: true } },
+      { act: 'He flees to Basel.', weights: { default: 2, warned: 5 }, effect: { nothing: true } },
+    ],
+    [{ name: 'warned', of: 'passages', reads: 'Whether Dorle was warned.' }],
+  );
+  const b = plan(
+    [
+      { act: 'He warns Dorle instead.', weights: { default: 1, told: 9 }, effect: { nothing: true } },
+      { act: 'He waits a week.', weights: { default: 4, told: 3 }, effect: { nothing: true } },
+    ],
+    [{ name: 'told', of: 'passages', reads: 'Whether Veit told him.' }],
+  );
+  const legitimate = {
+    id: 1,
+    kind: 'act',
+    when: { day: '1495-09-29' },
+    who: 'lienhart',
+    prose: 'He prepares to betray Dorle at Michaelmas.',
+  };
+  const narrator = { role: 'narrator' } as const;
+  for (const deliver of [true, (path: string) => path === '' || path === '/prose', () => true] as const) {
+    const pa = recordForReader(a, narrator, schemas, { deliverHeldToNarrator: deliver });
+    const pb = recordForReader(b, narrator, schemas, { deliverHeldToNarrator: deliver });
+    deepStrictEqual(pa, legitimate);
+    deepStrictEqual(pb, legitimate);
+    strictEqual(canonicalJson(pa as Json), canonicalJson(pb as Json));
+  }
+  // A predicate opening the day but not the prose delivers the record without it.
+  const { prose: _prose, ...withoutProse } = legitimate;
+  deepStrictEqual(recordForReader(a, narrator, schemas, { deliverHeldToNarrator: (path) => path === '' }), withoutProse);
+  // Before its day nothing of either plan reaches the narrator.
+  strictEqual(recordForReader(a, narrator, schemas), undefined);
+  strictEqual(recordForReader(b, narrator, schemas, { deliverHeldToNarrator: (path) => path === '/prose' }), undefined);
+  // The preparer and the engine still read the whole plan.
+  deepStrictEqual((recordForReader(a, { role: 'preparer' }, schemas) as Record<string, unknown>).options, a.record.options);
+  deepStrictEqual(recordForReader(a, { role: 'engine' }, schemas), a.record);
+});
+
 test('cachedRecordsView rejects asOf mismatching stamp.lastSeq on both cold and warm caches', () => {
   const entries = buildBook([
     [
@@ -652,14 +775,25 @@ test('prepared people close kin inverses regardless of order and refuse missing,
   const selfParent = buildBook([[person('dorle', [{ who: 'dorle', as: 'parent' }])]]);
   throws(() => buildRecordsView(selfParent, { schemas }), RecordViewError);
 
-  // Incompatible pair (parent and child, or parent and sibling) refused.
-  const incompat = buildBook([
+  // Mutually opposite descent claims (each the other's parent) refused, from either side's registration.
+  const opposite = buildBook([
     [
       person('dorle', [{ who: 'hans', as: 'parent' }]),
-      person('hans', [{ who: 'dorle', as: 'sibling' }]),
+      person('hans', [{ who: 'dorle', as: 'parent' }]),
     ],
   ]);
-  throws(() => buildRecordsView(incompat, { schemas }), RecordViewError);
+  throws(() => buildRecordsView(opposite, { schemas }), /contradictory kin relation/);
+  const oppositeOneSide = buildBook([[person('dorle', [{ who: 'hans', as: 'parent' }, { who: 'hans', as: 'child' }]), person('hans')]]);
+  throws(() => buildRecordsView(oppositeOneSide, { schemas }), /contradictory kin relation/);
+
+  // Duplicate claim by handle and degree refused.
+  const duplicate = buildBook([[person('dorle', [{ who: 'hans', as: 'sibling' }, { who: 'hans', as: 'sibling' }]), person('hans')]]);
+  throws(() => buildRecordsView(duplicate, { schemas }), RecordViewError);
+  throws(() => buildRecordsView(duplicate), /duplicate kin entry/);
+
+  // A two-person descent loop through the inverse (each the other's child) is refused too.
+  const twoCycle = buildBook([[person('a', [{ who: 'b', as: 'child' }]), person('b', [{ who: 'a', as: 'child' }])]]);
+  throws(() => buildRecordsView(twoCycle, { schemas }), RecordViewError);
 
   // 3-person descent cycle (A parent of B, B parent of C, C parent of A) refused.
   const cycle = buildBook([
@@ -669,7 +803,60 @@ test('prepared people close kin inverses regardless of order and refuse missing,
       person('c', [{ who: 'a', as: 'child' }]),
     ],
   ]);
-  throws(() => buildRecordsView(cycle, { schemas }), RecordViewError);
+  throws(() => buildRecordsView(cycle, { schemas }), /descent cycle/);
+});
+
+test('compatible degrees stand together: half-brothers whose mothers are sisters are siblings and cousins (A62)', () => {
+  const person = (handle: string, kin?: readonly { readonly who: string; readonly as: string }[]) =>
+    prepared('person', {
+      handle,
+      names: [handle],
+      sex: 'man',
+      estate: 'master-craftsman',
+      home: 'zeller-shop',
+      household: 'house-zeller',
+      communities: ['strassburg'],
+      ...(kin !== undefined ? { kin } : {}),
+    });
+  // Hans and Peter share a father, Ulrich; their mothers Anna and Barbara are sisters.
+  const pedigree = [
+    person('ulrich', [{ who: 'hans', as: 'child' }, { who: 'peter', as: 'child' }]),
+    person('anna', [{ who: 'hans', as: 'child' }, { who: 'barbara', as: 'sibling' }]),
+    person('barbara', [{ who: 'peter', as: 'child' }]),
+  ];
+  const both = buildBook([
+    [...pedigree, person('hans', [{ who: 'peter', as: 'sibling' }, { who: 'peter', as: 'cousin' }]), person('peter')],
+  ]);
+  const view = buildRecordsView(both, { schemas });
+  deepStrictEqual(view.people['hans']!.record.kin, [
+    { who: 'anna', as: 'parent' },
+    { who: 'peter', as: 'cousin' },
+    { who: 'peter', as: 'sibling' },
+    { who: 'ulrich', as: 'parent' },
+  ]);
+  deepStrictEqual(view.people['peter']!.record.kin, [
+    { who: 'barbara', as: 'parent' },
+    { who: 'hans', as: 'cousin' },
+    { who: 'hans', as: 'sibling' },
+    { who: 'ulrich', as: 'parent' },
+  ]);
+  // The same pedigree without the cousin claim also stands, and the two views differ only by it.
+  const withoutCousin = buildRecordsView(
+    buildBook([[...pedigree, person('hans', [{ who: 'peter', as: 'sibling' }]), person('peter')]]),
+    { schemas },
+  );
+  deepStrictEqual(withoutCousin.people['hans']!.record.kin, [
+    { who: 'anna', as: 'parent' },
+    { who: 'peter', as: 'sibling' },
+    { who: 'ulrich', as: 'parent' },
+  ]);
+  // Each degree may also be claimed from the other side; the closure merges them.
+  const fromBothSides = buildRecordsView(
+    buildBook([[...pedigree, person('hans', [{ who: 'peter', as: 'sibling' }]), person('peter', [{ who: 'hans', as: 'cousin' }])]]),
+    { schemas },
+  );
+  deepStrictEqual(fromBothSides.people['hans']!.record.kin, view.people['hans']!.record.kin);
+  deepStrictEqual(fromBothSides.people['peter']!.record.kin, view.people['peter']!.record.kin);
 });
 
 test('voided bond reads as ended in both view and reader projection from the correction onward while preserving history', () => {
@@ -717,12 +904,85 @@ test('voided bond reads as ended in both view and reader projection from the cor
 
   // At correction: state reads as ended, original events preserved, reader projection shows ended.
   const after = buildRecordsView(entries, { schemas });
-  deepStrictEqual(after.bonds['1']!.voided, { seq: 2, why: 'Entered in error' });
+  deepStrictEqual(after.bonds['1']!.voided, { seq: 2, why: 'Entered in error', stateBefore: 'binding' });
   strictEqual(after.bonds['1']!.record.state, 'ended');
   deepStrictEqual(after.bonds['1']!.record.events, [{ seq: 1, what: 'struck' }]);
-  const narratorAfter = recordForReader(after.bonds['1']!, { role: 'narrator' }, schemas) as Record<string, unknown>;
-  strictEqual(narratorAfter.state, 'ended');
-  deepStrictEqual(narratorAfter.events, [{ seq: 1, what: 'struck' }]);
+  for (const reader of [{ role: 'narrator' }, { role: 'preparer' }] as const) {
+    const projected = recordForReader(after.bonds['1']!, reader, schemas, {
+      canReadCorrection: correctionReader(entries, reader),
+    }) as Record<string, unknown>;
+    strictEqual(projected.state, 'ended', reader.role);
+    deepStrictEqual(projected.events, [{ seq: 1, what: 'struck' }]);
+    // Without a judgement of the correction's readership, the withdrawal reaches no model reader.
+    strictEqual((recordForReader(after.bonds['1']!, reader, schemas) as Record<string, unknown>).state, 'binding');
+  }
+});
+
+test('a blind amendment voiding a bond changes no model projection, while a readable one does (Part 1 §10; B10)', () => {
+  const bond = prepared(
+    'bond',
+    {
+      id: 1,
+      bound: ['lienhart'],
+      to: ['house-zeller'],
+      what: { deed: 'deliver ink' },
+      term: 'on-demand',
+      rung: 'word',
+      origin: 1,
+      events: [{ seq: 1, what: 'struck' }],
+    },
+    { known_to: ['lienhart'] },
+  );
+  const night: EntryDraft = {
+    kind: 'world',
+    writer: 'engine',
+    class: 'blind',
+    audience: { none: true },
+    fiction: DAY,
+    key: ['z1', 'night', '1495-09-16'],
+    payload: { what: 'night', fields: {} },
+  };
+  const blindAmend: EntryDraft = {
+    kind: 'correction',
+    writer: 'steward',
+    class: 'blind',
+    audience: { none: true },
+    fiction: DAY,
+    key: ['z1', 'amend', '1'],
+    payload: {
+      does: 'amend',
+      concerns: [1, 2],
+      speaks_of: DAY,
+      text: 'The bond was never struck; the night shows it.',
+      voids: [{ record: '1', why: 'Never struck.' }],
+    },
+  };
+  const blindBook = buildBook([[bond], [night], [blindAmend]]);
+  const readableBook = buildBook([[bond], [night], [voidCorrection([1], [{ record: '1', why: 'Never struck.' }])]]);
+
+  const blindView = buildRecordsView(blindBook, { schemas });
+  const readableView = buildRecordsView(readableBook, { schemas });
+  // The engine's reckoning: both void the bond going forward, keeping its events.
+  for (const view of [blindView, readableView]) {
+    strictEqual(view.bonds['1']!.record.state, 'ended');
+    strictEqual(view.bonds['1']!.voided?.seq, 3);
+    deepStrictEqual(view.bonds['1']!.record.events, [{ seq: 1, what: 'struck' }]);
+    strictEqual((recordForReader(view.bonds['1']!, { role: 'engine' }, schemas) as Record<string, unknown>).state, 'ended');
+  }
+
+  for (const reader of [{ role: 'narrator' }, { role: 'preparer' }] as const) {
+    const blindReadable = correctionReader(blindBook, reader);
+    strictEqual(blindReadable(3), false, `${reader.role} cannot read the blind amendment`);
+    const beforeBlind = recordForReader(buildRecordsView(blindBook, { schemas, asOf: 2 }).bonds['1']!, reader, schemas);
+    const afterBlind = recordForReader(blindView.bonds['1']!, reader, schemas, { canReadCorrection: blindReadable });
+    deepStrictEqual(afterBlind, beforeBlind, `${reader.role}: the blind amendment changes nothing`);
+    strictEqual((afterBlind as Record<string, unknown>).state, 'binding');
+
+    const readable = correctionReader(readableBook, reader);
+    strictEqual(readable(3), true, `${reader.role} can read the sealed amendment`);
+    const afterReadable = recordForReader(readableView.bonds['1']!, reader, schemas, { canReadCorrection: readable });
+    strictEqual((afterReadable as Record<string, unknown>).state, 'ended', reader.role);
+  }
 });
 
 test('computeBondState: lifting a stay restores a stayed bond but never revives a commuted, substituted or assigned bond', () => {

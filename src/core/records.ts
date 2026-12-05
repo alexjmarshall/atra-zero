@@ -45,10 +45,16 @@ export const ROUND1_RECORD_KINDS: readonly Round1RecordKind[] = Object.freeze([
 const REGISTRY_KIND_SET = new Set<string>(REGISTRY_RECORD_KINDS);
 const SEQUENCE_KIND_SET = new Set<string>(SEQUENCE_RECORD_KINDS);
 
-/** A correction that withdrew a record from the reckoning going forward (Part 1, section 10). */
+/**
+ * A correction that withdrew a record from the reckoning going forward (Part 1, section 10).
+ * `seq` is the correction's own entry: who may see the withdrawal is who may read that
+ * correction (Part 1, sections 10 and 17, B10). For a bond, `stateBefore` keeps the state it
+ * read as just before the correction, which a reader who can't read the correction still sees.
+ */
 export interface VoidMarker {
   readonly seq: number;
   readonly why: string;
+  readonly stateBefore?: string;
 }
 
 /** One record in the computed view, preserving its origin, optional `known_to`, and any void marker. */
@@ -301,14 +307,15 @@ const KIN_INVERSE: Record<KinRelation, KinRelation> = {
   cousin: 'cousin',
 };
 
-const KIN_INCOMPATIBLE: Record<KinRelation, ReadonlySet<KinRelation>> = {
-  parent: new Set<KinRelation>(['child', 'sibling', 'spouse', 'in-law', 'cousin']),
-  child: new Set<KinRelation>(['parent', 'sibling', 'spouse', 'in-law', 'cousin']),
-  sibling: new Set<KinRelation>(['parent', 'child', 'spouse', 'in-law', 'cousin']),
-  spouse: new Set<KinRelation>(['parent', 'child', 'sibling', 'in-law']),
-  'in-law': new Set<KinRelation>(['parent', 'child', 'sibling', 'spouse']),
-  cousin: new Set<KinRelation>(['parent', 'child', 'sibling']),
-};
+/**
+ * The one contradiction Part 9, A62 names: a man registered as both parent and child of one
+ * person. Every other pair of degrees may hold together (a man's sibling may also be his cousin
+ * where two sisters married two brothers), so the registry refuses no other combination; longer
+ * descent loops are the cycle check's.
+ */
+function contradicts(existing: KinRelation, added: KinRelation): boolean {
+  return (existing === 'parent' && added === 'child') || (existing === 'child' && added === 'parent');
+}
 
 function isKinRelation(value: unknown): value is KinRelation {
   return typeof value === 'string' && Object.hasOwn(KIN_INVERSE, value);
@@ -318,7 +325,8 @@ function isKinRelation(value: unknown): value is KinRelation {
  * Closes and validates kin relations across the complete people registry (Part 1, section 14; Part 9, A62).
  *
  * - Completes each relation's inverse regardless of registration order.
- * - Refuses missing handles, self-kin, duplicate explicit claims, incompatible relation pairs, and descent cycles.
+ * - Refuses missing handles, self-kin, duplicate explicit claims, a person both parent and child
+ *   of another, and descent cycles; any other pair of degrees between two people stands.
  * - Validates the closed person records against `record:person` when `schemas` is supplied.
  */
 function closeAndValidateKin(
@@ -343,7 +351,7 @@ function closeAndValidateKin(
       byOther.set(to, set);
     }
     for (const existing of set) {
-      if (KIN_INCOMPATIBLE[existing].has(as)) {
+      if (contradicts(existing, as)) {
         throw new RecordViewError(
           seq,
           `contradictory kin relation between "${from}" and "${to}": "${existing}" and "${as}" (Part 9, A62)`,
@@ -576,6 +584,10 @@ export function buildRecordsView(
         if (typeof who !== 'string' || who.length === 0) {
           throw new RecordViewError(entry.seq, 'prepared death record is missing a person handle "who"');
         }
+        // Part 1, section 14 (Death and birth; section 22): a death as stored carries no `id`.
+        if (Object.hasOwn(rawRecord, 'id')) {
+          throw new RecordViewError(entry.seq, 'prepared death record must not carry an id (Part 1, section 22)');
+        }
         if (activeDeathByPerson.has(who)) {
           throw new RecordViewError(entry.seq, `second death refused for person "${who}" (Part 1, section 14)`);
         }
@@ -584,7 +596,8 @@ export function buildRecordsView(
           throw new RecordViewError(entry.seq, `duplicate death key "${key}"`);
         }
         activeDeathByPerson.set(who, key);
-        projected = cloneJson(rawRecord);
+        // The view carries `id`, the sequence of the entry that first wrote the death.
+        projected = { ...cloneJson(rawRecord), id: entry.seq };
       }
 
       const item: RecordEntry = {
@@ -608,6 +621,7 @@ export function buildRecordsView(
         const bucket = bucketFor(buckets, kind);
         const existing = bucket[target];
         if (existing === undefined || existing.voided !== undefined) continue;
+        const stateBefore = kind === 'bond' && typeof existing.record.state === 'string' ? existing.record.state : undefined;
         const updatedRecord =
           kind === 'bond'
             ? { ...existing.record, state: 'ended' as Json }
@@ -615,7 +629,7 @@ export function buildRecordsView(
         bucket[target] = {
           ...existing,
           record: updatedRecord,
-          voided: { seq: entry.seq, why },
+          voided: { seq: entry.seq, why, ...(stateBefore !== undefined ? { stateBefore } : {}) },
         };
         if (kind === 'death') {
           const who = existing.record.who;
@@ -700,6 +714,51 @@ export function activeRecords(bucket: { readonly [key: string]: RecordEntry }): 
 }
 
 /**
+ * The fields of a dated entry the generic record projection may give the narrator on its day:
+ * who acts, when, and what he means to do (`prose`, sent on its day). Its options, their weights,
+ * its branches and preconditions are the preparation the scheduler draws on; an option not drawn
+ * and a weight never reach the narrator (Part 1, section 6), and the due stage and the drawn
+ * outcome are built by the scheduler's `next` (Part 6, section 4; Parts 2 and 4), not here.
+ */
+const DATED_ENTRY_DELIVERED_FIELDS: ReadonlySet<string> = new Set(['id', 'kind', 'affair', 'when', 'who', 'prose']);
+const DATED_ENTRY_DELIVERED_HELD: ReadonlySet<string> = new Set(['/prose']);
+
+export interface RecordReadOptions extends Partial<FilterOptions> {
+  /**
+   * Whether the reader may read the correction entry at `seq` (Part 1, section 10), as
+   * `canReadEntry` judges it against the book. A voided record's withdrawal reaches a
+   * non-engine reader only through a correction he can read; without this predicate it
+   * reaches none (Part 1, section 17, B10).
+   */
+  readonly canReadCorrection?: (seq: number) => boolean;
+}
+
+function heldDelivered(check: FilterOptions['deliverHeldToNarrator'], path: string): boolean {
+  if (check === undefined || check === false) return false;
+  if (check === true) return true;
+  return check(path);
+}
+
+/**
+ * The record as this reader sees it with respect to voiding: the effective record for the
+ * engine and for a reader who can read the voiding correction; otherwise the record as it read
+ * before the correction, since a correction tells nobody of anything he couldn't read himself.
+ */
+function recordAsVoidedFor(
+  entry: RecordEntry,
+  reader: Reader,
+  canReadCorrection: ((seq: number) => boolean) | undefined,
+): { readonly [field: string]: Json } {
+  const voided = entry.voided;
+  if (voided === undefined || reader.role === 'engine') return entry.record;
+  if (canReadCorrection !== undefined && canReadCorrection(voided.seq)) return entry.record;
+  if (entry.kind === 'bond' && voided.stateBefore !== undefined) {
+    return { ...entry.record, state: voided.stateBefore };
+  }
+  return entry.record;
+}
+
+/**
  * Projects a round 1 record for a reader according to its Part 1 schema's `x-class`
  * and `x-held` annotations (Part 1, sections 6, 7 and 14; M1.8).
  * Prepared records default to `baseClass: 'sealed'`.
@@ -708,20 +767,26 @@ export function recordForReader(
   entry: RecordEntry,
   reader: Reader,
   schemas: SchemaSet,
-  options: Partial<FilterOptions> = {},
+  options: RecordReadOptions = {},
 ): Json | undefined {
-  // Part 6, section 4 and Part 1, section 17 (B7): a dated entry is held until its day;
-  // nothing of a future plan reaches the narrator (or a player) through the generic record projection.
+  let record = recordAsVoidedFor(entry, reader, options.canReadCorrection);
+  let deliverHeld = options.deliverHeldToNarrator;
+  // Part 6, section 4 and Part 1, sections 6 and 17 (B7): a dated entry is held until its day;
+  // nothing of a future plan reaches the narrator (or a player) through the generic record projection,
+  // and on its day the narrator is given only who, when and what he means to do.
   if (entry.kind === 'dated-entry') {
     if (reader.role === 'player') return undefined;
     if (reader.role === 'narrator') {
-      const deliver = options.deliverHeldToNarrator;
-      const allowed = deliver === true || (typeof deliver === 'function' && deliver(''));
-      if (!allowed) return undefined;
+      if (!heldDelivered(deliverHeld, '')) return undefined;
+      const gate = deliverHeld;
+      record = Object.fromEntries(
+        Object.entries(record).filter(([field]) => DATED_ENTRY_DELIVERED_FIELDS.has(field)),
+      );
+      deliverHeld = (path: string) => DATED_ENTRY_DELIVERED_HELD.has(path) && heldDelivered(gate, path);
     }
   }
   return filterBySchema(
-    entry.record,
+    record,
     recordSchemaId(entry.kind),
     schemas,
     reader,
@@ -729,7 +794,7 @@ export function recordForReader(
       baseClass: options.baseClass ?? 'sealed',
       ...(options.closeOwner !== undefined ? { closeOwner: options.closeOwner } : {}),
       ...(options.opened !== undefined ? { opened: options.opened } : {}),
-      ...(options.deliverHeldToNarrator !== undefined ? { deliverHeldToNarrator: options.deliverHeldToNarrator } : {}),
+      ...(deliverHeld !== undefined ? { deliverHeldToNarrator: deliverHeld } : {}),
     },
   );
 }
