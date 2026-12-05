@@ -22,6 +22,8 @@
 // is owed. An opening that finds it owed has something begun and names the same release again, so the judgement is
 // the same before and after its own record, however many faults in a row have left it owed.
 //
+// Judged at every step: the reported fields and the whole durable store this summary keeps (Sol's round 1 finding).
+//
 // Not covered here: pin 3's "changing nothing delivered earlier" is not observable in this summary of a store; it is
 // M1.20's, on the conformance fixture (and the kills at other boundaries of the opening are M1.18og's).
 import { deepStrictEqual } from 'node:assert/strict';
@@ -122,6 +124,13 @@ export const scenarios: readonly Scenario[] = [
     steps: [
       { bundle: { current: 'r3', carries: ['r1', 'r2', 'r3'], changes: [['r2', 'r3']] }, expect: { checkedUnder: 'r2', opening: 'r3', correction: 'r3' } },
     ] },
+  { name: "a kill after the opening commit finishes nothing begun: the old release's `next` is still begun at the next opening",
+    store: { openings: ['r1'], corrections: [], begun: ['next'] },
+    steps: [
+      { bundle: r1r2, kill: true, finish: true, expect: { checkedUnder: 'r1', opening: 'r1', correction: null } },
+      { bundle: r1r2, finish: true, expect: { checkedUnder: 'r1', opening: 'r1', correction: null } },
+      { bundle: r1r2, expect: { checkedUnder: 'r1', opening: 'r2', correction: 'r2' } },
+    ] },
   { name: 'a fault between the opening and its correction leaves the correction owed, never lost (S203)',
     store: { openings: ['r1'], corrections: [], begun: [] },
     steps: [
@@ -164,16 +173,36 @@ export const scenarios: readonly Scenario[] = [
     ] },
 ];
 
-/** Plays each scenario on `system`, failing on the first step that differs, and on any write by a refused opening. */
+/** The durable store a step must leave, from the hand-worked expectation and the store the step *should* have found,
+ * never from what the system returned: a refused opening writes nothing; any other appends exactly one opening record
+ * naming its release (section 9, step 3), and exactly the expected correction when one is written (phase 3's first
+ * commit); begun work is finished only by an opening that runs phases 2 and 3, never by one killed after its opening
+ * commit (Sol's round 1 finding M1.18oc-r1-F1). */
+export function expectedStore(found: Store, st: Step): Store {
+  if ('refused' in st.expect) return found;
+  return {
+    openings: [...found.openings, st.expect.opening],
+    corrections: st.expect.correction === null ? found.corrections : [...found.corrections, st.expect.correction],
+    begun: st.finish && !st.kill ? [] : found.begun,
+  };
+}
+
+/** Plays each scenario on `system`, failing on the first step whose reported fields differ, whose durable store is
+ * not exactly the expected one (refused and killed openings included), or which altered the store it was given. Each
+ * step opens the *expected* store, so nothing the system returned is carried forward. */
 export function check(system: ReleaseOpeningUnderTest): void {
   for (const sc of scenarios) {
     let store = sc.store;
     sc.steps.forEach((st, i) => {
-      const got = system.open(store, st.bundle, { ...(st.kill ? { killAfterOpening: true } : {}), ...(st.finish ? { finish: true } : {}) });
-      const { store: next, ...rest } = got;
-      deepStrictEqual(rest, st.expect, `${sc.name}, opening ${i + 1}`);
-      if ('refused' in got) deepStrictEqual(next, store, `${sc.name}, opening ${i + 1}: a refused opening wrote`);
-      store = next;
+      const at = `${sc.name}, opening ${i + 1}`;
+      const given = structuredClone(store) as Store;
+      const got = system.open(given, st.bundle, { ...(st.kill ? { killAfterOpening: true } : {}), ...(st.finish ? { finish: true } : {}) });
+      deepStrictEqual(given, store, `${at}: the store it was given was altered`);
+      const { store: actual, ...rest } = got;
+      deepStrictEqual(rest, st.expect, at);
+      const want = expectedStore(store, st);
+      deepStrictEqual(actual, want, `${at}: ${'refused' in got ? 'a refused opening wrote' : 'durable store'}`);
+      store = want;
     });
   }
 }

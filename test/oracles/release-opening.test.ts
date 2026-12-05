@@ -1,5 +1,6 @@
 // M1.18oc, first part: the release each opening runs under, and its correction (Part 8, section 9 and its section 35;
-// A74; Part 11, pin 3). The reference passes; each broken copy fails on a scenario worked by hand.
+// A74; Part 11, pin 3). The reference passes; each broken copy fails on a scenario worked by hand, those whose reported
+// fields are right on the durable store alone.
 import { describe, it } from 'node:test';
 import { throws } from 'node:assert/strict';
 import { check, reference, openingWith, type ReleaseOpeningUnderTest, type Store, type Bundle } from './release-opening-vectors.ts';
@@ -30,9 +31,16 @@ const broken: readonly [string, ReleaseOpeningUnderTest][] = [
   ['checks the store under the bundle\'s current release', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r ? r : { ...r, checkedUnder: b.current }; })],
   ['writes its opening record when it refuses', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r ? { ...r, store: { ...s, openings: [...s.openings, b.current] } } : r; })],
   ['writes the correction even when killed before phase 3', variant((s, b, o) => (o.killAfterOpening ? reference.open(s, b, {}) : undefined))],
+  // Sol's round 1 finding: each reports the right fields, and only its durable store is wrong.
+  ['writes its opening record twice', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r ? r : { ...r, store: { ...r.store, openings: [...r.store.openings, r.opening] } }; })],
+  ['writes its release correction twice', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r || !r.correction ? r : { ...r, store: { ...r.store, corrections: [...r.store.corrections, r.correction] } }; })],
+  ['writes no opening record for a campaign just created', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r || s.openings.length ? r : { ...r, store: { ...r.store, openings: [] } }; })],
+  ['finishes begun work though killed after its opening commit', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r || !o.killAfterOpening || !o.finish ? r : { ...r, store: { ...r.store, begun: [] } }; })],
+  ['alters the store it is given', variant((s, b, o) => { const r = reference.open(s, b, o); (s.openings as string[]).push('r0'); return r; })],
 ];
 
-// The scenario each broken copy must fail on, so none fails only by accident.
+// The scenario (and, for the store's controls, the step and the check) each broken copy must fail on, so none fails
+// only by accident.
 const caughtBy: { readonly [name: string]: string } = {
   'installs the new release under begun work': 'pin 3',
   "never moves to the bundle's current release": 'pin 3',
@@ -43,6 +51,11 @@ const caughtBy: { readonly [name: string]: string } = {
   "checks the store under the bundle's current release": 'pin 3',
   'writes its opening record when it refuses': 'refuses to open',
   'writes the correction even when killed before phase 3': 'a fault between',
+  'writes its opening record twice': "owing no correction, opening 1: durable store",
+  'writes its release correction twice': "come at the next opening with nothing begun, opening 2: durable store",
+  'writes no opening record for a campaign just created': "owing no correction, opening 1: durable store",
+  'finishes begun work though killed after its opening commit': "still begun at the next opening, opening 1: durable store",
+  'alters the store it is given': "owing no correction, opening 1: the store it was given was altered",
 };
 
 describe('M1.18oc: the release an opening runs under (Part 8, section 9; A74)', () => {
