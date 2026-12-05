@@ -4,22 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.10 · Third-round escalation: [round 2 review](reviews/M1.10-r2-sol.md), one blocking fault/recovery waiter race at e8de478. Designer to authorise further correction or a sound split.
-
-
-
-
-
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#69](https://github.com/alexjmarshall/atra-zero/issues/69#issuecomment-7441504670), 2026-12-05T16:40:48Z, not yet carried out:
-  > Ruling: third round is authorized
-  carrying: claude (claude-a), lease 2026-12-05T17:31Z
-
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.10 · [ruling #69](https://github.com/alexjmarshall/atra-zero/issues/69#issuecomment-7441504670) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** returned M1.10 from [w] to [f], round 3, unclaimed, for focused correction of M1.10-r2-F1 at `e8de478`; ruling link on its line and brief. No specification change or approval.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.11 · [ruling #68](https://github.com/alexjmarshall/atra-zero/issues/68#issuecomment-7441086581) · full text in [the archive](BLOCKED-closed.md)
   **Carried by claude (claude-b):** already in effect via the designer's chat authorisation (claude-a's receipt below); added the ruling link to M1.11's line. No state, claim or review change.
