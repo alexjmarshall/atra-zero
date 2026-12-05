@@ -294,7 +294,11 @@ export async function openingDamageChecks(opening: OpeningUnderTest): Promise<st
       if (attempt.refused !== 'book-damaged') problems.push(`${where}: ${attempt.refused === undefined ? 'opened' : `refused ${attempt.refused}`}, not book-damaged`);
       if (kept.writes.length !== writes) problems.push(`${where}: attempted ${kept.writes.length - writes} writes to a damaged store, and it writes nothing at all`);
       if (!same(kept.texts, before) || !same(kept.texts, s.commits.map(text))) problems.push(`${where}: wrote to, repaired or cut back a damaged store`);
+      // Part 8, section 9: book-damaged is the one notice sent out of band, since the store isn't open; any other notice
+      // must be raised in a ledger record committed with its cause, and a damaged store is written nothing (P8-L2).
       const damaged = attempt.notices.filter((x) => x.kind === 'book-damaged');
+      const others = attempt.notices.filter((x) => x.kind !== 'book-damaged');
+      if (others.length) problems.push(`${where}: ${others.length} notices besides book-damaged (${others.map((x) => String(x.kind)).join(', ')}), none raised in a durable record, since nothing is written to a damaged store`);
       if (damaged.length !== 1) { problems.push(`${where}: ${damaged.length} book-damaged notices, not one`); continue; }
       const notice = damaged[0]!;
       if (!schemas.validate('urn:atra:zero:crash:notice', notice).valid) problems.push(`${where}: the notice breaks its schema`);

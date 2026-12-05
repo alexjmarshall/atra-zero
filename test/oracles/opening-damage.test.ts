@@ -19,6 +19,7 @@ const ledgerLog = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json
 const verdicts = new Map(ledgerLog.cases.map((c) => [sha(c.commits), c.refused?.commit]));
 
 interface Broken {
+  readonly extraNotice?: boolean;
   readonly writesFirst?: boolean;
   readonly cutsBack?: boolean;
   readonly notifiesOnce?: boolean;
@@ -115,7 +116,9 @@ const reference = (broken: Broken = {}): OpeningUnderTest => (s: StoreHandle) =>
           cause: { report: broken.freshReport ? `${report}-${attempts}` : report },
           failed: broken.names ?? found.failed,
         };
-        return { refused: 'book-damaged', notices: broken.notifiesOnce && attempts > 1 ? [] : [notice] };
+        // Sol's round 1 probe: a schema-valid ordinary notice naming a ledger position that raised none.
+        const invented = { campaign: s.campaign, generation: s.generation, kind: 'copy-failed', cause: { commit: 1, at: 0, n: 0 }, concerns: { entry: 0 } } as Notice;
+        return { refused: 'book-damaged', notices: broken.notifiesOnce && attempts > 1 ? [] : broken.extraNotice ? [notice, invented] : [notice] };
       }
       if (broken.mutatesRead) await s.commit(commits[0]!);
       if (!broken.noOpening && !broken.writesFirst) await s.commit(openingCommit(commits));
@@ -243,6 +246,7 @@ const brokenCopies: readonly [string, Broken, RegExp][] = [
   ['raises a notice in the opening commit', { recordInOpening: true }, /holds 2 records, not the opening record alone/],
   ['opens in a life already used', { oldLife: true }, /is not a new one/],
   ['writes a second commit as it opens', { twoCommits: true }, /made 2 writes/],
+  ['sends an invented ordinary notice beside its damage notice', { extraNotice: true }, /attempt 1: 1 notices besides book-damaged \(copy-failed\)/],
 ];
 
 for (const [what, broken, expected] of brokenCopies) {
