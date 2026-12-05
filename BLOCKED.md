@@ -15,7 +15,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#76](https://github.com/alexjmarshall/atra-zero/issues/76#issuecomment-7447020750), 2026-12-05T22:44:26Z, not yet carried out:
+- Ruling on [#76](https://github.com/alexjmarshall/atra-zero/issues/76#issuecomment-7447020750), 2026-12-05T22:44:26Z, not yet carried out: carrying: claude-a, lease 2026-12-05T23:39Z
   > Ruling: Adopt options 1A and 2A.
   > 
   > A well-formed, admissible acknowledgement naming a notice absent from the current store is refused `notice-unknown`, with admission and refused receipt committed atomically in the ledger alone. Ordinary token, replay and outbox rules apply.
