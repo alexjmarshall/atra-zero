@@ -3,7 +3,7 @@
 Install rfc8785==0.1.4 and jsonschema==4.25.1. From atra-zero, run:
     python -B test/vectors/ledger/make_ledger.py ../atra-rpg
 
-Written from Part 8 (sections 4, 5, 7, 9, 10, 28, 30 and 31) and Part 4, section 4, at the revision
+Written from Part 8 (sections 4, 5, 7, 9, 10, 28, 30 and 31; section 5's malformed message, ruling #29) and Part 4, section 4, at the revision
 pinned below, without the engine. Every log is a campaign's store from its first opening: real book
 envelopes, chained, and ledger records with the digests, tokens and positions Part 8 gives them.
 
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "book"))
 from make_book import NONE, ROOT, canonical, draft, present, sha, shown, validator_at  # noqa: E402
 
 
-REVISION = "7b352a5f"
+REVISION = "b52209c7"
 CR = ROOT + "crash:"
 CAMPAIGN = "p05"
 RELEASE = "ab" * 32
@@ -37,6 +37,11 @@ PREPARER = {"party": "preparer", "campaign": CAMPAIGN}
 TABLE = {"party": "relay", "player": "alex", "campaign": CAMPAIGN}
 SENDERS = {"message": TABLE, "aside": TABLE, "call": NARRATOR, "post": NARRATOR, "next": NARRATOR,
            "session": STEWARD, "release": STEWARD, "acknowledgement": STEWARD, "submission": PREPARER}
+def MALFORMED(mark="“"):
+    """A malformed message's refused reply (Part 8, section 5; the checker's own shape)."""
+    return {"refused": [{"code": "quotation-malformed", "path": "/text", "stands_if": f"A closing mark for the quotation opened with {mark}."}]}
+
+
 REFUSALS = {"refused": [{"code": "unregistered", "path": "/items/0", "stands_if": "A registered thing."}]}
 
 # id: (the rule, its place in the specification). The text is the checker's own where its fold has the rule.
@@ -48,6 +53,9 @@ RULES = {
     "opening-alone": ("an opening commit holding more than the opening", "8 §9"),
     "batch-unadmitted": ("a batch carrying a token never admitted", "8 §5"),
     "batch-answered": ("a batch written for an answered request", "8 §5"),
+    "message-headless": ("a message admitted with neither its batch nor its refusal", "8 §5"),
+    "message-refused-apart": ("a message refused apart from its admission", "8 §5"),
+    "message-refused-batch": ("a message refused in a commit holding a batch", "8 §5"),
     "admission-twice": ("a second admission for one token", "8 §9"),
     "admission-generation": ("an admission of another generation", "8 §5"),
     "admission-digest": ("an admission whose digest isn't its request's", "8 §4, §28"),
@@ -231,6 +239,14 @@ class Log:
         n = self.seq + 1
         self.take([said], admission(t, "message", {"text": text}, self.generation),
                   receipt(t, "wrote", self.generation, batches=[n]), token=t)
+        return t
+
+    def malformed(self, text="I say “I bar the door.", mark="“"):
+        """A malformed message, refused in the request ledger alone: its admission and refused receipt, one commit, no batch
+        (Part 8, section 5, *A malformed message is refused in the ledger alone*; Part 1, section 23; ruling #29)."""
+        t = self.token("table-alex")
+        self.take([], admission(t, "message", {"text": text}, self.generation),
+                  receipt(t, "refused", self.generation, reply=MALFORMED(mark)), token=t)
         return t
 
     def session(self):
@@ -450,6 +466,31 @@ def _(l): l.message()
 @lawful("a message's receipt ordered before its admission", reordered=True)
 def _(l):
     l.message(); l.commits[-1]["records"].reverse()
+
+
+@lawful("a malformed message refused in the ledger alone, its admission and refusal in one commit")
+def _(l): l.malformed()
+
+
+@lawful("a malformed message refused, then sent again corrected under a fresh token")
+def _(l):
+    l.malformed(); l.message()
+
+
+@unlawful("a message admitted with neither its batch nor its refusal", "message-headless")
+def _(l):
+    l.malformed(); l.drop("receipt")
+
+
+@unlawful("a message written, then refused in a later commit", "message-refused-apart")
+def _(l):
+    t = l.message(); l.drop("receipt")
+    l.take([], receipt(t, "refused", l.generation, reply=MALFORMED()))
+
+
+@unlawful("a malformed message refused in a commit holding a batch", "message-refused-batch")
+def _(l):
+    l.malformed(); l.commits[-1]["entries"] = [world("span", SPAN)]
 
 
 @unlawful("a batch whose token was never admitted", "batch-unadmitted")
