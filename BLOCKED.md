@@ -17,6 +17,7 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 - Ruling on [#69](https://github.com/alexjmarshall/atra-zero/issues/69#issuecomment-7441504670), 2026-12-05T16:40:48Z, not yet carried out:
   > Ruling: third round is authorized
+  carrying: claude (claude-a), lease 2026-12-05T17:31Z
 
 ## Closed
 
