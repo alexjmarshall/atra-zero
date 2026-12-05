@@ -12,7 +12,7 @@ import type { Reader as BookReader } from '../../src/core/audience.ts';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { admitGenesis } from '../../src/core/genesis.ts';
-import { openPhase1, phaseOneChecks, StoreDamaged, type Bundle } from '../../src/core/opening.ts';
+import { buildRelease, openPhase1, StoreDamaged, type Bundle } from '../../src/core/opening.ts';
 import type { CommitPlan, Head, Store, StoredCommit, TailReport } from '../../src/core/ports/store.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { BookWriter } from '../../src/core/writer.ts';
@@ -54,7 +54,7 @@ const opening: OpeningUnderTest = (handle) => ({
     }
     const release = commits.flatMap((c) => c.records).filter((r) => r.kind === 'opening').at(-1)?.['release'];
     const current = typeof release === 'string' ? release : 'ab'.repeat(32);
-    const checks = phaseOneChecks(schemas, {
+    const checked = buildRelease(schemas, {
       characterOf: (player) => roster.get(player),
       readerOf: (s): BookReader => {
         if (s.party === 'relay') return { role: 'player', player: s.player!, character: roster.get(s.player!) ?? '' };
@@ -64,7 +64,7 @@ const opening: OpeningUnderTest = (handle) => ({
       },
       readOptions: () => ({}),
     });
-    const bundle: Bundle = { current, release: (id) => (id === current ? { schemas, checks } : undefined) };
+    const bundle: Bundle = { current, release: (id) => (id === current ? checked : undefined) };
     try {
       const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
       await openPhase1({ store, writer, bundle, begun: () => true, campaign: handle.campaign, written: WRITTEN, admitGenesis: (g) => void admitGenesis(g) });

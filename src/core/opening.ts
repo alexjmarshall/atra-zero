@@ -26,18 +26,22 @@
 // begun (section 9's table, phases 2 and 3) is M1.18's: the caller says it through
 // `begun`, so the opening names the release A74 requires.
 import { canReadEntry, extractNarrowings, type BookEntry, type ReadOptions, type Reader as BookReader } from './audience.ts';
-import { ChainReader } from './book.ts';
+import { ChainReader, type ChainReport } from './book.ts';
 import { batchProblems, type CheckProblem } from './checks.ts';
 import type { Json } from './canonical.ts';
 import type { Admission, Opening as OpeningRecord, Receipt, RecordDraft, Sender } from './ledger.ts';
 import { LedgerFold, type Fault, type LedgerState } from './ledger-fold.ts';
-import type { Store, StoredCommit } from './ports/store.ts';
+import type { Store, StoredCommit, StoredEntry } from './ports/store.ts';
 import type { SchemaSet } from './schema.ts';
 import { readJson } from './strict-json.ts';
 import type { BookWriter, Written } from './writer.ts';
 
-/** Which check a store failed (`book-damaged`'s `failed`), as far as this phase checks it. */
-export type OpeningCheck = 'genesis' | 'schema' | 'chain' | 'gap' | 'batch' | 'ledger' | 'receipt';
+/**
+ * Which check a store failed (`book-damaged`'s `failed`), as far as this phase checks it: members of
+ * `crash:notice`'s closed `failed` list only (Part 8, section 9). A receipt naming what its sender may not
+ * read fails the ledger check; the receipt and why stand in the refusal's `at` and message.
+ */
+export type OpeningCheck = 'genesis' | 'schema' | 'chain' | 'gap' | 'batch' | 'ledger';
 
 /** A store refused at opening: nothing was written (R2). The steward is told from outside the store. */
 export class StoreDamaged extends Error {
@@ -74,8 +78,8 @@ export interface StoreReading {
   readonly commits: readonly StoredCommit[];
   /** Every entry of the book, decoded, in order. */
   readonly entries: readonly BookEntry[];
-  /** The ledger's fold: empty while the batches are checked (the book comes first), whole when the receipts are. */
-  readonly fold: LedgerFold;
+  /** The release's ledger fold: empty while the batches are checked (the book comes first), whole when the receipts are. */
+  readonly fold: ReleaseFold;
 }
 
 /** A problem a release's own check found: the entry or token it names, and why. */
@@ -95,10 +99,38 @@ export interface PhaseOneChecks {
   receipts(reading: StoreReading): readonly CheckFinding[];
 }
 
-/** What a release gives for checking a store: its schemas and its checks. */
+/** A release's ledger fold (P8-I5): takes the store's commits in order, faulting what its rules refuse. */
+export interface ReleaseFold {
+  take(commit: StoredCommit): readonly Fault[];
+  readonly state: LedgerState;
+}
+
+/** A release's chain reader: the book's chain, sequence and batch shapes, against the genesis record. */
+export interface ReleaseChain {
+  read(entries: Iterable<StoredEntry>): ChainReport;
+}
+
+/**
+ * What a release gives for checking a store (A74: its code, schemas and data): its schemas, its chain reader,
+ * its ledger fold and its other checks. Step 2 runs every one of them as that release's, never this build's.
+ */
 export interface ReleaseChecks {
   readonly schemas: SchemaSet;
+  /** The release's chain reader over a genesis record. */
+  chain(genesis: string): ReleaseChain;
+  /** A fresh ledger fold of the release. */
+  fold(): ReleaseFold;
   readonly checks: PhaseOneChecks;
+}
+
+/** This build's release: its chain reader, ledger fold and checks over its schemas. */
+export function buildRelease(schemas: SchemaSet, knowledge: BookKnowledge): ReleaseChecks {
+  return {
+    schemas,
+    chain: (genesis) => new ChainReader(genesis, schemas),
+    fold: () => new LedgerFold(schemas),
+    checks: phaseOneChecks(schemas, knowledge),
+  };
 }
 
 export interface Bundle {
@@ -170,9 +202,9 @@ export async function checkStore(store: Store, bundle: Bundle, options: CheckOpt
   const checkedUnder = latest?.release ?? bundle.current;
   const release = bundle.release(checkedUnder);
   if (release === undefined) throw new ReleaseMissing(checkedUnder);
-  const { schemas, checks } = release;
+  const { checks } = release;
 
-  const chain = new ChainReader(genesis, schemas).read(commits.flatMap((c) => c.entries));
+  const chain = release.chain(genesis).read(commits.flatMap((c) => c.entries));
   if (!chain.match) {
     const failed: OpeningCheck = chain.fault === 'gap' ? 'gap' : chain.fault === 'prev' ? 'chain' : chain.fault === 'batch' || chain.fault === 'request' ? 'batch' : 'schema';
     const holder = commits.find((c) => c.entries.some((e) => e.seq >= chain.seq)) ?? commits.at(-1);
@@ -182,7 +214,7 @@ export async function checkStore(store: Store, bundle: Bundle, options: CheckOpt
 
   // The book before the ledger (section 9, step 2): every batch whole by its kind.
   const entries = commits.flatMap((c) => c.entries.map((e) => readJson(e.text) as unknown as BookEntry));
-  const fold = new LedgerFold(schemas);
+  const fold = release.fold();
   const reading: StoreReading = { genesis, commits, entries, fold };
   const batch = checks.batches(reading)[0];
   if (batch !== undefined) throw new StoreDamaged('batch', batch.commit, batch.at, batch.reason);
@@ -194,7 +226,7 @@ export async function checkStore(store: Store, bundle: Bundle, options: CheckOpt
   if (fold.state.commit !== head.commit) throw new StoreDamaged('ledger', fold.state.commit + 1, `commit ${fold.state.commit + 1}`, `the store's head names commit ${head.commit}`);
 
   const receipt = checks.receipts(reading)[0];
-  if (receipt !== undefined) throw new StoreDamaged('receipt', receipt.commit, receipt.at, receipt.reason);
+  if (receipt !== undefined) throw new StoreDamaged('ledger', receipt.commit, receipt.at, receipt.reason);
   return { ...reading, checkedUnder, ...(latest === undefined ? {} : { latest }) };
 }
 
@@ -305,15 +337,18 @@ export function phaseOneChecks(schemas: SchemaSet, knowledge: BookKnowledge): Ph
         // A call and its return are one batch, except `next`, whose accepted head may stand alone as its
         // first stage; a refused head is answered in its own commit, so a lone `next` call whose request is
         // answered in that commit is a torn batch (Part 1, section 3, A9; Part 4, section 4).
+        // Speech may head a call batch (Part 1, sections 3 and 5): the call is the batch's first call, wherever
+        // it stands, and the request the receipt answers is the batch head's.
         const [head] = entries;
-        if (head?.kind === 'call' && !entries.some((e) => e.kind === 'return')) {
+        const call = entries.find((e) => e.kind === 'call');
+        if (head !== undefined && call !== undefined && !entries.some((e) => e.kind === 'return')) {
           const commit = commitOf(first);
           const answered = (reading.commits.find((c) => c.commit === commit)?.records ?? []).some((r) => {
             const record = readJson(r.text) as { readonly kind?: Json; readonly token?: Json };
             return record.kind === 'receipt' && record.token === (head as BookEntry & { request?: string }).request;
           });
-          const staged = (head.payload as { readonly verb?: Json }).verb === 'next' && !answered;
-          if (!staged) found.push({ commit, at: `entry ${first}`, reason: 'a call without its return in its batch' });
+          const staged = (call.payload as { readonly verb?: Json }).verb === 'next' && !answered;
+          if (!staged) found.push({ commit, at: `entry ${call.seq}`, reason: 'a call without its return in its batch' });
         }
       }
       return found;

@@ -9,7 +9,7 @@ import { conformanceSecrets } from '../../src/core/draw.ts';
 import { requestDigest, type RecordDraft, type Run, type Sender } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import {
-  cacheUsable, checkStore, openPhase1, phaseOneChecks, ReleaseMissing, StoreDamaged,
+  buildRelease, cacheUsable, checkStore, openPhase1, ReleaseMissing, StoreDamaged,
   type BookKnowledge, type Bundle, type PhaseOneChecks, type ReleaseChecks,
 } from '../../src/core/opening.ts';
 import type { StoredCommit, TailReport } from '../../src/core/ports/store.ts';
@@ -54,7 +54,7 @@ function knowledge(roster: Record<string, string> = { alex: 'lienhart', bea: 've
     readOptions: () => ({}),
   };
 }
-const real = (k = knowledge()): ReleaseChecks => ({ schemas, checks: phaseOneChecks(schemas, k) });
+const real = (k = knowledge()): ReleaseChecks => buildRelease(schemas, k);
 const bundleOf = (current: string, releases: Record<string, ReleaseChecks>): Bundle => ({ current, release: (id) => releases[id] });
 const both = bundleOf(NEW, { [OLD]: real(), [NEW]: real() });
 
@@ -168,7 +168,7 @@ test('F3: step 2 runs under the latest opening\'s release (its schemas and check
   const { writer } = await open(store, bundleOf(OLD, { [OLD]: real() }));
   await message(writer);
   // Old checks pass; the new release's would refuse. The opening is checked under OLD and names NEW.
-  const mixed = bundleOf(NEW, { [OLD]: real(), [NEW]: { schemas, checks: refuseAll } });
+  const mixed = bundleOf(NEW, { [OLD]: real(), [NEW]: { ...real(), checks: refuseAll } });
   const second = await open(store, mixed);
   strictEqual(second.opened.checked.checkedUnder, OLD);
   strictEqual(second.opened.release, NEW);
@@ -179,15 +179,15 @@ test('F3: step 2 runs under the latest opening\'s release (its schemas and check
   strictEqual(error.failed, 'batch');
   deepStrictEqual(await store.head(), head);
   // NEW's schemas, likewise.
-  const schemaError = await damage(store, bundleOf(NEW, { [NEW]: { schemas: strict, checks: real().checks } }));
+  const schemaError = await damage(store, bundleOf(NEW, { [NEW]: { ...real(), schemas: strict, chain: (g) => buildRelease(strict, knowledge()).chain(g) } }));
   ok(schemaError instanceof StoreDamaged, String(schemaError));
   strictEqual(schemaError.failed, 'schema');
   // A store never opened is checked under the bundle's current release.
   const fresh = new MemoryStore(genesis);
   const w = await BookWriter.open({ store: fresh, schemas, secrets: conformanceSecrets() });
   await message(w);
-  strictEqual((await damage(fresh, bundleOf(NEW, { [OLD]: real(), [NEW]: { schemas, checks: refuseAll } })) as StoreDamaged).failed, 'batch');
-  strictEqual((await checkStore(fresh, bundleOf(OLD, { [OLD]: real(), [NEW]: { schemas, checks: refuseAll } }))).checkedUnder, OLD);
+  strictEqual((await damage(fresh, bundleOf(NEW, { [OLD]: real(), [NEW]: { ...real(), checks: refuseAll } })) as StoreDamaged).failed, 'batch');
+  strictEqual((await checkStore(fresh, bundleOf(OLD, { [OLD]: real(), [NEW]: { ...real(), checks: refuseAll } }))).checkedUnder, OLD);
 });
 
 test('F4: a batch the writer\'s checks refuse, though chain-valid, is book-damaged (batch) before any write; its lawful counterpart opens', async () => {
@@ -204,7 +204,7 @@ test('F4: a batch the writer\'s checks refuse, though chain-valid, is book-damag
   strictEqual((await open(store)).opened.life, 2);
 });
 
-test('F4: a receipt naming an entry its sender may not read is book-damaged (receipt) before any write; its lawful counterpart opens', async () => {
+test('F4, r1-F1: a receipt naming an entry its sender may not read is book-damaged (ledger, a lawful notice category) before any write; its lawful counterpart opens', async () => {
   const store = new MemoryStore(genesis);
   const { writer } = await open(store);
   const request = { text: 'I look up.' };
@@ -220,7 +220,8 @@ test('F4: a receipt naming an entry its sender may not read is book-damaged (rec
   const bea = real(knowledge(undefined, { role: 'player', player: 'bea', character: 'veit' }));
   const error = await open(store, bundleOf(NEW, { [NEW]: bea })).then(() => undefined, (e: unknown) => e);
   ok(error instanceof StoreDamaged, String(error));
-  strictEqual(error.failed, 'receipt');
+  strictEqual(error.failed, 'ledger');
+  strictEqual(error.at, `receipt ${TOKEN}`);
   deepStrictEqual(await store.head(), head);
   strictEqual((await open(store)).opened.life, 2);
 });
@@ -265,4 +266,88 @@ test('a cache stands only if its generation, last entry and release all match', 
   strictEqual(cacheUsable({ ...now, generation: 1 }, now), false);
   strictEqual(cacheUsable({ ...now, seq: 39 }, now), false);
   strictEqual(cacheUsable({ ...now, release: OLD }, now), false);
+});
+
+test('r1-F1: the refusal of a receipt its sender may not read gives a crash:notice its schema admits', async () => {
+  const store = new MemoryStore(genesis);
+  const { writer } = await open(store);
+  const request = { text: 'I look up.' };
+  await writer.write({
+    entries: [said], request: TOKEN, written: WRITTEN,
+    records: [
+      { kind: 'admission', token: TOKEN, sender: alex, generation: 1, operation: 'message', digest: requestDigest('message', request), request },
+      { kind: 'receipt', token: TOKEN, generation: 1, as_of: 1, answer: 'wrote', batches: [1] },
+    ],
+  });
+  const head = await store.head();
+  const bea = real(knowledge(undefined, { role: 'player', player: 'bea', character: 'veit' }));
+  const error = await open(store, bundleOf(NEW, { [NEW]: bea })).then(() => undefined, (e: unknown) => e);
+  ok(error instanceof StoreDamaged, String(error));
+  const notice = { campaign: 'p05', generation: 1, kind: 'book-damaged', cause: { report: `p05-log-1@${error.commit}` }, failed: error.failed };
+  strictEqual(schemas.validate('urn:atra:zero:crash:notice', notice).valid, true);
+  strictEqual(schemas.validate('urn:atra:zero:crash:notice', { ...notice, failed: 'receipt' }).valid, false);
+  deepStrictEqual(await store.head(), head);
+});
+
+test('r1-F3: step 2 runs the latest opening\'s own chain reader and ledger fold, not this build\'s, under the same schemas', async () => {
+  const refusingFold = (): ReleaseChecks => ({
+    ...real(),
+    fold: () => {
+      const inner = new LedgerFold(schemas);
+      return { take: (c) => (c.commit >= 2 ? [{ rule: 'old-rule' as never, what: `commit ${c.commit}` }] : inner.take(c)), get state() { return inner.state; } };
+    },
+  });
+  const refusingChain = (): ReleaseChecks => ({ ...real(), chain: () => ({ read: () => ({ match: false, seq: 1, fault: 'prev' }) }) });
+  const store = new MemoryStore(genesis);
+  const { writer } = await open(store, bundleOf(OLD, { [OLD]: real() }));
+  await message(writer);
+  const head = await store.head();
+  // OLD's fold refuses what NEW's admits: the latest opening names OLD, so OLD's fold judges, and nothing is written.
+  const error = await damage(store, bundleOf(NEW, { [OLD]: refusingFold(), [NEW]: real() }));
+  ok(error instanceof StoreDamaged, String(error));
+  strictEqual(error.failed, 'ledger');
+  deepStrictEqual(await store.head(), head);
+  // OLD's chain reader likewise.
+  const chainError = await damage(store, bundleOf(NEW, { [OLD]: refusingChain(), [NEW]: real() }));
+  ok(chainError instanceof StoreDamaged, String(chainError));
+  strictEqual(chainError.failed, 'chain');
+  // NEW's refusing fold and chain reader are not run while OLD is the latest opening's: it opens under NEW.
+  const opened = (await open(store, bundleOf(NEW, { [OLD]: real(), [NEW]: { ...refusingFold(), chain: refusingChain().chain } }))).opened;
+  strictEqual(opened.checked.checkedUnder, OLD);
+  strictEqual(opened.release, NEW);
+});
+
+test('r1-F2: a speech-headed call batch missing its return is book-damaged (batch), writing nothing; whole, it opens', async () => {
+  const store = new MemoryStore(genesis);
+  const { writer } = await open(store);
+  await message(writer);
+  const token = 'narr-request-000001';
+  const request = { company: [{ name: 'Lienhart' }], to: { place: 'the shop' }, unentered: 'none' };
+  const narrator: Sender = { party: 'narrator', campaign: 'p05' };
+  const first = writer.head.chain.seq + 1;
+  await writer.write({
+    entries: [
+      { kind: 'speech', writer: 'engine', class: 'patent', audience: { present: [{ who: 'lienhart' }] }, fiction: { day: '1495-09-16', minute: 601 }, payload: { said: 1, span: 1, speaker: 'lienhart', text: 'I look up from the press.' } },
+      { kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, key: ['z1', 'next', 0], payload: { verb: 'next', fields: request } },
+      { kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { verb: 'next', part: 'refused', fields: {}, refused: { why: 'finding-waiting', stands_if: 'Ask again; the finding comes first.' } } },
+    ] as EntryDraft[],
+    request: token, written: WRITTEN,
+    records: [
+      { kind: 'admission', token, sender: narrator, generation: 1, operation: 'next', digest: requestDigest('next', request), request },
+      { kind: 'receipt', token, generation: 1, as_of: first + 2, answer: 'wrote', batches: [first] },
+    ] as RecordDraft[],
+  });
+  const head = await store.head();
+  // The store presents its last commit torn after the call: chain-valid, the batch headed by speech.
+  const torn = new Altered(store, (c) => (c.commit === head.commit ? { ...c, entries: c.entries.slice(0, 2) } : c));
+  torn.headOverride = { commit: head.commit, seq: head.seq - 1 };
+  const error = await damage(torn);
+  ok(error instanceof StoreDamaged, String(error));
+  strictEqual(error.failed, 'batch');
+  strictEqual(error.at, `entry ${first + 1}`);
+  const writer2 = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  await rejects(openPhase1({ store: torn, writer: writer2, bundle: both, begun: () => false, campaign: 'p05', written: WRITTEN }), StoreDamaged);
+  deepStrictEqual(await store.head(), head);
+  // Whole, the same store opens.
+  strictEqual((await open(store)).opened.life, 2);
 });
