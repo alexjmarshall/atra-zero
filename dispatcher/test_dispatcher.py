@@ -683,6 +683,33 @@ class CheckpointClaims(Base):
         self.assertEqual(d.task_authors(cfg, task, "m1-book"), {"gemini", "claude-b"})
 
 
+    def test_malformed_recovery_provenance_prevents_reviewer_wakes(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.1", "build", prefer="gemini"))
+        for bad in (" Recovered-From-Runner: claude-b", "Recovered-From-Runners: claude-b",
+                    "Recovered_From_Runner: claude-b", "Recovered From Runner: claude-b",
+                    "Recovered-From-Runner: bogus", "Recovered-From-Runner: sol extra",
+                    "Recovered-From-Runner:", "Recovered-From-Runner: ſol"):
+            with self.subTest(bad=bad):
+                self.w.task_branch("M1.1", "Agent: gemini\nRunner: gemini\n" + bad)
+                snap = self.w.snap(cfg)
+                task = next(t for t in d.parse_queue(snap.queue) if t.id == "M1.1")
+                ids = d.task_authors(cfg, task, "m1-book")
+                self.assertTrue(set(d.MODELS).issubset(ids), ids)
+                self.assertTrue(all(d.wrote(ids, runner) for runner in d.runners(cfg)))
+
+    def test_checkpoint_claim_read_obeys_pass_deadline(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"))
+        snap = self.w.snap(cfg)
+        job = {"runner": "sol", "task": "M1.1", "ops": snap.sha, "token": "abcdef012345"}
+        deadline = time.monotonic() - 1
+        with patch.object(d, "git", side_effect=AssertionError("unbounded git must not run")):
+            with self.assertRaisesRegex(d.recovery.RecoveryError, "budget expired"):
+                d.checkpoint_claims(job, snap, NOW, deadline=deadline)
+
+
 class UsageRecovery(Base):
     def test_structured_limits_and_reset_times(self):
         stamp = int((NOW + dt.timedelta(hours=3)).timestamp())

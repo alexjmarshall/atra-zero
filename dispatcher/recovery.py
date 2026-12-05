@@ -11,11 +11,14 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import tempfile
 import time
 from pathlib import Path, PurePosixPath
+
+from process_job import IS_WINDOWS, Job
 
 TARGET = "https://github.com/alexjmarshall/atra-rpg.git"
 TASK = re.compile(r"M\d+\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*\Z")
@@ -50,21 +53,53 @@ def git_env(extra=None):
 
 
 def command(args, deadline, *, data=None, extra=None, optional=False):
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
+    limit = min(deadline, time.monotonic() + 15)
+    if limit <= time.monotonic():
         raise RecoveryError("checkpoint budget expired")
     try:
-        result = subprocess.run(args, input=data, stdin=subprocess.DEVNULL if data is None else None,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=git_env(extra),
-                                timeout=min(15, remaining))
+        # Regular files avoid Windows' unbounded post-timeout pipe drain and
+        # also avoid blocking on large stdin. No raw stderr is retained.
+        with tempfile.TemporaryFile() as input_file, tempfile.TemporaryFile() as output_file:
+            if data is not None:
+                input_file.write(data)
+                input_file.seek(0)
+            job = Job()
+            proc = None
+            try:
+                remaining = limit - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(args, 0)
+                proc = subprocess.Popen(args, stdin=input_file if data is not None else subprocess.DEVNULL,
+                                        stdout=output_file, stderr=subprocess.DEVNULL, env=git_env(extra),
+                                        start_new_session=not IS_WINDOWS, creationflags=0x4 if IS_WINDOWS else 0)
+                if IS_WINDOWS:
+                    job.adopt_and_resume(proc)  # suspended until contained
+                proc.wait(timeout=max(0, limit - time.monotonic()))
+            finally:
+                # Close the Windows job (kill-on-close) or kill our POSIX group,
+                # including helpers that outlive a successfully exited parent.
+                try:
+                    if proc is not None:
+                        if IS_WINDOWS:
+                            if not job.assigned and proc.poll() is None:
+                                proc.kill()  # still suspended: no descendants
+                        else:
+                            try:
+                                os.killpg(proc.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                finally:
+                    job.close()
+                    if proc is not None:
+                        proc.wait(timeout=1)  # bounded cleanup, no communicate()
+            if proc.returncode:
+                if optional:
+                    return None
+                raise RecoveryError("checkpoint command failed (exit %s)" % proc.returncode)
+            output_file.seek(0)
+            return output_file.read()
     except (OSError, subprocess.TimeoutExpired):
         raise RecoveryError("checkpoint command unavailable or timed out") from None
-    if result.returncode:
-        if optional:
-            return None
-        # Git errors may contain secrets; do not log raw output or URLs.
-        raise RecoveryError("checkpoint command failed (exit %s)" % result.returncode)
-    return result.stdout
 
 
 def git(path, deadline, *args, **kwargs):

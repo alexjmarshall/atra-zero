@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -11,6 +12,36 @@ from pathlib import Path
 from unittest.mock import patch
 
 import recovery as r
+
+
+class RecoveryCommands(unittest.TestCase):
+    def test_command_bytes_and_exit_semantics(self):
+        cmd = [sys.executable, "-c", "import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"]
+        data = b"\x00abc\xff" * 20000
+        self.assertEqual(r.command(cmd, time.monotonic() + 10, data=data), data)
+        fail = [sys.executable, "-c", "raise SystemExit(7)"]
+        self.assertIsNone(r.command(fail, time.monotonic() + 10, optional=True))
+        with self.assertRaisesRegex(r.RecoveryError, "exit 7"):
+            r.command(fail, time.monotonic() + 10)
+        with self.assertRaisesRegex(r.RecoveryError, "budget expired"):
+            r.command(cmd, time.monotonic() - 1)
+
+    def test_command_timeout_kills_stdio_inheriting_grandchild(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "heartbeat"
+            grandchild = ("import pathlib,sys,time\np=pathlib.Path(sys.argv[1])\n"
+                          "while True:\n with p.open('ab') as f: f.write(b'x')\n time.sleep(0.1)")
+            parent = ("import subprocess,sys,time; "
+                      "subprocess.Popen([sys.executable,'-c',sys.argv[1],sys.argv[2]]); time.sleep(60)")
+            start = time.monotonic()
+            with self.assertRaisesRegex(r.RecoveryError, "timed out"):
+                r.command([sys.executable, "-c", parent, grandchild, str(marker)], start + 5)
+            self.assertLess(time.monotonic() - start, 8)
+            self.assertTrue(marker.exists(), "grandchild must actually have started")
+            time.sleep(0.3)  # permit asynchronous OS teardown
+            size = marker.stat().st_size
+            time.sleep(0.5)
+            self.assertEqual(marker.stat().st_size, size, "grandchild survived timeout")
 
 
 class RecoveryStorage(unittest.TestCase):

@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import recovery
+from process_job import Job, Unknown
 
 HERE = Path(__file__).resolve().parent
 MODELS = ("claude", "sol", "gemini")
@@ -307,11 +308,13 @@ def task_authors(cfg: dict, task: Task, base_branch: str | None) -> set | None:
         if "\x1f" not in commit:
             continue
         name, body = commit.split("\x1f", 1)
-        recovered = re.findall(r"(?im)^Recovered-From-Runner:[ \t]*([^\r\n]*)", body)
-        for value in recovered:
-            value = value.strip().lower()
-            if recovery.RUNNER.fullmatch(value):
-                ids.add(value)
+        for line in body.splitlines():
+            # Match main's gate: a near-miss key is malformed, not absent.
+            if not re.match(r"^\s*recovered[\s_-]*from", line, re.I):
+                continue
+            recovered = re.fullmatch(r"Recovered-From-Runner:[ \t]*(claude-a|claude-b|sol|gemini)[ \t]*", line, re.I | re.ASCII)
+            if recovered:
+                ids.add(recovered.group(1).lower())
             else:
                 ids.update(MODELS)  # malformed provenance must not create a false independent reviewer
         runner = [r.lower() for r in TRAILER_RUNNER.findall(body)]
@@ -581,10 +584,6 @@ def note_wake(cfg: dict, name: str, c: Candidate, now: dt.datetime, launched: bo
 OS_COMMAND_TIMEOUT = 20
 
 
-class Unknown(Exception):
-    """An operating-system inspection failed or hung: the answer is unknown, so nothing is confirmed."""
-
-
 def pid_alive(pid: int) -> bool:
     """Conservative: if Windows can't say, the process counts as alive."""
     if not pid:
@@ -629,100 +628,6 @@ def group_alive(pgid: int) -> bool:
         return True
     states = out.split()
     return any(not s.startswith("Z") for s in states) if states else True
-
-
-# ---------------------------------------------------------------- Windows Job Objects
-# A run's model process is started suspended, placed in a job that kills every member when its last
-# handle closes, then resumed. Everything it starts joins the job, however briefly an intermediate
-# lives. If the wrapper dies, Windows closes its handle and the whole job dies with it.
-
-if IS_WINDOWS:
-    import ctypes
-    from ctypes import wintypes
-
-    class _BasicLimit(ctypes.Structure):
-        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
-                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
-                    ("SchedulingClass", wintypes.DWORD)]
-
-    class _IoCounters(ctypes.Structure):
-        _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOps", "WriteOps", "OtherOps", "ReadBytes", "WriteBytes",
-                                                    "OtherBytes")]
-
-    class _ExtendedLimit(ctypes.Structure):
-        _fields_ = [("Basic", _BasicLimit), ("Io", _IoCounters), ("ProcessMemoryLimit", ctypes.c_size_t),
-                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
-                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
-
-    class _Accounting(ctypes.Structure):
-        _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
-                    ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
-                    ("TotalPageFaultCount", wintypes.DWORD), ("TotalProcesses", wintypes.DWORD),
-                    ("ActiveProcesses", wintypes.DWORD), ("TotalTerminatedProcesses", wintypes.DWORD)]
-
-    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _ntdll = ctypes.WinDLL("ntdll")
-    _k32.CreateJobObjectW.restype = wintypes.HANDLE
-    _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    _k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-    _k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    _k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
-    _k32.CloseHandle.restype = wintypes.BOOL
-    _k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-                                               ctypes.c_void_p]
-    _ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
-
-
-class Job:
-    """A kill-on-close Windows job for one run; a no-op elsewhere (POSIX uses the process group)."""
-
-    def __init__(self):
-        self.handle = None
-        self.assigned = False
-        if not IS_WINDOWS:
-            return
-        h = _k32.CreateJobObjectW(None, None)
-        if not h:
-            raise OSError(ctypes.get_last_error(), "CreateJobObject failed")
-        info = _ExtendedLimit()
-        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not _k32.SetInformationJobObject(h, 9, ctypes.byref(info), ctypes.sizeof(info)):
-            err = ctypes.get_last_error()
-            _k32.CloseHandle(h)
-            raise OSError(err, "SetInformationJobObject failed")
-        self.handle = h
-
-    def adopt_and_resume(self, proc: subprocess.Popen) -> None:
-        if not IS_WINDOWS:
-            return
-        if not _k32.AssignProcessToJobObject(self.handle, int(proc._handle)):
-            raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject failed")
-        self.assigned = True
-        if _ntdll.NtResumeProcess(int(proc._handle)) != 0:
-            raise OSError(0, "NtResumeProcess failed")
-
-    def close(self) -> None:
-        """Close our non-inheritable handle even if the terminal tab stays open."""
-        if IS_WINDOWS and self.handle:
-            if not _k32.CloseHandle(self.handle):
-                raise OSError(ctypes.get_last_error(), "CloseHandle failed")
-            self.handle = None
-
-    def terminate(self) -> None:
-        if IS_WINDOWS and self.handle:
-            _k32.TerminateJobObject(self.handle, 1)
-
-    def active(self) -> int:
-        """Live processes in the job; raises Unknown if Windows can't say."""
-        if not IS_WINDOWS:
-            return 0
-        acc = _Accounting()
-        if not _k32.QueryInformationJobObject(self.handle, 1, ctypes.byref(acc), ctypes.sizeof(acc), None):
-            raise Unknown("QueryInformationJobObject failed")
-        return int(acc.ActiveProcesses)
 
 
 def kill_tree(pid: int, known: set = frozenset()) -> None:
@@ -1873,8 +1778,11 @@ def recovery_snapshot(cfg: dict, deadline: float) -> Snapshot:
     return Snapshot(sha, root, queue, "", [], repo)
 
 
-def checkpoint_claims(job: dict, snap: Snapshot, started: dt.datetime, *, final=False) -> list[Task]:
-    old = {t.id: t for t in parse_queue(git(snap.repo, "show", f"{job['ops']}:QUEUE.md"))}
+def checkpoint_claims(job: dict, snap: Snapshot, started: dt.datetime, *, final=False, deadline=None) -> list[Task]:
+    if deadline is None:
+        deadline = time.monotonic() + 8
+    previous = recovery.git(snap.repo, deadline, "show", f"{job['ops']}:QUEUE.md").decode("utf-8")
+    old = {t.id: t for t in parse_queue(previous)}
     return [t for t in parse_queue(snap.queue)
             if recovery.TASK.fullmatch(t.id) and t.by == job["runner"]
             and t.state in (" ", "~", "f", "r") and t.lease is not None and t.lease > started
@@ -1922,7 +1830,7 @@ def register_checkpoint(cfg: dict, args: list) -> int:
         if snap.has("STOP") or snap.has("HOLD") or snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
             raise recovery.RecoveryError("run stopped")
         started = dt.datetime.fromisoformat(execution["started"])
-        claims = checkpoint_claims(job, snap, started)
+        claims = checkpoint_claims(job, snap, started, deadline=deadline)
         t = next((t for t in claims if t.id == tid), None)
         if claims:
             cache_checkpoint_claims(cfg, job, snap, claims)
@@ -1952,7 +1860,7 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
         try:
             # Reserve time for local copying even if the network is unavailable.
             snap = recovery_snapshot(cfg, min(deadline, time.monotonic() + 8))
-            claims = checkpoint_claims(job, snap, started, final=final)
+            claims = checkpoint_claims(job, snap, started, final=final, deadline=deadline)
             if final:
                 # Preserve stopped work on a previous claim if another runner
                 # has taken the same unfinished revision. Archival only.

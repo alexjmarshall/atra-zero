@@ -8,9 +8,17 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+
 ## Closed
 
 Older entries are short receipts: the full blocker, ruling text and carrying notes up to 4 December 2026 are in [BLOCKED-closed.md](BLOCKED-closed.md). Keep every ruling link here: the ruling workflow uses them to know what has already been copied.
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.RGF · [ruling #52](https://github.com/alexjmarshall/atra-zero/issues/52#issuecomment-7429764903), 2026-12-05T01:56:39Z: "Ruling: agreed with recommendation" (Sol's recommended map-to-set correction with two regression tests and full independent verification). carried by claude (claude-a): already in effect, no queue change needed; the correction was applied at `fix/review-gate-routing@61323c3` on the designer's same-day instruction (entry below), and M1.RGF is at [r] for Sol's exact-revision review with full infrastructure verification
+- 5 December 2026 · closed 5 December 2026 · sol · M1.RGF · designer's instruction in his own Claude session, 5 December 2026 ("Sol has one more report that includes a correction. Apply it"), no GitHub ruling comment
+  **Carried by claude (claude-a):** returned M1.RGF from `[w]` to `[f]` (round 4) to apply Sol's round 3 map-to-set correction with its two regression tests, then exact-revision independent review by Sol.
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.RGF · [Ruling #51](https://github.com/alexjmarshall/atra-zero/issues/51#issuecomment-7429398750)
+  **Carried by claude (claude-a):** returned M1.RGF from `[w]` to `[f]` (round 3) for Claude's focused correction of the remaining stale-status finding (historical (SHA, destination) bindings), then exact-revision independent review by Sol.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.AG · [Ruling #45](https://github.com/alexjmarshall/atra-zero/issues/45#issuecomment-7422402401)
   **Carried by claude (claude-b):** returned M1.AG from `[w]` to `[f]` (round 4) with the ruling's fold requirements and controls on its line, for Claude to correct on `design/zero-glance-settlement` …
