@@ -141,3 +141,25 @@ M1.RS is a process task under direct designer instruction. Independently review 
 The original size table and mapping above describe the round 0 candidate, `02ea8e8acbfc967efc9e1f4f766a9903c28f52ce`. [Claude's round 0 review](../M1.RS-r0-claude-a.md) found one blocking ambiguity in the step-2 route for task-work.md. The corrected [PR #64 head](https://github.com/alexjmarshall/atra-zero/commit/9555cb7a74ab77cfea61838a6b6f5f1ea4af5e71) changes only that bullet: all task-level build, oracle, review and findings work includes amendment and gated-PR tasks, with their specialised procedures also applying. This explicitly preserves the common findings and escalation requirements. Old line 25's mapping now points to this inclusive route. The core is 19,630 UTF-8 bytes (12 bytes more than round 0; 13,525 bytes/40.8% below the 33,155-byte baseline; 370 bytes below the 20,000-byte cap). Other file sizes are unchanged; core plus four new procedure files is 33,195 bytes. The original mapping, baseline and static verification remain applicable apart from this one documented route refinement. Exact Git tree size and one-file/one-line diff were checked; no runtime suite claimed.
 
 The three non-blocking notes are recorded for separate designer consideration, not adopted here: moving local-dispatch registration/notes out of the recovery procedure to reduce routine reading; whether to impose procedure-file size limits; and repairing pre-existing citations to *The review cycle* (including dispatcher wake text, which is outside this PR's authority). The existing PR #49 transition text remains unchanged pending designer direction. No self-approval or merge. The revised candidate requires fresh independent review and the ops gate.
+
+## Designer-authorised refinements — 5 December 2026
+
+The designer accepted the three non-blocking recommendations in the preceding update. Current process candidate: [`d9368d2c6fc028090fe83902d7027f5786fdd9b3`](https://github.com/alexjmarshall/atra-zero/commit/d9368d2c6fc028090fe83902d7027f5786fdd9b3) on PR #64. This supersedes the round 1 candidate size/pin above; the mandatory common task-work route remains intact.
+
+| File | Original baseline bytes | Revised candidate bytes |
+|---|---:|---:|
+| RUN.md | 33,155 | 19,896 |
+| procedures/task-work.md | absent | 2,229 |
+| procedures/merging.md | absent | 2,562 |
+| procedures/chat-review.md | absent | 5,087 |
+| procedures/recovery.md | absent | 2,925 |
+| procedures/local-dispatch.md | absent | 1,030 |
+| procedures/rulings.md | 8,547 | 8,547 |
+| procedures/milestones.md | 7,948 | 7,948 |
+| QUEUE.md (pinned candidate base, header citation only) | 62,080 | 62,126 |
+
+Core reduction: 13,259 bytes (40.0%); 104 bytes below the decimal cap. For a fresh ordinary dispatched build the core plus task-work and local-dispatch files total 23,155 bytes, down from 25,546 bytes at the preceding candidate (2,391 bytes less). Other mandatory readings still apply as applicable; these are byte totals, not measured tokens.
+
+Change-table amendments: old line 66 now lives verbatim in procedures/local-dispatch.md, with explicit routing in steps 2 and 4; recovery.md is required only for interrupted work or snapshot inspection. The header adds the authorised editorial discipline for procedure files (state each rule once, replace or shorten existing text where possible, keep only relevant work); no arbitrary per-file cap. The existing QUEUE.md citation now names and links procedures/milestones.md, *The review cycle*. The dispatcher citation is corrected in separately gated companion [PR #65](https://github.com/alexjmarshall/atra-zero/pull/65), exact `062a87bace71e8165cb5db3ff127ebff16428095`, task M1.RSC: the reassignment wake message explicitly directs the runner from RUN.md step 0 to procedures/milestones.md in full, applying the existing rule or adding its blocker. Separate PR avoids expanding #64's process-only diff. It changes only the prompt string; no scheduling semantics. The PR #49 transitional wording and other reconsiderations remain untouched.
+
+Author checks: exact tree sizes, unchanged never-bend block, verbatim relocated local-dispatch paragraph, candidate diff scope (RUN.md, QUEUE.md header and five new procedures), correct dispatcher citation and GitHub-reported mergeability. Dispatcher CI was in progress at publication; no local runtime tests or self-approval. Both candidates need independent non-Sol review and their own ops gate before designer adoption. Concurrent queue entries are not changed by the header-only candidate diff.
