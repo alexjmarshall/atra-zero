@@ -1,0 +1,200 @@
+// M1.10: requests, admissions and receipts (Part 8, section 5). Each commit the desk
+// writes is also run through the ledger fold, so the tests check it against P8-I5 too.
+import { deepStrictEqual, rejects, strictEqual } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { EntryDraft } from '../../src/core/book.ts';
+import { canonicalJson } from '../../src/core/canonical.ts';
+import { conformanceSecrets } from '../../src/core/draw.ts';
+import type { Receipt } from '../../src/core/ledger.ts';
+import { LedgerFold } from '../../src/core/ledger-fold.ts';
+import type { Sender } from '../../src/core/ports/transport.ts';
+import { heldReply, RequestDesk, RequestUnserved, type OperationHandler } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { WriteFailed } from '../../src/core/ports/store.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const genesis = canonicalJson({ campaign: 'a test of requests' });
+const WRITTEN = '2026-12-05T09:00:00Z';
+const alex: Sender = { party: 'relay', campaign: 'p05', player: 'alex' };
+const bea: Sender = { party: 'relay', campaign: 'p05', player: 'bea' };
+const said = (text: string): EntryDraft => ({
+  kind: 'said', writer: 'relay', class: { close: 'alex' }, audience: { present: [{ who: 'lienhart' }] },
+  fiction: { day: '1495-09-16', minute: 600 }, payload: { player: 'alex', character: 'lienhart', text },
+});
+const render = (r: Receipt): string => canonicalJson({ answer: r.answer, batches: r.batches ?? [] });
+
+/** A message that writes its said entry and is answered by its own receipt (B1). */
+function messages(calls: string[] = [], hold?: Promise<void>): OperationHandler {
+  return {
+    async serve(ctx) {
+      calls.push(ctx.request.token);
+      if (hold !== undefined) await hold;
+      await ctx.write({ entries: [said(String(ctx.request.payload.text))], settle: { answer: 'wrote' }, written: WRITTEN });
+    },
+    render,
+  };
+}
+
+async function setup(handler: OperationHandler, store = new MemoryStore(genesis)) {
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const fold = new LedgerFold(schemas);
+  const watched = { write: async (order: WriteOrder) => {
+    const w = await writer.write(order);
+    const [stored] = await store.commits(w.commit, w.commit);
+    deepStrictEqual(fold.take(stored!), [], `commit ${w.commit} is lawful`);
+    return w;
+  } };
+  const desk = new RequestDesk({ writer: watched, generation: () => 1, operations: new Map([['message', handler]]) });
+  return { store, writer, fold, desk };
+}
+const msg = (token: string, text = 'I look up.', sender = alex, generation = 1) =>
+  ({ sender, generation, token, operation: 'message', payload: canonicalJson({ text }) });
+
+test('a fresh request is admitted with its first commit and answered by its receipt, naming its batch', async () => {
+  const { store, fold, desk } = await setup(messages());
+  const answer = await desk.request(msg('aaaaaaaaaaaaaaaa'));
+  deepStrictEqual(answer, { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1] }) });
+  const [c] = await store.commits(1, 1);
+  strictEqual(c!.records.length, 2);
+  const r = fold.state.requests.get('aaaaaaaaaaaaaaaa')!;
+  strictEqual(r.admission.sender.player, 'alex');
+  strictEqual(r.receipt?.as_of, 1);
+  strictEqual(JSON.parse(c!.entries[0]!.text).request, 'aaaaaaaaaaaaaaaa');
+});
+
+test('an exact resend gets the same reply and writes nothing; one worker serves one claim', async () => {
+  const calls: string[] = [];
+  let release!: () => void;
+  const { store, desk } = await setup(messages(calls, new Promise((r) => (release = r))));
+  const first = desk.request(msg('bbbbbbbbbbbbbbbb'));
+  const again = desk.request(msg('bbbbbbbbbbbbbbbb'));
+  release();
+  deepStrictEqual(await again, await first);
+  deepStrictEqual(await desk.request(msg('bbbbbbbbbbbbbbbb')), await first);
+  deepStrictEqual(calls, ['bbbbbbbbbbbbbbbb']);
+  strictEqual((await store.head()).commit, 1);
+});
+
+test('a claimed token from another sender is token-foreign; with another digest, token-mismatch; neither writes', async () => {
+  const { store, desk } = await setup(messages());
+  await desk.request(msg('cccccccccccccccc'));
+  deepStrictEqual(await desk.request(msg('cccccccccccccccc', 'I look up.', bea)), { kind: 'status', status: 'token-foreign' });
+  deepStrictEqual(await desk.request(msg('cccccccccccccccc', 'I look down.')), { kind: 'status', status: 'token-mismatch' });
+  strictEqual((await store.head()).commit, 1);
+});
+
+test('a request of another generation is generation-changed, before its token is looked at', async () => {
+  const { store, desk } = await setup(messages());
+  deepStrictEqual(await desk.request(msg('dddddddddddddddd', 'x', alex, 2)), { kind: 'status', status: 'generation-changed' });
+  strictEqual((await store.head()).commit, 0);
+});
+
+test('status questions: answered with the reply, open waits, unknown for no admission or another sender', async () => {
+  let release!: () => void;
+  const { desk } = await setup(messages([], new Promise((r) => (release = r))));
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token: 'eeeeeeeeeeeeeeee' }), { kind: 'token', state: 'unknown' });
+  const req = desk.request(msg('eeeeeeeeeeeeeeee'));
+  const asked = desk.status({ sender: alex, generation: 1, token: 'eeeeeeeeeeeeeeee' });
+  deepStrictEqual(await desk.status({ sender: bea, generation: 1, token: 'eeeeeeeeeeeeeeee' }), { kind: 'token', state: 'unknown' });
+  release();
+  deepStrictEqual(await asked, await req);
+});
+
+test('a write that fails before admission leaves nothing: engine-fault, then unknown, and a resend is served afresh', async () => {
+  class Failing extends MemoryStore {
+    fail = true;
+    override async commit(plan: Parameters<MemoryStore['commit']>[0]) {
+      if (this.fail) { this.fail = false; throw new WriteFailed('disk full'); }
+      return super.commit(plan);
+    }
+  }
+  const store = new Failing(genesis);
+  const { writer, desk } = await setup(messages(), store);
+  deepStrictEqual(await desk.request(msg('ffffffffffffffff')), { kind: 'status', status: 'engine-fault' });
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token: 'ffffffffffffffff' }), { kind: 'token', state: 'unknown' });
+  await writer.reopen();
+  deepStrictEqual(await desk.request(msg('ffffffffffffffff')), { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1] }) });
+});
+
+test('a request of several commits: admission on the first, the token on every batch, one receipt naming all', async () => {
+  const stepper: OperationHandler = {
+    async serve(ctx) {
+      await ctx.write({ entries: [said('one')], written: WRITTEN });
+      await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
+    },
+    render,
+  };
+  const { store, fold, desk } = await setup(stepper);
+  deepStrictEqual(await desk.request(msg('gggggggggggggggg')), { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) });
+  const commits = await store.commits(1, 2);
+  deepStrictEqual(commits.map((c) => c.records.map((r) => JSON.parse(r.text).kind)), [['admission'], ['receipt']]);
+  deepStrictEqual(fold.state.requests.get('gggggggggggggggg')!.receipt?.batches, [1, 2]);
+});
+
+test('a refusal in the ledger alone: admission and refused receipt in one commit, no batch, reply held whole', async () => {
+  const refusing: OperationHandler = {
+    async serve(ctx) {
+      await ctx.write({ settle: { answer: 'refused', reply: { refused: [{ code: 'quotation-malformed', path: '/text', stands_if: 'A closing mark for the quotation opened with “.' }] } }, written: WRITTEN });
+    },
+    render: heldReply,
+  };
+  const { store, desk } = await setup(refusing);
+  const answer = await desk.request(msg('hhhhhhhhhhhhhhhh', 'I say "hello.'));
+  deepStrictEqual(desk.failures, []);
+  deepStrictEqual(answer, { kind: 'reply', body: canonicalJson({ refused: [{ code: 'quotation-malformed', path: '/text', stands_if: 'A closing mark for the quotation opened with “.' }] }) });
+  const [c] = await store.commits(1, 1);
+  strictEqual(c!.entries.length, 0);
+  deepStrictEqual(await desk.request(msg('hhhhhhhhhhhhhhhh', 'I say "hello.')), answer);
+});
+
+test('a gate refuses a fresh request with a status, claiming and writing nothing', async () => {
+  const gated: OperationHandler = { ...messages(), gate: () => 'attempt-closed' };
+  const { store, desk } = await setup(gated);
+  deepStrictEqual(await desk.request(msg('iiiiiiiiiiiiiiii')), { kind: 'status', status: 'attempt-closed' });
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token: 'iiiiiiiiiiiiiiii' }), { kind: 'token', state: 'unknown' });
+  strictEqual((await store.head()).commit, 0);
+});
+
+test('an operation nobody serves, or a payload that is not a JSON object, is refused to the caller and claims nothing', async () => {
+  const { store, desk } = await setup(messages());
+  await rejects(desk.request({ ...msg('jjjjjjjjjjjjjjjj'), operation: 'post' }), RequestUnserved);
+  await rejects(desk.request({ ...msg('jjjjjjjjjjjjjjjj'), payload: '[1]' }), RequestUnserved);
+  strictEqual((await store.head()).commit, 0);
+});
+
+test('a desk seeded from the fold answers a resend from the stored receipt, and resumes an open request', async () => {
+  const half: OperationHandler = {
+    async serve(ctx) {
+      if (!ctx.admitted) { await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('killed'); }
+      await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
+    },
+    render,
+  };
+  const first = await setup(half);
+  void first.desk.request(msg('kkkkkkkkkkkkkkkk'));
+  await new Promise((r) => setTimeout(r, 10));
+  // The engine opens again on the same store.
+  const store = first.store;
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const fold = new LedgerFold(schemas);
+  for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), []);
+  const desk = new RequestDesk({ writer, generation: () => 1, operations: new Map([['message', half]]) });
+  desk.seed(fold.state);
+  strictEqual(fold.state.requests.get('kkkkkkkkkkkkkkkk')?.receipt, undefined);
+  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  deepStrictEqual(await desk.resume('kkkkkkkkkkkkkkkk'), reply);
+  deepStrictEqual(await desk.request(msg('kkkkkkkkkkkkkkkk')), reply);
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token: 'kkkkkkkkkkkkkkkk' }), reply);
+  // A desk seeded after the answer gives it from the stored receipt, writing nothing.
+  const head = (await store.head()).commit;
+  const fold2 = new LedgerFold(schemas);
+  for (const c of await store.commits(1, head)) deepStrictEqual(fold2.take(c), []);
+  const desk2 = new RequestDesk({ writer, generation: () => 1, operations: new Map([['message', half]]) });
+  desk2.seed(fold2.state);
+  deepStrictEqual(await desk2.request(msg('kkkkkkkkkkkkkkkk')), reply);
+  deepStrictEqual(await desk2.request(msg('kkkkkkkkkkkkkkkk', 'other')), { kind: 'status', status: 'token-mismatch' });
+  strictEqual((await store.head()).commit, head);
+});

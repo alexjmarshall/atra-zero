@@ -16,7 +16,7 @@
 import { buildBatch, emptyBook, type ChainHead, type EntryDraft } from './book.ts';
 import type { Secrets } from './draw.ts';
 import { sha256, toHex, utf8 } from './hash.ts';
-import { buildRecords, type RecordDraft } from './ledger.ts';
+import { buildRecords, type Position, type RecordDraft, type Receipt } from './ledger.ts';
 import { WriteFailed, type Store, type StoredCommit, type StoredEntry, type StoredRecord } from './ports/store.ts';
 import { commitRow } from './row.ts';
 import type { SchemaSet } from './schema.ts';
@@ -29,8 +29,28 @@ export interface WriteOrder {
   readonly request?: string;
   /** The ledger records, in order; each is given its position here. */
   readonly records?: readonly RecordDraft[];
+  /** The receipt this commit settles, if any, put after the other records (Part 8, section 5). */
+  readonly receipt?: ReceiptOrder;
   /** Real time, UTC, in RFC 3339, for the batch's `written`. */
   readonly written: string;
+}
+
+/**
+ * A receipt the writer completes as it builds the commit, since only it knows where the
+ * commit lands: `as_of` is the book's last entry once the commit is durable, and
+ * `batches` are the request's earlier batches with this commit's batch added when it
+ * carries the receipt's token. With `ownRecords`, the receipt names every record of the
+ * commit other than admissions (an *operational* answer's records).
+ */
+export interface ReceiptOrder {
+  readonly token: string;
+  readonly generation: number;
+  readonly answer: Receipt['answer'];
+  /** The first entry of each batch the request wrote in earlier commits. */
+  readonly earlier: readonly number[];
+  readonly refers?: readonly number[];
+  readonly ownRecords?: boolean;
+  readonly reply?: Receipt['reply'];
 }
 
 /** A commit the store has reported durable. */
@@ -117,6 +137,23 @@ async function standing(store: Store): Promise<{ commit: number; chain: ChainHea
   throw new WriterKilled(`the store's head names entry ${head.seq}, and no commit holds an entry`);
 }
 
+function receiptDraft(order: ReceiptOrder, request: string | undefined, commit: number, at: number, first: number | undefined, records: readonly RecordDraft[]): RecordDraft {
+  const batches = first !== undefined && request === order.token ? [...order.earlier, first] : [...order.earlier];
+  const own: Position[] = [];
+  if (order.ownRecords === true) records.forEach((r, n) => r.kind !== 'admission' && own.push({ commit, at, n }));
+  return {
+    kind: 'receipt',
+    token: order.token,
+    generation: order.generation,
+    as_of: at,
+    answer: order.answer,
+    ...(batches.length > 0 ? { batches } : {}),
+    ...(order.refers !== undefined ? { refers: [...order.refers] } : {}),
+    ...(order.ownRecords === true ? { records: own } : {}),
+    ...(order.reply !== undefined ? { reply: order.reply } : {}),
+  };
+}
+
 export class BookWriter {
   readonly #store: Store;
   readonly #schemas: SchemaSet;
@@ -161,7 +198,7 @@ export class BookWriter {
     // Taken whole at the call: what the caller changes afterwards is not written.
     let taken: WriteOrder;
     try {
-      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, written: order.written }, '$') as WriteOrder;
+      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, written: order.written }, '$') as WriteOrder;
     } catch (error) {
       return Promise.reject(error);
     }
@@ -197,8 +234,8 @@ export class BookWriter {
     if (this.#state === 'killed') throw new WriterClosed('the engine has stopped');
     if (this.#state === 'reopen') throw new WriterClosed('a write failed; the book must be opened again');
     const drafts = order.entries ?? [];
-    const recordDrafts = order.records ?? [];
-    if (drafts.length === 0 && recordDrafts.length === 0) throw new RangeError('a commit holds a batch, records, or both');
+    const given = order.records ?? [];
+    if (drafts.length === 0 && given.length === 0 && order.receipt === undefined) throw new RangeError('a commit holds a batch, records, or both');
     if (drafts.length === 0 && order.request !== undefined) throw new RangeError('a request token goes on a batch, and there is none');
 
     // Built whole before the store is reached (pin 1): a refusal here writes nothing.
@@ -206,6 +243,7 @@ export class BookWriter {
       ? { entries: [] as readonly StoredEntry[], head: this.#chain }
       : buildBatch(this.#chain, drafts, { written: order.written, request: order.request, secrets: this.#secrets, schemas: this.#schemas });
     const commit = this.#commit + 1;
+    const recordDrafts = order.receipt === undefined ? given : [...given, receiptDraft(order.receipt, order.request, commit, batch.head.seq, batch.entries[0]?.seq, given)];
     const records = buildRecords(commit, batch.head.seq, recordDrafts, this.#schemas);
     const plan: StoredCommit = Object.freeze({ commit, row: commitRow(commit, batch.entries, records), entries: batch.entries, records });
 
