@@ -97,7 +97,11 @@ const memoryOf = (batch: string): Rec => ({ r: 'entry', id: 'entry1-memory', kin
 
 test("a request's own batch of several entries passes: its later entries belong to its first entry's token", () => {
   const b = baseline();
-  deepStrictEqual(audit({ trace: withRecords(b.trace, 5, (r) => [...r.slice(0, 2), memoryOf('entry1'), ...r.slice(2)]), outbox: b.outbox }), []);
+  const trace = withRecords(b.trace, 5, (r) => [...r.slice(0, 2), memoryOf('entry1'), ...r.slice(2)]);
+  // The memory is the request's own, though only the batch's first entry carries the token and the receipt names it.
+  const withMemory = expected.map((x, i) => (i === 1 ? { ...x, owned: ['said', 'memory'] } : x));
+  deepStrictEqual([...auditRequests(trace, withMemory), ...auditOutbox(trace, withMemory, b.outbox)], []);
+  ok(auditRequests(trace, expected).some((p) => p.includes('owns [memory,said]')));
 });
 
 const batchMutants: readonly [string, (t: Event[]) => Event[]][] = [
@@ -114,7 +118,7 @@ for (const [name, mutate] of batchMutants) {
   });
 }
 
-// claude-a's round 2 note N1: a commit keeps one batch (Part 8, section 12, S2), so a `next`'s stage commit, neither
+// claude-a's round 2 note N1: a commit keeps one batch (Part 8, section 18, S2), so a `next`'s stage commit, neither
 // its admission's nor its receipt's, holds no batch of anyone else's either.
 test("a next's stage commit holds no other batch beside the stage", () => {
   const tok = 'tok-next-request-001';
@@ -129,6 +133,25 @@ test("a next's stage commit holds no other batch beside the stage", () => {
     { e: 'final', token: tok, state: 'taken', receiptId: 'rc', receipt: wrote },
   ];
   deepStrictEqual(auditRequests(t([]), [x]), []);
-  deepStrictEqual(auditRequests(t([{ r: 'entry', id: 'b2-more', kind: 'turn-line', batch: 'b2' }]), [x]), []);
+  deepStrictEqual(auditRequests(t([{ r: 'entry', id: 'b2-more', kind: 'turn-line', batch: 'b2' }]), [{ ...x, owned: [...x.owned, 'turn-line'] }]), []);
   ok(auditRequests(t([{ r: 'entry', id: 'zz', kind: 'said' }]), [x]).some((p) => p.includes("doesn't own (zz)")));
+});
+
+// Sol's round 3 finding: a commit keeps one batch (Part 8, section 18, S2) even when every batch in it is the
+// request's own. Collapse the next's turn stage into its run stage's commit: the inventory, the receipt's names and
+// the receipt's commit are unchanged, so only the commit's grouping can refuse it.
+test("a next's two stages collapsed into one commit are refused, though both batches are its own", () => {
+  const tok = 'tok-next-request-001';
+  const wrote: Answer = { answer: 'wrote', body: 'next:run,turn,end' };
+  const x: Expected = { token: tok, sender: 'steward', operation: 'next', payload: '{}', reply: wrote, owned: ['run', 'turn', 'end'], receiptWith: 'end', deliverable: true };
+  const t = (collapse: boolean): Event[] => [
+    { e: 'send', from: 'steward', token: tok, operation: 'next', payload: '{}' },
+    { e: 'commit', records: [{ r: 'admission', token: tok, sender: 'steward', operation: 'next', payload: '{}' }, { r: 'entry', id: 'b1', kind: 'run', token: tok }, ...(collapse ? [{ r: 'entry', id: 'b2', kind: 'turn', token: tok } as Rec] : [])] },
+    ...(collapse ? [] : [{ e: 'commit', records: [{ r: 'entry', id: 'b2', kind: 'turn', token: tok }] } as Event]),
+    { e: 'commit', records: [{ r: 'entry', id: 'b3', kind: 'end', token: tok }, { r: 'receipt', id: 'rc', token: tok, reply: wrote, names: ['b1', 'b2', 'b3'] }] },
+    { e: 'reply', to: 'steward', token: tok, receiptId: 'rc', reply: wrote },
+    { e: 'final', token: tok, state: 'taken', receiptId: 'rc', receipt: wrote },
+  ];
+  deepStrictEqual(auditRequests(t(false), [x]), []);
+  deepStrictEqual(auditRequests(t(true), [x]), [`${tok}'s commit holds 2 batches (b1,b2), not one`]);
 });

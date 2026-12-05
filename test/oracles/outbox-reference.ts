@@ -41,7 +41,7 @@ export function simulate(
     trace.push({ e: 'commit', records: [
       { r: 'admission', token: it.token, sender, operation: it.operation, payload: it.payload },
       ...owned,
-      { r: 'receipt', id, token: it.token, reply, names: owned.filter((o) => reply.answer === 'operational' || o.r === 'entry').map((o) => (o as { id: string }).id) },
+      { r: 'receipt', id, token: it.token, reply, names: owned.filter((o) => (reply.answer === 'operational' || o.r === 'entry') && !(o.r === 'entry' && o.batch !== undefined)).map((o) => (o as { id: string }).id) },
     ] });
     admitted.add(it.token);
     receipts.set(it.token, reply);

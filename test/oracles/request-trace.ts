@@ -58,7 +58,8 @@ export interface Expected {
   readonly operation: string;
   readonly payload: string;
   readonly reply: Answer;
-  /** The kinds of every entry and ledger record the request owns (carrying its token), as a multiset. */
+  /** The kinds of every entry and ledger record the request owns, as a multiset: those carrying its token, and the
+   * later entries of the batches whose first entries carry it. */
   readonly owned: readonly string[];
   /** Its admission and receipt in one commit (B1 without a step, B20's refusals and operational answers). */
   readonly atomic?: boolean;
@@ -115,6 +116,8 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     if ((rec.r === 'entry' || rec.r === 'ledger') && rec.token !== undefined && !want.has(rec.token)) bad.push(`${rec.id} owned by unexpected token ${rec.token}`);
   }
 
+  const headToken = new Map<string, string | undefined>();
+  for (const { rec } of recs) if (rec.r === 'entry' && rec.batch === undefined) headToken.set(rec.id, rec.token);
   for (const x of expected) {
     const ad = admissionAt.get(x.token);
     const rc = receiptAt.get(x.token);
@@ -122,7 +125,11 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     if (!rc) { bad.push(`${x.token} has no receipt`); continue; }
     if (ad !== undefined && ad > rc.at) bad.push(`${x.token}'s receipt is durable before its admission`);
     if (x.atomic && ad !== rc.at) bad.push(`${x.token}'s admission and receipt are not one commit`);
-    const owned = recs.filter((i) => i.rec.r !== 'admission' && i.rec.r !== 'receipt' && i.rec.token === x.token);
+    // What it owns: every record carrying its token, and every later entry of a batch whose first entry carries it
+    // (Part 8, section 5; a correction's returns are in its own batch, Part 1, section 10).
+    const owned = recs.filter((i) => i.rec.r !== 'admission' && i.rec.r !== 'receipt'
+      && (i.rec.token === x.token || (i.rec.r === 'entry' && i.rec.batch !== undefined && headToken.get(i.rec.batch) === x.token)));
+    const isHead = (i: { rec: Rec }) => i.rec.r === 'entry' && i.rec.batch === undefined;
     const kinds = owned.map((i) => (i.rec as { kind: string }).kind).sort();
     if (!same(kinds, [...x.owned].sort())) bad.push(`${x.token} owns [${kinds}], not [${[...x.owned].sort()}]`);
     if (owned.some((i) => ad === undefined || i.at < ad)) bad.push(`${x.token} owns a record durable before its admission`);
@@ -131,14 +138,17 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     }
     // Its own commits hold no batch it doesn't own: a refusal's none at all (section 5; section 33). Its own
     // commits are its admission's, its receipt's and every commit holding a batch it owns: a commit keeps one
-    // batch (section 12's S2: "its number, its batch and its records"), so a batch it owns leaves no room in
-    // that commit for another request's or nobody's. Ownership is the batch's: its first entry's token.
+    // batch (section 18's S2: "its number, its batch and its records"), so a batch it owns leaves no room in
+    // that commit for another request's or nobody's, nor for a second batch of its own (Sol's round 3 finding:
+    // collapsing two stages into one commit removes a durable boundary the crash matrix compares). Ownership is the
+    // batch's: its first entry's token.
     const mine = new Set<number>([ad, rc.at].filter((at): at is number => at !== undefined));
     for (const i of owned) if (i.rec.r === 'entry') mine.add(i.at);
     for (const at of mine) {
       const ev = trace[at] as Extract<Event, { e: 'commit' }>;
       const heads = new Map<string, string | undefined>();
       for (const r of ev.records) if (r.r === 'entry' && r.batch === undefined) heads.set(r.id, r.token);
+      if (heads.size > 1) bad.push(`${x.token}'s commit holds ${heads.size} batches (${[...heads.keys()]}), not one`);
       for (const r of ev.records) {
         if (r.r !== 'entry') continue;
         if (r.batch !== undefined && !heads.has(r.batch)) bad.push(`${x.token}'s commit holds ${r.id} of a batch whose first entry ${r.batch} isn't in it`);
@@ -149,8 +159,8 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     // It names exactly its own batches; an answer that refers to a step already taken (*replayed*, *found*,
     // *waiting*) may also name entries written before, never later ones.
     // (*operational* names the ledger records it wrote, section 5's table.)
-    const ownEntries = owned.filter((i) => i.rec.r === 'entry').map((i) => (i.rec as { id: string }).id).sort();
-    const exact = x.reply.answer === 'operational' ? owned.map((i) => (i.rec as { id: string }).id).sort() : ownEntries;
+    const ownEntries = owned.filter(isHead).map((i) => (i.rec as { id: string }).id).sort();
+    const exact = x.reply.answer === 'operational' ? owned.filter((i) => i.rec.r !== 'entry' || isHead(i)).map((i) => (i.rec as { id: string }).id).sort() : ownEntries;
     if (x.reply.answer === 'wrote' || x.reply.answer === 'operational' || x.reply.answer === 'refused') {
       if (!same([...rc.names].sort(), exact)) bad.push(`${x.token}'s receipt names [${[...rc.names].sort()}], not its own [${exact}]`);
     } else {

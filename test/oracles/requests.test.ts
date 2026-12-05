@@ -56,7 +56,10 @@ function reference(c: Case): { trace: Event[] } {
   };
   const finishNext = (s: Send) => {
     const r = answers.get(s.token)!;
-    commit([{ r: 'entry', id: `turn:${s.token}`, kind: 'turn', token: s.token }, { r: 'entry', id: `end:${s.token}`, kind: 'end', token: s.token },
+    // Each stage is its own batch and a commit keeps one batch (Part 8, section 18, S2): the turn, then the end with
+    // the receipt (section 9, a next that wrote answered in one commit with its end).
+    commit([{ r: 'entry', id: `turn:${s.token}`, kind: 'turn', token: s.token }]);
+    commit([{ r: 'entry', id: `end:${s.token}`, kind: 'end', token: s.token },
       receipt(s.token, r, [`run:${s.token}`, `turn:${s.token}`, `end:${s.token}`])]);
     answerAll(s, r);
   };

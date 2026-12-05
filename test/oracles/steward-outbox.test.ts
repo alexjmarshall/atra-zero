@@ -21,7 +21,11 @@ function reference(schedule: Schedule): Outcome {
       if (x.operation === 'acknowledgement') acknowledged = true;
       const owned = x.owned.map((kind): Rec => (kind === 'release-granted' || kind === 'notice-acknowledged'
         ? { r: 'ledger', id: `${kind}:${x.token}`, kind, token: x.token }
-        : { r: 'entry', id: `${kind}:${x.token}`, kind, token: x.token }));
+        // A correction's returns (Gerbott's bond) are later entries of its own batch (Part 1, section 10), so they
+        // carry the batch's first entry, not the token (Part 8, section 5).
+        : kind === 'bond' && x.operation === 'correction'
+          ? { r: 'entry', id: `${kind}:${x.token}`, kind, batch: `correction:${x.token}` }
+          : { r: 'entry', id: `${kind}:${x.token}`, kind, token: x.token }));
       return {
         owned, reply: x.reply,
         after: (receiptId) => { if (x.operation === 'session') pendingCopies.push(receiptId); return []; },
