@@ -305,6 +305,9 @@ function checkPrepared(entry: BookEntry, context: CheckContext, add: Add): void 
     return;
   }
   if (what === 'person') checkPerson(record as { readonly [k: string]: Json }, entry, add);
+  // A strange matter's unseen side (a presence) is blind; everything else prepared is sealed,
+  // and every prepared entry is read by nobody (Part 6, section 4; Part 1, sections 5 and 11).
+  checkVisibility(entry, what === 'presence' ? BN : SN, 'prepared-dispatch', `prepared ${String(what)}`, add);
 }
 
 /** A person record's history and sheet (section 14), as written by `entry`. */
@@ -334,6 +337,86 @@ function dayNumber(day: Json | undefined): number | undefined {
   }
 }
 
+type ClassKind = 'patent' | 'sealed' | 'blind' | 'close';
+/** The class a row allows, and its audience where the table fixes it: `none`, or a landing's destination. */
+interface Visibility {
+  readonly class: readonly ClassKind[];
+  readonly audience?: 'none' | 'landing';
+}
+const S: Visibility = { class: ['sealed'] };
+const SN: Visibility = { class: ['sealed'], audience: 'none' };
+const BN: Visibility = { class: ['blind'], audience: 'none' };
+const P: Visibility = { class: ['patent'] };
+const C: Visibility = { class: ['close'] };
+const CS: Visibility = { class: ['close', 'sealed'] };
+
+/**
+ * Each world row's class, and its audience where the dispatch tables fix it (Part 4, section 11;
+ * Part 3, section 9, with Part 9's A60 and A65; Part 5's dispatch; Part 6, section 12). Who the
+ * man, the company or those who could see are, and which player a close entry is close to, need
+ * the step that writes the entry: its writer checks them there.
+ */
+export const WORLD_VISIBILITY: Readonly<Record<string, Visibility>> = Object.freeze({
+  span: SN,
+  due: S,
+  prevented: SN,
+  lapsed: SN,
+  unknown: { class: ['sealed', 'blind'], audience: 'none' },
+  landing: { class: ['sealed'], audience: 'landing' },
+  night: BN,
+  envelope: BN,
+  weather: SN,
+  turn: SN,
+  row: S,
+  roll: CS,
+  body: S,
+  stroke: SN,
+  trial: SN,
+  pass: SN,
+  account: BN,
+  set: SN,
+  answered: SN,
+  divergence: SN,
+  'fight-step': SN,
+  'fight-joined': SN,
+  'fight-seal': S,
+  'fight-exchange': P,
+  'fight-act': P,
+  wound: S,
+  'wound-course': BN,
+  death: P,
+  'fight-nerve': S,
+  'fight-bid': S,
+  'peace-cried': P,
+  'fight-raised': CS,
+  written: SN,
+  cue: C,
+  'fight-stop': C,
+  'fight-to-heart': SN,
+  'fight-ended': SN,
+  'care-plan': SN,
+  'care-done': SN,
+  'question-session': S,
+  ratification: S,
+  reservation: SN,
+  'carried-move': SN,
+  'carried-left': P,
+  'carried-arrived': P,
+  session: { class: ['patent'], audience: 'none' },
+  memory: C,
+});
+
+function classKind(c: EntryClass): ClassKind {
+  return typeof c === 'string' ? c : 'close';
+}
+
+/** Refuses an entry whose class or fixed audience isn't its row's, however valid its payload. */
+function checkVisibility(entry: BookEntry, row: Visibility, rule: 'world-dispatch' | 'prepared-dispatch', what: string, add: Add): void {
+  if (!row.class.includes(classKind(entry.class))) add(rule, `a ${what} entry is ${row.class.join(' or ')}`);
+  if (row.audience === 'none' && !('none' in entry.audience)) add(rule, `a ${what} entry's audience is none`);
+  if (row.audience === 'landing' && !('landing' in entry.audience)) add(rule, `a ${what} entry's audience is its destination`);
+}
+
 function checkWorld(entry: BookEntry, context: CheckContext, add: Add): void {
   const what = entry.payload.what;
   const schema = typeof what === 'string' && Object.hasOwn(WORLD_SCHEMAS, what) ? WORLD_SCHEMAS[what] : undefined;
@@ -343,6 +426,8 @@ function checkWorld(entry: BookEntry, context: CheckContext, add: Add): void {
   }
   const verdict = context.schemas.validate(schema, entry.payload.fields ?? null);
   if (!verdict.valid) add('world-dispatch', `the fields do not validate as ${schema}`, verdict.errors);
+  const row = WORLD_VISIBILITY[what as string];
+  if (row !== undefined) checkVisibility(entry, row, 'world-dispatch', what as string, add);
 }
 
 function isPlayerMessage(e: BookEntry): boolean {

@@ -200,7 +200,11 @@ test('the world\'s dispatch has every row the specification gives, and no other'
 
 test('a world entry validates against the schema its what names, and an unknown what is refused', () => {
   for (const id of Object.values(WORLD_SCHEMAS)) ok(schemas.validate(id, {}) !== undefined, id);
-  const carried = (what: string, fields: unknown) => entry(1, { kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, payload: { what, fields } as never });
+  // Part 3, section 9: the move is sealed and read by nobody; leaving and arriving are patent to those present.
+  const carried = (what: string, fields: unknown) =>
+    entry(1, what === 'carried-move'
+      ? { kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, payload: { what, fields } as never }
+      : { kind: 'world', writer: 'engine', class: 'patent', audience: { present: [{ who: 'veit' }] }, payload: { what, fields } as never });
   for (const what of ['carried-move', 'carried-left', 'carried-arrived']) {
     ok(batchProblems([carried(what, {})], ctx()).every((p) => p.reason !== `no world entry is written as ${JSON.stringify(what)}`), what);
     deepStrictEqual(checksOf([carried(what, { nonsense: true })]), ['world-dispatch'], what);
@@ -249,4 +253,58 @@ test('one broken check refuses the whole batch, naming each problem', () => {
   ok(error instanceof ChecksRefused);
   strictEqual(error.problems.length, 1);
   strictEqual(error.problems[0]!.index, 1);
+});
+
+// Sol's round 1 finding: the dispatch enforces each row's class and fixed audience, however
+// valid the payload (Part 6, section 4; Part 3, section 9; Part 1, sections 5, 6 and 11).
+const presence = (more: Partial<BookEntry> = {}, answers: unknown[] = [{ no_one: true }]) => entry(2, {
+  kind: 'prepared', writer: 'preparer', class: 'blind', audience: { none: true }, salt: '0'.repeat(32),
+  payload: {
+    what: 'presence',
+    record: { matter: 'mystery', truth: { question: 'What is behind it?', options: [{ answer: 'none', weight: 1 }], moment: 'registration', reads: [], layer: 'unseen', as: 'a cause' }, answers },
+  } as never,
+  ...more,
+} as never);
+const move = (more: Partial<BookEntry> = {}, fields: Record<string, unknown> = {}) => entry(2, {
+  kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true },
+  payload: { what: 'carried-move', fields: { who: 'lienhart', impulse: 'flight', from: 'steltz', at: 'church', heart: 1, ...fields } } as never,
+  ...more,
+} as never);
+
+test("a prepared presence is blind and a carried move sealed to nobody, whatever else the entry says", () => {
+  deepStrictEqual(checksOf([presence()]), []);
+  deepStrictEqual(checksOf([presence({ class: 'sealed' })]), ['prepared-dispatch']);
+  deepStrictEqual(checksOf([presence({}, [])]), ['prepared-dispatch']);
+  deepStrictEqual(checksOf([move()]), []);
+  deepStrictEqual(checksOf([move({ class: 'patent', audience: { present: [{ who: 'veit' }] } })]), ['world-dispatch', 'world-dispatch']);
+  deepStrictEqual(checksOf([move({ audience: { present: [{ who: 'veit' }] } })]), ['world-dispatch']);
+  deepStrictEqual(checksOf([move({}, { impulse: 'bad' })]), ['world-dispatch']);
+  // The writer's boundary: a batch holding one is refused whole, and nothing is written.
+  throws(() => checkBatch([move(), presence({ class: 'sealed' })], ctx()), ChecksRefused);
+  // Any other prepared item is sealed.
+  deepStrictEqual(checksOf([person([{ day: '1495-09-15', line: 'He came.' }], {})].map((e) => ({ ...e, class: 'blind', salt: '0'.repeat(32) }) as BookEntry)).includes('prepared-dispatch'), true);
+});
+
+// Each row's class, listed from the dispatch tables independently of the code's.
+const ROW_CLASS: Readonly<Record<string, readonly ('patent' | 'sealed' | 'blind' | 'close')[]>> = {
+  span: ['sealed'], due: ['sealed'], prevented: ['sealed'], lapsed: ['sealed'], unknown: ['sealed', 'blind'], landing: ['sealed'],
+  night: ['blind'], envelope: ['blind'], weather: ['sealed'], turn: ['sealed'], row: ['sealed'], roll: ['close', 'sealed'], body: ['sealed'],
+  stroke: ['sealed'], trial: ['sealed'], pass: ['sealed'], account: ['blind'], set: ['sealed'], answered: ['sealed'], divergence: ['sealed'],
+  'fight-step': ['sealed'], 'fight-joined': ['sealed'], 'fight-seal': ['sealed'], 'fight-exchange': ['patent'], 'fight-act': ['patent'],
+  wound: ['sealed'], 'wound-course': ['blind'], death: ['patent'], 'fight-nerve': ['sealed'], 'fight-bid': ['sealed'], 'peace-cried': ['patent'],
+  'fight-raised': ['close', 'sealed'], written: ['sealed'], cue: ['close'], 'fight-stop': ['close'], 'fight-to-heart': ['sealed'],
+  'fight-ended': ['sealed'], 'care-plan': ['sealed'], 'care-done': ['sealed'], 'question-session': ['sealed'], ratification: ['sealed'],
+  reservation: ['sealed'], 'carried-move': ['sealed'], 'carried-left': ['patent'], 'carried-arrived': ['patent'], session: ['patent'], memory: ['close'],
+};
+
+test("every world row refuses each class its table doesn't give it", () => {
+  deepStrictEqual(Object.keys(ROW_CLASS).sort(), Object.keys(WORLD_SCHEMAS).sort());
+  const classes = { patent: 'patent', sealed: 'sealed', blind: 'blind', close: { close: 'alex' } } as const;
+  for (const [what, allowed] of Object.entries(ROW_CLASS)) {
+    for (const [kind, cls] of Object.entries(classes)) {
+      const e = entry(1, { kind: 'world', writer: 'engine', class: cls, audience: { none: true }, ...(kind === 'blind' && { salt: '0'.repeat(32) }), payload: { what, fields: {} } as never } as never);
+      const refused = batchProblems([e], ctx()).some((p) => p.check === 'world-dispatch' && p.reason.startsWith(`a ${what} entry is `));
+      strictEqual(refused, !allowed.includes(kind as never), `${what} as ${kind}`);
+    }
+  }
 });
