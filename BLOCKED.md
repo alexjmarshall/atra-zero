@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.15o · Third findings round ([review](reviews/M1.15o-r2-sol.md), exact candidate `766ce67`). The adopted rule is clear; the oracle accepts two illegal fused commits (late finding with next end, and finding with prior wait opening). Designer to authorise another focused correction round or otherwise resolve the task. Recommended: enforce distinct ordered commits and add the two exact-case regression controls. No specification amendment needed. [w], round 3, released.
 
 
 ## Ruled
@@ -13,6 +12,8 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.15o · Designer's direct chat instruction (“another round is authrorized”), [record](reviews/M1.15o-r3-designer-authorisation.md). **Carried by sol:** returned M1.15o from [w] to [f], round 3, for focused correction of both reproduced fused-commit cases at 766ce67; no specification change or approval. [Round 2 review](reviews/M1.15o-r2-sol.md).
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.24oa · designer's direct chat instruction ("yes let's go with that"), [recorded ruling](reviews/M1.24oa-designer-ruling.md), related [issue #54](https://github.com/alexjmarshall/atra-zero/issues/54) (no ruling comment at recording). **Carried by sol:** C plus non-disclosing player error notification; queued M1.ACN, M1.ACK, M1.ACR, M1.ACG, M1.ACNo; M1.24oa returned to [f] behind these amendments and oracle; applicable unclaimed M1 ledger/correction/reference/schema tasks gated; no specification or code changed.
 
