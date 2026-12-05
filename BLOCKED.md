@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.17 · [round 3 review](reviews/M1.17-r3-sol.md) at `4f4edd3b04156194cdd0ada64feccdaf888bf671`: two blocking batch-shape defects remain, a refused call accepts speech/extra entries and a matching return masks unrelated returns. Round 3 authorised by [ruling #70](https://github.com/alexjmarshall/atra-zero/issues/70#issuecomment-7442380078); further designer direction needed.
 
 
 
@@ -12,10 +11,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#73](https://github.com/alexjmarshall/atra-zero/issues/73#issuecomment-7443011384), 2026-12-05T18:18:31Z, not yet carried out: carrying: sol, lease 2026-12-05T19:09Z
-  > Ruling: authorized
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.17 · [ruling #73](https://github.com/alexjmarshall/atra-zero/issues/73#issuecomment-7443011384) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.17 to [f], round 4, unclaimed, at `4f4edd3` for focused correction of both round 3 findings and independent review. Neither Claude runner may review. No specification change or approval.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.23ob · [ruling #72](https://github.com/alexjmarshall/atra-zero/issues/72#issuecomment-7442900604) · full text in [the archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.23ob to [f], round 3, unclaimed, at `5b3318d` for focused correction of the timer-order finding and independent review. Neither Claude runner may review. No approval.
