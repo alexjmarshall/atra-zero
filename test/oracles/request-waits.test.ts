@@ -103,6 +103,39 @@ describe('R, part 2: the writer\'s order (Part 8, section 8; ruling #22; P8-L7)'
     deepStrictEqual([replyAt(run, 'g1'), replyAt(run, 'g2')], [90, 90]);
   });
 
+  // Sol's round 2 finding (M1.23ob-r2-F1): G checks the timers' order itself, by their waits' record positions, not
+  // only each timer against its finding. Swapping the two timer commits (renumbered) and their two replies keeps every
+  // receipt, settlement and reply correct one by one; only the order breaks section 8.
+  it("G refuses simultaneous timers settled against their waits' record order, at recovery and after downtime", () => {
+    const s = sc('two at the well', [ask(0, 'g1'), ask(0, 'g2')]);
+    const clean = waitsReference(s);
+    const swap = (r: WRun): WRun => {
+      const a = commitOf(r, (x) => x.kind === 'settled' && x.token === 'g1');
+      const b = commitOf(r, (x) => x.kind === 'settled' && x.token === 'g2');
+      strictEqual(b, a + 1);
+      const store = r.store.map((c, i) => (i === a ? { ...r.store[b]!, n: c.n } : i === b ? { ...r.store[a]!, n: c.n } : c));
+      const ra = r.trace.findIndex((x) => x.token === 'g1' && x.what === 'reply');
+      const rb = r.trace.findIndex((x) => x.token === 'g2' && x.what === 'reply');
+      const trace = r.trace.map((x, i) => (i === ra ? r.trace[rb]! : i === rb ? r.trace[ra]! : x));
+      return { ...r, store, trace };
+    };
+    // Killed at 10, listening again at 40: both due at 90. Killed at 80, listening at 110: both due during the downtime,
+    // eligible at the reopening together. And the clean run itself.
+    for (const f of [{ at: 10, kind: 'killed at', down: 30 }, { at: 80, kind: 'killed at', down: 30 }] as const) {
+      const run = waitsReference(s, f);
+      deepStrictEqual(judgeWaits(clean, run, s), [], JSON.stringify(f));
+      const at = run.store[commitOf(run, (x) => x.kind === 'settled' && x.token === 'g1')]!.at;
+      deepStrictEqual(judgeWaits(clean, swap(run), s), [`G5: g2's timer, eligible at ${at}, taken at ${at} before g1's, eligible at ${at} with an earlier wait record`], JSON.stringify(f));
+    }
+    deepStrictEqual(judgeWaits(clean, clean, s), []);
+    ok(judgeWaits(clean, swap(clean), s).some((x) => x.startsWith("G5: g2's timer")));
+    // Timers that became eligible at different instants: the earlier first, whatever their records' order.
+    const t = sc('staggered', [ask(0, 'g1'), ask(5, 'g2', 'cellar')]);
+    const st = waitsReference(t);
+    deepStrictEqual(judgeWaits(st, st, t), []);
+    deepStrictEqual(judgeWaits(st, swap(st), t), ["G5: g2's timer, eligible at 95, taken at 95 before g1's, eligible at 90"]);
+  });
+
   it('a clock stepped back makes a deadline not yet due: the wait ends when the stepped clock reaches it', () => {
     const run = waitsReference(sc('stepped', [ask(0, 'g1'), { at: 50, do: 'clock', by: -60 }]));
     strictEqual(replyAt(run, 'g1'), 150);

@@ -828,6 +828,34 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
       else if (settledTo === undefined || end.refers !== settledTo || canon(r.refers) !== canon([settledTo])) out.push(`next: ${t}'s end or receipt doesn't refer to what settled its wait`);
     }
   }
+  // Timers among themselves (section 8, ruling #22; G5; P8-L7; M1.23ob-r2-F1): the writer takes the timer that became
+  // eligible first, and timers eligible at one instant by their wait's record position, at reopening as anywhere. So a
+  // timer taken at T (its commit) passes over no other wait's timer that was already eligible at T and became eligible
+  // earlier, or at the same instant with an earlier wait record, unless that other timer was held by a `next` in
+  // progress. Eligibility is judged on the schedule alone, as above, never by R's own order.
+  const recordPos = (t: string): [number, number] => {
+    const i = where((x) => x.kind === 'wait' && x.token === t);
+    return [i, faulted.store[i]!.records.findIndex((x) => x.kind === 'wait' && x.token === t)];
+  };
+  const before = (a: [number, number], b: [number, number]) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+  const timed = faulted.store.flatMap((c, i) => c.records.filter((x): x is St => x.kind === 'settled' && x.how === 'waiting').map((x) => ({ t: x.token, i })));
+  for (const a of timed) {
+    const wa = recs.find((x): x is Wt => x.kind === 'wait' && x.token === a.t)!;
+    const T = faulted.store[a.i]!.at;
+    const eA = timerSince(wa, faulted.store[recordPos(a.t)[0]]!.at, T);
+    if (eA === undefined) continue; // not eligible when taken: refused above by its deadline
+    for (const b of timed) {
+      if (b.i <= a.i) continue;
+      const pb = recordPos(b.t);
+      if (pb[0] >= a.i || heldBy(b.t, a.i)) continue;
+      const wb = recs.find((x): x is Wt => x.kind === 'wait' && x.token === b.t)!;
+      const eB = timerSince(wb, faulted.store[pb[0]]!.at, T);
+      if (eB === undefined) continue;
+      if (eB < eA || (eB === eA && before(pb, recordPos(a.t)))) {
+        out.push(`G5: ${a.t}'s timer, eligible at ${eA}, taken at ${T} before ${b.t}'s, eligible at ${eB}${eB === eA ? ' with an earlier wait record' : ''}`);
+      }
+    }
+  }
   // A finding's commit settles every wait open on its occasion.
   for (const [i, c] of faulted.store.entries()) for (const f of c.entries.filter((e) => e.kind === 'found')) {
     const before = faulted.store.slice(0, i).flatMap((x) => x.records);
