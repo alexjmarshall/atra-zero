@@ -1,8 +1,8 @@
-// M1.18oc, first part: the release each opening runs under, and its correction (Part 8, section 9; A74; Part 11,
-// pin 3). The reference passes; each broken copy fails on a scenario worked by hand.
+// M1.18oc, first part: the release each opening runs under, and its correction (Part 8, section 9 and its section 35;
+// A74; Part 11, pin 3). The reference passes; each broken copy fails on a scenario worked by hand.
 import { describe, it } from 'node:test';
 import { throws } from 'node:assert/strict';
-import { check, reference, type ReleaseOpeningUnderTest, type Store, type Bundle } from './release-opening-vectors.ts';
+import { check, reference, openingWith, type ReleaseOpeningUnderTest, type Store, type Bundle } from './release-opening-vectors.ts';
 
 const variant = (f: (store: Store, bundle: Bundle, opts: { killAfterOpening?: boolean; finish?: boolean }) => ReturnType<ReleaseOpeningUnderTest['open']> | undefined): ReleaseOpeningUnderTest => ({
   open: (store, bundle, opts = {}) => f(store, bundle, opts) ?? reference.open(store, bundle, opts),
@@ -17,12 +17,14 @@ const broken: readonly [string, ReleaseOpeningUnderTest][] = [
     const r = reference.open({ ...s, corrections: [...s.corrections, ...s.openings] }, b, o);
     return 'refused' in r ? r : { ...r, store: { ...r.store, corrections: r.correction ? [...s.corrections, r.correction] : s.corrections } };
   })],
-  ['judges a correction owed only after its own record', variant((s, b, o) => {
-    const r = reference.open(s, b, o);
-    if ('refused' in r || o.killAfterOpening) return r;
-    const [a, c] = [r.store.openings.at(-2), r.store.openings.at(-1)];
-    const owed = a !== undefined && c !== undefined && b.changes.some(([f, t]) => f === a && t === c) && !s.corrections.includes(c) ? c : null;
-    return { ...r, correction: owed, store: { ...r.store, corrections: owed ? [...s.corrections, owed] : s.corrections } };
+  // Part 8, section 9, before section 35: "owed" judged from the two latest opening records only.
+  ['judges a correction owed from the two latest openings only', openingWith((s, b) => {
+    const [a, c] = [s.openings.at(-2), s.openings.at(-1)];
+    return a !== undefined && c !== undefined && b.changes.some(([f, t]) => f === a && t === c) && !s.corrections.includes(c) ? c : null;
+  })],
+  ['compares with the campaign\'s first release, not the release in force before', openingWith((s, b) => {
+    const [a, c] = [s.openings[0], s.openings.at(-1)];
+    return a !== undefined && c !== undefined && a !== c && b.changes.some(([f, t]) => f === a && t === c) && !s.corrections.includes(c) ? c : null;
   })],
   ['opens a store whose release the bundle lacks under its current release', variant((s, b, o) => (s.openings.length && !b.carries.includes(s.openings.at(-1)!) ? reference.open({ ...s, openings: [...s.openings.slice(0, -1), b.current] }, b, o) : undefined))],
   ['checks the store under the bundle\'s current release', variant((s, b, o) => { const r = reference.open(s, b, o); return 'refused' in r ? r : { ...r, checkedUnder: b.current }; })],
@@ -35,7 +37,8 @@ const caughtBy: { readonly [name: string]: string } = {
   'installs the new release under begun work': 'pin 3',
   "never moves to the bundle's current release": 'pin 3',
   'does not count an owed correction as begun': 'a fault between',
-  'judges a correction owed only after its own record': 'a fault between',
+  'judges a correction owed from the two latest openings only': 'two kills in a row',
+  "compares with the campaign's first release, not the release in force before": 'not the campaign',
   'opens a store whose release the bundle lacks under its current release': 'refuses to open',
   "checks the store under the bundle's current release": 'pin 3',
   'writes its opening record when it refuses': 'refuses to open',

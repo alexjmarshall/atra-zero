@@ -15,13 +15,15 @@
 // is only a row of the table that makes an opening find something begun. A release's correction's content (Part 1,
 // section 10) is M1.13's and M1.20's; here only that it is the first commit of phase 3 and which release it names.
 //
-// One reading, stated so a reviewer can check it. Section 9 defines a correction as owed "while the latest opening
-// names a release that changes a view ... from the release the opening before it named", and says "an opening that
-// finds one owed writes it as the first commit of phase 3, so a fault between the opening's commit and the correction
-// leaves it owed, never lost". After such a fault the next opening finds the correction owed (so something is begun,
-// and it names the same release again); it is judged owed on the store as that opening finds it, before its own
-// record, which is what "finds" and "never lost" say (Part 11, section 15's A74 note: owed "while no correction
-// names the active release"). Judged only after its own record, the repeated release would make it owed no longer.
+// "Owed" follows Part 8, section 9, as amended by its section 35 (delegated technical amendment M1.ARC, answering
+// this task's round 0 finding F1): a release's correction is owed while the latest opening names a release that
+// changes a view of this campaign from the release in force before it, named by the latest earlier opening that names
+// a different release, and no correction names it; with no such earlier opening (a campaign's first release), nothing
+// is owed. An opening that finds it owed has something begun and names the same release again, so the judgement is
+// the same before and after its own record, however many faults in a row have left it owed.
+//
+// Not covered here: pin 3's "changing nothing delivered earlier" is not observable in this summary of a store; it is
+// M1.20's, on the conformance fixture (and the kills at other boundaries of the opening are M1.18og's).
 import { deepStrictEqual } from 'node:assert/strict';
 
 /** Section 9's table of what is owed, without a release's correction (computed from the openings and corrections). */
@@ -61,26 +63,31 @@ export interface ReleaseOpeningUnderTest {
   open(store: Store, bundle: Bundle, opts?: { readonly killAfterOpening?: boolean; readonly finish?: boolean }): Opened;
 }
 
-const owedCorrection = (s: Store, b: Bundle): string | null => {
+/** How an engine judges which release's correction, if any, a store owes. */
+export type OwedRule = (s: Store, b: Bundle) => string | null;
+
+/** Section 9 as amended by its section 35: compared with the release in force before the latest opening's. */
+export const owedCorrection: OwedRule = (s, b) => {
   const latest = s.openings.at(-1);
-  const before = s.openings.at(-2);
-  if (latest === undefined || before === undefined) return null;
+  if (latest === undefined) return null;
+  const before = s.openings.findLast((r) => r !== latest);
+  if (before === undefined) return null;
   if (!b.changes.some(([f, t]) => f === before && t === latest)) return null;
   return s.corrections.includes(latest) ? null : latest;
 };
 
-/** The reference: section 9 and A74, read directly. */
-export const reference: ReleaseOpeningUnderTest = {
+/** An opening under section 9 and A74, judging what is owed by `owed`: the reference with `owedCorrection`. */
+export const openingWith = (owed: OwedRule): ReleaseOpeningUnderTest => ({
   open(store, bundle, opts = {}) {
     const latest = store.openings.at(-1);
     if (latest !== undefined && !bundle.carries.includes(latest)) return { refused: 'release-missing', release: latest, store };
     const checkedUnder = latest ?? bundle.current;
-    const anythingBegun = store.begun.length > 0 || owedCorrection(store, bundle) !== null;
+    const anythingBegun = store.begun.length > 0 || owed(store, bundle) !== null;
     const opening = anythingBegun ? (latest as string) : bundle.current;
     const opened: Store = { ...store, openings: [...store.openings, opening] };
     if (opts.killAfterOpening) return { checkedUnder, opening, correction: null, store: opened };
     // Owed as the opening finds the store (a correction a fault left owed, S203), or made owed by its own record.
-    const correction = owedCorrection(store, bundle) ?? owedCorrection(opened, bundle);
+    const correction = owed(store, bundle) ?? owed(opened, bundle);
     const after: Store = {
       openings: opened.openings,
       corrections: correction ? [...opened.corrections, correction] : opened.corrections,
@@ -88,7 +95,10 @@ export const reference: ReleaseOpeningUnderTest = {
     };
     return { checkedUnder, opening, correction, store: after };
   },
-};
+});
+
+/** The reference: section 9, A74 and section 35, read directly. */
+export const reference: ReleaseOpeningUnderTest = openingWith(owedCorrection);
 
 const r1r2: Bundle = { current: 'r2', carries: ['r1', 'r2'], changes: [['r1', 'r2']] };
 const r2r3: Bundle = { current: 'r3', carries: ['r1', 'r2', 'r3'], changes: [['r1', 'r2'], ['r2', 'r3']] };
@@ -107,11 +117,33 @@ export const scenarios: readonly Scenario[] = [
       { bundle: r1r2, expect: { checkedUnder: 'r1', opening: 'r2', correction: 'r2' } },
       { bundle: r1r2, expect: { checkedUnder: 'r2', opening: 'r2', correction: null } },
     ] },
+  { name: 'the release in force before is the latest earlier one that differs, not the campaign\'s first (section 35)',
+    store: { openings: ['r1', 'r2', 'r2'], corrections: ['r2'], begun: [] },
+    steps: [
+      { bundle: { current: 'r3', carries: ['r1', 'r2', 'r3'], changes: [['r2', 'r3']] }, expect: { checkedUnder: 'r2', opening: 'r3', correction: 'r3' } },
+    ] },
   { name: 'a fault between the opening and its correction leaves the correction owed, never lost (S203)',
     store: { openings: ['r1'], corrections: [], begun: [] },
     steps: [
       { bundle: r1r2, kill: true, expect: { checkedUnder: 'r1', opening: 'r2', correction: null } },
       // The owed correction is begun work: the opening names r2 again, even under a bundle whose current is r3.
+      { bundle: r2r3, expect: { checkedUnder: 'r2', opening: 'r2', correction: 'r2' } },
+      { bundle: r2r3, expect: { checkedUnder: 'r2', opening: 'r3', correction: 'r3' } },
+    ] },
+  { name: 'two kills in a row between the opening and its correction, under one bundle, still leave it owed (section 35)',
+    store: { openings: ['r1'], corrections: [], begun: [] },
+    steps: [
+      { bundle: r1r2, kill: true, expect: { checkedUnder: 'r1', opening: 'r2', correction: null } },
+      { bundle: r1r2, kill: true, expect: { checkedUnder: 'r2', opening: 'r2', correction: null } },
+      { bundle: r1r2, expect: { checkedUnder: 'r2', opening: 'r2', correction: 'r2' } },
+      { bundle: r1r2, expect: { checkedUnder: 'r2', opening: 'r2', correction: null } },
+    ] },
+  { name: 'two kills in a row between the opening and its correction, across a bundle change, still leave it owed (section 35)',
+    store: { openings: ['r1'], corrections: [], begun: [] },
+    steps: [
+      { bundle: r1r2, kill: true, expect: { checkedUnder: 'r1', opening: 'r2', correction: null } },
+      // The owed correction is begun: r2 again under r3's bundle, killed again before phase 3.
+      { bundle: r2r3, kill: true, expect: { checkedUnder: 'r2', opening: 'r2', correction: null } },
       { bundle: r2r3, expect: { checkedUnder: 'r2', opening: 'r2', correction: 'r2' } },
       { bundle: r2r3, expect: { checkedUnder: 'r2', opening: 'r3', correction: 'r3' } },
     ] },
