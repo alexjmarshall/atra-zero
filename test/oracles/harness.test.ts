@@ -122,8 +122,9 @@ test("every boundary is numbered by its place, and named as the specification's 
     const present = boundary.moment === 'in the store' ? { present: true } : {};
     return !schemas.validate('urn:atra:zero:crash:fault', { id: 'control-1', case: 'P8-L1', trace: 'clean', boundary, fault: 'killed', process: 'engine', ...present }).valid;
   });
-  // The one message the schema has no name for (see the harness's header).
-  deepStrictEqual(refused.map((b) => b.message), ['status question']);
+  // Every boundary, a status question's arrival included (Part 8, section 32), is one a fault record can name.
+  strictEqual(trace.some((b) => b.class === 'arrive' && b.message === 'status question'), true);
+  deepStrictEqual(refused.map((b) => b.message), []);
 });
 
 test('a kill at any boundary: nothing more leaves, and the store holds whole commits, each reported one among them', async () => {

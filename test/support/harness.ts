@@ -33,9 +33,8 @@
 //
 // Copies and openings name their own boundaries through `boundary`.
 //
-// **Not decided here:** Part 8 lists a status question's delivery as a boundary, but
-// `crash:fault` has no name for that message. It is recorded by the text's name, and no
-// fault record can be placed there until the designer rules.
+// A status question's arrival is a boundary that `crash:fault` names (Part 8, section 32,
+// as adopted at atra-rpg b52209c), so a fault record can be placed at every boundary.
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Clock, WakeUps } from '../../src/core/ports/clock.ts';
 import type { Randomness } from '../../src/core/ports/randomness.ts';
