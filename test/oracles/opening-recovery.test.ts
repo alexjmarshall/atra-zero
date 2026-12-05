@@ -9,7 +9,7 @@ import type { Run } from '../../src/core/ports/supervisor.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Input, type Ports, type Schedule } from '../support/harness.ts';
 import { outbox, preparer } from '../support/harness-parties.ts';
-import { admissions, checkOpening, cutoff, decode, dependencyStep, frame, glanceToken, isAdmission, isGlance, kills, messageToken, nextToken,
+import { admissions, checkJoinedResend, checkOpening, cutoff, decode, dependencyStep, frame, glanceToken, isAdmission, isGlance, kills, messageToken, nextToken,
   occasion, openingBoundaries, prefix, receipt, replyBody, runId, submission, sweepOpening,
   type Fixture, type Frame, type OpeningOutcome, type OpeningUnderTest } from './opening-recovery-vectors.ts';
 
@@ -35,11 +35,12 @@ const deferred = <T>() => {
   const promise = new Promise<T>(r => {resolve = r;});
   return {promise, resolve};
 };
-type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor';
-async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Promise<OpeningOutcome> {
+type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor' | 'drop-join' | 'early-join' | 'partial-join';
+async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, join = false): Promise<OpeningOutcome> {
   const store = new MemoryStore('{}');
   for (const c of prefix(f)) await append(store, c);
   const inputs: Input[] = [];
+  if (join) inputs.push(request(1, nextToken, 'next'));
   if (isAdmission(f)) inputs.push({at: 10, kind: 'party', party: 'lienhart', act: {do: 'submit', token: messageToken, operation: 'message', payload: {text: 'I wait.'}}});
   if (f === 'long' || isAdmission(f)) inputs.push(request(1000, nextToken, 'next'));
   if (f === 'long' || isGlance(f)) inputs.push(request(1001, glanceToken, 'glance'));
@@ -74,6 +75,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
 
     const dependency = deferred<Extract<Arrival, {kind: 'request'}>>();
     const depAnswer = deferred<Answer>();
+    const nextAnswer = deferred<Answer>();
     const playerArrival = deferred<Extract<Arrival, {kind: 'request'}>>();
     const playerAnswer = deferred<Answer>();
     transport.serve({
@@ -96,7 +98,13 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
           }
           return playerAnswer.promise;
         }
-        if (a.token === nextToken) return deferred<Answer>().promise; // an open resend joins, it is not a fresh write
+        if (a.token === nextToken) {
+          // Open resends share the outcome of this request in this engine life.
+          // A later life reconstructs the request from durable state.
+          if (mutant === 'drop-join') return deferred<Answer>().promise;
+          if (mutant === 'early-join') return reply(receipt(nextToken, 'wrote', 'next-head,next-run,next-end'));
+          return nextAnswer.promise;
+        }
         throw Error('unexpected request: ' + a.token);
       },
     });
@@ -106,7 +114,9 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
         if (!boundary('recovery commit')) return;
       }
       if (!entries.includes('next-end') || mutant === 'repeat-end') {
-        await write(frame(['next-end'], [receipt(nextToken, 'wrote', 'next-head,next-run,next-end')]));
+        const r = receipt(nextToken, 'wrote', 'next-head,next-run,next-end');
+        await write(frame(['next-end'], [r]));
+        nextAnswer.resolve(reply(mutant === 'partial-join' ? receipt(nextToken, 'wrote', 'next-end') : r));
         if (!boundary('recovery commit')) return;
       }
     }
@@ -126,7 +136,9 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
         depAnswer.resolve(reply(r));
         supervisor.stop(run);
         if (!boundary('recovery commit')) return;
-        await write(frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + dependencyStep(f) + ',next-end:prepared-' + f)]));
+        const nextReceipt = receipt(nextToken, 'wrote', 'next-head,' + dependencyStep(f) + ',next-end:prepared-' + f);
+        await write(frame(['next-end:prepared-' + f], [nextReceipt]));
+        nextAnswer.resolve(reply(nextReceipt));
         if (!boundary('recovery commit')) return;
         const msg = await playerArrival.promise;
         if (mutant !== 'early-player') {
@@ -163,6 +175,48 @@ test('P8-L5: every observed boundary of an opening and of its next recovery, bot
   const counts = await sweepOpening(reference);
   t.diagnostic(JSON.stringify(counts));
   ok(counts.singles > 20 && counts.doubles > counts.singles, JSON.stringify(counts));
+});
+// The sweep above retains its late receipt-replay schedule and its fault
+// ordinals. This separate schedule proves an actual open join after the
+// original run-batch fault and after one and two further opening faults.
+test('P8-L5: open resend joins after repeated opening faults, then replays', async () => {
+  for (const initial of kills({class: 'store', moment: 'in the store', ordinal: 2})) {
+    const faults: Fault[] = [initial];
+    for (let killedOpenings = 0; killedOpenings <= 2; killedOpenings++) {
+      const outcome = await play('long', faults, undefined, true);
+      checkOpening('long', outcome, faults);
+      checkJoinedResend(outcome);
+      if (killedOpenings < 2) {
+        const checked = openingBoundaries(outcome, killedOpenings + 2)
+          .find(b => b.class === 'opening' && b.moment === 'checked');
+        ok(checked, 'missing check boundary in recovery');
+        faults.push(...kills(checked));
+      }
+    }
+  }
+});
+for (const [mutant, expected] of [
+  ['drop-join', /joined and replay resends each need one answer/],
+  ['early-join', /reply before receipt/],
+  ['partial-join', /reply differs from durable receipt/],
+] as const) test('P8-L5 joined resend rejects ' + mutant, async () => {
+  const faults = [kills({class: 'store', moment: 'in the store', ordinal: 2})[0]];
+  const outcome = await play('long', faults, mutant, true);
+  await rejects(async () => {
+    checkOpening('long', outcome, faults);
+    checkJoinedResend(outcome);
+  }, expected);
+});
+test('P8-L5 joined resend rejects duplicate delivery', async () => {
+  const faults = [kills({class: 'store', moment: 'in the store', ordinal: 2})[0]];
+  const outcome = await play('long', faults, undefined, true);
+  checkOpening('long', outcome, faults);
+  checkJoinedResend(outcome);
+  const i = outcome.events.findIndex(e => e.kind === 'delivery' && e.token === nextToken);
+  ok(i >= 0);
+  const events = [...outcome.events];
+  events.splice(i, 0, events[i]);
+  await rejects(async () => checkJoinedResend({...outcome, events}), /joined and replay resends each need one answer/);
 });
 for (const f of ['idle', 'pass'] as const) test('P8-L5: open twice, ' + f, async () => {
   const first = await reference(f, []);

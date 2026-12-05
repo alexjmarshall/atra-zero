@@ -227,6 +227,27 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
   }
 }
 
+// A distinct, deliberately early resend schedule must exercise the open
+// request, not merely receive a receipt. Exactly one whole reply to each
+// arrival, ordered after its arrival and the single durable receipt.
+export function checkJoinedResend(o: OpeningOutcome): void {
+  const arrivals = o.events.flatMap((e, i) => e.kind === 'arrival' &&
+    e.arrival.kind === 'request' && e.arrival.token === nextToken ? [i] : []);
+  const receipts = o.events.flatMap((e, i) => e.kind === 'commit' &&
+    decode(e.commit).records.some(r => r.startsWith('receipt|' + nextToken + '|')) ? [i] : []);
+  const replies = o.events.flatMap((e, i) => e.kind === 'delivery' && e.token === nextToken &&
+    typeof e.body === 'object' && e.body.kind === 'reply' ? [i] : []);
+  strictEqual(arrivals.length, 2, 'need an open resend and an answered resend');
+  strictEqual(receipts.length, 1, 'need one durable next receipt');
+  strictEqual(replies.length, 2, 'joined and replay resends each need one answer');
+  const [join, replay] = arrivals;
+  const [durable] = receipts;
+  const [joinedReply, replayReply] = replies;
+  ok(join < durable && durable < joinedReply && joinedReply < replay && replay < replayReply,
+    'must join while open, answer after durability, then replay');
+  strictEqual(o.events[join].engine, o.events[joinedReply].engine, 'join not answered in its recovering life');
+}
+
 // First fault is in the original run batch. Enumerate opening boundaries from
 // its recovery trace; for every first opening kill enumerate the *new* trace
 // of recovery from that kill. Never assume the clean ordinals survive a kill.
