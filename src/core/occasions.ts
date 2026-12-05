@@ -7,12 +7,13 @@
 // occasions again from the store (phase 1 has already ended every run of an earlier life *interrupted*,
 // opening.ts). What this module decides is returned as drafts for the writer's commit; it writes nothing.
 //
-// Left to others: the steward's release and its use, and every notice (M1.16): a finding with two failures
-// and no release is *exhausted* here, and `start` refuses it; the empty commit itself (Part 4, section 6),
-// which the writer builds from `Failure.closes`; and which source in the book makes an occasion owed
-// (section 9's table), which the caller names to `owe`.
+// The failure that makes two commits, with the run's end, the occasion's close or exhaustion and its notice
+// (`emptyClose`, `notice`). Left to others: the steward's release, its use and his acknowledgements (M1.16):
+// a finding with two failures and no release is *exhausted* here, and `start` refuses it; the empty commit's
+// own entries (Part 4, section 6), which the writer builds from `Failure.closes`; and which source in the book
+// makes an occasion owed (section 9's table), which the caller names to `owe`.
 import { canonicalJson } from './canonical.ts';
-import type { OccasionKind, RecordDraft, Run } from './ledger.ts';
+import type { Notice, OccasionKind, Position, RecordDraft, Run } from './ledger.ts';
 import type { Timer } from './order.ts';
 import { confirmsExit, type SupervisorReport } from './ports/supervisor.ts';
 import type { DurableCommit } from './waits.ts';
@@ -51,9 +52,12 @@ export interface Failure {
   readonly run: Run;
 }
 
-/** A submission's verdict here, before the writer's checks on its contents. */
+/**
+ * A submission's verdict here, before the writer's checks on its contents. Asked only of a token with no receipt:
+ * a token that has one gets its reply first, even after its run has ended (section 5; F3).
+ */
 export type Admitted =
-  /** Its run is no longer the one running (ended, interrupted or of another life): refused `attempt-closed`. */
+  /** Its run is not running in this life and generation: `attempt-closed`, a transport status that admits and writes nothing (section 5, P8-I4). */
   | { readonly as: 'attempt-closed' }
   /** Its ordinal was refused already: a resend, which is no second refusal. */
   | { readonly as: 'resend' }
@@ -74,6 +78,8 @@ export class Occasions {
   readonly #kept = new Map<string, Kept>();
   /** When each running run's request was last sent, by occasion: the transport's, never durable. */
   readonly #sent = new Map<string, number>();
+  /** Submissions admitted whose receipt is not yet read. */
+  readonly #pending = new Map<string, { run: Run; ordinal: number }>();
 
   static from(commits: Iterable<DurableCommit>): Occasions {
     const o = new Occasions();
@@ -116,8 +122,9 @@ export class Occasions {
         }
         case 'admission': {
           if (r.operation !== 'submission') break;
-          const { run, ordinal } = r.request as unknown as { run: Run; ordinal: number };
-          this.#pending.set(r.token, { run, ordinal });
+          // A submission names its run and ordinal in `preparer:registration`'s `from` (A41).
+          const from = (r.request as { from?: { run?: Run; ordinal?: number } }).from;
+          if (from?.run !== undefined && from.ordinal !== undefined) this.#pending.set(r.token, { run: from.run, ordinal: from.ordinal });
           break;
         }
         case 'receipt': {
@@ -132,9 +139,6 @@ export class Occasions {
       }
     }
   }
-
-  /** Submissions admitted whose receipt is not yet read. */
-  readonly #pending = new Map<string, { run: Run; ordinal: number }>();
 
   /** The occasion's state (section 7's table). */
   state(key: string): 'owed' | 'running' | 'exhausted' | 'closed' | undefined {
@@ -225,6 +229,21 @@ export class Occasions {
     const k = this.#kept.get(failure.run.key);
     if (failure.closes !== 'empty' || k === undefined) throw new RangeError(`${failure.run.key}: no empty close is owed`);
     return { kind: 'occasion closed', occasion: failure.run.key, occasion_kind: k.kind, outcome: 'empty', batch };
+  }
+
+  /**
+   * The notice the failure that makes two raises in its own commit: *committed-empty* for an answer, the pass or
+   * a ruling; *preparer-exhausted*, naming the run's key and number, for a finding. Its identity is the record
+   * that raised it (section 7, *Notices*), so `cause` is that record's own position in the commit. A
+   * *committed-empty* notice is about the empty commit's entry, `batch` (`crash:notice`'s `concerns.entry`).
+   */
+  notice(failure: Failure, campaign: string, cause: Position, batch?: number): RecordDraft {
+    if (failure.closes === undefined) throw new RangeError(`${failure.run.key}: run ${failure.run.n}'s failure raises no notice`);
+    if (failure.closes === 'empty' && batch === undefined) throw new RangeError(`${failure.run.key}: an empty commit's notice names its entry`);
+    const notice: Notice = failure.closes === 'empty'
+      ? { campaign, generation: failure.run.generation, kind: 'committed-empty', cause, concerns: { entry: batch!, key: failure.run.key } }
+      : { campaign, generation: failure.run.generation, kind: 'preparer-exhausted', cause, concerns: { key: failure.run.key, n: failure.run.n } };
+    return { kind: 'notice raised', notice };
   }
 
   /** The running runs whose request is due to be sent, first or again, at `now`; marks them sent. */

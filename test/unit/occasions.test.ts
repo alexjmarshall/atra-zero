@@ -85,10 +85,10 @@ function play(steps: readonly Step[]): Outcome {
         const token = `r${s.run}.l${s.life}.s${s.ordinal}`;
         if (replies[token] !== undefined) break;
         const run = runOf(s);
-        const admission = { kind: 'admission', token, operation: 'submission', request: { run, ordinal: s.ordinal } };
+        const admission = { kind: 'admission', token, operation: 'submission', request: { from: { run, ordinal: s.ordinal } } };
         const taken = occasions.admit(run, s.ordinal);
         if (taken.as === 'resend') break;
-        if (taken.as === 'attempt-closed') { if (commit([admission, { kind: 'receipt', token, answer: 'refused' }])) replies[token] = 'attempt-closed'; break; }
+        if (taken.as === 'attempt-closed') { replies[token] = 'attempt-closed'; break; } // Admits and writes nothing.
         if (s.verdict === 'accept') {
           entries += 1;
           if (commit([admission, { kind: 'receipt', token, answer: 'wrote' }, ...occasions.onAccepted(run, entries)])) replies[token] = 'accepted';
