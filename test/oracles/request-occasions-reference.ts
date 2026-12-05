@@ -343,7 +343,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           const expected='sub-'+createHash('sha256').update('atra-zero:submission').update('\0').update(JSON.stringify([r.run.generation,r.run.key,r.run.number,r.run.life,r.ordinal])).digest('hex').slice(0,60);
           if(r.token!==expected)fail('G3: invalid submission token');
           if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding)fail('G3: unrelated submission under next hold');
-          if(!schedule.inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate})===r.payload))fail('G3: admission not the scheduled candidate');
+          if(!schedule.inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})})===r.payload))fail('G3: admission not the scheduled candidate');
         }
         if(!c.records.some(x=>x.kind==='receipt'&&x.token===r.token))fail('G2: admission not answered atomically');
       }
@@ -400,7 +400,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
             if(isFinding&&c.records.some(x=>x.kind==='close'&&x.key===r.run.key))fail('G3: exhausted finding closed');
           }
         }else{
-          const accepted=c.records.find((x): x is Admission=>x.kind==='admission'&&x.run&&same(x.run,r.run)&&c.records.some(y=>y.kind==='receipt'&&y.token===x.token&&y.answer==='accepted'));
+          const accepted=c.records.find((x): x is Admission=>x.kind==='admission'&&!!x.run&&same(x.run,r.run)&&c.records.some(y=>y.kind==='receipt'&&y.token===x.token&&y.answer==='accepted'));
           const acceptedReceipt=accepted&&c.records.find(x=>x.kind==='receipt'&&x.token===accepted.token);
           if(!acceptedReceipt||acceptedReceipt.kind!=='receipt'||!c.entries.some(x=>x.kind==='prepared'&&x.key===r.run.key&&x.content===acceptedReceipt.content)
             ||!c.records.some(x=>x.kind==='close'&&x.key===r.run.key&&x.disposition==='prepared'))fail('G3: committed attempt without atomic accepted candidate and close');
