@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.23ob · [round 2 review](reviews/M1.23ob-r2-sol.md) at `5b3318d3f0490da9952e36ca82a159ff5b9eb683`: one blocking independent-oracle finding, G accepts reversed simultaneous timers despite Part 8 §8 and P8-L7. Third correction round: designer to authorise focused correction or direct another disposition.
+
 - 5 December 2026 · sol · M1.10o · [round 5 review](reviews/M1.10o-r5-sol.md) at `c1e8a0631af69c00a3b850f031323c1302068c23` fixes the previous batch-token defect but finds one blocking sender-only status disclosure defect. Last of the three further rounds authorised by [ruling #62](https://github.com/alexjmarshall/atra-zero/issues/62#issuecomment-7435649275); designer to authorise focused correction of M1.10o-r5-F1 or direct another disposition.
 
 ## Ruled
