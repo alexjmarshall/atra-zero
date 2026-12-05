@@ -6,7 +6,7 @@ import type { Reader as BookReader } from '../../src/core/audience.ts';
 import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
-import { requestDigest, type RecordDraft, type Run, type Sender } from '../../src/core/ledger.ts';
+import { requestDigest, type Operation, type Payload, type RecordDraft, type Run, type Sender } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import {
   buildRelease, cacheUsable, checkStore, openPhase1, ReleaseMissing, StoreDamaged,
@@ -364,7 +364,7 @@ const CHOOSE = { person: 'hug' };
 const DRAFT_POST = { parts: [{ text: 'The press creaks.' }, { text: 'Say them now?', aside: 'alex' }], offers: [{ said: 1, span: 1 }] };
 
 /** A store holding a player's message, then one narrator batch written by the writer with its admission and receipt. */
-async function storeWith(entries: readonly unknown[], operation: string, request: Record<string, unknown>) {
+async function storeWith(entries: readonly unknown[], operation: Operation, request: Record<string, unknown>) {
   const store = new MemoryStore(genesis);
   const { writer } = await open(store);
   await message(writer);
@@ -373,7 +373,7 @@ async function storeWith(entries: readonly unknown[], operation: string, request
   await writer.write({
     entries: entries as EntryDraft[], request: token, written: WRITTEN,
     records: [
-      { kind: 'admission', token, sender: NARRATOR, generation: 1, operation, digest: requestDigest(operation, request), request },
+      { kind: 'admission', token, sender: NARRATOR, generation: 1, operation, digest: requestDigest(operation, request as Payload), request },
       { kind: 'receipt', token, generation: 1, as_of: first + entries.length - 1, answer: 'wrote', batches: [first] },
     ] as RecordDraft[],
   });
