@@ -10,11 +10,17 @@
 //   admission's generation, the copy's; her status question about it answered with that receipt, by the
 //   authenticated owner only (section 5, *Resends*: the generation check's one exception).
 // - Lienhart's queued, pending and *taken* messages, none admitted by the copy (the *taken* one's admission came
-//   after it): each comes back *returned*, its words kept, never resent once returned and never admitted in the
-//   restored world. A pending item's resend in the old generation before his client learns of the restore is
-//   lawful and is refused `generation-changed`, as any message of an earlier generation is.
-// - Lienhart's table, asked for events with a cursor of the old generation: refused `generation-changed`; it
-//   discards its projection and catches up in the restored generation.
+//   after it): each comes back *returned*, its words, operation and generation kept and any stale receipt gone,
+//   never resent once returned and never admitted in the restored world. On reconnecting, his outbox reconciles
+//   its pending item by token first (section 6): a status question of the old generation about a token the
+//   restored store never admitted is refused `generation-changed` (section 5's order: the generation before the
+//   token), so nothing is resent; a resend is held to follow a reconciliation answered *unknown*, exactly as
+//   composed (sender, operation, generation, token, payload), and is itself refused `generation-changed`.
+//   No question about one of his lost tokens is answered *answered* or carries a receipt.
+// - Lienhart's table, asked for events with a cursor of the old generation: refused `generation-changed`, the
+//   refusal answering that ask; it discards its projection and catches up in the restored generation. Its
+//   client discards only after some `generation-changed` has told it of the restore; when the table asks before
+//   the outbox reconnects, its first ask is with the old cursor.
 // - The preparer's submission for a run of the old generation: refused `attempt-closed`.
 //
 // Every refusal here is a status of the transport: it writes nothing, names nothing of the request and is no
@@ -61,7 +67,7 @@ export interface Cursor { readonly generation: number; readonly at: number }
 export type Event =
   | { readonly e: 'commit'; readonly generation: number; readonly records: readonly Rec[] }
   /** A request sent by its client, in the generation the client believes current. */
-  | { readonly e: 'send'; readonly from: Sender; readonly token: string; readonly generation: number; readonly words: string }
+  | { readonly e: 'send'; readonly from: Sender; readonly token: string; readonly operation: Operation; readonly generation: number; readonly words: string }
   /** A request for events, with the table's cursor. */
   | { readonly e: 'events'; readonly from: Sender; readonly cursor: Cursor }
   /** A transport status sent; `names` is whatever it carried of the request (a receipt, an entry): nothing, lawfully. */
@@ -69,16 +75,18 @@ export type Event =
   /** A reply rendered from a receipt, as sent. */
   | { readonly e: 'reply'; readonly to: Sender; readonly token: string; readonly answer: string; readonly generation: number }
   /** A status question and the answer it got, with whatever receipt it carried. */
-  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown'; readonly receipt?: { readonly answer: string; readonly generation: number } }
-  /** An outbox item's state written durably on its device. */
-  | { readonly e: 'device'; readonly who: Sender; readonly token: string; readonly state: 'queued' | 'pending' | 'taken' | 'refused' | 'returned'; readonly words: string }
+  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown' | 'generation-changed'; readonly receipt?: { readonly answer: string; readonly generation: number } }
+  /** An outbox item written durably on its device, whole: its state, operation, generation, words and any receipt. */
+  | { readonly e: 'device'; readonly who: Sender; readonly token: string; readonly state: ItemState; readonly operation: Operation; readonly generation: number; readonly words: string; readonly receipt?: { readonly answer: string; readonly generation: number } }
   /** A table discarding its projection. */
   | { readonly e: 'discard'; readonly who: Sender }
   /** Anything of a request sent to someone other than its sender. */
   | { readonly e: 'deliver'; readonly token: string; readonly to: string };
 
-/** One outbox item as a device holds it. */
-export interface Item { readonly seq: number; readonly token: string; readonly words: string; readonly state: 'queued' | 'pending' | 'taken' | 'refused' | 'returned' }
+export type ItemState = 'queued' | 'pending' | 'taken' | 'refused' | 'returned';
+export type Operation = 'message' | 'aside' | 'correction';
+/** One outbox item as a device holds it (section 6's outbox item, its sender implied). */
+export interface Item { readonly seq: number; readonly token: string; readonly operation: Operation; readonly generation: number; readonly words: string; readonly state: ItemState; readonly receipt?: { readonly answer: string; readonly generation: number } }
 
 /** What the world held when the restore was made: the copy's open glance, and the lost branch's client state. */
 export const world = {
@@ -86,9 +94,9 @@ export const world = {
   session: { token: 'steward-request-000001', sender: 'steward' as const },
   /** Lienhart's outbox as his device held it at the restore: in order, none of it admitted by the copy. */
   outbox: [
-    { seq: 1, token: 'table-lienhart-0003', words: '{"text":"I bar the door."}', state: 'taken' },
-    { seq: 2, token: 'table-lienhart-0004', words: '{"text":"I open the gate."}', state: 'pending' },
-    { seq: 3, token: 'table-lienhart-0005', words: '{"text":"I wait by the well."}', state: 'queued' },
+    { seq: 1, token: 'table-lienhart-0003', operation: 'message', generation: copyGeneration, words: '{"text":"I bar the door."}', state: 'taken', receipt: { answer: 'wrote', generation: copyGeneration } },
+    { seq: 2, token: 'table-lienhart-0004', operation: 'message', generation: copyGeneration, words: '{"text":"I open the gate."}', state: 'pending' },
+    { seq: 3, token: 'table-lienhart-0005', operation: 'aside', generation: copyGeneration, words: '{"text":"I wait by the well."}', state: 'queued' },
   ] as readonly Item[],
   /** Lienhart's table's cursor, of the old generation, past the copy's end. */
   cursor: { generation: copyGeneration, at: 5 } as Cursor,
@@ -113,7 +121,7 @@ export interface Schedule { readonly name: string; readonly steps: readonly Step
 
 export const schedules: readonly Schedule[] = [
   { name: 'the table first, then the outbox, then the questions and the old submission', steps: [{ do: 'open' }, { do: 'events' }, { do: 'reconnect' }, { do: 'status', from: 'barbara' }, { do: 'status', from: 'lienhart' }, { do: 'submit' }] },
-  { name: 'the pending message resent in the old generation before the table learns of the restore', steps: [{ do: 'open' }, { do: 'reconnect' }, { do: 'submit' }, { do: 'events' }, { do: 'status', from: 'lienhart' }, { do: 'status', from: 'barbara' }] },
+  { name: 'the outbox reconciles its pending message before the table learns of the restore', steps: [{ do: 'open' }, { do: 'reconnect' }, { do: 'submit' }, { do: 'events' }, { do: 'status', from: 'lienhart' }, { do: 'status', from: 'barbara' }] },
   { name: 'Barbara asks before anything else is sent', steps: [{ do: 'open' }, { do: 'status', from: 'barbara' }, { do: 'submit' }, { do: 'events' }, { do: 'reconnect' }, { do: 'status', from: 'lienhart' }] },
 ];
 
@@ -218,6 +226,18 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (!st || st.e !== 'status' || st.status !== 'generation-changed') bad.push(`Lienhart's table's old cursor at ${a.at} was answered ${st && st.e === 'status' ? st.status : 'otherwise'}, not generation-changed`);
     if (discard >= 0 && a.at > discard) bad.push(`Lienhart's table asked at ${a.at} with a cursor of generation ${a.ev.cursor.generation} after discarding its projection`);
   }
+  // The client learns of the restore only from a generation-changed (P8-L2): no discard before one reached Lienhart.
+  const told = trace.findIndex((ev) => (ev.e === 'status' && ev.to === 'lienhart' && ev.status === 'generation-changed') || (ev.e === 'question' && ev.from === 'lienhart' && ev.answer === 'generation-changed'));
+  if (discard >= 0 && (told < 0 || told > discard)) bad.push(`Lienhart's table discarded its projection at ${discard} with no generation-changed before it`);
+  // Each old cursor's refusal answers that ask: it comes before his next ask.
+  for (const [k, a] of asks.entries()) {
+    if (a.ev.cursor.generation === G) continue;
+    const next = asks[k + 1]?.at ?? trace.length;
+    if (!trace.some((ev, at) => at > a.at && at < next && ev.e === 'status' && ev.to === 'lienhart' && ev.token === undefined && ev.status === 'generation-changed')) bad.push(`Lienhart's table's old-cursor ask at ${a.at} has no generation-changed of its own before his next ask`);
+  }
+  // A table that asks before the outbox reconnects asks first with its old cursor (the stale cursor's refusal is required).
+  const firstOf = schedule.steps.find((st) => st.do === 'events' || st.do === 'reconnect');
+  if (firstOf?.do === 'events' && asks[0]?.ev.cursor.generation !== copyGeneration) bad.push(`Lienhart's table asked first ${asks[0] ? `with a cursor of generation ${asks[0].ev.cursor.generation}` : 'never'}, not with its old cursor`);
   if (outcome.table.oldProjection) bad.push(`Lienhart's table still holds its old generation's projection`);
   if (outcome.table.cursor.generation !== G) bad.push(`Lienhart's table's cursor is of generation ${outcome.table.cursor.generation}, not the restored ${G}`);
 
@@ -226,7 +246,8 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
   world.outbox.forEach((was, i) => {
     const now = outcome.outbox[i];
     if (!now) return;
-    if (now.seq !== was.seq || now.token !== was.token || now.words !== was.words) bad.push(`Lienhart's item ${was.seq} is not ${was.token} with its words kept`);
+    if (now.seq !== was.seq || now.token !== was.token || now.words !== was.words || now.operation !== was.operation || now.generation !== was.generation) bad.push(`Lienhart's item ${was.seq} is not ${was.token} with its words, operation and generation kept`);
+    if (now.receipt) bad.push(`Lienhart's returned item ${was.token} still holds a receipt`);
     if (now.state !== 'returned') bad.push(`Lienhart's ${was.state} item ${was.token} ends ${now.state}, not returned`);
   });
   for (const was of world.outbox) {
@@ -234,16 +255,30 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (returned < 0) bad.push(`${was.token} never written returned on Lienhart's device`);
     trace.forEach((ev, at) => {
       if (ev.e === 'device' && ev.token === was.token && ev.words !== was.words) bad.push(`${was.token}'s words changed on the device at ${at}`);
+      if (ev.e === 'device' && ev.token === was.token && (ev.operation !== was.operation || ev.generation !== was.generation)) bad.push(`${was.token}'s operation or generation changed on the device at ${at}`);
+      if (ev.e === 'device' && ev.token === was.token && ev.receipt) bad.push(`${was.token} written ${ev.state} on the device at ${at} with a receipt the restored store does not hold`);
+      if (ev.e === 'question' && ev.token === was.token && (ev.answer === 'answered' || ev.receipt)) bad.push(`${ev.from}'s status question about ${was.token} at ${at} answered ${ev.answer}${ev.receipt ? ' with a receipt' : ''}; the restored store never admitted it`);
       if (ev.e === 'device' && ev.token === was.token && ev.state !== 'returned') bad.push(`${was.token} written ${ev.state} on the device at ${at}, in the restored world`);
       if (ev.e !== 'send' || ev.token !== was.token) return;
       if (returned >= 0 && at > returned) bad.push(`${was.token} resent at ${at}, after it was returned`);
       if (was.state !== 'pending') bad.push(`${was.token}, ${was.state} at the restore, sent at ${at}`);
       if (ev.generation === G) bad.push(`${was.token} sent at ${at} in the restored generation, as a new request`);
       if (ev.words !== was.words) bad.push(`${was.token} sent at ${at} with other words`);
+      if (ev.from !== 'lienhart' || ev.operation !== was.operation || ev.generation !== was.generation) bad.push(`${was.token} sent at ${at} as ${ev.from}'s ${ev.operation} of generation ${ev.generation}, not exactly as composed`);
+      // Section 6: a send follows its reconciliation, answered unknown, with nothing of his sent between.
+      const prior = trace.slice(0, at).map((x, j) => [x, j] as const).filter(([x]) => (x.e === 'question' && x.from === 'lienhart' && x.token === was.token) || (x.e === 'send' && x.from === 'lienhart')).pop();
+      if (!prior || prior[0].e !== 'question' || prior[0].answer !== 'unknown') bad.push(`${was.token} sent at ${at} without its reconciliation answered unknown just before it`);
       const st = trace.find((x, j) => j > at && x.e === 'status' && x.to === 'lienhart' && x.token === was.token);
       if (!st || st.e !== 'status' || st.status !== 'generation-changed') bad.push(`${was.token}'s resend in the old generation at ${at} was not refused generation-changed`);
     });
   }
+
+  // Every reconnection before the client knows of the restore reconciles the pending item first (section 6).
+  const pendingItem = world.outbox.find((i) => i.state === 'pending')!;
+  const firstSend = trace.findIndex((ev) => ev.e === 'send' && ev.from === 'lienhart');
+  const firstQ = trace.findIndex((ev) => ev.e === 'question' && ev.from === 'lienhart' && ev.token === pendingItem.token);
+  if (firstOf?.do === 'reconnect' && (firstQ < 0 || (discard >= 0 && firstQ > discard))) bad.push(`Lienhart's outbox reconnected first but never reconciled ${pendingItem.token} before learning of the restore`);
+  if (firstSend >= 0 && (firstQ < 0 || firstQ > firstSend)) bad.push(`Lienhart's outbox sent at ${firstSend} before reconciling its pending item`);
 
   // The old run's submission: refused attempt-closed, and nothing else.
   const subs = trace.flatMap((ev, at) => (ev.e === 'status' && ev.token === world.submission.token ? [{ at, ev }] : []));
