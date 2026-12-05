@@ -12,10 +12,10 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#61](https://github.com/alexjmarshall/atra-zero/issues/61#issuecomment-7433945254), 2026-12-05T07:11:12Z, not yet carried out: · carrying: sol, lease 2026-12-05T08:02Z
-  > Ruling: authorized
 
 ## Closed
+
+- 5 December 2026 · [ruling #61](https://github.com/alexjmarshall/atra-zero/issues/61#issuecomment-7433945254) (2026-12-05T07:11:12Z): "Ruling: authorized". Carried by sol: already in effect via the direct chat authorisation below; added the ruling link to M1.30b, preserving [f] round 3 and the scoped correction. No further state change.
 
 - 5 December 2026 · sol · M1.30b · Designer's direct chat instruction **"authorized"** in response to Sol's recommendation of one narrowly scoped further correction round ([record](reviews/M1.30b-r3-designer-authorisation.md), [review](reviews/M1.30b-r2-sol.md)). Carried by sol: returned to [f] round 3, unclaimed, exact prior candidate `a97de41`. No design change or approval.
 
