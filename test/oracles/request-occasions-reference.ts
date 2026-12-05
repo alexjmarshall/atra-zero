@@ -236,12 +236,14 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       answer(a,{kind:'receipt',token:i.token,answer:'acknowledged',content:'acknowledged'},[{kind:'ack',notice:i.notice,token:i.token}]);return;
     }
   }
-  // Candidate selection is recomputed from the prefix. Eligibility time survives a hold,
-  // not a process death. A due timer is ranked by its record, a source by its book position.
+  // Candidate selection is recomputed from the prefix. Owed occasions found
+  // at opening become eligible at the end of phase 1; a durable wait/run
+  // deadline retains its eligibility instant across a process death. Among
+  // same-instant items, rank then record/entry position breaks ties (§8).
   type Work={id:string;since:number;rank:number;pos:number;act:()=>void};
   function work(): Work[] {
     const out:Work[]=[];
-    const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true)=>{if(!eligibility.has(id))eligibility.set(id,now);if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
+    const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true,since=now)=>{if(!eligibility.has(id))eligibility.set(id,since);if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
     const h=held();
     if(h&&!source(h.key))return [{id:'next-source',since:now,rank:0,pos:0,act:()=>commit([{kind:'source',key:h.key,occasion:h.occasion,cutoff:seq+1},...(h.occasion==='finding'?[{kind:'wait' as const,key:h.key,deadline:now+90}]:[])],[{kind:'source',key:h.key}])}];
     if(h&&(closed(h.key)||all().some(r=>r.kind==='settled'&&r.key===h.key))&&sources().filter(s=>s.parent===h.key).every(s=>closed(s.key)))return [{id:'next-end',since:now,rank:0,pos:0,act:()=>commit([{kind:'next end',key:h.key}],[{kind:'end',key:h.key}])}];
@@ -254,13 +256,13 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     }
     for(const c of store)for(const [idx,r] of c.records.entries()){
       if(r.kind==='start'&&active().some(s=>same(s.run,r.run))&&r.deadline<=now)
-        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key));
+        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key),r.deadline);
       if(r.kind==='wait'&&r.deadline<=now&&!all().some(x=>x.kind==='settled'&&x.key===r.key))
-        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key));
+        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key),r.deadline);
     }
     for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n)){
       const due=owedNotices.has(c.n)?now:(notices.get(c.n)??c.at+60);
-      if(due<=now)add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r));
+      if(due<=now)add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r),true,due);
     }
     for(const q of queue){
       const i=q.input;
@@ -337,7 +339,8 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
   const raised = new Map<number,Notice>(), acked = new Set<number>();
   const refused = new Map<string,Set<number>>();
   let holding: string|undefined;
-  let currentLife=0;
+  let currentLife=0, openingAt=0;
+  const openWaits=new Map<string,number>(), settledWaits=new Set<string>();
   if(actual.atFault){
     if(json(actual.store.slice(0,actual.atFault.length))!==json(actual.atFault))fail('G1/G3: durable prefix changed');
     if(actual.afterPhase1){
@@ -352,13 +355,15 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
     const opening=c.records.find(r=>r.kind==='opening');
     if(opening){
       if(opening.life!==currentLife+1)fail('G1: opening life not successive');
-      currentLife=opening.life;
+      currentLife=opening.life;openingAt=c.at;
       for(const state of states.values())if(state.running&&!c.records.some(r=>r.kind==='run end'&&r.outcome==='interrupted'&&same(r.run,state.running!.run)))
         fail('G3: opening failed to interrupt running attempt');
     }
     for(const r of c.records){
       if(r.kind==='head'){if(holding)fail('G4: overlapping nexts');holding=r.key;}
-      if(r.kind==='next end'){if(holding!==r.key)fail('G4: next end not owed');holding=undefined;}
+      if(r.kind==='next end'){if(holding!==r.key)fail('G4: next end not owed');if(openWaits.has(r.key))fail('G3: next ended before its wait settled');holding=undefined;}
+      if(r.kind==='wait')openWaits.set(r.key,r.deadline);
+      if(r.kind==='settled'){openWaits.delete(r.key);settledWaits.add(r.key);}
       if(r.kind==='source'){
         if(states.has(r.key)||!c.entries.some(e=>e.kind==='source'&&e.key===r.key&&e.seq===r.cutoff))fail('G3: wrong or duplicate source');
         states.set(r.key,{cutoff:r.cutoff,kind:r.occasion,parent:r.parent,failures:0,closed:false});
@@ -377,6 +382,12 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           }
         }else if(r.grant!==undefined)fail('G3: gratuitous release grant');
         if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding)fail('G3: unrelated run under next hold');
+        // Derive the ordering independently from the durable wait and opening
+        // timestamps, not R's work list. An unrelated wait is held until the
+        // next ends; a dependency wait is not. Same-instant ties are not older.
+        if([...openWaits].some(([key,deadline])=>deadline<openingAt&&(!holding||key===holding||states.get(key)?.parent===holding)))
+          fail('G3: run started before an eligible overdue wait');
+        if(holding===r.run.key&&settledWaits.has(r.run.key))fail('G3: finding run started before its settled next ended');
         seen.add(id);s.running=r;
       }
       if(r.kind==='admission'){

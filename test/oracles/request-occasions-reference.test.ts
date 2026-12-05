@@ -128,6 +128,32 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
     equal(h.store.find(c=>c.records.some(r=>r.kind==='settled'))?.at,90);
     deepStrictEqual(recs(h).filter(r=>r.kind==='settled').map(r=>r.how),['waiting']);
   });
+  it('opening settles an expired dependency wait before ending next and restarting the finding',()=>{
+    const s=schedule([source(finding,'finding',0,true),{do:'play',at:5,token:'held play'}],200);
+    const h=checked(s,{at:50,down:100});
+    // Phase 1 ends at 150, but the wait was already eligible at 90.
+    // This is a hand-enumerated durable history, not another call to R.
+    deepStrictEqual(h.store.map(c=>[c.at,c.records.map(r=>r.kind),c.entries.map(e=>e.kind)]),[
+      [0,['opening'],[]],[0,['head'],['head']],[0,['source','wait'],['source']],[0,['start'],[]],
+      [150,['opening','run end'],[]],[150,['settled'],[]],[150,['next end'],['end']],[150,['start'],[]],[150,[],['play']],
+    ]);
+    deepStrictEqual(shape(h),[[1,1,'interrupted',undefined]]);
+    deepStrictEqual(starts(h).map(r=>[r.run.number,r.run.life,r.cutoff,r.deadline]),[[1,1,2,300],[1,2,2,450]]);
+    equal(recs(h).find(r=>r.kind==='settled')?.how,'waiting');
+    const [opening,head,sourceBatch,firstStart,reopen,wait,end,restart,play]=h.store;
+    // Recreate the old R history, including the run request's observed
+    // durable position. Then move just the restart between wait and end.
+    for(const [order,expected] of [
+      [[restart,wait,end],'eligible overdue wait'],
+      [[wait,restart,end],'settled next ended'],
+    ] as const){
+      const store=[opening,head,sourceBatch,firstStart,reopen,...order,play].map((c,i)=>({...c,n:i+1}));
+      const moved=store.find(c=>c.records.some(r=>r.kind==='start'&&r.run.life===2))!;
+      const bad={...h,store,trace:h.trace.map(m=>m.what==='run request'&&m.at===150?{...m,after:moved.n}:m)};
+      ok(G(R(s),bad,s).some(x=>x.includes(expected)),expected);
+      ok(compare(h,bad).includes('store'));
+    }
+  });
   it('phase 2 follows a pass through its logged divergence ruling before unrelated play',()=>{
     const s=schedule([source(pass,'pass',0,true),{do:'play',at:5,token:'held play'},
       {do:'submit',at:10,run:id(pass),ordinal:1,verdict:'accept',candidate:'divergence',divergence:{key:ruling,read:true}},
