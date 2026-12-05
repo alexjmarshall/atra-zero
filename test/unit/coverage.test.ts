@@ -21,6 +21,8 @@ test('the manifest has a row for every check in the pinned index, lists every fa
   strictEqual(p8m.includes('B22'), false, 'B22 stays under P8-L2, outside P8-M');
   strictEqual(p8m.includes('B14') || p8m.includes('B15'), false, 'rows section 11 marks outside P05 are not required of the matrix');
   strictEqual(p8m.includes('B1') && p8m.includes('B21') && p8m.includes('X18'), true);
+  for (const x of ['X19', 'X20', 'X21', 'X22']) strictEqual(p8m.includes(x), true, `${x}, adopted with section 34, is required of the matrix`);
+  strictEqual(p8m.includes('X23'), false);
   strictEqual(index.find((c) => c.id === 'P8-L4')?.members?.includes('notice-acknowledged-twice'), true);
   strictEqual(p8m.includes('m1-scenarios-recovery-boundaries'), true);
   strictEqual(p8m.includes('m1-scenarios-waits-downtimes-and-clock-steps'), true);
@@ -72,6 +74,18 @@ test('leaving out a refusal code of P7-RF or P6-T2, a Part 8 fork or matrix obli
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'kill-before-release-record'), realFiles), ['P8-L8: missing member kill-before-release-record']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'cursor-past-frontier'), realFiles), ['P8-L8: missing member cursor-past-frontier']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L11', 'token-mismatch-other-words'), realFiles), ['P8-L11: missing member token-mismatch-other-words']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'correction-citing-post-offline-until-narrowed'), realFiles), ['P8-L8: missing member correction-citing-post-offline-until-narrowed']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'correction-citing-post-released-before-narrowing'), realFiles), ['P8-L8: missing member correction-citing-post-released-before-narrowing']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'correction-released-before-narrowing-stays'), realFiles), ['P8-L8: missing member correction-released-before-narrowing-stays']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'correction-citing-withheld-correction'), realFiles), ['P8-L8: missing member correction-citing-withheld-correction']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'erratum-page-lost-restart'), realFiles), ['P8-L8: missing member erratum-page-lost-restart']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'citations-readable-one-by-opening'), realFiles), ['P8-L8: missing member citations-readable-one-by-opening']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'killed-before-post-corrections-and-narrowing-due'), realFiles), ['P8-L8: missing member killed-before-post-corrections-and-narrowing-due']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'killed-before-post-sealed-opening-and-citing-correction'), realFiles), ['P8-L8: missing member killed-before-post-sealed-opening-and-citing-correction']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X19'), realFiles), ['P8-M: missing member X19']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X20'), realFiles), ['P8-M: missing member X20']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X21'), realFiles), ['P8-M: missing member X21']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X22'), realFiles), ['P8-M: missing member X22']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'm1-scenarios-recovery-boundaries'), realFiles), ['P8-M: missing member m1-scenarios-recovery-boundaries']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X1'), realFiles), ['P8-M: missing member X1']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'B12'), realFiles), ['P8-M: missing member B12']);

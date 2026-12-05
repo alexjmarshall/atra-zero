@@ -168,7 +168,7 @@ export function loadCoverage(): { commit: string; index: IndexedCheck[]; rows: R
 }
 
 /**
- * Required members for Part 8's named case families, from Part 8 §§16, 28, 29 and 30.
+ * Required members for Part 8's named case families, from Part 8 §§16, 28 to 31, 33 and 34.
  * Kept apart from `coverage/manifest.json` so omitting any fork or schedule fails the check.
  * A §16 scenario with its own expected result is its own member. Where one member still spans several
  * kill points or forks with one expected result, its manifest `needs` names every §16 scenario its test must show.
@@ -254,6 +254,14 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'tap-handoff-between-batches',
     'offer-asides-stream',
     'page-split-during-catchup',
+    'correction-citing-post-offline-until-narrowed',
+    'correction-citing-post-released-before-narrowing',
+    'correction-released-before-narrowing-stays',
+    'correction-citing-withheld-correction',
+    'erratum-page-lost-restart',
+    'citations-readable-one-by-opening',
+    'killed-before-post-corrections-and-narrowing-due',
+    'killed-before-post-sealed-opening-and-citing-correction',
   ],
   'P8-L9': [
     'registration-write-failed',
