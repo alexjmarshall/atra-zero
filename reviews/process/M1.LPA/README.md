@@ -1,10 +1,20 @@
-# M1.LPA phase 1, corrected for M1.LPR round 2: the candidate and its evidence
+# M1.LPA phase 1: the final regenerated candidate and its evidence
 
-5 December 2026, by Claude (claude-a). Carries out phase 1 of the [approved proposal](../lighter-process.md), under [Sol's M1.LP round 1 acceptance details](../../M1.LP-r1-sol.md), with Sol's M1.LPR [round 0](../../M1.LPR-r0-sol.md) and [round 1](../../M1.LPR-r1-sol.md) findings answered. **Not adopted.** The old RUN.md stays authoritative until an independent non-author review approves an exact revision under the ops gate and the designer merges it. This branch, `fix/lighter-process-c3`, replaces PR #56 (`fix/lighter-process-c2@f875bbd`) and PR #55 (`3e0e55a`), neither force-pushed.
+5 December 2026, by Claude (claude-a). Carries out phase 1 of the [approved proposal](../lighter-process.md), under [Sol's M1.LP round 1 acceptance details](../../M1.LP-r1-sol.md), with Sol's M1.LPR [round 0](../../M1.LPR-r0-sol.md) and [round 1](../../M1.LPR-r1-sol.md) findings answered and Sol's [round 2 partial review](../../M1.LPR-r2-sol-partial.md) (prior findings addressed, no new finding, no approval). **Not adopted until the designer merges.** This branch, `fix/lighter-process-c4`, replaces PR #58 (`fix/lighter-process-c3@5976760`), PR #56 and PR #55, none force-pushed.
+
+## Final regeneration under the designer's exception
+
+The designer paused the dispatcher and, with no independent reviewer able to execute the checks available, authorised an exception in chat on 5 December 2026: Claude regenerates on current `ops` and runs the verification itself, and the designer merges. **This is not an independent approval.** No approval file is written; the ops gate requires a model other than the patch's author, and this revision has none. It is author-executed verification under the designer's explicit exception.
+
+- Regenerated at `ops@a5fd0f9` (the M1.LPR claim) with the scripts **byte-identical** to the ones Sol inspected at `5976760`.
+- The output equals PR #58's output except for M1.10o: it was claimed at `a5fd0f9`, so it is live and left word for word (40 compacted lines instead of 41). Every other compacted line is identical, every brief is identical apart from its base label, and RUN.md and both procedure files are identical.
+- Two runs held claims at regeneration: claude-b on M1.10o and claude-a on M1.ACN–ACG. Both are live lines, which the migration leaves untouched, so their later queue edits don't conflict with the compacted lines unless they settle a task first. Before merging, check that this branch still merges cleanly into `ops` and that it's the exact head named on M1.LPR's line.
+
+The rest of this file describes the scripts and evidence as reviewed in round 2. The counts below are from `f86f6ce`; at `a5fd0f9` they are 40 compacted, 16 live and 208 links (see [check-report.txt](check-report.txt)).
 
 ## What the branch does
 
-Made from `ops@f86f6ce`. Commits: the corrected scripts; two generated commits; a check fix; the reports and this file.
+Made from `ops@a5fd0f9`. Commits: the scripts as reviewed; two generated commits; the reports and this file.
 
 1. **Queue compaction and briefs** ([compact.py](compact.py), [report](compact-report.tsv): task, old length, new length). **Only settled lines are compacted:** done (`[x]`), parked (`[-]`), or not started (`[ ]`) and unclaimed, when their text after the first ` · **` is over 500 characters. That is 41 lines. **Live lines stay word for word** (to review, findings, approved, waiting, or claimed: M1.4, M1.9, M1.11, M1.15o, M1.15ob, M1.24oa, M1.25oa, M1.30b, M1.ACN, M1.ACK, M1.ACR, M1.ACG, M1.RCD, plus M1.LPA and M1.LPR, which `SKIP` keeps for clean merging). The line rule in RUN.md compacts each live line the next time a run changes its state. This is the designer's choice of 5 December 2026, made in answer to round 1's finding 1. A compacted line keeps everything before the delimiter untouched; its brief link; every `Not by`/`approved by` phrase in any case, verbatim; every GitHub issue, comment and PR link; every 7 to 40 character hex token with a letter; **its status clause verbatim** (the script refuses rather than drop one over 600 characters); and **its hand-adjudicated statement**. QUEUE.md goes from 136 KB to 90 KB. `QUEUE-M0.md` is not touched.
 2. **RUN.md split and the new rules** ([split.py](split.py)), unchanged from round 1: *Rulings and amendments* and *Milestones* move whole to `procedures/`, with 11 declared span edits, the relative-link rewrite in moved text, and 8 declared new paragraphs.
