@@ -32,6 +32,7 @@
         "C:/Users/marsh/Documents/code/atra-zero-gemini/atra-rpg"
       ],
       "extra_args": [],
+      "merge_capable": false,
       "runner": "gemini"
     }
   },

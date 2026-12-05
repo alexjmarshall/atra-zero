@@ -73,6 +73,8 @@ def load_config() -> dict:
     if cfg["close_tabs"] not in ("never", "on_success", "always"):
         raise ValueError("close_tabs must be never, on_success or always")
     for model, conf in cfg["models"].items():
+        if "merge_capable" in conf and type(conf["merge_capable"]) is not bool:
+            raise ValueError("merge_capable must be a boolean")
         if model == "sol":
             if conf.get("sandbox", "workspace-write") not in ("read-only", "workspace-write", "danger-full-access"):
                 raise ValueError("invalid Sol sandbox mode")
@@ -476,27 +478,50 @@ def candidates(cfg: dict, snap: Snapshot, rs: list, now: dt.datetime) -> dict:
                     work = "review"
                     reason = f"{t.id} awaits review; written by {sorted(ids) if ids else 'unknown'}"
                     key = f"{r.name}:review:{t.id}"
-            elif t.state in ("f", "a"):
+            elif t.state == "a" and t.kind in ("build", "oracle"):
+                # The approving reviewer normally merges in the same run. Once released,
+                # any capable runner may claim the exact approved revision, not just the author.
+                # This is scheduling only: RUN.md requires verification of the actual approval.
+                if not r.conf.get("merge_capable", r.model != "sol"):
+                    continue
+                work = "merge"
+                reason = f"{t.id} approved at {t.word('sha')}; verify approval and merge it"
+            elif t.state == "a" and t.kind in ("review", "process") and not t.is_milestone_review:
+                # A gated PR is still merged only by the designer. The wake is to
+                # reconcile its verified merge, not to perform it; no merge capability is needed.
                 if t.reviewed == r.name:
-                    continue  # the run that reviewed it doesn't also answer or merge it
+                    continue
                 ids = authors(t) or set()
                 author_models = {model_of(i) for i in ids if i != "unknown"}
-                if t.state == "a" and author_models == {"sol"}:
-                    if r.model == "sol":
-                        continue  # Codex blocks Sol's merges: another model merges Sol's tasks
-                elif author_models:
+                if author_models:
+                    if r.model not in author_models:
+                        continue
+                elif t.prefer and t.prefer != r.model:
+                    continue
+                work = "merge"
+                reason = (f"{t.id}: designer merges; verify the approved PR has merged and required checks passed, "
+                          "then record [x]; otherwise end the run without merging")
+            elif t.state == "f" or (t.state == "a" and t.kind == "amend"):
+                if t.reviewed == r.name:
+                    continue  # the reviewer does not answer their own findings
+                if t.state == "a" and (r.model != "claude" or not r.conf.get("merge_capable", True)):
+                    continue  # specification amendments retain their separate authority
+                ids = authors(t) or set()
+                author_models = {model_of(i) for i in ids if i != "unknown"}
+                if author_models:
                     if r.model not in author_models:
                         continue
                 elif t.prefer and t.prefer != r.model:
                     continue
                 work = "findings" if t.state == "f" else "merge"
-                reason = f"findings on {t.id}" if t.state == "f" else f"{t.id} approved at {t.word('sha')}; merge it"
+                reason = f"findings on {t.id}" if t.state == "f" else f"{t.id} approved at {t.word('sha')}; follow amendment merge procedure"
             if work is None or work not in RANKS[r.model]:
                 continue
             interrupted = t.interrupted and not t.live_claim(now)
             if interrupted:
                 reason += f"; {t.by}'s claim ran out (resume)"
-            pref = 0 if t.prefer in (None, r.model) else 1
+            # The authoring preference is irrelevant to an already-approved ordinary merge.
+            pref = 0 if (work == "merge" and t.kind in ("build", "oracle")) or t.prefer in (None, r.model) else 1
             out[r.name].append(Candidate(r, t, work, reason, key,
                                          (RANKS[r.model][work], pref, 0 if interrupted else 1, t.index)))
 

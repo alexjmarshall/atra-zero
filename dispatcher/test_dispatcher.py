@@ -176,12 +176,66 @@ class Handoffs(Base):
                      line("a", "M1.4", "build", prefer="gemini", reviewed="sol"))
         cfg = self.w.cfg()
         c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
-        self.assertEqual([x.task.id for x in c["claude-a"]][:2], ["M1.3", "M1.1"])   # findings before building
+        self.assertEqual([x.task.id for x in c["claude-a"]][:3], ["M1.4", "M1.3", "M1.1"])  # merge, findings, build
         self.assertNotIn("M1.2", [x.task.id for x in c["gemini"] if x.work == "review"])  # never its own
         self.assertEqual(c["gemini"][0].task.id, "M1.4")                             # merge comes first
         self.assertEqual(c["sol"][0].task.id, "M1.2")                                # review is Sol's first
         picks = self.picks()
         self.assertEqual(len({v[0] for v in picks.values()}), len(picks))            # no task twice
+
+    def test_approved_ordinary_merge_is_not_author_or_reviewer_restricted(self):
+        self.w.task_branch("M1.1", "Agent: claude\nRunner: claude-a")
+        self.w.task_branch("M1.2", "Agent: sol\nRunner: sol")
+        self.w.queue(line("a", "M1.1", "build", prefer="claude", reviewed="gemini", sha="1234567"),
+                     line("a", "M1.2", "oracle", prefer="sol", reviewed="claude-a", sha="7654321"))
+        cfg = self.w.cfg()
+        snap = self.w.snap(cfg)
+        c = d.candidates(cfg, snap, d.runners(cfg), NOW)
+        expected = [("M1.1", "merge"), ("M1.2", "merge")]
+        for name in ("claude-a", "gemini"):
+            self.assertEqual([(x.task.id, x.work) for x in c[name]], expected)
+        self.assertEqual(c["sol"], [])  # documented Codex restriction by default
+        cfg["models"]["sol"]["merge_capable"] = True
+        c = d.candidates(cfg, snap, d.runners(cfg), NOW)
+        self.assertEqual([(x.task.id, x.work) for x in c["sol"]], expected)
+
+    def test_approved_merge_falls_back_when_author_is_stopped(self):
+        self.w.task_branch("M1.1", "Agent: claude\nRunner: claude-a")
+        self.w.queue(line("a", "M1.1", "build", prefer="claude", reviewed="gemini", sha="1234567"))
+        self.w.push_ops(**{"STOP-claude": ""})
+        self.assertEqual(self.picks(), {"gemini": ("M1.1", "merge")})
+
+    def test_merge_respects_live_claim_and_dependencies(self):
+        self.w.queue(line("a", "M1.1", "oracle", by="claude-a", lease="2026-12-04T12:50Z"),
+                     line("a", "M1.2", "oracle", after="M1.1"))
+        self.assertEqual(self.picks(), {})
+        picks = self.picks(now=NOW + dt.timedelta(hours=1))
+        self.assertEqual(list(picks.values()), [("M1.1", "merge")])
+
+    def test_special_merge_authority_is_unchanged(self):
+        self.w.queue(line("a", "M1.AH", "amend", prefer="claude", reviewed="gemini"),
+                     line("a", "M1.P", "review", prefer="claude", reviewed="gemini"),
+                     line("a", "M1.P2", "process", prefer="sol", reviewed="claude-a"),
+                     line("a", "M1.R1a", "review", reviewer="sol"))
+        cfg = self.w.cfg()
+        c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
+        self.assertEqual([(x.task.id, x.work) for x in c["claude-a"]],
+                         [("M1.AH", "merge"), ("M1.P", "merge")])
+        self.assertEqual([(x.task.id, x.work) for x in c["sol"]], [("M1.P2", "merge")])
+        self.assertEqual(c["gemini"], [])
+        for candidate in (c["claude-a"][1], c["sol"][0]):
+            self.assertIn("designer merges", candidate.reason)
+            self.assertIn("otherwise end the run without merging", candidate.reason)
+
+    def test_gated_pr_reconciliation_uses_author_model_before_preference(self):
+        self.w.task_branch("M1.P", "Agent: gemini\nRunner: gemini")
+        self.w.queue(line("a", "M1.P", "review", prefer="claude", reviewed="sol"))
+        cfg = self.w.cfg()
+        cfg["models"]["gemini"]["merge_capable"] = False
+        c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
+        self.assertEqual([(x.task.id, x.work) for x in c["gemini"]], [("M1.P", "merge")])
+        self.assertEqual(c["claude-a"], [])
+        self.assertEqual(c["sol"], [])
 
     def test_sol_is_never_woken_to_build(self):
         self.w.queue(line(" ", "M1.1", "build", prefer="claude"), line(" ", "M1.0", "build", prefer="sol"))
@@ -1262,7 +1316,7 @@ class TwoClaudes(Base):
         c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
         self.assertEqual([x.task.id for x in c["claude-b"]], ["M1.2"])              # not its own, not M1.4, no amend
 
-    def test_reviewer_does_not_answer_or_merge(self):
+    def test_reviewer_does_not_answer_findings(self):
         self.w.task_branch("M1.3", "Agent: claude\nRunner: claude-a")
         self.w.queue(line("f", "M1.3", "build", reviewed="claude-b"))
         cfg = self.w.cfg()
