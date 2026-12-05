@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.10o · [round 5 review](reviews/M1.10o-r5-sol.md) at `c1e8a0631af69c00a3b850f031323c1302068c23` fixes the previous batch-token defect but finds one blocking sender-only status disclosure defect. Last of the three further rounds authorised by [ruling #62](https://github.com/alexjmarshall/atra-zero/issues/62#issuecomment-7435649275); designer to authorise focused correction of M1.10o-r5-F1 or direct another disposition.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
