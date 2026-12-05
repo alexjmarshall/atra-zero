@@ -284,6 +284,40 @@ describe('R and G, round 1 (Sol\'s round 0 review of M1.23ob)', () => {
     ok(judgeWaits(run, leaked, s).some((x) => x.startsWith("G2: g1's answer sent to intruder")));
   });
 
+  it('F2: across every fault and reopening, another sender only ever hears token-foreign, a changed payload token-mismatch', () => {
+    // Before admission (queued behind a slow say), during the store call, after the receipt, and after reopening.
+    const s = sc('intruder faults', [say(0, 'b0', 20), ask(1, 'g1'), ask(2, 'g1', 'well', 'intruder'), ask(3, 'g1', 'spring'), ask(150, 'g1', 'spring'), ask(160, 'g1', 'well', 'intruder')]);
+    const clean = waitsReference(s);
+    const faults: TimedFault[] = [...waitsFaults(s)];
+    for (let at = 0; at <= 170; at += 5) for (const down of [30, 120]) faults.push({ at, kind: 'killed at', down });
+    for (const f of [undefined, ...faults]) {
+      const run = f ? waitsReference(s, f) : clean;
+      const at = JSON.stringify(f ?? 'clean');
+      deepStrictEqual(judgeWaits(clean, run, s), [], at);
+      const heard = run.trace.filter((x) => x.to === 'intruder' && x.delivered);
+      ok(heard.every((x) => x.what === 'status' && x.content.startsWith('token-foreign')), `${at}: intruder heard ${JSON.stringify(heard)}`);
+      strictEqual(recs(run).filter((x) => x.kind === 'admission' && x.token === 'g1').length, 1, at);
+      ok(!recs(run).some((x) => x.kind === 'admission' && x.token === 'g1' && 'sender' in x && x.sender === 'intruder'), at);
+    }
+    const mism = clean.trace.filter((x) => x.to === 'narrator' && x.token === 'g1' && x.content.startsWith('token-mismatch')).map((x) => x.at);
+    deepStrictEqual(mism, [3, 150]);
+  });
+
+  it('a request lost undurable in a kill and resent at reopening may take a later deadline, and nothing beyond its race', () => {
+    // g1 is queued behind a slow say when the engine is killed before g1's commit: resent at reopening, its wait's
+    // deadline follows its new admission. The judge allows that, and still refuses a changed admission or batch.
+    const s = sc('lost queued', [say(0, 'b0', 20), ask(1, 'g1'), say(60, 'b1')]);
+    const clean = waitsReference(s);
+    const run = waitsReference(s, { commit: 3, kind: 'killed', moment: 'before', down: 30 });
+    const deadline = (r: WRun) => (recs(r).find((x) => x.kind === 'wait' && x.token === 'g1') as { deadline: number }).deadline;
+    ok(deadline(run) > deadline(clean), `${deadline(run)} after ${deadline(clean)}`);
+    deepStrictEqual(judgeWaits(clean, run, s), []);
+    const payload = { ...run, store: run.store.map((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'admission' && x.token === 'g1' ? { ...x, payload: 'spring' } : x)) })) };
+    ok(judgeWaits(clean, payload, s).includes('G5: a batch or an admission beyond the race the fault reopened'));
+    const extra = { ...run, store: run.store.map((c) => ({ ...c, entries: c.entries.flatMap((e) => (e.kind === 'said' && e.token === 'b1' ? [e, { ...e, token: 'b9' }] : [e])) })) };
+    ok(judgeWaits(clean, extra, s).includes('G5: a batch or an admission beyond the race the fault reopened'));
+  });
+
   it('F3: a timer settling a wait before its deadline, while its finding still wins, is refused; the lawful recovery is not', () => {
     const s = sc('race', [ask(0, 'g1'), find(50, 'sub-1')]);
     const clean = waitsReference(s);

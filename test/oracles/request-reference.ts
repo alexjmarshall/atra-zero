@@ -780,12 +780,17 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   }
   for (const t of new Set(clean.trace.filter((s) => s.what === 'reply').map((s) => s.token)))
     if (!faulted.trace.some((s) => s.token === t && s.what === 'reply' && s.delivered)) out.push(`G4: ${t} never answered`);
-  // G5: where the fault reopened no race (no wait open across it, and no input arriving while the engine was down,
-  // whose delivery the downtime moved), the book and request records are the clean run's, openings aside. Where it
-  // did, outcomes, deadlines and what follows from them may differ (G5, G7); G2 above keeps what was durable.
+  // G5: where the fault reopened no race (no wait open across it, no input arriving while the engine was down, and no
+  // request received before the fault but not yet durable, lost and resent at reopening: the downtime moved each one's
+  // delivery), the book and request records are the clean run's, openings aside. Where it did, outcomes, deadlines and
+  // what follows from them may differ (G5, G7); G2 above keeps what was durable.
   const [from, to] = faulted.down ?? [0, -1];
+  const cleanAdm = clean.store.flatMap((c) => c.records).filter((r): r is Adm => r.kind === 'admission');
+  const lost = schedule.inputs.some((i) => i.do !== 'clock' && i.do !== 'status' && i.at < from
+    && cleanAdm.some((a) => a.token === i.token && a.sender === senderOf(i) && a.digest === digestOf(i))
+    && !atFault.some((r) => r.kind === 'admission' && r.token === i.token));
   const open = atFault.some((r) => r.kind === 'wait' && !atFault.some((x) => x.kind === 'settled' && x.token === r.token))
-    || schedule.inputs.some((i) => i.do !== 'clock' && i.at >= from && i.at < to);
+    || schedule.inputs.some((i) => i.do !== 'clock' && i.at >= from && i.at < to) || lost;
   const strip = (s: readonly WCommit[]) => s.filter((c) => c.entries.length > 0 || c.records.some((r) => r.kind !== 'opening')).map((c) => ({ entries: c.entries.map((e) => ({ ...e, seq: 0 })), records: c.records.filter((r) => r.kind !== 'opening') }));
   if (faulted.atFault && !open && canon(strip(faulted.store)) !== canon(strip(clean.store))) out.push('G5: the book or the request records differ from the clean run with no race reopened');
   // Even where a race was reopened, nothing reaches beyond it: these schedules' races decide only a wait's outcome
