@@ -3,7 +3,7 @@
 import { deepStrictEqual } from 'node:assert';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
-import { checkBook, type BookObligations } from '../oracles/book-invariants.ts';
+import { checkBook, InvariantFailure, type BookObligations } from '../oracles/book-invariants.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
@@ -85,7 +85,9 @@ export async function resumes(scenario: Scenario, checkpoint: Checkpoint, clean:
   let resumed: Outcome;
   try {
     resumed = await play(scenario, checkpoint);
-  } catch {
+  } catch (error) {
+    // A broken invariant is a failed run, not a checkpoint optimisation miss.
+    if (error instanceof InvariantFailure) throw error;
     return false;
   }
   try {

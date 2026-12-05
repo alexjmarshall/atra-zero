@@ -19,8 +19,15 @@ export interface BookObligations {
 }
 
 type Fields = Record<string, unknown>;
+/** A conformance failure is not merely an unusable checkpoint. */
+export class InvariantFailure extends Error {
+  constructor(id: string, detail: string) {
+    super(`${id}: ${detail}`);
+    this.name = 'InvariantFailure';
+  }
+}
 function demand(condition: unknown, id: string, detail: string): asserts condition {
-  if (!condition) throw new Error(`${id}: ${detail}`);
+  if (!condition) throw new InvariantFailure(id, detail);
 }
 function object(value: unknown, detail: string): Fields {
   demand(value !== null && typeof value === 'object' && !Array.isArray(value), 'P7-I1', detail);
@@ -42,7 +49,7 @@ function canonical(value: unknown): string {
 }
 function parseCanonical(text: string, label: string): Fields {
   let value: unknown;
-  try { value = JSON.parse(text); } catch { throw new Error(`P7-I1: ${label} is not JSON`); }
+  try { value = JSON.parse(text); } catch { throw new InvariantFailure('P7-I1', `${label} is not JSON`); }
   demand(canonical(value) === text, 'P7-I1', `${label} is not canonical JSON`);
   return object(value, `${label} is not an object`);
 }
@@ -55,7 +62,7 @@ function signature(entry: Fields): string {
     case 'world': case 'prepared': return `${entry.kind}:${p.what}`;
     case 'correction': return `correction:${p.does}`;
     case 'said': case 'speech': case 'shown': case 'whispered': case 'aside': return entry.kind;
-    default: throw new Error(`P7-I1: unknown entry kind ${String(entry.kind)}`);
+    default: throw new InvariantFailure('P7-I1', `unknown entry kind ${String(entry.kind)}`);
   }
 }
 function time(value: unknown): Fields {
@@ -127,12 +134,16 @@ export function checkBook(genesis: string, commits: readonly StoredCommit[], exp
     }
     for (const e of entries) {
       time(e.fiction);
-      // P4 §12 explicitly exempts corrections (their own day). Part 1 §10
-      // puts their typed facts in the same batch, dated at speaks_of, not now.
-      if (e.kind === 'correction') continue;
+      // Part 4 §12 exempts the correction entry's own date, not its entire batch.
+      // Part 1 §10 gives amended facts that same date, but returns still obey T17.
+      if (e.kind === 'correction') {
+        const speaksOf = object(e.payload, 'correction payload').speaks_of;
+        time(speaksOf);
+        demand(canonical(e.fiction) === canonical(speaksOf), 'P4-T17', `correction ${String(e.seq)} must keep speaks_of`);
+        continue;
+      }
       if (correction !== undefined && signature(e).startsWith('return:enter:') && object(correction.payload, 'correction payload').does === 'amend') {
         demand(canonical(e.fiction) === canonical(object(correction.payload, 'correction payload').speaks_of), 'P4-T17', `amended fact ${String(e.seq)} must keep speaks_of`);
-        continue;
       }
       notFuture(e.fiction, obligation.moment, e.seq);
     }

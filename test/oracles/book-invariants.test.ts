@@ -16,10 +16,11 @@ function entry(seq: number, batch: number, prev: string, kind: string, fiction: 
   const audience = kind === 'aside' || !close ? { none: true } : { present: [{ who: 'lienhart' }] };
   return JSON.stringify({ audience, batch, class: close ? { close: 'alex' } : 'sealed', fiction, kind, payload, prev, ...(seq === batch ? { request: `test-token-${String(seq).padStart(8, '0')}` } : {}), seq, writer, written: '2026-12-05T01:00:00Z' });
 }
-function fixture(options: { badPrev?: boolean; gap?: boolean; wrongBatch?: boolean; truncate?: boolean; future?: boolean; laterMinute?: boolean; futureSpan?: boolean; wrongAmendedDay?: boolean; nonCanonical?: boolean } = {}): StoredCommit[] {
+function fixture(options: { badPrev?: boolean; gap?: boolean; wrongBatch?: boolean; truncate?: boolean; future?: boolean; laterMinute?: boolean; futureSpan?: boolean; wrongAmendedDay?: boolean; futureAmendment?: boolean; wrongCorrectionDay?: boolean; nonCanonical?: boolean } = {}): StoredCommit[] {
   const a = entry(1, 1, sha(genesis), 'said', options.future ? future : options.laterMinute ? { ...now, minute: 601 } : options.futureSpan ? { ...now, until: future } : now, { character: 'lienhart', player: 'alex', text: 'I give the bond.' }, 'relay');
-  const b = entry(options.gap ? 3 : 2, options.wrongBatch ? 1 : 2, options.badPrev ? sha(genesis) : sha(a), 'correction', future, { concerns: [1], does: 'amend', speaks_of: future, text: 'The bond.', writes: [{ cites: [1], fields: { bearer: 'lienhart', rung: 'word', to: ['veit'], what: 'bring the cup' }, shape: 'a bond' }] }, 'steward');
-  const c = entry(3, 2, sha(b), 'return', options.wrongAmendedDay ? earlier : future, { fields: { named: 'a promise', wrote: [3] }, part: 'written', verb: 'enter' }, 'engine');
+  const speaksOf = options.futureAmendment ? future : earlier;
+  const b = entry(options.gap ? 3 : 2, options.wrongBatch ? 1 : 2, options.badPrev ? sha(genesis) : sha(a), 'correction', options.wrongCorrectionDay ? future : speaksOf, { concerns: [1], does: 'amend', speaks_of: speaksOf, text: 'The bond.', writes: [{ cites: [1], fields: { bearer: 'lienhart', rung: 'word', to: ['veit'], what: 'bring the cup' }, shape: 'a bond' }] }, 'steward');
+  const c = entry(3, 2, sha(b), 'return', options.wrongAmendedDay ? now : speaksOf, { fields: { named: 'a promise', wrote: [3] }, part: 'written', verb: 'enter' }, 'engine');
   return [
     { commit: 1, row: { text: '{}' }, entries: [{ seq: 1, text: options.nonCanonical ? ` ${a}` : a }], records: [] },
     { commit: 2, row: { text: '{}' }, entries: [], records: [{ text: '{}' }] },
@@ -44,6 +45,8 @@ for (const [label, options, message] of [
   ['future day', { future: true }, /P4-T17: entry 1 is later/],
   ['future minute', { laterMinute: true }, /P4-T17: entry 1 is later/],
   ['future span end', { futureSpan: true }, /P4-T17: entry 1 is later/],
+  ['future amended fact matching speaks_of', { futureAmendment: true }, /P4-T17: entry 3 is later/],
+  ['future correction with past speaks_of', { wrongCorrectionDay: true }, /P4-T17: correction 2 must keep speaks_of/],
   ['amended fact loses its own day', { wrongAmendedDay: true }, /P4-T17: amended fact 3/],
 ] as const) {
   test(`broken book control: ${label}`, () => throws(() => checkBook(genesis, fixture(options), expected), message));
@@ -73,3 +76,11 @@ for (const [kind, payload, writer, sig] of [
       { genesis, batches: [{ commit: 1, moment: now, entries: [sig, sig] }] }), /P7-I1:.*batch/);
   });
 }
+
+// The exception attaches to a correction entry, not to every entry in its batch.
+test('P4-T17 preserves the explicit correction-entry exception', () => {
+  const text = entry(1, 1, sha(genesis), 'correction', future,
+    { concerns: [], does: 'clarify', speaks_of: future, text: 'Clarification.' }, 'steward');
+  doesNotThrow(() => checkBook(genesis, [{ commit: 1, row: { text: '{}' }, entries: [{ seq: 1, text }], records: [] }],
+    { genesis, batches: [{ commit: 1, entries: ['correction:clarify'], moment: now }] }));
+});
