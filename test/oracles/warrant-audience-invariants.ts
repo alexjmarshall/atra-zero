@@ -41,9 +41,9 @@ function references(value: unknown, id: Id, why: string): readonly number[] {
   return value as number[];
 }
 function signature(e: Fields): string {
-  const p = e.payload as Fields;
+  const p = fields(e.payload, 'P7-I3', 'missing payload');
   return e.kind === 'return' ? 'return:' + p.verb + ':' + p.part
-    : e.kind === 'world' ? 'world:' + p.what
+    : e.kind === 'world' || e.kind === 'prepared' ? String(e.kind) + ':' + p.what
     : e.kind === 'correction' ? 'correction:' + p.does
     : e.kind === 'call' ? 'call:' + p.verb
     : String(e.kind);
