@@ -4,10 +4,9 @@
 // every narrowing before the reading, so narrowing a whisper to no one withholds it and
 // every correction citing it, directly or nested, from its own player.
 //
-// The current reader (src/core/audience.ts, player/steward branch) admits a close entry
-// by its class alone, so the narrowed rows fail today. This is an expectation for the
-// engine, not a source edit on an oracle branch: it runs as a node:test `todo`, which
-// reports but does not fail, until M1.13 fixes the reader and drops the todo marker.
+// M1.ACNo wrote this as a node:test `todo`, while the reader (src/core/audience.ts,
+// player/steward branch) admitted a close entry by its class alone. M1.13 fixed the
+// reader and dropped the marker; the expectations below are unchanged.
 import { strictEqual } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -44,8 +43,7 @@ test('the close envelopes are lawful entries', () => {
   }
 });
 
-test('a whisper narrowed to no one, and its direct and nested corrections, are withheld from its player',
-  { todo: 'M1.13: the reader ignores a close entry\'s effective audience (audience.ts player/steward branch)' }, () => {
+test('a whisper narrowed to no one, and its direct and nested corrections, are withheld from its player', () => {
   const narrowings = extractNarrowings(entries.values());
   const characters = { cy: 'dorle', alex: 'lienhart' } as const;
   for (const player of ['cy', 'alex'] as const) {

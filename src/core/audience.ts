@@ -747,6 +747,11 @@ function canReadEveryCitation(
   return true;
 }
 
+/** True when a narrowing took `character` out of an audience that named him when written. */
+function narrowedOut(written: Audience, effective: Audience, character: string | undefined): boolean {
+  return character !== undefined && isInAudience(written, character) && !isInAudience(effective, character);
+}
+
 function canReadEntryInternal(
   entry: EntryReadInput,
   reader: Reader,
@@ -805,7 +810,12 @@ function canReadEntryInternal(
       if (entry.class === 'patent') {
         ownAllowed = reader.character !== undefined && isInAudience(effectiveAud, reader.character);
       } else if (typeof entry.class === 'object') {
-        ownAllowed = reader.player !== undefined && entry.class.close === reader.player;
+        // A close entry is its player's by class, whatever its audience (an aside has
+        // none); but a narrowing that takes his character out of the written audience
+        // withholds it from him going forward, and every correction citing it
+        // (Part 1, sections 7, 10 and 24; M1.ACNo round 0, F1).
+        ownAllowed = reader.player !== undefined && entry.class.close === reader.player
+          && !narrowedOut(entry.audience, effectiveAud, reader.character);
       } else {
         // Sealed or blind: only when it opens.
         ownAllowed = checkOpen(options.opened, '', entry.class, false);

@@ -1144,3 +1144,24 @@ test('edge cases: heart/call/whispered/aside for preparer, empty patent audience
     { landing: { to: 'lienhart' } },
   );
 });
+
+test('a close entry is withheld from its player only by a narrowing that takes his character out (M1.13)', () => {
+  const cy = { role: 'player', player: 'cy', character: 'dorle' } as const;
+  const base = { batch: 1, writer: 'narrator', fiction: { day: '1495-10-17' }, written: '2026-12-05T06:00:00Z', prev: '0'.repeat(64) } as const;
+  const whisper: BookEntry = { ...base, seq: 1, kind: 'whispered', class: { close: 'cy' },
+    audience: { present: [{ who: 'dorle' }, { who: 'lienhart' }] }, payload: { player: 'cy', voice: 'sense', text: 'x' } };
+  const aside: BookEntry = { ...base, seq: 2, kind: 'aside', class: { close: 'cy' }, audience: { none: true },
+    payload: { player: 'cy', text: 'y' } };
+  const read = (entry: BookEntry, narrowings: readonly Narrowing[], asOf: number): boolean =>
+    canReadEntry(entry, cy, { narrowings, asOf });
+  // Narrowed to someone else: withheld from the cut on, never before it.
+  const away: Narrowing[] = [{ seq: 5, entry: 1, to: ['lienhart'] }];
+  strictEqual(read(whisper, away, 4), true);
+  strictEqual(read(whisper, away, 5), false);
+  // Narrowed but keeping him: still his.
+  strictEqual(read(whisper, [{ seq: 5, entry: 1, to: ['dorle'] }], 9), true);
+  // An aside names no audience, so a narrowing to no one takes nobody out of it.
+  strictEqual(read(aside, [{ seq: 5, entry: 2, to: [] }], 9), true);
+  // Another player never reads it, narrowed or not.
+  strictEqual(canReadEntry(whisper, { role: 'player', player: 'alex', character: 'lienhart' }, { narrowings: [], asOf: 9 }), false);
+});
