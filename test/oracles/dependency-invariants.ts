@@ -3,9 +3,8 @@
 // the writer's reported Hold. The ledger's actual records remove them.
 import { InvariantFailure } from './book-invariants.ts';
 import type { LedgerCommit } from './ledger-invariants.ts';
-type Fields=Readonly<Record<string,unknown>>;
 interface Run { key:string; n:number; generation:number; life:number }
-interface RecordView {kind:string; token?:string; occasion?:string; outcome?:string; settled?:string; deadline?:string;
+interface RecordView {kind:string; token?:string; occasion?:string; outcome?:string; settled?:string; deadline?:string; failure?:string;
   run?:Run; request?:{from?:{run:Run}}; notice?:{kind:string; concerns?:{key?:string;entry?:number}};
   operation?:string; finding?:number; batch?:number }
 export interface DependencyObligation {
@@ -120,7 +119,7 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
         runRecords.set(runId(r.run!),{deadline:Date.parse(r.deadline!),key:r.run!.key});
       }
       if(r.kind==='wait settled'&&r.settled==='waiting')demand(r.token&&waitRecords.has(r.token)&&time.handed>=waitRecords.get(r.token)!.deadline,'wait timer committed before deadline');
-      if(r.kind==='run ended'&&r.outcome==='failed'&&(r as Fields).failure==='timed out')demand(r.run&&runRecords.has(runId(r.run))&&time.handed>=runRecords.get(runId(r.run))!.deadline,'run timer committed before deadline');
+      if(r.kind==='run ended'&&r.outcome==='failed'&&r.failure==='timed out')demand(r.run&&runRecords.has(runId(r.run))&&time.handed>=runRecords.get(runId(r.run))!.deadline,'run timer committed before deadline');
     }
     // The edges are independently scripted; verify the creating and removing
     // transitions on the actual store. A pass may create a ruling dependency
