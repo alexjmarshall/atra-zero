@@ -23,8 +23,9 @@ export interface LoopOptions<T extends Item> {
 }
 
 /**
- * A wake-up for a deadline the clock has already reached fired while its arm was unconfirmed: no
- * wake-up can be left set for it, so the commit it was to cover must not be made.
+ * The wake-up armed for a write fired while its arm was unconfirmed, and the clock has already
+ * reached the write's own deadline: no wake-up can be left set for it, so the commit must not be made.
+ * (An earlier timer's deadline reached meanwhile is no reason: that timer is simply due.)
  */
 export class ArmSpent extends Error {
   readonly at: number;
@@ -144,7 +145,7 @@ export class WriterLoop<T extends Item> {
    * for every arm in flight, then looks again, and arms again until a confirmation stands. Until the
    * serve in flight ends, the loop's own re-arms never move the wake-up later than `at`. If the loop
    * stops meanwhile (a re-arm refused) it rejects with `LoopStopped`; if its own wake-up fired before
-   * it was confirmed and the clock has already reached it, with `ArmSpent`.
+   * it was confirmed and the clock has already reached `at` itself, with `ArmSpent`.
    */
   async armBy(at: number): Promise<void> {
     if (this.#busy) this.#promised.push(at);
@@ -160,7 +161,10 @@ export class WriterLoop<T extends Item> {
       const target = needed === undefined ? at : Math.min(at, needed);
       const wakes = this.#wakes;
       await this.#arm(target);
-      if (this.#wakes !== wakes && this.#armed === null && this.#clock.now() >= target) throw new ArmSpent(target);
+      // Spent before it was confirmed. Only the write's own deadline, reached, can't be covered: an
+      // earlier timer chosen as the target and now due is served in writer order once this serve ends,
+      // and the loop has already asked for a wake-up for what is still to come, so look again.
+      if (this.#wakes !== wakes && this.#armed === null && this.#clock.now() >= at) throw new ArmSpent(at);
     }
   }
 

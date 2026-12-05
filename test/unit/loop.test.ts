@@ -534,3 +534,47 @@ test('M1.14-r1-F1: armFor checks the wake-up at the hand-in, and a wake-up spent
   deepStrictEqual(p.commits, [50]);
   equal(p.outcome(), 'armed');
 });
+
+test('M1.14-r2-F1: an earlier timer falling due while its arm confirms is served after the write, which waits for a wake-up by its own, later deadline', async () => {
+  const clock = new FakeClock(0);
+  const wakeUps = new DeferredWakeUps();
+  const stops: unknown[] = [];
+  const commits: (number | null)[] = [];
+  const served: string[] = [];
+  const loop: WriterLoop<Labelled> = new WriterLoop<Labelled>({
+    clock,
+    wakeUps,
+    serve: async (item) => {
+      served.push(item.label);
+      if (item.kind !== 'delivery') return;
+      await loop.armBy(100);
+      commits.push(wakeUps.set);
+      loop.add(timer('wait-100', 100, 2));
+    },
+    onStop: (r) => stops.push(r),
+  });
+  loop.add(delivery('glance', 0, 1), timer('wait-50', 50, 1));
+  await settle();
+  deepStrictEqual(served, ['glance']);
+  deepStrictEqual(wakeUps.asked, [50]);
+  // The wake-up for 50 is set, the clock reaches 50, and it fires before its confirmation returns.
+  clock.set(50);
+  wakeUps.confirmEarly();
+  await settle();
+  // 50 is due now, not a deadline to arm for: the write's own deadline, 100, is asked instead.
+  deepStrictEqual(stops, []);
+  deepStrictEqual(commits, []);
+  deepStrictEqual(wakeUps.asked, [50, 100]);
+  wakeUps.confirm();
+  await settle();
+  deepStrictEqual(commits, [100]);
+  // The due timer is served once the write is durable, in writer order; the one at 100 waits for its time.
+  deepStrictEqual(served, ['glance', 'wait-50']);
+  equal(wakeUps.set, 100);
+  equal(wakeUps.unconfirmed, 0);
+  clock.set(100);
+  wakeUps.fire();
+  await settle();
+  deepStrictEqual(served, ['glance', 'wait-50', 'wait-100']);
+  deepStrictEqual(stops, []);
+});
