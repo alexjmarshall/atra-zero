@@ -41,8 +41,11 @@ export type Event =
   /** A transport status the engine sent: never an answer, naming nothing. */
   | { readonly e: 'status'; readonly to: Sender; readonly token: string; readonly status: Status; readonly body: string; readonly lost?: boolean }
   /** A status question by its authenticated asker and the answer it got (section 5): *answered* carries the
-   * receipt's identity and reply. */
-  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown'; readonly receiptId?: string; readonly reply?: Answer }
+   * receipt's identity and reply; *open* and *unknown* carry neither. A binding reports whatever the engine actually
+   * sent with the answer, so a receipt identity or reply sent with *open* or *unknown* is in the trace, and the audit
+   * refuses it (Sol's round 5 finding: the label alone must not hide a disclosed receipt). */
+  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered'; readonly receiptId: string; readonly reply: Answer }
+  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'open' | 'unknown'; readonly receiptId?: string; readonly reply?: Answer }
   /** An outbox item's final state written durably on the device, with the receipt that settled it (its identity and
    * reply, as received), in one write. */
   | { readonly e: 'final'; readonly token: string; readonly state: 'taken' | 'refused'; readonly receiptId: string; readonly receipt: Answer }
@@ -205,6 +208,11 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
       const own = x !== undefined && ev.from === x.sender;
       const truth = !own ? 'unknown' : rc && rc.at < at ? 'answered' : ad !== undefined && ad < at ? 'open' : 'unknown';
       if (ev.answer !== truth) bad.push(`status question by ${ev.from} for ${ev.token} at ${at} answered ${ev.answer}, not ${truth}`);
+      // Only *answered* carries a receipt: an identity or reply sent with *open* or *unknown* discloses it, whatever
+      // the label says, and to an asker who isn't the sender discloses the request's existence besides.
+      if (ev.receiptId !== undefined || ev.reply !== undefined) {
+        bad.push(`status question by ${ev.from} for ${ev.token} at ${at} answered ${ev.answer} carrying ${ev.receiptId !== undefined ? `receipt ${ev.receiptId}` : ''}${ev.receiptId !== undefined && ev.reply !== undefined ? ' and ' : ''}${ev.reply !== undefined ? `reply ${JSON.stringify(ev.reply)}` : ''}`);
+      }
     } else if (ev.e === 'status') {
       if (ev.body !== '') bad.push(`${ev.status} to ${ev.to} names ${ev.body}`);
     } else if (ev.e === 'deliver') {

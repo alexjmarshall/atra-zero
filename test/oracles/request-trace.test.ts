@@ -163,3 +163,40 @@ test("a next's two stages collapsed into one commit are refused, though both bat
   deepStrictEqual(auditRequests(t(false), [x]), []);
   deepStrictEqual(auditRequests(t(true), [x]), [`${tok}'s commit holds 2 batches (b1,b2), not one`]);
 });
+
+// Sol's round 5 finding: a status question answered *unknown* (or *open*) carries no receipt. The packet keeps every
+// send, commit, reply and final, and the device's items; only the inserted question differs.
+test('a status question answered unknown or open that carries a receipt or reply is refused; without them it passes', () => {
+  const foreignUnknown = (extra: { receiptId?: string; reply?: Answer }, at = 3): { trace: Event[]; outbox: DeviceItem[] } => {
+    const b = baseline();
+    b.trace.splice(at, 0, { e: 'question', from: 'barbara', token: tokens[0]!, answer: 'unknown', ...extra });
+    return b;
+  };
+  // Lawful: Barbara asks about a token not hers and is told unknown, with nothing else; so before its admission.
+  deepStrictEqual(audit(foreignUnknown({})), []);
+  deepStrictEqual(audit(foreignUnknown({}, 0)), []);
+  // Sol's exact control: unknown, carrying the refusal's receipt and reply, after Lienhart's own reply.
+  deepStrictEqual(auditRequests(foreignUnknown({ receiptId: 'receipt0', reply: REFUSED }).trace, expected),
+    [`status question by barbara for ${tokens[0]} at 3 answered unknown carrying receipt receipt0 and reply ${JSON.stringify(REFUSED)}`]);
+  // The receipt's identity alone, and the reply alone, are refused too.
+  deepStrictEqual(auditRequests(foreignUnknown({ receiptId: 'receipt0' }).trace, expected),
+    [`status question by barbara for ${tokens[0]} at 3 answered unknown carrying receipt receipt0`]);
+  ok(auditRequests(foreignUnknown({ reply: REFUSED }).trace, expected).some((p) => p.includes('answered unknown carrying reply')));
+  // Before the admission, with the receipt it will later have.
+  ok(auditRequests(foreignUnknown({ receiptId: 'receipt0', reply: REFUSED }, 0).trace, expected).some((p) => p.includes('at 0 answered unknown carrying receipt receipt0')));
+  // His own question while the request is open: lawful bare, refused carrying the receipt to come.
+  const ownOpen = (extra: { receiptId?: string; reply?: Answer }): Event[] => {
+    const b = baseline();
+    // Split the atomic commit's receipt into a later commit is not this packet's shape, so ask before the receipt
+    // of a non-atomic request: use the corrected message, its admission alone first.
+    const x = { ...expected[2]!, atomic: false };
+    const t = b.trace.slice(0, 8);
+    t.push({ e: 'send', from: 'lienhart', token: x.token, operation: x.operation, payload: x.payload });
+    t.push({ e: 'commit', records: [{ r: 'admission', token: x.token, sender: 'lienhart', operation: x.operation, payload: x.payload }] });
+    t.push({ e: 'question', from: 'lienhart', token: x.token, answer: 'open', ...extra });
+    return t;
+  };
+  const openBad = (extra: { receiptId?: string; reply?: Answer }) => auditRequests(ownOpen(extra), [expected[0]!, expected[1]!, { ...expected[2]!, atomic: false }]);
+  ok(!openBad({}).some((p) => p.includes('status question')), openBad({}).join('; '));
+  ok(openBad({ receiptId: 'receipt2', reply: WROTE }).some((p) => p.includes('answered open carrying receipt receipt2')));
+});
