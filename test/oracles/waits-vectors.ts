@@ -21,8 +21,12 @@ export type Step =
   | { readonly at: number; readonly do: 'other'; readonly lasts: number }
   /** The finding's commit, once begun, takes this long before the store reports it durable. */
   | { readonly at: number; readonly do: 'slow-findings'; readonly lasts: number }
-  /** The engine killed; nothing not yet durable is. */
-  | { readonly at: number; readonly do: 'kill' }
+  /** A timer's settling commit, once begun, takes this long before the store reports it durable. */
+  | { readonly at: number; readonly do: 'slow-timers'; readonly lasts: number }
+  /** The engine killed; nothing not yet durable is. A commit handed to the store and not yet reported is, at the
+   * next opening, either durable whole though never reported (`store: 'durable'`) or absent whole (`'lost'`, the
+   * default): Part 8, sections 3 and 9, S3 and S4. */
+  | { readonly at: number; readonly do: 'kill'; readonly store?: 'durable' | 'lost' }
   /** The book opened again, the clock first stepped by `step` seconds (negative: back). */
   | { readonly at: number; readonly do: 'open'; readonly step?: number }
   /** The token's sender asks again (a resend); the reply is the one its receipt fixed, if any. */
@@ -37,6 +41,21 @@ export interface Settlement {
   readonly clock: number;
 }
 
+/** One record of a durable commit, as the writer wrote it (section 5; section 9, step 2; section 31). */
+export type DurableRecord =
+  /** A wait opened, by the commit of the request that waits. */
+  | { readonly r: 'wait'; readonly token: string }
+  /** An occasion's finding. */
+  | { readonly r: 'finding'; readonly occasion: string }
+  /** A wait settled, and how. */
+  | { readonly r: 'settled'; readonly token: string; readonly outcome: 'found' | 'waiting' }
+  /** A request's receipt, fixing its sender's reply. */
+  | { readonly r: 'receipt'; readonly token: string; readonly outcome: 'found' | 'waiting' }
+  /** A `next`'s last batch, referring to how its search ended. */
+  | { readonly r: 'end'; readonly token: string; readonly refers: 'found' | 'waiting' }
+  /** Some other request's commit. */
+  | { readonly r: 'other' };
+
 export interface Outcome {
   /** Each wait's recorded deadline, by token. */
   readonly deadlines: Readonly<Record<string, number>>;
@@ -47,14 +66,20 @@ export interface Outcome {
   readonly ends: Readonly<Record<string, { readonly refers: 'found' | 'waiting'; readonly clock: number }>>;
   /** The last reply each token's sender has, after every resend: its receipt's outcome, or none. */
   readonly replies: Readonly<Record<string, 'found' | 'waiting' | 'none'>>;
+  /** Every commit durable in the store at the end, in order, each its records: what the store holds, not what
+   * any reply says. Checked against the rules of atomicity below rather than against a fixed list. */
+  readonly commits: readonly (readonly DurableRecord[])[];
 }
+
+/** A case's expectation: everything but the commits, which `atomicity` checks. */
+export type Expected = Omit<Outcome, 'commits'>;
 
 export interface Case {
   readonly name: string;
   /** Where P8-L7 or section 5 or 8 asks for it. */
   readonly rule: string;
   readonly steps: readonly Step[];
-  readonly expect: Outcome;
+  readonly expect: Expected;
 }
 
 /** Plays a schedule on a fresh campaign and reports what was committed. */
@@ -228,9 +253,127 @@ export const cases: readonly Case[] = [
       replies: { 'next-1': 'waiting' },
     },
   },
+  {
+    name: 'the finding\'s commit handed to the store, the engine killed before it is reported, durable whole: found',
+    rule: 'section 5, the finding, its settlements and the glance\'s receipt are one commit; section 9, S3',
+    steps: [
+      { at: 0, ...G }, { at: 0, do: 'slow-findings', lasts: 5 }, { at: 30, do: 'finding', occasion: 'exam-1' },
+      { at: 32, do: 'kill', store: 'durable' }, { at: 40, do: 'open' }, { at: 41, do: 'resend', token: 'glance-1' },
+    ],
+    expect: {
+      deadlines: { 'glance-1': 90 },
+      settlements: [found(30)],
+      findings: { 'exam-1': { committed: true, settled: 1, clock: 30 } },
+      ends: {},
+      replies: { 'glance-1': 'found' },
+    },
+  },
+  {
+    name: 'the finding\'s commit handed to the store, the engine killed before it is reported, absent whole: the finding delivered again settles it',
+    rule: 'section 5; section 9, S4, nothing of a commit not durable is in the store',
+    steps: [
+      { at: 0, ...G }, { at: 0, do: 'slow-findings', lasts: 5 }, { at: 30, do: 'finding', occasion: 'exam-1' },
+      { at: 32, do: 'kill' }, { at: 40, do: 'open' }, { at: 50, do: 'finding', occasion: 'exam-1' },
+    ],
+    expect: {
+      deadlines: { 'glance-1': 90 },
+      settlements: [found(50)],
+      findings: { 'exam-1': { committed: true, settled: 1, clock: 50 } },
+      ends: {},
+      replies: { 'glance-1': 'found' },
+    },
+  },
+  {
+    name: 'the timer\'s settling commit handed to the store, the engine killed before it is reported, durable whole: waiting',
+    rule: 'section 5, a glance settled by its deadline has its receipt in that commit; section 9, S3',
+    steps: [
+      { at: 0, ...G }, { at: 0, do: 'slow-timers', lasts: 3 }, { at: 91, do: 'kill', store: 'durable' },
+      { at: 100, do: 'open' }, { at: 101, do: 'finding', occasion: 'exam-1' }, { at: 102, do: 'resend', token: 'glance-1' },
+    ],
+    expect: {
+      deadlines: { 'glance-1': 90 },
+      settlements: [waiting(90)],
+      findings: { 'exam-1': { committed: true, settled: 0, clock: 101 } },
+      ends: {},
+      replies: { 'glance-1': 'waiting' },
+    },
+  },
+  {
+    name: 'the timer\'s settling commit handed to the store, the engine killed before it is reported, absent whole: settled at opening',
+    rule: 'section 5, at opening a due timer settles its wait first; section 9, S4',
+    steps: [
+      { at: 0, ...G }, { at: 0, do: 'slow-timers', lasts: 3 }, { at: 91, do: 'kill' },
+      { at: 100, do: 'open' }, { at: 101, do: 'finding', occasion: 'exam-1' },
+    ],
+    expect: {
+      deadlines: { 'glance-1': 90 },
+      settlements: [waiting(100)],
+      findings: { 'exam-1': { committed: true, settled: 0, clock: 103 } },
+      ends: {},
+      replies: { 'glance-1': 'waiting' },
+    },
+  },
 ];
+
+const nexts = (steps: readonly Step[]): Set<string> =>
+  new Set(steps.flatMap((s) => (s.do === 'wait' && s.kind === 'next' ? [s.token] : [])));
+
+/**
+ * The store's commits must keep section 5's atomicity, whatever the final replies: a glance's or `ask`'s
+ * settlement and its receipt in one commit, a finding with every settlement it makes, a timer's settlement
+ * alone with its receipt; a `next`'s settlement without its receipt, its end and receipt together later;
+ * a fresh `ask` after the finding a receipt alone (the finding replayed). The commits must also agree with the
+ * reported settlements and findings, so neither can be reported apart from the store.
+ */
+export function atomicity(steps: readonly Step[], out: Outcome): void {
+  const isNext = nexts(steps);
+  const seenSettled: Settlement[] = [];
+  for (const [i, commit] of out.commits.entries()) {
+    const where = `commit ${i}: ${JSON.stringify(commit)}`;
+    const settled = commit.filter((r) => r.r === 'settled');
+    const receipts = commit.filter((r) => r.r === 'receipt');
+    const finding = commit.filter((r) => r.r === 'finding');
+    const ends = commit.filter((r) => r.r === 'end');
+    if (finding.length > 1) throw new Error(`two findings in one commit, ${where}`);
+    for (const s of settled) {
+      const receipt = receipts.find((r) => r.token === s.token);
+      if (isNext.has(s.token)) {
+        if (receipt !== undefined) throw new Error(`a \`next\`'s settlement carries its receipt, ${where}`);
+      } else if (receipt === undefined || receipt.outcome !== s.outcome) {
+        throw new Error(`a settlement without its receipt in the same commit, ${where}`);
+      }
+      if (s.outcome === 'found' && finding.length !== 1) throw new Error(`settled found without the finding, ${where}`);
+      if (s.outcome === 'waiting' && (finding.length > 0 || settled.length !== 1)) throw new Error(`a timer's settlement not alone, ${where}`);
+    }
+    for (const r of receipts) {
+      if (settled.some((s) => s.token === r.token)) continue;
+      if (isNext.has(r.token)) {
+        const end = ends.find((e) => e.token === r.token);
+        if (end === undefined || end.refers !== r.outcome) throw new Error(`a \`next\`'s receipt without its end, ${where}`);
+      } else if (!(r.outcome === 'found' && commit.length === 1)) {
+        throw new Error(`a receipt apart from its settlement, ${where}`);
+      }
+    }
+    for (const e of ends) if (!receipts.some((r) => r.token === e.token)) throw new Error(`a \`next\`'s end without its receipt, ${where}`);
+    if (finding.length === 1) {
+      const occ = finding[0]!.r === 'finding' ? finding[0]!.occasion : '';
+      const reported = out.findings[occ];
+      if (reported === undefined || reported.settled !== settled.length) throw new Error(`the finding's settlements differ from the report, ${where}`);
+    }
+    for (const s of settled) if (s.r === 'settled') seenSettled.push({ token: s.token, by: s.outcome === 'found' ? 'finding' : 'timer', outcome: s.outcome, clock: 0 });
+  }
+  deepStrictEqual(seenSettled.map(({ token, outcome }) => [token, outcome]), out.settlements.map(({ token, outcome }) => [token, outcome]), 'the store\'s settlements are the reported ones');
+  for (const occ of Object.keys(out.findings)) {
+    const n = out.commits.filter((c) => c.some((r) => r.r === 'finding' && r.occasion === occ)).length;
+    if (n !== 1) throw new Error(`occasion ${occ}: ${n} durable findings`);
+  }
+}
 
 /** Runs every case on the waits under test; throws on the first that differs. */
 export async function check(under: WaitsUnderTest): Promise<void> {
-  for (const c of cases) deepStrictEqual(await under(c.steps), c.expect, c.name);
+  for (const c of cases) {
+    const { commits, ...rest } = await under(c.steps);
+    deepStrictEqual(rest, c.expect, c.name);
+    atomicity(c.steps, { ...rest, commits });
+  }
 }

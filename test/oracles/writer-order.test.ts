@@ -1,8 +1,8 @@
 // P8-L13's writer's order, run against a small reference written from Part 8, sections 8 and 9, and against
 // broken copies of it, each of which some case must catch. The engine's writer (M1.14) binds to `check`.
-import { rejects, strictEqual } from 'node:assert/strict';
+import { rejects, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { cases, check, type Step, type WriterOrderUnderTest } from './writer-order-vectors.ts';
+import { cases, check, lawfulHandover, type Step, type WriterOrderUnderTest } from './writer-order-vectors.ts';
 
 interface Faults {
   /** A `next` holds nothing back. */
@@ -116,3 +116,11 @@ for (const [name, faults] of Object.entries(broken)) {
     await rejects(check(reference(faults)));
   });
 }
+
+test('P8-L13: every schedule hands a sender\'s next item over only once the one before is final', () => {
+  for (const c of cases) lawfulHandover(c);
+  const lienhart = cases.find((c) => c.name.startsWith('Lienhart\'s two messages'))!;
+  // Sol's M1.15o round 0 control: the second handed over at 3, while the first is held until the `next` ends.
+  const premature = { ...lienhart, steps: lienhart.steps.map((s) => (s.do === 'deliver' && s.label === 'lienhart-2' ? { ...s, at: 3 } : s)) };
+  throws(() => lawfulHandover(premature), /before lienhart-1 is final/);
+});

@@ -1,8 +1,8 @@
 // P8-L7's waits, run against a small reference written from Part 8, sections 5 and 8, and against broken copies
 // of it, each of which some case must catch. The engine's writer (M1.14) binds to `check` in its own tests.
-import { strictEqual, rejects } from 'node:assert/strict';
+import { strictEqual, rejects, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { cases, check, type Outcome, type Settlement, type Step, type WaitsUnderTest } from './waits-vectors.ts';
+import { atomicity, cases, check, type DurableRecord, type Outcome, type Settlement, type Step, type WaitsUnderTest } from './waits-vectors.ts';
 
 /** Ways to get it wrong. The reference sets none. */
 interface Faults {
@@ -28,6 +28,10 @@ interface Faults {
   readonly offeredIsDelivered?: boolean;
   /** A `next` whose wait was settled waiting still takes the finding that arrives before it ends. */
   readonly nextTakesLateFinding?: boolean;
+  /** Settlements in one commit and the glances' receipts in a second at the same instant (Sol's M1.15o mutant). */
+  readonly splitReceipt?: boolean;
+  /** A commit handed to the store when the engine is killed is kept in part: the finding without its settlements. */
+  readonly tornCommit?: boolean;
 }
 
 interface Wait { readonly token: string; readonly occasion: string; readonly deadline: number; readonly position: number; readonly rest?: number; settled: boolean }
@@ -49,13 +53,16 @@ function reference(f: Faults = {}): WaitsUnderTest {
     let handed = 0;
     let position = 0;
     let findingLasts = 0;
+    let timerLasts = 0;
+    const commits: DurableRecord[][] = [];
     let inflight: { readonly durable: number; readonly apply: () => void; readonly occasion?: string } | undefined;
     const clock = (t: number): number => t + offset;
     const realOf = (c: number): number => (f.wallClock ? c : c - offset);
 
-    const settle = (w: Wait, s: Settlement): void => {
+    const settle = (w: Wait, s: Settlement, commit: DurableRecord[], receipts: DurableRecord[]): void => {
       w.settled = true;
       settlements.push(s);
+      commit.push({ r: 'settled', token: w.token, outcome: s.outcome });
       if (w.rest !== undefined) {
         // The `next` goes on; its remaining stages hold the writer, and it ends referring to how its search ended.
         const end = t + w.rest;
@@ -71,12 +78,13 @@ function reference(f: Faults = {}): WaitsUnderTest {
             }
             ends[w.token] = { refers, clock: clock(end) };
             replies[w.token] = refers;
+            commits.push([{ r: 'end', token: w.token, refers }, { r: 'receipt', token: w.token, outcome: refers }]);
           },
         };
         return;
       }
       if (f.receiptInMemory && s.by === 'finding') volatile[w.token] = s.outcome;
-      else replies[w.token] = s.outcome;
+      else { replies[w.token] = s.outcome; receipts.push({ r: 'receipt', token: w.token, outcome: s.outcome }); }
     };
     const timers = (): Item[] =>
       waits.filter((w) => !w.settled).map((w) => ({ eligible: realOf(w.deadline), rank: 1, order: f.timersByToken ? w.token.charCodeAt(w.token.length - 1) : w.position, lasts: 0, token: w.token }));
@@ -85,11 +93,20 @@ function reference(f: Faults = {}): WaitsUnderTest {
       [...items].sort((a, b) =>
         f.deliveriesFirst ? b.rank - a.rank || a.eligible - b.eligible || a.order - b.order : a.eligible - b.eligible || a.rank - b.rank || a.order - b.order)[0];
 
+    /** One durable commit: its records, then its receipts, in it or (broken) in a second commit. */
+    const write = (head: DurableRecord[], body: (commit: DurableRecord[], receipts: DurableRecord[]) => void): void => {
+      const commit = [...head];
+      const receipts: DurableRecord[] = [];
+      body(commit, receipts);
+      if (f.splitReceipt && receipts.length > 0) commits.push(commit, receipts);
+      else commits.push([...commit, ...receipts]);
+    };
+
     const begin = (item: Item, t: number): void => {
       const c = clock(t);
       if (item.rank === 1) {
         const w = waits.find((x) => x.token === item.token)!;
-        inflight = { durable: t, apply: () => { if (!w.settled) settle(w, { token: w.token, by: 'timer', outcome: 'waiting', clock: c }); } };
+        inflight = { durable: t + timerLasts, apply: () => { if (!w.settled) write([], (commit, receipts) => settle(w, { token: w.token, by: 'timer', outcome: 'waiting', clock: c }, commit, receipts)); } };
       } else {
         deliveries = deliveries.filter((d) => d !== item);
         const occasion = item.occasion;
@@ -97,10 +114,10 @@ function reference(f: Faults = {}): WaitsUnderTest {
           durable: t + item.lasts,
           occasion,
           apply: () => {
-            if (occasion === undefined) return;
+            if (occasion === undefined) { commits.push([{ r: 'other' }]); return; }
             const open = waits.filter((w) => w.occasion === occasion && !w.settled);
             const taken = f.settlesOne ? open.slice(0, 1) : open;
-            for (const w of taken) settle(w, { token: w.token, by: 'finding', outcome: 'found', clock: c });
+            write([{ r: 'finding', occasion }], (commit, receipts) => { for (const w of taken) settle(w, { token: w.token, by: 'finding', outcome: 'found', clock: c }, commit, receipts); });
             findings[occasion] = { committed: true, settled: taken.length, clock: c };
           },
         };
@@ -108,16 +125,21 @@ function reference(f: Faults = {}): WaitsUnderTest {
     };
 
     const act = (s: Step): void => {
-      if (s.do === 'kill') { up = false; inflight = undefined; deliveries = []; for (const k of Object.keys(volatile)) delete volatile[k]; return; }
+      if (s.do === 'kill') {
+        if (inflight !== undefined && s.store === 'durable') inflight.apply();
+        else if (inflight?.occasion !== undefined && f.tornCommit) commits.push([{ r: 'finding', occasion: inflight.occasion }]);
+        up = false; inflight = undefined; deliveries = []; for (const k of Object.keys(volatile)) delete volatile[k]; return; }
       if (s.do === 'open') { up = true; offset += s.step ?? 0; if (f.deadlineFromOpening) for (const [i, w] of waits.entries()) if (!w.settled) { waits[i] = { ...w, deadline: clock(s.at) + 90 }; deadlines[w.token] = clock(s.at) + 90; } return; }
       if (s.do === 'slow-findings') { findingLasts = s.lasts; return; }
+      if (s.do === 'slow-timers') { timerLasts = s.lasts; return; }
       if (s.do === 'resend') return;
       if (!up) return;
       if (s.do === 'wait') {
-        if (findings[s.occasion]?.committed && !f.askAlwaysWaits) { replies[s.token] = 'found'; return; }
+        if (findings[s.occasion]?.committed && !f.askAlwaysWaits) { replies[s.token] = 'found'; commits.push([{ r: 'receipt', token: s.token, outcome: 'found' }]); return; }
         const deadline = (f.deadlineFromWritten && 'written' in s && s.written !== undefined ? s.written : clock(s.at)) + 90;
         waits.push({ token: s.token, occasion: s.occasion, deadline, position: ++position, settled: false, ...(s.kind === 'next' ? { rest: s.rest } : {}) });
         deadlines[s.token] = deadline;
+        commits.push([{ r: 'wait', token: s.token }]);
         return;
       }
       const at = f.offeredIsDelivered && s.do === 'finding' && s.offered !== undefined ? s.offered : s.at;
@@ -136,7 +158,7 @@ function reference(f: Faults = {}): WaitsUnderTest {
       if (up && inflight === undefined) candidates.push(...eligible().map((i) => i.eligible).filter((e) => e > t));
       if (f.overtakesBegun && inflight?.occasion !== undefined) {
         const due = timers().filter((i) => i.eligible > t && i.eligible < inflight!.durable).sort((a, b) => a.eligible - b.eligible)[0];
-        if (due !== undefined) { const w = waits.find((x) => x.token === due.token)!; t = due.eligible; settle(w, { token: w.token, by: 'timer', outcome: 'waiting', clock: clock(t) }); continue; }
+        if (due !== undefined) { const w = waits.find((x) => x.token === due.token)!; t = due.eligible; const c = clock(t); write([], (commit, receipts) => settle(w, { token: w.token, by: 'timer', outcome: 'waiting', clock: c }, commit, receipts)); continue; }
       }
       const next = Math.min(...candidates);
       if (next === Infinity) break;
@@ -146,12 +168,12 @@ function reference(f: Faults = {}): WaitsUnderTest {
     }
     for (const w of waits) replies[w.token] ??= volatile[w.token] ?? 'none';
     for (const s of steps) if (s.do === 'wait') replies[s.token] ??= 'none';
-    return { deadlines, settlements, findings, ends, replies };
+    return { deadlines, settlements, findings, ends, replies, commits };
   };
 }
 
 test('P8-L7: the reference meets every case', async () => {
-  strictEqual(cases.length, 13);
+  strictEqual(cases.length, 17);
   await check(reference());
 });
 
@@ -167,6 +189,8 @@ const broken: Readonly<Record<string, Faults>> = {
   'a fresh ask waiting after the finding': { askAlwaysWaits: true },
   'a finding eligible from when it was offered': { offeredIsDelivered: true },
   'a `next` taking the late finding after its wait settled waiting': { nextTakesLateFinding: true },
+  'settlements and receipts split into two commits at one instant': { splitReceipt: true },
+  'a commit torn by a kill, the finding kept without its settlements': { tornCommit: true },
 };
 
 for (const [name, faults] of Object.entries(broken)) {
@@ -174,3 +198,22 @@ for (const [name, faults] of Object.entries(broken)) {
     await rejects(check(reference(faults)));
   });
 }
+
+test('P8-L7: atomicity refuses a split receipt and a torn finding, and accepts the atomic commits', () => {
+  const steps: Step[] = [{ at: 0, do: 'wait', token: 'g', occasion: 'o', kind: 'glance' }, { at: 30, do: 'finding', occasion: 'o' }];
+  const base = {
+    deadlines: { g: 90 }, settlements: [{ token: 'g', by: 'finding', outcome: 'found', clock: 30 }] as Settlement[],
+    findings: { o: { committed: true, settled: 1, clock: 30 } }, ends: {}, replies: { g: 'found' as const },
+  };
+  const atomic: Outcome = { ...base, commits: [[{ r: 'wait', token: 'g' }], [{ r: 'finding', occasion: 'o' }, { r: 'settled', token: 'g', outcome: 'found' }, { r: 'receipt', token: 'g', outcome: 'found' }]] };
+  atomicity(steps, atomic);
+  const split: Outcome = { ...base, commits: [[{ r: 'wait', token: 'g' }], [{ r: 'finding', occasion: 'o' }, { r: 'settled', token: 'g', outcome: 'found' }], [{ r: 'receipt', token: 'g', outcome: 'found' }]] };
+  throws(() => atomicity(steps, split), /without its receipt/);
+  const torn: Outcome = { ...base, commits: [[{ r: 'wait', token: 'g' }], [{ r: 'finding', occasion: 'o' }]] };
+  throws(() => atomicity(steps, torn));
+  const timerSplit: Outcome = {
+    ...base, settlements: [{ token: 'g', by: 'timer', outcome: 'waiting', clock: 90 }], findings: {}, replies: { g: 'waiting' },
+    commits: [[{ r: 'wait', token: 'g' }], [{ r: 'settled', token: 'g', outcome: 'waiting' }], [{ r: 'receipt', token: 'g', outcome: 'waiting' }]],
+  };
+  throws(() => atomicity([steps[0]!], timerSplit), /without its receipt/);
+});

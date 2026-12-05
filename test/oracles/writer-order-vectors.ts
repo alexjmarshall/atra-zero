@@ -30,6 +30,32 @@ export interface Case {
   readonly expect: readonly string[];
 }
 
+/**
+ * Section 6: a sender has one item in flight; its next is handed over only once the one before is final. A
+ * commit can be written no earlier than every step whose label is written before or with it, so a sender's
+ * second delivery must come after all of those for its first. Throws on a schedule no lawful transport makes.
+ */
+export function lawfulHandover(c: Case): void {
+  const labelAt = new Map<string, number>();
+  for (const s of c.steps) {
+    if (s.do === 'kill') continue;
+    if (s.do === 'open') labelAt.set('opening', s.at);
+    else if (s.do === 'next') { labelAt.set(`${s.label}:head`, s.at); labelAt.set(`${s.label}:end`, s.at); }
+    else labelAt.set(s.label, s.at);
+  }
+  const written = (label: string): number => {
+    const upTo = c.expect.slice(0, c.expect.indexOf(label) + 1);
+    return Math.max(...upTo.map((l) => labelAt.get(l) ?? -Infinity));
+  };
+  const last = new Map<string, string>();
+  for (const s of c.steps) {
+    if (s.do !== 'deliver' || s.sender === undefined) continue;
+    const before = last.get(s.sender);
+    if (before !== undefined && s.at <= written(before)) throw new Error(`${c.name}: ${s.label} handed over at ${s.at}, before ${before} is final`);
+    last.set(s.sender, s.label);
+  }
+}
+
 export type WriterOrderUnderTest = (steps: readonly Step[]) => Promise<readonly string[]>;
 
 const dawn = { do: 'next', label: 'next', needs: ['answer'] } as const;
@@ -52,10 +78,13 @@ export const cases: readonly Case[] = [
   },
   {
     name: 'Lienhart\'s two messages submitted during a long `next` are written after it, in his order',
-    rule: 'P8-L13; section 8, *A player waiting on a long `next`*; section 6, each sender\'s own order',
+    rule: 'P8-L13; section 8, *A player waiting on a long `next`*; section 6, one item in flight per sender',
+    // He submits the second at 3, but his outbox hands it over only once the first is final: the first is held
+    // until the `next` ends with the answer at 9 and is written then, so the second is handed over at 10.
+    // Holding it in his outbox meanwhile is the transport's (P8-L3), not the writer's.
     steps: [
       { at: 0, ...dawn }, { at: 2, do: 'deliver', label: 'lienhart-1', sender: 'lienhart' },
-      { at: 3, do: 'deliver', label: 'lienhart-2', sender: 'lienhart' }, { at: 9, do: 'deliver', label: 'answer' },
+      { at: 9, do: 'deliver', label: 'answer' }, { at: 10, do: 'deliver', label: 'lienhart-2', sender: 'lienhart' },
     ],
     expect: ['next:head', 'answer', 'next:end', 'lienhart-1', 'lienhart-2'],
   },
@@ -117,5 +146,6 @@ export const cases: readonly Case[] = [
 ];
 
 export async function check(under: WriterOrderUnderTest): Promise<void> {
+  for (const c of cases) lawfulHandover(c);
   for (const c of cases) deepStrictEqual(await under(c.steps), c.expect, c.name);
 }
