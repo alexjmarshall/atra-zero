@@ -1,0 +1,11 @@
+queue: 106 tasks compared, 40 compacted, 16 live lines left word for word, 108 gate pins, QUEUE-M0.md unchanged
+RUN.md: 63 paragraphs, each found unchanged in order after reversing 11 declared edits and 8 additions
+links: 208 relative links checked, with Markdown anchors, in RUN.md, procedures/, QUEUE.md and 40 briefs
+NOTE M1.13o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.4o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.18o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.18o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.18ob: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.27o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.ASQ: legacy marker 'Approved by' (not machine-read; kept verbatim; for the reviewer)
+RESULT pass (0 failures, 7 notes)

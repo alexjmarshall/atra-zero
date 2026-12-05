@@ -1,0 +1,25 @@
+PASS clean tree passes
+PASS wrong brief link (one ../ too few) fails
+PASS wrong anchor in a brief fails
+PASS wrong anchor in RUN.md fails
+PASS unlinking a line's brief (plain path left) fails
+PASS dropping Not by Gemini from M1.RGO fails
+PASS dropping M1.RGO's merge note fails
+PASS rewording a RUN.md paragraph fails
+PASS dropping pin 93816a5 from M1.RGO's line fails
+PASS dropping a task's statement from its line fails
+PASS removing a brief's precedence statement fails
+PASS changing a live line fails (M1.9 loses its statement)
+PASS a brief with no compacted line fails
+PASS live line M1.15o is word for word, its current status first
+PASS live line M1.25oa is word for word, its current status first
+PASS live line M1.ACN is word for word, its current status first
+PASS live line M1.24oa is word for word, its current status first
+PASS live line M1.30b is word for word, its current status first
+PASS M1.18ob's line states its split to M1.18od and M1.18oe
+PASS status replacement keeps link, markers, pins and statement; the brief defers to the line
+      FAIL M1.7: state ' ' -> 'r'
+      FAIL M1.7: fields {'prefer': 'claude', 'after': 'M1.1, M1.4', 'area': 'core-writer', 'by': '—', 'lease': '—', 'sha': '—', 'round': '0'} -> {'prefer': 'claude', 'after': 'M1.1, M1.4', 'area': 'core-writer', 'by': '—', 'lease': '—', 'sha': 'abcdef1', 'round': '0'}
+      FAIL gate pins differ: 108 -> 109
+      FAIL M1.7: text before the delimiter changed
+RESULT pass (20 controls, 0 unexpected)
