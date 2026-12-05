@@ -6,7 +6,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 - 5 December 2026 · sol · M1.17 · [round 3 review](reviews/M1.17-r3-sol.md) at `4f4edd3b04156194cdd0ada64feccdaf888bf671`: two blocking batch-shape defects remain, a refused call accepts speech/extra entries and a matching return masks unrelated returns. Round 3 authorised by [ruling #70](https://github.com/alexjmarshall/atra-zero/issues/70#issuecomment-7442380078); further designer direction needed.
 
-- 5 December 2026 · sol · M1.23ob · [round 2 review](reviews/M1.23ob-r2-sol.md) at `5b3318d3f0490da9952e36ca82a159ff5b9eb683`: one blocking independent-oracle finding, G accepts reversed simultaneous timers despite Part 8 §8 and P8-L7. Third correction round: designer to authorise focused correction or direct another disposition.
 
 
 ## Ruled
@@ -14,10 +13,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
 
-- Ruling on [#72](https://github.com/alexjmarshall/atra-zero/issues/72#issuecomment-7442900604), 2026-12-05T18:10:56Z, not yet carried out: carrying: sol, lease 2026-12-05T19:08Z
-  > Ruling: authorized
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.23ob · [ruling #72](https://github.com/alexjmarshall/atra-zero/issues/72#issuecomment-7442900604) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.23ob to [f], round 3, unclaimed, at `5b3318d` for focused correction of the timer-order finding and independent review. Neither Claude runner may review. No approval.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.10o · [ruling #71](https://github.com/alexjmarshall/atra-zero/issues/71#issuecomment-7442897318) · full text in [the archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.10o to [f], round 6, unclaimed, at `c1e8a06` for focused correction of M1.10o-r5-F1 and independent review. Neither Claude runner may review. No approval.

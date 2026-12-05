@@ -254,3 +254,13 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.10o · [ruling #71](https://github.com/alexjmarshall/atra-zero/issues/71#issuecomment-7442897318) · full text in [the archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.10o to [f], round 6, unclaimed, at `c1e8a06` for focused correction of M1.10o-r5-F1 and independent review. Neither Claude runner may review. No approval.
+
+### M1.23ob — ruling #72, carried by sol, 5 December 2026
+
+- 5 December 2026 · sol · M1.23ob · [round 2 review](reviews/M1.23ob-r2-sol.md) at `5b3318d3f0490da9952e36ca82a159ff5b9eb683`: one blocking independent-oracle finding, G accepts reversed simultaneous timers despite Part 8 §8 and P8-L7. Third correction round: designer to authorise focused correction or direct another disposition.
+
+- Ruling on [#72](https://github.com/alexjmarshall/atra-zero/issues/72#issuecomment-7442900604), 2026-12-05T18:10:56Z, not yet carried out:
+  > Ruling: authorized
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.23ob · [ruling #72](https://github.com/alexjmarshall/atra-zero/issues/72#issuecomment-7442900604) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.23ob to [f], round 3, unclaimed, at `5b3318d` for focused correction of the timer-order finding and independent review. Neither Claude runner may review. No approval.
