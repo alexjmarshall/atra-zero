@@ -22,7 +22,7 @@ function reference(c: Case): { trace: Event[] } {
   let found = false;
 
   const commit = (records: Rec[]) => trace.push({ e: 'commit', records });
-  const reply = (to: Sender, token: string, r: Answer) => trace.push({ e: 'reply', to, token, reply: r, ...(lost.delete(token) ? { lost: true } : {}) });
+  const reply = (to: Sender, token: string, r: Answer) => trace.push({ e: 'reply', to, token, receiptId: `receipt:${token}`, reply: r, ...(lost.delete(token) ? { lost: true } : {}) });
   const admission = (s: Send): Rec => ({ r: 'admission', token: s.token, sender: s.sender, operation: s.op, payload: s.words });
   const receipt = (token: string, r: Answer, names: string[]): Rec => { receipts.set(token, r); return { r: 'receipt', id: `receipt:${token}`, token, reply: r, names }; };
   const answerAll = (s: { sender: Sender; token: string }, r: Answer) => {
@@ -62,6 +62,7 @@ function reference(c: Case): { trace: Event[] } {
   };
 
   const take = (s: Send) => {
+    trace.push({ e: 'send', from: s.sender, token: s.token, operation: s.op, payload: s.words });
     const claim = claims.get(s.token) ?? admitted.get(s.token);
     if (claim) {
       if (claim.sender !== s.sender) return trace.push({ e: 'status', to: s.sender, token: s.token, status: 'token-foreign', body: '' });

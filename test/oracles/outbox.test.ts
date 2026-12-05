@@ -95,6 +95,13 @@ const mutations: readonly [string, Mutation][] = [
     return { ...o, trace: o.trace.map((e) => (e.e === 'reply' && e.token === bad.token && e.reply.answer === 'refused'
       ? { ...e, reply: { answer: 'refused', refusals: e.reply.refusals.map((r) => ({ ...r, path: '' })) } } : e)) };
   }],
+  ['every reply to a refused message sent to Barbara instead (Sol round 1, F1)', (o, s) => {
+    const bad = s.items.find((i) => i.form);
+    return bad ? { ...o, trace: o.trace.map((e) => (e.e === 'reply' && e.token === bad.token ? { ...e, to: 'barbara' } : e)) } : undefined;
+  }],
+  ['every reply to the first item lost, with no status question (Sol round 1, F2)', (o, s) => ({
+    ...o, trace: o.trace.filter((e) => !(e.e === 'question' && e.token === first(s))).map((e) => (e.e === 'reply' && e.token === first(s) ? { ...e, lost: true } : e)),
+  })],
   // The client.
   ['X10: a pending item dropped on restart', (o) => ({ ...o, outbox: o.outbox.slice(1).map((d, i) => ({ ...d, seq: i + 1 })) })],
   ['X11: a resend with a fresh token', (o, s) => {

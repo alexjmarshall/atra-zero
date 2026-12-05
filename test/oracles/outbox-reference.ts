@@ -41,7 +41,7 @@ export function simulate(
     trace.push({ e: 'commit', records: [
       { r: 'admission', token: it.token, sender, operation: it.operation, payload: it.payload },
       ...owned,
-      { r: 'receipt', id, token: it.token, reply, names: owned.filter((o) => o.r === 'entry').map((o) => (o as { id: string }).id) },
+      { r: 'receipt', id, token: it.token, reply, names: owned.filter((o) => reply.answer === 'operational' || o.r === 'entry').map((o) => (o as { id: string }).id) },
     ] });
     admitted.add(it.token);
     receipts.set(it.token, reply);
@@ -52,7 +52,7 @@ export function simulate(
   const question = (it: RefItem): Answer | undefined => {
     const reply = receipts.get(it.token);
     trace.push(reply
-      ? { e: 'question', from: sender, token: it.token, answer: 'answered', reply }
+      ? { e: 'question', from: sender, token: it.token, answer: 'answered', receiptId: `receipt:${it.token}`, reply }
       : { e: 'question', from: sender, token: it.token, answer: admitted.has(it.token) ? 'open' : 'unknown' });
     return reply;
   };
@@ -62,7 +62,7 @@ export function simulate(
     hooks.beforeItem?.(i, trace);
     const fault = faults.find((f) => f.item === i)?.fault;
     const send = () => trace.push({ e: 'send', from: sender, token: it.token, operation: it.operation, payload: it.payload });
-    const reply = (r: Answer, lost = false) => trace.push({ e: 'reply', to: sender, token: it.token, reply: r, ...(lost ? { lost } : {}) });
+    const reply = (r: Answer, lost = false) => trace.push({ e: 'reply', to: sender, token: it.token, receiptId: `receipt:${it.token}`, reply: r, ...(lost ? { lost } : {}) });
     outbox[i] = { ...outbox[i]!, state: 'pending' };
     let r: Answer;
     switch (fault) {
@@ -77,8 +77,8 @@ export function simulate(
       default: send(); r = take(it)!; reply(r);
     }
     const state = r.answer === 'refused' ? 'refused' : 'taken';
-    trace.push({ e: 'final', token: it.token, state, receipt: r });
-    outbox[i] = { ...outbox[i]!, state, receipt: r };
+    trace.push({ e: 'final', token: it.token, state, receiptId: `receipt:${it.token}`, receipt: r });
+    outbox[i] = { ...outbox[i]!, state, receiptId: `receipt:${it.token}`, receipt: r };
   });
   return { trace, outbox };
 }

@@ -32,14 +32,17 @@ export type Event =
   | { readonly e: 'commit'; readonly records: readonly Rec[] }
   /** A request handed toward the writer by its sender (a first send or a resend). */
   | { readonly e: 'send'; readonly from: Sender; readonly token: string; readonly operation: string; readonly payload: string }
-  /** A reply the engine sent toward a sender, `lost` if it never arrived. */
-  | { readonly e: 'reply'; readonly to: Sender; readonly token: string; readonly reply: Answer; readonly lost?: boolean }
+  /** A reply the engine sent toward a recipient, as authenticated by the connection it went on, rendered from the
+   * receipt `receiptId`; `lost` if it never arrived. */
+  | { readonly e: 'reply'; readonly to: Sender; readonly token: string; readonly receiptId: string; readonly reply: Answer; readonly lost?: boolean }
   /** A transport status the engine sent: never an answer, naming nothing. */
   | { readonly e: 'status'; readonly to: Sender; readonly token: string; readonly status: Status; readonly body: string; readonly lost?: boolean }
-  /** A status question and the answer it got (section 5): *answered* carries the receipt's reply. */
-  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown'; readonly reply?: Answer }
-  /** An outbox item's final state written durably on the device, with the receipt that settled it, in one write. */
-  | { readonly e: 'final'; readonly token: string; readonly state: 'taken' | 'refused'; readonly receipt: Answer }
+  /** A status question by its authenticated asker and the answer it got (section 5): *answered* carries the
+   * receipt's identity and reply. */
+  | { readonly e: 'question'; readonly from: Sender; readonly token: string; readonly answer: 'answered' | 'open' | 'unknown'; readonly receiptId?: string; readonly reply?: Answer }
+  /** An outbox item's final state written durably on the device, with the receipt that settled it (its identity and
+   * reply, as received), in one write. */
+  | { readonly e: 'final'; readonly token: string; readonly state: 'taken' | 'refused'; readonly receiptId: string; readonly receipt: Answer }
   /** Anything of a request sent to someone other than its sender: another table, a model, the preparer. */
   | { readonly e: 'deliver'; readonly token: string; readonly to: string }
   /** The steward's outstanding notice sent to his client. */
@@ -104,6 +107,11 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     }
   }
 
+  // Every request-owned record belongs to an expected request; nobody's unexpected request wrote anything.
+  for (const { rec } of recs) {
+    if ((rec.r === 'entry' || rec.r === 'ledger') && rec.token !== undefined && !want.has(rec.token)) bad.push(`${rec.id} owned by unexpected token ${rec.token}`);
+  }
+
   for (const x of expected) {
     const ad = admissionAt.get(x.token);
     const rc = receiptAt.get(x.token);
@@ -118,27 +126,60 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     if (x.receiptWith && !owned.some((i) => i.at === rc.at && (i.rec as { kind: string }).kind === x.receiptWith)) {
       bad.push(`${x.token}'s receipt is not in the commit of its ${x.receiptWith}`);
     }
-    // It names exactly its own records' first entries and everything it names is durable by then.
+    // Its own commits hold no batch it doesn't own: a refusal's none at all (section 5; section 33).
+    for (const at of new Set([ad, rc.at])) {
+      if (at === undefined) continue;
+      const ev = trace[at] as Extract<Event, { e: 'commit' }>;
+      for (const r of ev.records) {
+        if (r.r === 'entry' && r.token !== x.token) bad.push(`${x.token}'s commit holds an entry it doesn't own (${r.id})`);
+        if (x.reply.answer === 'refused' && r.r === 'entry') bad.push(`${x.token}'s refusal commit holds a batch (${r.id})`);
+      }
+    }
+    // It names exactly its own batches; an answer that refers to a step already taken (*replayed*, *found*,
+    // *waiting*) may also name entries written before, never later ones.
+    // (*operational* names the ledger records it wrote, section 5's table.)
+    const ownEntries = owned.filter((i) => i.rec.r === 'entry').map((i) => (i.rec as { id: string }).id).sort();
+    const exact = x.reply.answer === 'operational' ? owned.map((i) => (i.rec as { id: string }).id).sort() : ownEntries;
+    if (x.reply.answer === 'wrote' || x.reply.answer === 'operational' || x.reply.answer === 'refused') {
+      if (!same([...rc.names].sort(), exact)) bad.push(`${x.token}'s receipt names [${[...rc.names].sort()}], not its own [${exact}]`);
+    } else {
+      for (const id of ownEntries) if (!rc.names.includes(id)) bad.push(`${x.token}'s receipt omits its entry ${id}`);
+    }
     for (const name of rc.names) {
       const at = ids.get(name);
       if (at === undefined || at > rc.at) bad.push(`${x.token}'s receipt names ${name}, not durable by then`);
     }
-    for (const i of owned) if (i.rec.r === 'entry' && !rc.names.includes(i.rec.id)) bad.push(`${x.token}'s receipt omits its entry ${i.rec.id}`);
+    // Admitted only as its own sender sent it, after a send (section 5: the sender as authenticated).
+    const sent = trace.findIndex((e) => e.e === 'send' && e.token === x.token && e.from === x.sender && e.operation === x.operation && e.payload === x.payload);
+    if (ad !== undefined && (sent < 0 || sent > ad)) bad.push(`${x.token} admitted before its sender sent it`);
   }
 
-  // Every reply, status answer and final state: its own receipt, already durable when it was sent or written.
+  // Every reply (lost or not), answered status question and final state: its own receipt, by identity and value,
+  // already durable, and only ever to its own authenticated sender.
+  const arrived = new Map<string, string>();
   trace.forEach((ev, at) => {
     if (ev.e === 'reply' || (ev.e === 'question' && ev.answer === 'answered') || ev.e === 'final') {
+      const x = want.get(ev.token);
       const rc = receiptAt.get(ev.token);
       const got = ev.e === 'final' ? ev.receipt : ev.reply;
+      const id = ev.receiptId;
+      const who = ev.e === 'reply' ? ev.to : ev.e === 'question' ? ev.from : x?.sender;
+      if (!x || who !== x.sender) bad.push(`${ev.e} for ${ev.token} to ${who}, not its sender`);
       if (!rc || rc.at > at) bad.push(`${ev.e} for ${ev.token} at ${at} before its receipt was durable`);
-      else if (!same(got, rc.reply)) bad.push(`${ev.e} for ${ev.token} at ${at} is not its receipt's reply`);
-      if (ev.e === 'final' && rc && ev.state !== (rc.reply.answer === 'refused' ? 'refused' : 'taken')) bad.push(`${ev.token} final ${ev.state} against its receipt`);
+      else if (id !== rc.id || !same(got, rc.reply)) bad.push(`${ev.e} for ${ev.token} at ${at} is not its own receipt ${rc.id}`);
+      if (ev.e === 'final') {
+        if (rc && ev.state !== (rc.reply.answer === 'refused' ? 'refused' : 'taken')) bad.push(`${ev.token} final ${ev.state} against its receipt`);
+        if (arrived.get(ev.token) !== id) bad.push(`${ev.token} made final with no receipt ${id} received`);
+      } else if (!(ev.e === 'reply' && ev.lost) && x && who === x.sender && id !== undefined) {
+        arrived.set(ev.token, id);
+      }
     } else if (ev.e === 'question') {
+      const x = want.get(ev.token);
       const ad = admissionAt.get(ev.token);
       const rc = receiptAt.get(ev.token);
-      const truth = rc && rc.at < at ? 'answered' : ad !== undefined && ad < at ? 'open' : 'unknown';
-      if (ev.answer !== truth) bad.push(`status question for ${ev.token} at ${at} answered ${ev.answer}, the store says ${truth}`);
+      const own = x !== undefined && ev.from === x.sender;
+      const truth = !own ? 'unknown' : rc && rc.at < at ? 'answered' : ad !== undefined && ad < at ? 'open' : 'unknown';
+      if (ev.answer !== truth) bad.push(`status question by ${ev.from} for ${ev.token} at ${at} answered ${ev.answer}, not ${truth}`);
     } else if (ev.e === 'status') {
       if (ev.body !== '') bad.push(`${ev.status} to ${ev.to} names ${ev.body}`);
     } else if (ev.e === 'deliver') {
@@ -158,6 +199,7 @@ export interface DeviceItem {
   readonly operation: string;
   readonly payload: string;
   readonly state: 'queued' | 'pending' | 'taken' | 'refused' | 'returned';
+  readonly receiptId?: string;
   readonly receipt?: Answer;
 }
 
@@ -166,12 +208,14 @@ export interface DeviceItem {
 export function auditOutbox(trace: readonly Event[], expected: readonly Expected[], outbox: readonly DeviceItem[]): string[] {
   const bad: string[] = [];
   if (outbox.length !== expected.length) bad.push(`outbox holds ${outbox.length} items, not ${expected.length}`);
+  const finalId = new Map<string, string>();
+  for (const ev of trace) if (ev.e === 'final') finalId.set(ev.token, ev.receiptId);
   expected.forEach((x, i) => {
     const held = outbox[i];
     if (!held) return;
     if (held.seq !== i + 1 || held.token !== x.token || held.operation !== x.operation || held.payload !== x.payload) bad.push(`outbox item ${i + 1} is not ${x.token} as composed`);
     const state = x.reply.answer === 'refused' ? 'refused' : 'taken';
-    if (held.state !== state || !same(held.receipt, x.reply)) bad.push(`${x.token} ends ${held.state} without its receipt`);
+    if (held.state !== state || !same(held.receipt, x.reply) || held.receiptId !== `${finalId.get(x.token)}`) bad.push(`${x.token} ends ${held.state} without its own receipt`);
   });
   const want = new Map(expected.map((x, i) => [x.token, { x, i }]));
   const firstSend = new Map<string, number>();
