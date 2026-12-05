@@ -43,7 +43,7 @@ interface Held {
  * Writes each request once with its receipt, and answers from the store. Once the steward
  * releases the finding, runs the preparer until it submits one or has failed twice.
  */
-function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening' | 'answers another token' | 'replies without writing'): (ports: Ports) => void {
+function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening' | 'answers another token' | 'replies without writing' | 'replies before writing'): (ports: Ports) => void {
   return ({ store, clock, transport, supervisor, randomness }) => {
     let queue: Promise<unknown> = Promise.resolve();
     let counted = 0;
@@ -100,6 +100,13 @@ function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening' |
       const count = broken === 'counts in memory' ? { count: ++counted } : {};
       if (broken === 'replies without writing' && token === 'token-pay-000000') {
         return { kind: 'reply', body: canonicalJson({ kind: 'receipt', token, operation, answer: 'wrote', random: [...randomness.bytes(2)] }) };
+      }
+      if (broken === 'replies before writing' && token === 'token-pay-000000') {
+        const record = { kind: 'receipt', token, operation, answer: 'wrote', random: [...randomness.bytes(2)] };
+        const written = write(record);
+        await Promise.resolve();
+        void written.then(() => undefined);
+        return { kind: 'reply', body: canonicalJson(record) };
       }
       const body = await write({ kind: 'receipt', token, operation, answer: refused ? 'refused' : 'wrote', random: [...randomness.bytes(2)], ...count });
       if (operation === 'release') await prepare();
@@ -232,28 +239,35 @@ function audit(outcome: Outcome): string[] {
       else if (item.state !== (receipt.answer === 'refused' ? 'refused' : 'taken')) problems.push(`${name}'s ${item.token} is ${item.state} for ${receipt.answer}`);
     }
   }
-  // Each status question, by the engine that took it, its sender and its token, in order.
-  const durable = new Set<string>();
+  // The prefix's durable receipts, from the commits observed durable, in order (Part 1's
+  // durability rule): every reply sent, lost or not, is its own token's receipt already durable
+  // at that send. Each status question, by the engine that took it, its sender and its token,
+  // in order: `unknown` only if no receipt was durable when it arrived. A question that
+  // arrived before its token's commit may lawfully be answered once the commit is durable.
+  const durable = new Map<string, string>();
   const asked = new Map<string, boolean[]>();
   const of = (engine: number, sender: Sender, token: string): string => `${engine} ${canonicalJson(sender as unknown as Json)} ${token}`;
   for (const event of outcome.events) {
     if (event.kind === 'commit') {
-      const { token } = JSON.parse(event.commit.records[0]!.text) as Held;
-      if (token !== undefined) durable.add(token);
+      const text = event.commit.records[0]!.text;
+      const { token } = JSON.parse(text) as Held;
+      if (token !== undefined) durable.set(token, text);
     } else if (event.kind === 'arrival' && event.arrival.kind === 'status') {
       const at = of(event.engine, event.arrival.sender, event.arrival.token);
       asked.set(at, [...(asked.get(at) ?? []), durable.has(event.arrival.token)]);
-    } else if ((event.kind === 'delivery' || event.kind === 'lost') && event.message === 'status answer') {
-      const token = event.token!;
-      const present = asked.get(of(event.engine, event.to, token))?.shift();
+    } else if (event.kind === 'delivery' || event.kind === 'lost') {
+      if (event.token === undefined) continue;
+      const token = event.token;
       const body = event.body as Answer;
+      const sent = event.kind === 'lost' ? 'lost' : 'delivered';
+      if (body.kind === 'reply' && body.body !== durable.get(token)) {
+        problems.push(`the ${sent} ${event.message} to ${token} is ${body.body}, not its own receipt durable at that send`);
+      }
+      if (event.message !== 'status answer') continue;
+      const present = asked.get(of(event.engine, event.to, token))?.shift();
       if (present === undefined) problems.push(`a status answer about ${token} that nobody asked`);
       else if (body.kind === 'token' && (body.state !== 'unknown' || present)) problems.push(`${token}'s status is ${body.state}, with its receipt ${present ? '' : 'not '}durable`);
-      else if (body.kind === 'reply' && body.body !== canonicalJson((receipts.get(token) ?? null) as unknown as Json)) problems.push(`${token}'s status answer is ${body.body}, not its own receipt`);
       else if (body.kind !== 'token' && body.kind !== 'reply') problems.push(`${token}'s status answer is ${canonicalJson(body as unknown as Json)}`);
-    } else if (event.kind === 'delivery' && event.token !== undefined && (event.body as Answer).kind === 'reply') {
-      const { body } = event.body as Extract<Answer, { kind: 'reply' }>;
-      if (body !== canonicalJson((receipts.get(event.token) ?? null) as unknown as Json)) problems.push(`the ${event.message} to ${event.token} is ${body}, not its own durable receipt`);
     }
   }
   return problems;
@@ -360,7 +374,7 @@ test("the audit rejects a lost durable receipt and another token's status answer
   // A durable receipt taken away, its device still showing it taken.
   const lost = { ...outcome, store: outcome.store.filter((c) => !c.records[0]!.text.includes('token-pay-000000')) };
   ok(drained(lost));
-  deepStrictEqual(audit(lost), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(outcome.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`, `the reply to token-pay-000000 is ${(outcome.devices.alex as unknown as Item[])[0]!.reply}, not its own durable receipt`]);
+  deepStrictEqual(audit(lost), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(outcome.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`]);
   // Alex's device holding Bea's receipt, and a status answer giving it.
   const look = canonicalJson(held(outcome).find((r) => r.token === 'token-look-000000') as unknown as Json);
   const devices = { ...outcome.devices, alex: (outcome.devices.alex as unknown as Item[]).map((i, k) => (k === 0 ? { ...i, reply: look } : i)) as unknown as Json };
@@ -369,19 +383,55 @@ test("the audit rejects a lost durable receipt and another token's status answer
   const pay = outcome.events.find((e) => e.kind === 'arrival' && e.arrival.kind === 'status' && e.arrival.token === 'token-pay-000000')!;
   const answered = { at: pay.at, engine: pay.engine, kind: 'delivery', to: senders.alex, message: 'status answer', token: 'token-pay-000000', body: { kind: 'reply', body: look } } as const;
   const events = outcome.events.toSpliced(outcome.events.indexOf(pay) + 1, 0, pay, answered);
-  ok(audit({ ...outcome, events }).some((p) => p.startsWith('token-pay-000000') && p.includes('status')));
+  ok(audit({ ...outcome, events }).some((p) => p.includes('status answer to token-pay-000000')));
   // And end to end: engines that reply without writing, or answer a status question with another token's receipt.
   const unwritten = await play({ ...scenario, engine: engine('replies without writing') });
   ok(drained(unwritten));
-  deepStrictEqual(audit(unwritten), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`, `the reply to token-pay-000000 is ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its own durable receipt`]);
+  deepStrictEqual(audit(unwritten), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`, `the delivered reply to token-pay-000000 is ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its own receipt durable at that send`]);
   let caught = 0;
   for (const boundary of boundaries.filter((b) => b.moment === 'sent' && b.message === 'reply')) {
     const other = await faulted({ ...scenario, engine: engine('answers another token') }, faultOf({ id: 'fault-x', case: 'P8-L3', trace: 'clean', boundary, fault: 'lost', process: 'transport', direction: 'from engine' }));
     const problems = audit(other);
-    if (problems.some((p) => p.includes('status answer is'))) caught++;
+    if (problems.some((p) => p.includes('status answer to'))) caught++;
     ok(problems.length > 0 || !other.events.some((e) => e.kind === 'delivery' && e.message === 'status answer' && (e.body as Answer).kind === 'reply'), canonicalJson(boundary as unknown as Json));
   }
   ok(caught > 0, "a lost reply's resend meets the status answer of another token, and the audit sees it");
+});
+
+test('a reply, delivered or lost, must be its own receipt already durable when it is sent (Part 1, durability)', async () => {
+  const outcome = await play(scenario);
+  deepStrictEqual(audit(outcome), []);
+  const at = (find: (e: Outcome['events'][number]) => boolean): number => outcome.events.findIndex(find);
+  const commit = at((e) => e.kind === 'commit' && e.commit.records[0]!.text.includes('token-pay-000000'));
+  const reply = at((e) => e.kind === 'delivery' && e.message === 'reply' && e.token === 'token-pay-000000');
+  ok(commit >= 0 && reply > commit);
+  const receipt = outcome.events[commit]!.kind === 'commit' ? (outcome.events[commit] as Extract<Outcome['events'][number], { kind: 'commit' }>).commit.records[0]!.text : '';
+  const look = held(outcome).find((r) => r.token === 'token-look-000000')!;
+  const base = outcome.events[commit]!;
+  const question = { at: base.at, engine: base.engine, kind: 'arrival', arrival: { kind: 'status', sender: senders.alex, generation: 1, token: 'token-pay-000000' } } as const;
+  const answer = (kind: 'delivery' | 'lost', body: string) => ({ at: base.at, engine: base.engine, kind, to: senders.alex, message: 'status answer', token: 'token-pay-000000', body: { kind: 'reply', body } }) as const;
+  const unknown = { ...answer('delivery', ''), body: { kind: 'token', state: 'unknown' } } as const;
+  const insert = (index: number, ...more: unknown[]): Outcome => ({ ...outcome, events: outcome.events.toSpliced(index, 0, ...(more as Outcome['events'])) });
+  const premature = (kind: 'delivery' | 'lost'): string => `the ${kind === 'lost' ? 'lost' : 'delivered'} status answer to token-pay-000000 is ${receipt}, not its own receipt durable at that send`;
+  // Lawful: asked before the commit and answered unknown then, or asked before it and answered once it is durable.
+  deepStrictEqual(audit(insert(commit, question, unknown)), []);
+  deepStrictEqual(audit({ ...outcome, events: outcome.events.toSpliced(commit, 1, question, base, answer('delivery', receipt)) as Outcome['events'] }), []);
+  // The same eventual store, but the right receipt answered before it was durable, delivered or lost.
+  for (const kind of ['delivery', 'lost'] as const) deepStrictEqual(audit(insert(commit, question, answer(kind, receipt))), [premature(kind)], kind);
+  // An ordinary reply sent before its commit, delivered or lost; and a lost reply carrying another token's receipt.
+  const moved = (kind: 'delivery' | 'lost'): Outcome => {
+    const events = [...outcome.events];
+    const [sent] = events.splice(reply, 1);
+    events.splice(commit, 0, { ...sent!, kind } as Outcome['events'][number]);
+    return { ...outcome, events };
+  };
+  for (const kind of ['delivery', 'lost'] as const) deepStrictEqual(audit(moved(kind)), [`the ${kind === 'lost' ? 'lost' : 'delivered'} reply to token-pay-000000 is ${receipt}, not its own receipt durable at that send`], kind);
+  const wrong = outcome.events.map((e, i) => (i === reply ? { ...e, kind: 'lost', body: { kind: 'reply', body: canonicalJson(look as unknown as Json) } } : e)) as Outcome['events'];
+  deepStrictEqual(audit({ ...outcome, events: wrong }), [`the lost reply to token-pay-000000 is ${canonicalJson(look as unknown as Json)}, not its own receipt durable at that send`]);
+  // And end to end: an engine that sends a receipt before it is durable, with the same eventual store.
+  const early = await play({ ...scenario, engine: engine('replies before writing') });
+  ok(drained(early));
+  deepStrictEqual(audit(early).filter((p) => p.startsWith('the delivered reply to token-pay-000000')).length, 1, canonicalJson(audit(early)));
 });
 
 test('a restart takes the time the engine was down, and steps its clock', async () => {
