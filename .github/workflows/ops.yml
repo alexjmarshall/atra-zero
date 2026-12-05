@@ -1,9 +1,12 @@
 # Runs on every push to ops (RUN.md, steps 6 and 8):
 #  1. reconcile every open blocker with its own issue assigned to the designer;
-#  2. every milestone approval is judged by the review gate, and the result is posted
-#     as the "review-gate" status on the approved commit; when a milestone branch's head
-#     passes, HOLD is written here and the designer is notified with a link to open
-#     the pull request into main.
+#  2. every (commit, destination) an approval binds, or once bound, is judged by main's
+#     review gate (gate.mjs), and each result is posted to the context the gate names
+#     for its destination: "review-gate" for main, "review-gate/ops" for ops. The gate
+#     binds each approval to its destination itself; pull-request metadata routes
+#     nothing, so none is fetched. When a milestone branch's head passes for main,
+#     HOLD is written here and the designer is notified with a link to open the pull
+#     request into main. An ops result can never write "review-gate" or HOLD.
 name: ops
 on:
   push:
@@ -47,18 +50,24 @@ jobs:
           node --test .github/ops/blockers.test.mjs
           node .github/ops/notify-blockers.mjs
 
-      - name: Judge approvals, post review-gate, hold a passed milestone
+      - name: Judge approvals, post target-specific review-gate, hold a passed milestone
         if: ${{ !cancelled() && (steps.blockers.outcome == 'success' || steps.blockers.outcome == 'failure') }}
         run: |
+          set -euo pipefail
           git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
-          node code/.github/gate/gate.mjs --repo code --ops ops > results.jsonl
+          node code/.github/gate/gate.mjs --repo code --ops ops --include-all-targets > results.jsonl
           cat results.jsonl
           while IFS= read -r line; do
             [ -z "$line" ] && continue
             sha=$(echo "$line" | jq -r .sha); state=$(echo "$line" | jq -r .state)
             desc=$(echo "$line" | jq -r .description); branch=$(echo "$line" | jq -r '.branch // empty')
-            gh api "repos/$REPO/statuses/$sha" -f state="$state" -f context=review-gate -f description="$desc" >/dev/null || echo "could not post status on $sha"
-            if [ "$state" = success ] && [ -n "$branch" ] && ! grep -qs "$sha" ops/held.txt; then
+            ctx=$(echo "$line" | jq -r '.context // empty'); target=$(echo "$line" | jq -r '.target // empty')
+            if [ -n "$ctx" ]; then
+              gh api "repos/$REPO/statuses/$sha" -f state="$state" -f context="$ctx" -f description="$desc" >/dev/null || echo "could not post status on $sha"
+            else
+              echo "Skipping status write for $sha (no resolved context): $desc"
+            fi
+            if [ "$target" = main ] && [ "$ctx" = review-gate ] && [ "$state" = success ] && [ -n "$branch" ] && ! grep -qs "$sha" ops/held.txt; then
               for attempt in 1 2 3 4 5; do
                 git -C ops fetch --quiet origin ops && git -C ops reset --quiet --hard origin/ops
                 printf 'milestone branch: %s\ncommit: %s\npassed the review gate: %s\n\nEvery run ends at once while this file exists. The designer merges the pull request into main and then deletes this file.\n' "$branch" "$sha" "$(date -u +%FT%TZ)" > ops/HOLD
