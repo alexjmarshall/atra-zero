@@ -41,21 +41,34 @@ test('P8-I1: broken early send, unreported same-life send, wrong durable bytes, 
   throws(() => checkTraffic(positive.slice(0, 3), expected([sent])), /missing expected/);
   throws(() => checkTraffic([arrival(), delivery(sent, 1, 'lost'), evt({ kind: 'commit', commit }), reported()], expected([sent])), /before durable/);
 });
-test('P8-I4: every status remains an envelope, not a receipt, and foreign tokens leak nothing', () => {
+test('P8-I4: every transport status is an envelope, never a receipt, and leaks nothing', () => {
+  const prep: Sender = { party: 'preparer', campaign: 'p05' };
   for (const status of transportStatuses) {
-    const who = status === 'token-foreign' ? foreign : sender;
-    const a = status === 'token-mismatch' ? request(who, 1, '{"different":true}') : request(who, status === 'generation-changed' ? 2 : 1);
-    const s: SendObligation = { to: who, token, message: 'reply', body: { kind: 'status', status }, dependencies: [] };
-    checkTraffic([...positive, arrival(a), delivery(s)], expected([sent, s]));
-    const changed: SendObligation = { ...s, body: { ...s.body as object, secret: body } as Answer };
-    throws(() => checkTraffic([...positive, arrival(a), delivery(changed)], expected([sent, changed])), /leaks fields/);
+    // The control concerns the status/receipt boundary. Each status is sent on
+    // its own route; the transition checker supplies generation/run eligibility.
+    const who = status === 'token-foreign' ? foreign : status === 'attempt-closed' ? prep : sender;
+    const a: Arrival = status === 'cursor-invalid'
+      ? { kind: 'catch-up', sender, body: '{}' }
+      : status === 'attempt-closed'
+        ? { kind: 'request', sender: prep, generation: 1, token: 'sub-unanswered-token', operation: 'submission', payload: '{}' }
+        : request(who, status === 'generation-changed' ? 2 : 1, status === 'token-mismatch' ? '{"different":true}' : '{}');
+    const s: SendObligation = { to: who,
+      ...(a.kind === 'request' ? { token: a.token } : {}),
+      message: a.kind === 'catch-up' ? 'page' : who.party === 'preparer' ? 'submission reply' : 'reply',
+      body: { kind: 'status', status }, dependencies: [] };
+    const prefix = status === 'engine-fault' || status === 'attempt-closed' || status === 'cursor-invalid' ? [] : positive;
+    const sends = prefix.length ? [sent, s] : [s];
+    const obligations = prefix.length ? expected(sends) : { sends, answers: {} };
+    checkTraffic([...prefix, arrival(a), delivery(s)], obligations);
+    const changed: SendObligation = { ...s, body: { kind: 'status', status, secret: body } as unknown as Answer };
+    const broken = prefix.length ? expected([sent, changed]) : { sends: [changed], answers: {} };
+    throws(() => checkTraffic([...prefix, arrival(a), delivery(changed)], broken), /leaks fields/);
     const bad = { ...commit, records: [commit.records[0]!, { text: json({ ...JSON.parse(commit.records[1]!.text), answer: status }) }] };
     throws(() => checkTraffic([arrival(), evt({ kind: 'commit', commit: bad })], expected([])), /status or invalid/);
   }
   const wrong = { ...sent, to: foreign };
   throws(() => checkTraffic([...positive, arrival(request(foreign)), delivery(wrong)], expected([sent, wrong])), /not owned/);
-  const mismatch = { ...sent, dependencies: [dep] };
-  throws(() => checkTraffic([...positive, arrival(request(sender, 1, '{"different":true}')), delivery(mismatch)], expected([sent, mismatch])), /mismatched request/);
+  throws(() => checkTraffic([...positive, arrival(request(sender, 1, '{"different":true}')), delivery(sent)], expected([sent, sent])), /mismatched request/);
 });
 test('P8-I4: status questions are not admissions; unknown is also the foreign answer', () => {
   const ask = (s: Sender): Arrival => ({ kind: 'status', sender: s, generation: 1, token });
@@ -87,8 +100,14 @@ test('P8-I1: page, push, preparer request, submission reply, notice, session anc
     checkTraffic([...positive, delivery(s)], expected([sent, s]));
     throws(() => checkTraffic([delivery(s), ...positive], expected([s, sent])), /before durable/);
   }
-  const submission: SendObligation = { ...sent, message: 'submission reply' };
-  checkTraffic([...positive.slice(0, 3), delivery(submission)], expected([submission]));
+  const sub = { ...commit, records: [{ text: json({ ...JSON.parse(commit.records[0]!.text), sender: preparer, operation: 'submission',
+    digest: createHash('sha256').update(json({ operation: 'submission', payload: {} })).digest('hex') }) }, commit.records[1]!] };
+  const submission: SendObligation = { ...sent, to: preparer, message: 'submission reply',
+    dependencies: [{ ...dep, text: sub.records[1]!.text }] };
+  const subArrival: Arrival = { kind: 'request', sender: preparer, generation: 1, token, operation: 'submission', payload: '{}' };
+  checkTraffic([arrival(subArrival), evt({ kind: 'commit', commit: sub }), reported(), delivery(submission)], expected([submission]));
+  const empty: SendObligation = { to: sender, message: 'page', body: { kind: 'reply', body: '{"events":[]}' }, dependencies: [] };
+  checkTraffic([delivery(empty)], { sends: [empty], answers: {} });
   const session = { ...sent, anchor: { generation: 1, commit: 1 } };
   throws(() => checkTraffic(positive, expected([session])), /before anchor/);
   checkTraffic(positive, { ...expected([session]), anchors: [{ before: 3, generation: 1, commit: 1 }] });

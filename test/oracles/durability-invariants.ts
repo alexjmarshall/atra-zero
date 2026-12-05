@@ -116,9 +116,19 @@ export function checkTraffic(events: readonly Observed[], expected: TrafficOblig
     const body = event.body;
     const answer = typeof body === 'object' ? body : undefined;
     const isStatus = answer?.kind === 'status' || answer?.kind === 'token';
+    if (answer?.kind === 'status') {
+      demand(transportStatuses.includes(answer.status), 'P8-I4', 'unknown transport status');
+      equal(Object.keys(answer).sort(), ['kind', 'status'], 'P8-I4', 'transport status leaks fields');
+    }
     // A push, page, request, notice and actual reply must name durable causes.
     // Transport statuses and an outside-store damage notice are the exceptions.
-    if (!damaged && !isStatus) demand(obligation.dependencies.length > 0, 'P8-I1', 'send lacks durable-cause obligation');
+    // An empty catch-up has no delivered events to account for. Its snapshot
+    // and release (if any) are still explicit independent dependencies.
+    const emptyPage = event.message === 'page' && answer?.kind === 'reply' && (() => {
+      try { const page = JSON.parse(answer.body); return Array.isArray(page.events) && page.events.length === 0; }
+      catch { return false; }
+    })();
+    if (!damaged && !isStatus && !emptyPage) demand(obligation.dependencies.length > 0, 'P8-I1', 'send lacks durable-cause obligation');
     for (const dep of obligation.dependencies) {
       const got = durable.get(dep.commit);
       demand(visible(dep.commit), 'P8-I1', 'send before durable report: commit ' + dep.commit);
@@ -132,11 +142,14 @@ export function checkTraffic(events: readonly Observed[], expected: TrafficOblig
     }
     if (event.token === undefined) {
       demand(!['reply', 'submission reply', 'status answer'].includes(event.message), 'P8-I4', 'token missing on answer');
+      demand(answer?.kind !== 'token', 'P8-I4', 'status question answer lacks token');
       continue;
     }
     const match = arrivals.find(a => !a.done && a.life === event.engine && a.arrival.token === event.token && identity(a.arrival.sender) === identity(event.to));
     demand(match !== undefined, 'P8-I4', 'answer without corresponding arrival');
     match.done = true;
+    const wantedMessage = match.arrival.kind === 'status' ? 'status answer' : match.arrival.sender.party === 'preparer' ? 'submission reply' : 'reply';
+    equal(event.message, wantedMessage, 'P8-I4', 'wrong route for answer');
     const token = event.token;
     const admission = admissions.get(token);
     const receipt = receipts.get(token);
@@ -154,9 +167,12 @@ export function checkTraffic(events: readonly Observed[], expected: TrafficOblig
       const wanted = expected.answers[token];
       demand(wanted !== undefined && (answer.body === wanted.first || answer.body === wanted.replay), 'P8-I4', 'reply differs from receipt obligation');
     } else if (answer?.kind === 'status') {
-      demand(transportStatuses.includes(answer.status), 'P8-I4', 'unknown transport status');
-      equal(Object.keys(answer).sort(), ['kind', 'status'], 'P8-I4', 'transport status leaks fields');
       if (answer.status === 'token-foreign') demand(admission === undefined || !owns, 'P8-I4', 'owner marked foreign');
+      if (answer.status === 'attempt-closed') {
+        demand(match.arrival.kind === 'request' && match.arrival.sender.party === 'preparer' && receipt === undefined,
+          'P8-I4', 'attempt-closed for answered or non-preparer request');
+      }
+      if (answer.status === 'cursor-invalid') throw new InvariantFailure('P8-I4', 'cursor-invalid for token request');
       if (answer.status === 'token-mismatch' && admission !== undefined) {
         demand(owns && match.arrival.kind === 'request', 'P8-I4', 'wrong sender or status question marked mismatch');
         demand(match.arrival.operation !== admission.operation ||
