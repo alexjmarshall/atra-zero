@@ -35,10 +35,10 @@
 //   node gate.mjs --repo <clone> --ops <ops checkout> [--sha <sha> [--target main|ops]]
 //                 [--include-all-targets]
 // With --sha, judges that commit for --target (default main). Without it, judges
-// every commit named by an approval file on ops, present or in its history, for
-// each destination a valid (current or superseded) approval binds it to, and for
-// every destination if any of its files is now invalid, malformed or gone; so an
-// earlier success is overwritten. Main only, unless --include-all-targets (the
+// every (commit, destination) that a present, superseded or historical version of
+// an approval file bound (read from the contents of ops's Git history), and every
+// destination for a present file that is invalid; so an earlier success is always
+// overwritten when its approval is withdrawn, rewritten, retargeted or deleted. Main only, unless --include-all-targets (the
 // legacy ops.yml posts every result as "review-gate").
 // A malformed or repeated header line makes an approval file count for nothing.
 // `--prs <file>` is accepted for the companion ops.yml and ignored.
@@ -78,37 +78,42 @@ function approvalFiles(dir, recursive) {
   return out;
 }
 
-// One approval: {sha, agent, scope, target, file}. Malformed files are skipped;
-// they can never count. `target` is the bound destination, or null if invalid.
+// Reads one approval file's text. Returns
+//   {kind: "gated", sha, agent, scope, target, file}: a well-formed approval of a
+//     gated scope; `target` is its bound destination, or null if unsupported;
+//   {kind: "ungated"}: well-formed, but an ordinary task's scope (`M1.13o`);
+//   {kind: "invalid"}: anything else, which can never count.
+// A recognised header line that is present but malformed (empty, several words)
+// or repeated makes the whole file invalid: it never falls back to an absent
+// field (M1.RGF round 1, finding 1).
+export function parseApproval(name, text) {
+  const fields = {};
+  for (const line of text.split(/\r?\n/).slice(0, 12)) {
+    const m = line.match(/^\s*(sha|agent|scope|verdict|target)\s*:(.*)$/i);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (Object.hasOwn(fields, key) || !/^\S+$/.test(value)) return { kind: "invalid" };
+    fields[key] = value;
+  }
+  const scope = fields.scope ?? "";
+  if (scope && !MILESTONE_SCOPE.test(scope) && !REVIEW_SCOPE.test(scope)) return { kind: "ungated" };
+  const sha = (fields.sha ?? "").toLowerCase();
+  const agent = (fields.agent ?? "").toLowerCase();
+  if (!scope || !SHA.test(sha) || !AGENTS.has(agent) || (fields.verdict ?? "").toLowerCase() !== "approve") return { kind: "invalid" };
+  if (!name.toLowerCase().startsWith(sha)) return { kind: "invalid" }; // the file must name the commit it approves
+  let target = fields.target !== undefined ? fields.target.toLowerCase() : (LEGACY_TARGETS[sha] ?? "main");
+  if (!SUPPORTED_TARGETS.has(target) || (MILESTONE_SCOPE.test(scope) && target !== "main")) target = null;
+  return { kind: "gated", sha, agent, scope, target, file: name };
+}
+
+// The present gated approvals: [{sha, agent, scope, target, file}].
 export function readApprovals(opsDir, { superseded = false } = {}) {
   const dir = superseded ? join(opsDir, "approvals", "superseded") : join(opsDir, "approvals");
-  const out = [];
-  for (const { name, path } of approvalFiles(dir, superseded)) {
-    // A recognised header line that is present but malformed (empty, several
-    // words) or repeated makes the whole file count for nothing: it never falls
-    // back to an absent field (M1.RGF round 1, finding 1).
-    const fields = {};
-    let malformed = false;
-    for (const line of readFileSync(path, "utf8").split(/\r?\n/).slice(0, 12)) {
-      const m = line.match(/^\s*(sha|agent|scope|verdict|target)\s*:(.*)$/i);
-      if (!m) continue;
-      const key = m[1].toLowerCase();
-      const value = m[2].trim();
-      if (Object.hasOwn(fields, key) || !/^\S+$/.test(value)) malformed = true;
-      fields[key] = value;
-    }
-    if (malformed) continue;
-    const sha = (fields.sha ?? "").toLowerCase();
-    const agent = (fields.agent ?? "").toLowerCase();
-    const scope = fields.scope ?? "";
-    if (!SHA.test(sha) || !AGENTS.has(agent) || (fields.verdict ?? "").toLowerCase() !== "approve") continue;
-    if (!name.toLowerCase().startsWith(sha)) continue; // the file must name the commit it approves
-    if (!MILESTONE_SCOPE.test(scope) && !REVIEW_SCOPE.test(scope)) continue;
-    let target = fields.target !== undefined ? fields.target.toLowerCase() : (LEGACY_TARGETS[sha] ?? "main");
-    if (!SUPPORTED_TARGETS.has(target) || (MILESTONE_SCOPE.test(scope) && target !== "main")) target = null;
-    out.push({ sha, agent, scope, target, file: name });
-  }
-  return out;
+  return approvalFiles(dir, superseded)
+    .map(({ name, path }) => parseApproval(name, readFileSync(path, "utf8")))
+    .filter((a) => a.kind === "gated")
+    .map(({ kind, ...a }) => a);
 }
 
 // Queue tasks pinned to a revision: [{id, sha}] from each line's `· sha <hex> ·` field.
@@ -235,56 +240,68 @@ export function judge(repo, sha, target, approvals, pins) {
     { scope, branch: target === "main" && milestone ? branch : null });
 }
 
-// Every approval file name on ops, present or in history, that begins with a
-// commit SHA, whether the file is valid, invalid, superseded or deleted. History
-// comes from the ops checkout's Git log (ops.yml checks it out in full); an ops
-// directory outside Git has only its present files. A Git failure inside a
+// Every (commit, destination) that any version of any approval file in the ops
+// checkout's history bound as a gated approval: each blob that ever stood under
+// approvals/ (added, changed, deleted, moved to superseded/), read with the same
+// parser. These are never authority; they only say what must be judged again
+// (M1.RGF round 2). History comes from the ops checkout's Git log (ops.yml checks
+// it out in full); an ops directory outside Git has none. A Git failure inside a
 // repository throws, so the workflow step fails visibly.
-export function approvalInventory(opsDir) {
-  const names = approvalFiles(join(opsDir, "approvals"), true).map((f) => f.name);
+export function historicalBindings(opsDir) {
   const inside = runGit(opsDir, ["rev-parse", "--show-prefix"]);
-  if (!inside.error && inside.status === 0) {
-    const hist = runGit(opsDir, ["log", "--name-only", "--format=", "HEAD", "--", "approvals"]);
-    if (hist.error || hist.status !== 0) throw new Error(`cannot read approval history: ${hist.stderr || hist.error?.message}`);
-    names.push(...hist.stdout.split(/\r?\n/).map((p) => p.split("/").at(-1)));
+  if (inside.error || inside.status !== 0) return [];
+  const fail = (what, r) => { throw new Error(`cannot read approval history (${what}): ${r.stderr || r.error?.message || `exit ${r.status}`}`); };
+  const log = runGit(opsDir, ["log", "--raw", "--no-abbrev", "--no-renames", "--format=", "HEAD", "--", "approvals"]);
+  if (log.error || log.status !== 0) fail("log", log);
+  const blobs = new Map(); // blob id -> file name
+  for (const line of log.stdout.split(/\r?\n/)) {
+    const m = line.match(/^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*\t(.+)$/);
+    if (!m) continue;
+    const name = m[3].split("/").at(-1);
+    for (const blob of [m[1], m[2]]) if (!/^0+$/.test(blob)) blobs.set(blob, name);
   }
-  return new Set(names.filter((n) => /^[0-9a-f]{40}/i.test(n)));
-}
-
-// True only when a file's first scope line holds one well-formed token that is
-// neither a milestone nor a review-task scope. Anything unreadable is not "plain".
-function ungatedTaskApproval(path) {
-  const line = readFileSync(path, "utf8").split(/\r?\n/).slice(0, 12).find((l) => /^\s*scope\s*:/i.test(l));
-  const value = line?.replace(/^\s*scope\s*:/i, "").trim() ?? "";
-  return /^\S+$/.test(value) && !MILESTONE_SCOPE.test(value) && !REVIEW_SCOPE.test(value);
+  if (!blobs.size) return [];
+  const cat = spawnSync("git", ["-C", opsDir, "cat-file", "--batch"], { input: [...blobs.keys()].join("\n") + "\n", maxBuffer: 1 << 28 });
+  if (cat.error || cat.status !== 0) fail("cat-file", { stderr: String(cat.stderr ?? ""), error: cat.error, status: cat.status });
+  const out = [];
+  const buf = cat.stdout;
+  let at = 0;
+  while (at < buf.length) {
+    const eol = buf.indexOf(10, at);
+    if (eol < 0) break;
+    const [oid, type, size] = buf.subarray(at, eol).toString("utf8").split(" ");
+    if (type !== "blob") fail("cat-file", { stderr: `unexpected object ${oid} ${type}` });
+    const text = buf.subarray(eol + 1, eol + 1 + Number(size)).toString("utf8");
+    at = eol + 1 + Number(size) + 1;
+    const a = parseApproval(blobs.get(oid), text);
+    if (a.kind === "gated" && a.target !== null) out.push({ sha: a.sha, target: a.target });
+  }
+  return out;
 }
 
 export function evaluateGate({ repo = ".", opsDir = "ops", sha = null, target = null, includeAllTargets = false }) {
   const approvals = readApprovals(opsDir);
   const pins = readQueuePins(opsDir);
   if (sha) return [judge(repo, sha, (target ?? "main").toLowerCase(), approvals, pins)];
-  // A commit judged for each destination a current or superseded approval binds
-  // it to. A commit whose approvals have all become invalid, malformed or deleted
-  // is judged for every destination, so an earlier success in its own context is
-  // overwritten (round 1, finding 2); a result only ever writes its own context.
+  // Candidates, each judged against the present approvals only, each result
+  // written only to its own context (round 0 finding 5, round 1 finding 2,
+  // round 2 finding 1):
+  //   - every (commit, destination) a present or superseded approval binds;
+  //   - every (commit, destination) any earlier version of an approval file
+  //     bound, so rewriting, retargeting, re-scoping or deleting it cannot
+  //     leave an earlier success standing;
+  //   - every destination, for a present file that is invalid (malformed,
+  //     unreadable, unsupported target) and so cannot say what it once bound.
+  // A present, well-formed ordinary task approval (`M1.13o`) adds nothing; it
+  // cannot erase a binding found in history.
   const targets = new Map();
   const add = (s, ts) => { if (!targets.has(s)) targets.set(s, new Set()); for (const t of ts) targets.get(s).add(t); };
-  const valid = new Set();
-  for (const a of [...approvals, ...readApprovals(opsDir, { superseded: true })]) {
-    if (a.target === null) continue;
-    valid.add(a.file.toLowerCase());
-    add(a.sha, [a.target]);
+  for (const { name, path } of approvalFiles(join(opsDir, "approvals"), true)) {
+    const a = parseApproval(name, readFileSync(path, "utf8"));
+    if (a.kind === "gated" && a.target !== null) add(a.sha, [a.target]);
+    else if (a.kind !== "ungated" && /^[0-9a-f]{40}/i.test(name)) add(name.slice(0, 40).toLowerCase(), SUPPORTED_TARGETS);
   }
-  // Any file now invalid, malformed or gone puts its commit before every
-  // destination, unless it is present and plainly an ungated task's approval
-  // (scope `M1.13o` and the like), which never authorised anything here.
-  const present = new Map(approvalFiles(join(opsDir, "approvals"), true).map((f) => [f.name.toLowerCase(), f.path]));
-  for (const name of approvalInventory(opsDir)) {
-    const key = name.toLowerCase();
-    if (valid.has(key)) continue;
-    if (present.has(key) && ungatedTaskApproval(present.get(key))) continue;
-    add(key.slice(0, 40), SUPPORTED_TARGETS);
-  }
+  for (const { sha: s, target: t } of historicalBindings(opsDir)) add(s, [t]);
   const results = [];
   for (const [s, ts] of targets) {
     for (const t of ts) {

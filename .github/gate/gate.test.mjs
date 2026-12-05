@@ -343,3 +343,67 @@ test("an ordinary task's approval (an ungated scope) is not put before the gate"
   approve(sha, "sol", "M1.RGF extra", "", `${sha}-sol-bad.md`); // unreadable as ungated: re-judged
   assert.deepEqual(batch(true).map((r) => r.target).sort(), ["main", "ops"]);
 }));
+
+// Round 2 (Sol): bindings remembered from the contents of ops's history.
+function trackOps(ops) {
+  const g = (...a) => execFileSync("git", a, { cwd: ops, encoding: "utf8" });
+  g("init", "-q"); g("config", "user.name", "T"); g("config", "user.email", "t@example.invalid");
+  return (msg) => { g("add", "-A"); g("commit", "-q", "--allow-empty", "-m", msg); };
+}
+const mainNonSuccess = (results, sha) => results.some((r) => r.sha === sha && r.context === "review-gate" && r.state !== "success");
+
+for (const [label, rewrite] of [
+  ["retargeted to ops", "target: ops\n"],
+  ["re-scoped to an ordinary task", "SCOPE"],
+  ["re-scoped with a duplicate gated scope", "DUP"],
+]) {
+  test(`a committed main approval ${label} is re-judged for main`, () => fixture(({ ops, commit, pin, judge, batch }) => {
+    const save = trackOps(ops);
+    const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+    pin("M1.RGF", sha);
+    const file = join(ops, "approvals", `${sha}-sol.md`);
+    writeFileSync(file, `sha: ${sha}\nagent: sol\nscope: M1.RGF\nverdict: approve\ntarget: main\n`);
+    save("approve");
+    assert.ok(batch(true).some((r) => r.sha === sha && r.context === "review-gate" && r.state === "success"));
+    const scope = rewrite === "SCOPE" ? "M1.13o" : rewrite === "DUP" ? "M1.13o\nscope: M1.RGF" : "M1.RGF";
+    writeFileSync(file, `sha: ${sha}\nagent: sol\nscope: ${scope}\nverdict: approve\n${rewrite.includes(":") ? rewrite : "target: main\n"}`);
+    save("rewrite");
+    assert.notEqual(judge(sha).state, "success");
+    assert.ok(mainNonSuccess(batch(true), sha), "all targets");
+    assert.ok(mainNonSuccess(batch(), sha), "default main-only batch");
+  }));
+}
+
+test("a committed ops approval retargeted to main is re-judged for ops, only in review-gate/ops", () => fixture(({ ops, pin, batch, opsHead }) => {
+  const save = trackOps(ops);
+  pin("M1.BHO", opsHead);
+  const file = join(ops, "approvals", `${opsHead}-claude.md`);
+  writeFileSync(file, `sha: ${opsHead}\nagent: claude\nscope: M1.BHO\nverdict: approve\ntarget: ops\n`);
+  save("approve");
+  assert.deepEqual(batch(true).map((r) => [r.context, r.state]), [["review-gate/ops", "success"]]);
+  writeFileSync(file, `sha: ${opsHead}\nagent: claude\nscope: M1.BHO\nverdict: approve\ntarget: main\n`);
+  save("retarget");
+  const all = batch(true).filter((r) => r.sha === opsHead);
+  assert.deepEqual(all.map((r) => [r.context, r.state, r.branch]).sort(), [["review-gate", "failure", null], ["review-gate/ops", "failure", null]]);
+}));
+
+test("a surviving independent approval in the same context keeps its success after another is withdrawn", () => fixture(({ ops, commit, approve, pin, batch }) => {
+  const save = trackOps(ops);
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha);
+  approve(sha, "sol", "M1.RGF", "", `${sha}-sol.md`);
+  approve(sha, "claude", "M1.RGF", "", `${sha}-claude.md`);
+  save("approve");
+  approve(sha, "sol", "M1.RGF", "target: ops\n", `${sha}-sol.md`);
+  save("retarget sol");
+  const r = batch(true).filter((x) => x.sha === sha);
+  assert.deepEqual(r.map((x) => [x.context, x.state]).sort(), [["review-gate", "success"], ["review-gate/ops", "failure"]]);
+}));
+
+test("a committed ordinary task approval adds nothing, and never erased a gated binding", () => fixture(({ ops, commit, approve, batch }) => {
+  const save = trackOps(ops);
+  const sha = commit("README.md", "task", "task\n\nAgent: gemini");
+  approve(sha, "sol", "M1.13o", "", `${sha}-sol.md`);
+  save("task approval");
+  assert.deepEqual(batch(true), []);
+}));
