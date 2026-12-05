@@ -17,9 +17,10 @@ export const isGlance = (f: Fixture): boolean => f === 'glance-timer' || f === '
 export const nextToken = 'next-opening-0001';
 export const glanceToken = 'glance-opening-0001';
 export const messageToken = 'message-opening-0001';
-export const cutoff = 7;
+export const cutoff = (f: Fixture): number => isAdmission(f) ? 2 : 1;
+export const dependencyStep = (f: Fixture): string => f === 'search' ? 'search-step' : 'owed-' + f;
 export const occasion = (f: Fixture): string => JSON.stringify(['fixture', f]);
-export const runId = (f: Fixture, life: number): string => f + '|1|' + life + '|' + cutoff;
+export const runId = (f: Fixture, life: number): string => f + '|1|' + life + '|' + cutoff(f);
 export const submission = (f: Fixture, life: number): string => submissionToken({key: occasion(f), generation: 1, n: 1, life}, 1);
 export type Frame = { readonly entries: readonly string[]; readonly records: readonly string[] };
 export const frame = (entries: readonly string[], records: readonly string[] = []): Frame => ({entries, records});
@@ -32,9 +33,13 @@ export const replyBody = (r: string): string => {
 const waiting = frame(['waiting-step'], ['admit|' + glanceToken, 'wait|' + glanceToken + '|waiting-step']);
 export function prefix(f: Fixture): Frame[] {
   const rows = [frame([], ['opening|1'])];
-  if (f === 'long' || isAdmission(f)) rows.push(frame(['next-head'], ['admit|' + nextToken]));
+  // An unrelated glance must predate the next's head, not be admitted
+  // while that next holds the writer. The dependency source batch determines
+  // the first packet cutoff, and is itself a stage of the unfinished next.
   if (f === 'long' || isGlance(f)) rows.push(waiting);
-  if (f === 'search') rows.push(frame(['search-step'], ['wait|' + nextToken + '|search-step']));
+  if (f === 'long' || isAdmission(f)) rows.push(frame(['next-head'], ['admit|' + nextToken]));
+  if (isAdmission(f)) rows.push(frame([dependencyStep(f)], f === 'search' ? ['wait|' + nextToken + '|search-step'] : []));
+  if (f === 'pass') rows.push(frame(['owed-pass']));
   if (f === 'pass' || f === 'horizon') rows.push(frame([], ['start|' + runId(f, 1)]));
   return rows;
 }
@@ -55,7 +60,7 @@ export function expectedWork(f: Fixture): Frame[] {
     frame([], ['start|' + runId(f, 2)]),
     frame(['prepared-' + f], ['admit|' + sub, 'committed|' + runId(f, 2), 'close|' + f, receipt(sub, 'wrote', 'prepared-' + f),
       ...(f === 'search' ? ['settled|' + nextToken + '|found'] : [])]),
-    frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + (f === 'search' ? 'search-step,' : '') + 'next-end:prepared-' + f)]),
+    frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + dependencyStep(f) + ',next-end:prepared-' + f)]),
     frame(['said'], ['admit|' + messageToken, receipt(messageToken, 'wrote', 'said')]),
   ];
 }
@@ -164,6 +169,20 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
     }
     if (id === engines.at(-1)) strictEqual(ms.at(-1), 'open', 'last recovery did not reach phase 3');
   }
+  // The running pass is a process, not just a ledger start record. These
+  // admission/pass scenarios do not kill between committing a start and
+  // invoking the supervisor; every new durable start must launch once.
+  if (f === 'pass' || isAdmission(f)) {
+    const launches = o.events.flatMap(e => e.kind === 'run' && e.change === 'start' ? [e] : []);
+    const starts = o.events.flatMap(e => e.kind === 'commit' ? decode(e.commit).records.filter(r => r.startsWith('start|')).map(r => ({event: e, record: r})) : []);
+    strictEqual(launches.length, starts.length, 'durable start without its supervisor launch');
+    starts.forEach((s, i) => {
+      const launch = launches[i];
+      ok(o.events.indexOf(s.event) < o.events.indexOf(launch), 'supervisor launched before durable start');
+      const [, , n, l] = s.record.split('|');
+      deepStrictEqual(launch.run, {key: occasion(f), n: Number(n), generation: 1, life: Number(l)}, 'supervisor launched the wrong run');
+    });
+  }
   // No reply before a durable receipt, and no changed reply on resend.
   const seen = new Map<string, string>();
   for (const c of before) for (const r of c.records) if (r.startsWith('receipt|')) seen.set(r.split('|')[1], r);
@@ -178,6 +197,10 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
       const r = seen.get(e.token ?? '');
       ok(r !== undefined, 'reply before receipt');
       strictEqual(e.body.body, replyBody(r), 'reply differs from durable receipt');
+      const token = e.token ?? '';
+      const party = token === messageToken ? 'relay' : token === nextToken || token === glanceToken ? 'narrator' : 'preparer';
+      strictEqual(e.to.party, party, 'reply to wrong authenticated party');
+      if (party === 'relay') strictEqual(e.to.player, 'lienhart', 'reply to wrong player');
       if (e.kind === 'delivery' && e.token) answered.add(e.token);
     }
   }
@@ -209,8 +232,12 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
 // of recovery from that kill. Never assume the clean ordinals survive a kill.
 export async function sweepOpening(under: OpeningUnderTest): Promise<{singles: number; doubles: number}> {
   let singles = 0, doubles = 0;
-  const initialBoundary: Boundary = {class: 'store', moment: 'in the store', ordinal: 2};
-  for (const initial of kills(initialBoundary)) {
+  const original = await under('long', []);
+  const run = original.events.findIndex(e => e.kind === 'commit' && decode(e.commit).entries.includes('next-run'));
+  ok(run >= 0, 'original run batch not observed');
+  const initialBoundary = original.events.slice(0, run).findLast(e => e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'in the store');
+  ok(initialBoundary?.kind === 'boundary', 'no observed run-batch store boundary');
+  for (const initial of kills(initialBoundary.boundary)) {
     const baseline = await under('long', [initial]);
     checkOpening('long', baseline, [initial]);
     const first = openingBoundaries(baseline, 2);

@@ -9,7 +9,7 @@ import type { Run } from '../../src/core/ports/supervisor.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Input, type Ports, type Schedule } from '../support/harness.ts';
 import { outbox, preparer } from '../support/harness-parties.ts';
-import { admissions, checkOpening, cutoff, decode, frame, glanceToken, isAdmission, isGlance, kills, messageToken, nextToken,
+import { admissions, checkOpening, cutoff, decode, dependencyStep, frame, glanceToken, isAdmission, isGlance, kills, messageToken, nextToken,
   occasion, openingBoundaries, prefix, receipt, replyBody, runId, submission, sweepOpening,
   type Fixture, type Frame, type OpeningOutcome, type OpeningUnderTest } from './opening-recovery-vectors.ts';
 
@@ -35,7 +35,7 @@ const deferred = <T>() => {
   const promise = new Promise<T>(r => {resolve = r;});
   return {promise, resolve};
 };
-type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption';
+type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor';
 async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Promise<OpeningOutcome> {
   const store = new MemoryStore('{}');
   for (const c of prefix(f)) await append(store, c);
@@ -112,9 +112,9 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
     }
     if (isAdmission(f) || f === 'pass') {
       const run: Run = {key: occasion(f), n: mutant === 'count-interruption' ? 2 : 1, generation: 1, life};
-      const id = [f, run.n, run.life, cutoff].join('|');
+      const id = [f, run.n, run.life, cutoff(f)].join('|');
       await write(frame([], ['start|' + id]));
-      supervisor.start(run);
+      if (mutant !== 'skip-supervisor') supervisor.start(run);
       if (isAdmission(f)) {
         if (!boundary('recovery commit')) return;
         transport.send(author, JSON.stringify({run}));
@@ -126,7 +126,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
         depAnswer.resolve(reply(r));
         supervisor.stop(run);
         if (!boundary('recovery commit')) return;
-        await write(frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + (f === 'search' ? 'search-step,' : '') + 'next-end:prepared-' + f)]));
+        await write(frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + dependencyStep(f) + ',next-end:prepared-' + f)]));
         if (!boundary('recovery commit')) return;
         const msg = await playerArrival.promise;
         if (mutant !== 'early-player') {
@@ -159,8 +159,9 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
 }
 const reference: OpeningUnderTest = (f, faults) => play(f, faults);
 
-test('P8-L5: every observed boundary of an opening and of its next recovery, both run-batch write outcomes', async () => {
+test('P8-L5: every observed boundary of an opening and of its next recovery, both run-batch write outcomes', async t => {
   const counts = await sweepOpening(reference);
+  t.diagnostic(JSON.stringify(counts));
   ok(counts.singles > 20 && counts.doubles > counts.singles, JSON.stringify(counts));
 });
 for (const f of ['idle', 'pass'] as const) test('P8-L5: open twice, ' + f, async () => {
@@ -207,4 +208,11 @@ test('negative control: phase 1 writes before checking', async () => {
   ok(first.alive);
   const faults = kills(end);
   await rejects(async () => checkOpening('idle', await play('idle', faults, 'write-before-check'), faults), /write before checks/);
+});
+
+test('negative control: pass recorded running but not actually restarted', async () => {
+  const first = await play('pass', [], 'skip-supervisor');
+  const end = openingBoundaries(first, 1).find(b => b.class === 'opening' && b.moment === 'open')!;
+  const faults = kills(end);
+  await rejects(async () => checkOpening('pass', await play('pass', faults, 'skip-supervisor'), faults), /supervisor launch/);
 });
