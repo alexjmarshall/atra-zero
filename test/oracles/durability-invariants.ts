@@ -145,11 +145,10 @@ export function checkTraffic(events: readonly Observed[], expected: TrafficOblig
       demand(answer?.kind !== 'token', 'P8-I4', 'status question answer lacks token');
       continue;
     }
-    const match = arrivals.find(a => !a.done && a.life === event.engine && a.arrival.token === event.token && identity(a.arrival.sender) === identity(event.to));
-    demand(match !== undefined, 'P8-I4', 'answer without corresponding arrival');
+    const route = (arrival: IndexedArrival): string => arrival.kind === 'status' ? 'status answer' : arrival.sender.party === 'preparer' ? 'submission reply' : 'reply';
+    const match = arrivals.find(a => !a.done && a.life === event.engine && a.arrival.token === event.token && identity(a.arrival.sender) === identity(event.to) && route(a.arrival) === event.message);
+    demand(match !== undefined, 'P8-I4', 'answer without corresponding arrival on its route');
     match.done = true;
-    const wantedMessage = match.arrival.kind === 'status' ? 'status answer' : match.arrival.sender.party === 'preparer' ? 'submission reply' : 'reply';
-    equal(event.message, wantedMessage, 'P8-I4', 'wrong route for answer');
     const token = event.token;
     const admission = admissions.get(token);
     const receipt = receipts.get(token);

@@ -168,3 +168,8 @@ test('P8-I2: only prior-life interruption and owed stage; damaged store never wr
   throws(() => checkOpening({ ...damaged, phase1: [a, b] }, { whole: false, owed: [] }), /damaged book was written/);
   deepStrictEqual(damaged.phase2, [a]);
 });
+
+test('P8-I4: a request cannot be answered on the status-question route', () => {
+  const wrong: SendObligation = { ...sent, message: 'status answer' };
+  throws(() => checkTraffic([...positive.slice(0, 3), delivery(wrong)], expected([wrong])), /corresponding arrival on its route/);
+});
