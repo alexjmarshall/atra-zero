@@ -11,20 +11,32 @@
 //
 // Left to others: that every run's packet is the same bytes (here only its `as_of` is compared; the packet is
 // Part 6's and M3's), and P8-L6's finding at each of A34's boundaries on Part 7's three-batch and two-batch
-// fixtures, which need those fixtures and the reference system (M1.23o).
+// fixtures, which need those fixtures and the reference system (M1.23o). Play written before an occasion's first
+// run starts is tested here on an answer, whose run waits behind a delivery that became eligible first (section 8);
+// the finding's version, where the `next` that wrote its *waiting* step holds unrelated play behind the finding's
+// runs (section 8, *While a `next` is in progress*), needs the writer's whole order and is left to M1.23o's
+// reference. Not modelled: the exhausted finding's search staying *waiting* and `next` refused `finding-waiting`
+// (M3's `next`); a submission's candidates (only its reply is compared, so the late submission's and its rerun's
+// differing candidates are left to M1.23o); the request's resend timing beyond what a schedule's instants show.
 import { deepStrictEqual } from 'node:assert/strict';
 
 export type Kind = 'finding' | 'answer' | 'pass' | 'ruling';
 
 export type Step =
   /** The occasion made owed, by a batch whose last entry is `cutoff`. */
-  | { readonly at: number; readonly do: 'owed'; readonly kind: Kind; readonly cutoff: number }
+  | { readonly at: number; readonly do: 'owed'; readonly kind: Kind; readonly cutoff: number;
+      /** Unrelated play delivered while the commit that made the occasion owed was at the store, so eligible
+       * before the occasion and written before its first run starts (section 8), to book position `delivered`. */
+      readonly delivered?: number }
   /** Unrelated play writes, to book position `to`. */
   | { readonly at: number; readonly do: 'play'; readonly to: number }
   /** The preparer submits for run `run` of life `life`, with its ordinal; the writer's checks accept or refuse it. */
   | { readonly at: number; readonly do: 'submit'; readonly run: number; readonly life: number; readonly ordinal: number; readonly verdict: 'accept' | 'refuse' }
   /** The supervisor confirms the death of the preparer of run `run` of life `life` (a delivery). */
   | { readonly at: number; readonly do: 'died'; readonly run: number; readonly life: number }
+  /** The running run's request lost while connected; the transport sends it again (section 7). It confirms
+   * nothing and costs time, never an attempt. */
+  | { readonly at: number; readonly do: 'lost' }
   /** The preparer's connection lost, or restored. Neither confirms anything. */
   | { readonly at: number; readonly do: 'disconnect' | 'reconnect' }
   /** The steward asks for a release, with his token. */
@@ -174,6 +186,18 @@ export const cases: readonly Case[] = [
     rule: 'P8-L6; section 7, lost connectivity confirms nothing',
     steps: [answer, { at: 10, do: 'disconnect' }, { at: 20, do: 'reconnect' }, accept(30, 1, 1)],
     expect: { ...none, runs: [run(1, 1, 'committed')], state: 'closed prepared', replies: { 'r1.l1.s1': 'accepted' } },
+  },
+  {
+    name: 'the request lost and sent again thirty seconds later: the run goes on and commits',
+    rule: 'P8-L6; section 7, a request lost while connected costs time, never an attempt',
+    steps: [answer, { at: 10, do: 'lost' }, accept(45, 1, 1)],
+    expect: { ...none, runs: [run(1, 1, 'committed')], state: 'closed prepared', replies: { 'r1.l1.s1': 'accepted' } },
+  },
+  {
+    name: "an answer owed with play written before its first run starts, and run again after a kill: both runs carry the batch's cutoff",
+    rule: 'P8-L6; section 7, the first run fixes the cutoff at the last entry of the batch that made the occasion owed; section 8',
+    steps: [{ ...answer, delivered: 120 }, { at: 10, do: 'kill' }, { at: 20, do: 'open' }, accept(30, 1, 2)],
+    expect: { ...none, runs: [run(1, 1, 'interrupted'), run(1, 2, 'committed')], state: 'closed prepared', replies: { 'r1.l2.s1': 'accepted' } },
   },
   {
     name: 'the connection lost to the deadline: failed, timed out',

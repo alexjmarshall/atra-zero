@@ -28,6 +28,10 @@ interface Faults {
   readonly rerunNeedsRelease?: boolean;
   /** A later run's cutoff moved to where play has reached. */
   readonly cutoffMoves?: boolean;
+  /** The first run's cutoff taken from where play has reached, not from the batch that made the occasion owed. */
+  readonly firstCutoffFromPlay?: boolean;
+  /** A lost request taken as a failed attempt. */
+  readonly lostFails?: boolean;
   /** An acknowledgement's resend writing a record. */
   readonly ackResendWrites?: boolean;
   /** A second acknowledgement, with its own token, ignored. */
@@ -76,6 +80,7 @@ function reference(f: Faults = {}): OccasionsUnderTest {
       if (kind === 'finding' && failures >= 2 && authorised?.number !== number) { exhausted = true; return; }
       const release = authorised?.number === number ? authorised.token : undefined;
       commit(() => {
+        if (f.firstCutoffFromPlay && runs.length === 0) cutoff = Math.max(cutoff, played);
         const run: Run = { number, life, as_of: f.cutoffMoves && runs.length > 0 ? Math.max(cutoff, played) : cutoff, ...(release === undefined ? {} : { release }), ended: 'running' };
         runs.push(run);
         current = { run, deadline: t + 300 };
@@ -112,11 +117,12 @@ function reference(f: Faults = {}): OccasionsUnderTest {
       if (!up) return;
       const token = tokenOf(s);
       switch (s.do) {
-        case 'owed': kind = s.kind; cutoff = s.cutoff; start(s.at); return;
+        case 'owed': kind = s.kind; cutoff = s.cutoff; if (s.delivered !== undefined) played = s.delivered; start(s.at); return;
         case 'play': played = s.to; return;
         case 'die-at-commit': dieAt = s.after ?? 0; return;
         case 'kill': up = false; return;
         case 'end': case 'reconnect': return;
+        case 'lost': if (f.lostFails && current !== undefined) fail(s.at, 'timed out'); return;
         case 'disconnect': if (f.disconnectFails && current !== undefined) fail(s.at, 'preparer died'); return;
         case 'died': {
           const mine = current !== undefined && (f.deathAnyRun || (current.run.number === s.run && current.run.life === s.life));
@@ -172,7 +178,7 @@ function reference(f: Faults = {}): OccasionsUnderTest {
 }
 
 test('P8-L6: the reference meets every case', async () => {
-  strictEqual(cases.length, 18);
+  strictEqual(cases.length, 20);
   await check(reference());
 });
 
@@ -188,6 +194,8 @@ const broken: Readonly<Record<string, Faults>> = {
   'a release granted when not exhausted': { releaseAlways: true },
   'an interrupted authorised run needing a new release': { rerunNeedsRelease: true },
   'a later run\'s cutoff moved by play': { cutoffMoves: true },
+  'the first run\'s cutoff taken from play': { firstCutoffFromPlay: true },
+  'a lost request taken as a failed attempt': { lostFails: true },
   'an acknowledgement\'s resend writing a record (ruling #22)': { ackResendWrites: true },
   'a second acknowledgement ignored (ruling #22)': { secondAckIgnored: true },
   'an empty commit without its notice': { emptyWithoutNotice: true },
