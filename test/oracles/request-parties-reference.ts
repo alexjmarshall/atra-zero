@@ -57,6 +57,9 @@ export type PFault =
   | { readonly kind: 'killed'; readonly commit: number; readonly moment: 'before' | 'in the store' | 'reported'; readonly present?: boolean }
   | { readonly kind: 'write failed'; readonly commit: number }
   | { readonly kind: 'lost'; readonly message: number }
+  /** The engine killed at a transport boundary of the `message`th message: on its arrival (`in`), or before the shim
+   * has it or once it has it (`out`). A lost message is the transport's, never the engine killed. */
+  | { readonly kind: 'engine killed'; readonly message: number; readonly moment: 'arrive' | 'before send' | 'sent' }
   | { readonly kind: 'party killed'; readonly boundary: number };
 
 export interface PEntry { readonly seq: number; readonly kind: 'said'; readonly token: string }
@@ -71,6 +74,8 @@ type Adm = Extract<PRecord, { kind: 'admission' }>;
 /** One message either way: `in`, a request or status question to the engine; `out`, a reply or status answer. */
 export interface PMessage {
   readonly n: number;
+  /** Its place in the run's one order of events: every message, party boundary and durable commit, numbered together. */
+  readonly ev: number;
   readonly way: 'in' | 'out';
   readonly sender: string;
   readonly token: string;
@@ -79,8 +84,9 @@ export interface PMessage {
   /** False for a message lost in transit, or sent to a party that was dead. */
   readonly delivered: boolean;
 }
-export interface PBoundary { readonly n: number; readonly sender: string; readonly token: string; readonly moment: PartyMoment }
 export interface OutboxItem extends PItem { readonly seq: number; readonly state: 'queued' | 'pending' | 'taken' | 'refused'; readonly receipt?: Rc }
+/** A party boundary, with the item as durable on the device at that moment. */
+export interface PBoundary { readonly n: number; readonly ev: number; readonly sender: string; readonly token: string; readonly moment: PartyMoment; readonly item?: OutboxItem }
 /** Each boundary counter where the recovery from the first fault began and ended (section 13, *Coverage*). */
 export interface Counters { readonly calls: number; readonly messages: number; readonly party: number }
 export interface PRun {
@@ -92,6 +98,10 @@ export interface PRun {
   /** The store as each engine fault left it, and at the end of the phase 1 that followed it, if it ended. */
   readonly engineFaults: readonly { readonly atFault: readonly PCommit[]; readonly afterPhase1?: readonly PCommit[] }[];
   readonly fired: number;
+  /** Each fault that fell, with every boundary counter at the moment it fell. */
+  readonly fell: readonly { readonly fault: PFault; readonly at: Counters }[];
+  /** Each commit durable in the store, with the event at which it became so (reported, or present at a kill). */
+  readonly commits: readonly { readonly n: number; readonly ev: number }[];
   readonly recovery?: { readonly from: Counters; readonly to: Counters };
 }
 /** Broken parties, for the judge's teeth: `new-token` mints a new token for an item resent after a restart;
@@ -124,13 +134,15 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
   const senders: string[] = [];
   const engineFaults: { atFault: PCommit[]; afterPhase1?: PCommit[] }[] = [];
   const done = new Set<PFault>();
-  let calls = 0, releasable = false, minted = 0;
+  let calls = 0, releasable = false, minted = 0, ev = 0;
+  const commits: { n: number; ev: number }[] = [];
+  const fell: { fault: PFault; at: Counters }[] = [];
   let inFlight: PItem | undefined;
   let recovery: { from: Counters; to?: Counters } | undefined;
   const counters = (): Counters => ({ calls, messages: trace.length, party: party.length });
   const due = <K extends PFault['kind']>(kind: K, at: (f: Extract<PFault, { kind: K }>) => boolean) => {
     const f = faults.find((x): x is Extract<PFault, { kind: K }> => x.kind === kind && !done.has(x) && at(x as Extract<PFault, { kind: K }>));
-    if (f) { done.add(f); recovery ??= { from: counters() }; }
+    if (f) { done.add(f); fell.push({ fault: f, at: counters() }); recovery ??= { from: counters() }; }
     return f;
   };
 
@@ -146,11 +158,12 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
     const c: PCommit = { n: (store.at(-1)?.n ?? 0) + 1, entries: entries.map((e, i) => ({ ...e, seq: seq0 + i + 1 })), records: recs };
     const f = due('killed', (x) => x.commit === calls) ?? due('write failed', (x) => x.commit === calls);
     if (f) {
-      if (f.kind === 'killed' && (f.moment === 'reported' || (f.moment === 'in the store' && f.present))) store.push(c);
+      if (f.kind === 'killed' && (f.moment === 'reported' || (f.moment === 'in the store' && f.present))) { store.push(c); commits.push({ n: c.n, ev: ++ev }); }
       engineFaults.push({ atFault: store.slice() });
       throw new EngineStopped(f.kind === 'write failed');
     }
     store.push(c);
+    commits.push({ n: c.n, ev: ++ev });
   }
   function open() {
     // A life is numbered from the store, since a killed engine remembers nothing: one more than the openings durable.
@@ -194,11 +207,19 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
   }
 
   // ---- The transport. ----
-  /** Carries one message; returns whether it arrived. A party dead when its answer comes never receives it. */
-  function carry(m: Omit<PMessage, 'n' | 'delivered'>, dead = false): boolean {
+  /** Carries one message; returns whether it arrived. A party dead when its answer comes never receives it.
+   * `handed` runs once the transport has the message and before it arrives (the sender's *sent* boundary). The engine
+   * killed before an outgoing message reaches the shim sends nothing; killed once the shim has it, the message goes
+   * on; killed on an incoming message's arrival, it acts on nothing of it. */
+  function carry(m: Omit<PMessage, 'n' | 'ev' | 'delivered'>, dead = false, handed?: () => void): boolean {
     const n = trace.length + 1;
-    const lost = !!due('lost', (x) => x.message === n) || dead;
-    trace.push({ ...m, n, delivered: !lost });
+    const kill = due('engine killed', (x) => x.message === n);
+    if (kill) engineFaults.push({ atFault: store.slice() });
+    if (kill?.moment === 'before send') throw new EngineStopped(false);
+    const lost = (!kill && !!due('lost', (x) => x.message === n)) || dead;
+    trace.push({ ...m, n, ev: ++ev, delivered: !lost });
+    handed?.();
+    if (kill) throw new EngineStopped(false);
     return !lost;
   }
 
@@ -206,7 +227,8 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
   class PartyKilled extends Error {}
   /** A party boundary; true when the party is killed there (it then restarts at once from its device). */
   function boundary(sender: string, token: string, moment: PartyMoment): boolean {
-    party.push({ n: party.length + 1, sender, token, moment });
+    const it = outboxes.get(sender)?.find((i) => i.token === token);
+    party.push({ n: party.length + 1, ev: ++ev, sender, token, moment, ...(it ? { item: it } : {}) });
     return !!due('party killed', (x) => x.boundary === party.length);
   }
   function restart(sender: string) {
@@ -238,8 +260,9 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
         if (status.startsWith('answered ')) answer = status.slice('answered '.length);
         else if (status === 'open') return; // it waits for the answer (nothing stays open between inputs here)
         else {
-          const sentOk = carry({ way: 'in', sender, token: item.token, what: 'request', content: canon({ operation: item.operation, payload: item.payload }) });
-          const killed = boundary(sender, item.token, 'sent');
+          let killed = false;
+          const sentOk = carry({ way: 'in', sender, token: item.token, what: 'request', content: canon({ operation: item.operation, payload: item.payload }) }, false,
+            () => { killed = boundary(sender, item.token, 'sent'); });
           if (!sentOk) { if (killed) throw new PartyKilled(); continue; }
           const reply = serve(item);
           const got = carry({ way: 'out', sender, token: item.token, what: reply.what, content: reply.content }, killed);
@@ -273,8 +296,9 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
       if (!(e instanceof EngineStopped)) throw e;
       const to = inFlight;
       inFlight = undefined;
-      if (e.failed && to) carry({ way: 'out', sender: to.sender, token: to.token, what: 'status', content: 'engine-fault' });
       guard(() => {
+        // `engine-fault` is the surviving engine's own send: a kill at its boundaries is a fault in this recovery.
+        if (e.failed && to) carry({ way: 'out', sender: to.sender, token: to.token, what: 'status', content: 'engine-fault' });
         open();
         for (const s of senders) pump(s);
       });
@@ -297,13 +321,27 @@ export function partiesReference(schedule: PSchedule, faults: readonly PFault[] 
   for (const s of senders) guard(() => pump(s));
   ended();
   return {
-    store, trace, party, engineFaults, fired: done.size,
+    store, trace, party, engineFaults, fired: done.size, fell, commits,
     outboxes: Object.fromEntries([...outboxes].map(([s, b]) => [s, b.slice()])),
     ...(recovery ? { recovery: { from: recovery.from, to: recovery.to ?? counters() } } : {}),
   };
 }
 
-/** Every single fault at every boundary of the clean run (section 13's table, as far as these boundaries). */
+/** The faults at one message of a run's trace: lost in transit, and the engine killed at its transport boundaries. */
+function messageFaults(m: PMessage): PFault[] {
+  const out: PFault[] = [];
+  if (m.delivered) out.push({ kind: 'lost', message: m.n });
+  if (m.way === 'in') out.push({ kind: 'engine killed', message: m.n, moment: 'arrive' });
+  else out.push({ kind: 'engine killed', message: m.n, moment: 'before send' }, { kind: 'engine killed', message: m.n, moment: 'sent' });
+  return out;
+}
+
+/** Every single fault at every boundary of the clean run (section 13's table, as far as these boundaries): each store
+ * call's four kill moments and its write failure; each message lost, and the engine killed at its arrival or on each
+ * side of its send; each party boundary. The *opening* class adds no boundary here: phase 1's one commit is the
+ * opening, and phase 2 finishes nothing, since every request here is answered in the commit that admits it; so the end
+ * of each phase is the moment the opening's commit is reported, the store class's *reported* boundary of that call,
+ * with the same durable state and the same messages. */
 export function partiesFaults(schedule: PSchedule): PFault[] {
   const clean = partiesReference(schedule);
   const out: PFault[] = [];
@@ -314,7 +352,7 @@ export function partiesFaults(schedule: PSchedule): PFault[] {
     out.push({ kind: 'killed', commit: k, moment: 'reported' });
     out.push({ kind: 'write failed', commit: k });
   }
-  for (const m of clean.trace) out.push({ kind: 'lost', message: m.n });
+  for (const m of clean.trace) out.push(...messageFaults(m));
   for (const b of clean.party) out.push({ kind: 'party killed', boundary: b.n });
   return out;
 }
@@ -332,7 +370,10 @@ export function recoveryFaults(schedule: PSchedule, first: PFault): PFault[] {
     out.push({ kind: 'killed', commit: k, moment: 'reported' });
     out.push({ kind: 'write failed', commit: k });
   }
-  for (let n = from.messages + 1; n <= to.messages; n += 1) if (run.trace[n - 1]!.delivered) out.push({ kind: 'lost', message: n });
+  // A fault at a message that reached the transport (lost; the engine killed on its arrival or once the shim had it)
+  // falls at that message: its recovery starts with the next. One before a send leaves that message unsent.
+  const atMessage = first.kind === 'lost' || (first.kind === 'engine killed' && first.moment !== 'before send');
+  for (let n = from.messages + (atMessage ? 2 : 1); n <= to.messages; n += 1) out.push(...messageFaults(run.trace[n - 1]!));
   for (let n = from.party + 1; n <= to.party; n += 1) out.push({ kind: 'party killed', boundary: n });
   return out;
 }
@@ -357,14 +398,28 @@ export function judgeParties(clean: PRun, faulted: PRun): string[] {
   const rc = (t: string) => recs.find((r): r is Rc => r.kind === 'receipt' && r.token === t);
   const adm = (t: string) => recs.find((r): r is Adm => r.kind === 'admission' && r.token === t);
   const at = (pred: (r: PRecord) => boolean) => faulted.store.findIndex((c) => c.records.some(pred));
-  // G1, after each engine fault: the store at the end of its phase 1 is the store at that fault plus one opening
-  // commit holding only it. The last fault's phase 1 must have ended; an earlier one's may have been cut by the next.
+  // G1, after each engine fault: the store at the end of its phase 1 is the store at that fault plus one commit holding
+  // exactly one opening record. Every later fault's store, and the final store, keep all that was durable before it:
+  // the end of the last phase 1, or, where a fault cut a phase 1 short, the store at the fault before it, to which the
+  // cut phase 1 can have added only its own opening, present or absent as S4 allows.
+  const opening = (c: PCommit | undefined) => !!c && c.entries.length === 0 && c.records.length === 1 && c.records[0]!.kind === 'opening';
+  let kept: readonly PCommit[] = [];
   faulted.engineFaults.forEach((f, i) => {
-    if (!f.afterPhase1) { if (i === faulted.engineFaults.length - 1) out.push(`G1: no opening after fault ${i + 1}`); return; }
-    if (canon(f.afterPhase1.slice(0, f.atFault.length)) !== canon(f.atFault)) out.push(`G1: the durable history was changed after fault ${i + 1}`);
-    const extra = f.afterPhase1.slice(f.atFault.length);
-    if (extra.length !== 1 || extra[0]!.entries.length !== 0 || extra[0]!.records.some((r) => r.kind !== 'opening')) out.push(`G1: phase 1 after fault ${i + 1} wrote other than one opening commit`);
+    if (canon(f.atFault.slice(0, kept.length)) !== canon(kept)) out.push(`G1: fault ${i + 1} found durable history lost or changed`);
+    if (f.afterPhase1) {
+      if (canon(f.afterPhase1.slice(0, f.atFault.length)) !== canon(f.atFault)) out.push(`G1: the durable history was changed after fault ${i + 1}`);
+      const extra = f.afterPhase1.slice(f.atFault.length);
+      if (extra.length !== 1 || !opening(extra[0])) out.push(`G1: phase 1 after fault ${i + 1} wrote other than one opening commit`);
+      kept = f.afterPhase1;
+      return;
+    }
+    const next = faulted.engineFaults[i + 1];
+    if (!next) { out.push(`G1: no opening after fault ${i + 1}`); return; }
+    const extra = next.atFault.slice(f.atFault.length);
+    if (extra.length > 1 || (extra.length === 1 && !opening(extra[0]))) out.push(`G1: fault ${i + 2} cut phase 1 after fault ${i + 1}, which wrote more than its opening`);
+    kept = f.atFault;
   });
+  if (canon(faulted.store.slice(0, kept.length)) !== canon(kept)) out.push('G1: the final store lost or changed durable history');
   // G2: every receipt durable at any fault unchanged; every reply and *answered* status rendered from its receipt,
   // sent only to its sender, one way; every outbox's final item holds exactly its token's receipt.
   for (const f of faulted.engineFaults) for (const r of f.atFault.flatMap((c) => c.records))
@@ -414,6 +469,39 @@ export function judgeParties(clean: PRun, faulted: PRun): string[] {
     for (let k = 1; k < seen.length; k += 1)
       if (at((r) => r.kind === 'admission' && r.token === seen[k]) <= at((r) => r.kind === 'receipt' && r.token === seen[k - 1]!)) out.push(`R8: ${sender}'s ${seen[k]} admitted before ${seen[k - 1]} was answered`);
   }
+  // Section 6 at the device, judged on the run's one order of events, never on R's own steps. (a) A sender's next item
+  // is sent only once the one before it is final on the device, its state and receipt durable (its *final* boundary).
+  // (b) Every send of an item is preceded by its reconciliation: a status question about that token answered *unknown*,
+  // with no other request of the sender between. (c) The device takes an answer only once one was delivered to it.
+  // (d) Every request carries its item as composed, and is admitted as composed.
+  const evOf = (n: number) => faulted.commits.find((c) => c.n === n)?.ev ?? Infinity;
+  for (const [sender, box] of Object.entries(clean.outboxes)) for (let k = 1; k < box.length; k += 1) {
+    const prev = box[k - 1]!.token, next = box[k]!.token;
+    const sends = faulted.trace.filter((m) => m.way === 'in' && m.what === 'request' && m.token === next).map((m) => m.ev);
+    if (sends.length === 0) continue;
+    const final = faulted.party.find((b) => b.token === prev && b.moment === 'final' && (b.item?.state === 'taken' || b.item?.state === 'refused') && canon(b.item.receipt) === canon(rc(prev)));
+    if (!final || final.ev > Math.min(...sends)) out.push(`section 6: ${sender}'s ${next} sent before ${prev} was final on its device`);
+  }
+  for (const m of faulted.trace.filter((x) => x.way === 'in' && x.what === 'request')) {
+    const before = faulted.trace.filter((x) => x.sender === m.sender && x.ev < m.ev);
+    const q = before.findLast((x) => x.way === 'in');
+    const unknown = before.find((x) => x.way === 'out' && x.what === 'status' && x.token === m.token && x.content === 'unknown' && x.delivered && q !== undefined && x.ev > q.ev);
+    if (!q || q.what !== 'question' || q.token !== m.token || !unknown) out.push(`section 6: ${m.sender}'s ${m.token} sent without its reconciliation first`);
+    const item = Object.values(faulted.outboxes).flat().find((i) => i.sender === m.sender && i.token === m.token);
+    if (!item || m.content !== canon({ operation: item.operation, payload: item.payload })) out.push(`section 6: ${m.sender}'s ${m.token} sent otherwise than composed`);
+  }
+  for (const b of faulted.party.filter((x) => x.moment === 'answered'))
+    if (!faulted.trace.some((m) => m.way === 'out' && m.sender === b.sender && m.token === b.token && m.delivered && m.ev < b.ev && (m.what === 'reply' || m.content.startsWith('answered '))))
+      out.push(`section 6: ${b.sender} took ${b.token}'s answer without one delivered`);
+  for (const i of faultedItems) {
+    const a = adm(i.token);
+    if (a && (a.operation !== i.operation || a.payload !== i.payload || a.sender !== i.sender)) out.push(`G4: ${i.sender}'s item ${i.seq} admitted otherwise than composed`);
+  }
+  // P8-I1: an answer leaves the engine only once its receipt's commit is durable and reported.
+  for (const m of faulted.trace.filter((x) => x.way === 'out' && (x.what === 'reply' || x.content.startsWith('answered ')))) {
+    const c = faulted.store.find((x) => x.records.some((y) => y.kind === 'receipt' && y.token === m.token));
+    if (!c || evOf(c.n) > m.ev) out.push(`P8-I1: ${m.token}'s answer sent before its receipt was durable`);
+  }
   // G5: no race reopened (inputs are never delivered while the engine is down here, and every party retries before the
   // next input), so the book and the request records are the clean run's, openings aside.
   const strip = (s: readonly PCommit[]) => s.filter((c) => c.entries.length > 0 || c.records.some((r) => r.kind !== 'opening'))
@@ -436,5 +524,9 @@ export function compareParties(expected: PRun, actual: PRun): string[] {
   const msgs = (r: PRun) => canon(r.trace.map(({ way, sender, token, what, content, delivered }) => ({ way, sender, token, what, content, delivered })));
   if (msgs(actual) !== msgs(expected)) out.push('trace');
   if (canon(actual.outboxes) !== canon(expected.outboxes)) out.push('outboxes');
+  // The device's own history: each boundary, in the run's one order, with the item as durable then.
+  const dev = (r: PRun) => canon(r.party.map(({ ev, sender, token, moment, item }) => ({ ev, sender, token, moment, item })));
+  if (dev(actual) !== dev(expected)) out.push('party');
+  if (canon(actual.engineFaults) !== canon(expected.engineFaults) || canon(actual.commits) !== canon(expected.commits)) out.push('faults');
   return out;
 }

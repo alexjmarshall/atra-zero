@@ -27,10 +27,18 @@ const outbox: PSchedule = { name: 'outbox', inputs: [
 
 // Two independent senders, each with two items: every order is a schedule of its own (section 12).
 const orders = interleavings('orders', [say('lienhart', 'l-1', 'I pay.'), say('lienhart', 'l-2', 'I leave.')],
-  [say('barbara', 'b-1', 'I follow.'), release('s-1')]);
+  [say('barbara', 'b-1', 'I follow.'), say('barbara', 'b-2', 'I wait.')]);
 
 const lines = (r: PRun) => r.trace.map((m) => `${m.way} ${m.sender} ${m.token} ${m.what} ${m.content}${m.delivered ? '' : ' (lost)'}`);
 const said = (r: PRun) => r.store.flatMap((c) => c.entries.map((e) => e.token));
+/** The `i`th fault that fell is `f`, and fell at its own boundary: the counter it names, as it stood then. */
+const fellAt = (r: PRun, i: number, f: PFault) => {
+  const x = r.fell[i];
+  if (!x || JSON.stringify(x.fault) !== JSON.stringify(f)) return false;
+  if (f.kind === 'killed' || f.kind === 'write failed') return x.at.calls === f.commit;
+  if (f.kind === 'party killed') return x.at.party === f.boundary;
+  return x.at.messages === f.message - 1;
+};
 
 describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 12 and 13)', () => {
   it('sends one item at a time per sender, reconciling each by a status question first, and keeps each final state with its receipt', () => {
@@ -81,7 +89,7 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
     deepStrictEqual(l1.slice(3), ['out lienhart l-1 reply {"answer":"wrote","batches":[2],"reply":"said"} (lost)',
       'in lienhart l-1 question status', 'out lienhart l-1 status answered {"answer":"wrote","batches":[2],"reply":"said"}']);
     deepStrictEqual(run.store, clean.store);
-    deepStrictEqual(compareParties(clean, run), ['trace']);
+    deepStrictEqual(compareParties(clean, run), ['trace', 'party', 'faults']);
     deepStrictEqual(judgeParties(clean, run), []);
   });
 
@@ -94,22 +102,27 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
       for (const f of partiesFaults(s)) {
         const run = partiesReference(s, [f]);
         strictEqual(run.fired, 1, `${s.name} ${JSON.stringify(f)} never fell`);
+        ok(fellAt(run, 0, f), `${s.name} ${JSON.stringify(f)} fell elsewhere`);
         deepStrictEqual(judgeParties(clean, run), [], `${s.name} ${JSON.stringify(f)}`);
         kinds.add(f.kind);
         runs += 1;
       }
     }
-    deepStrictEqual([...kinds].sort(), ['killed', 'lost', 'party killed', 'write failed']);
-    ok(runs >= 400, `${runs} runs`);
+    deepStrictEqual([...kinds].sort(), ['engine killed', 'killed', 'lost', 'party killed', 'write failed']);
+    ok(runs >= 600, `${runs} runs`);
   });
 
   it('after each single fault, every boundary of its recovery faulted once keeps G, G1 judged against the store at each fault', () => {
     let runs = 0, second = 0;
-    for (const s of [outbox, orders[0]!, orders.at(-1)!]) {
+    for (const s of [outbox, ...orders]) {
       const clean = partiesReference(s);
       for (const f of partiesFaults(s)) for (const g of recoveryFaults(s, f)) {
         const run = partiesReference(s, [f, g]);
-        deepStrictEqual(judgeParties(clean, run), [], `${s.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`);
+        const name = `${s.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`;
+        strictEqual(run.fired, 2, `${name}: both faults fell`);
+        ok(fellAt(run, 0, f) && fellAt(run, 1, g), `${name}: each fell at its own boundary`);
+        ok(run.fell[1]!.at.calls >= run.recovery!.from.calls && run.fell[1]!.at.messages >= run.recovery!.from.messages, `${name}: the second fell in the recovery`);
+        deepStrictEqual(judgeParties(clean, run), [], name);
         if (run.engineFaults.length === 2) second += 1;
         runs += 1;
       }
@@ -131,10 +144,10 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
   it('each order of two independent senders is its own schedule, with its own book', () => {
     strictEqual(orders.length, 6);
     const books = new Set(orders.map((s) => said(partiesReference(s)).join(' ')));
-    deepStrictEqual([...books].sort(), ['b-1 l-1 l-2', 'l-1 b-1 l-2', 'l-1 l-2 b-1']);
+    deepStrictEqual([...books].sort(), ['b-1 b-2 l-1 l-2', 'b-1 l-1 b-2 l-2', 'b-1 l-1 l-2 b-2', 'l-1 b-1 b-2 l-2', 'l-1 b-1 l-2 b-2', 'l-1 l-2 b-1 b-2']);
     for (const s of orders) {
       const r = partiesReference(s);
-      ok(said(r).indexOf('l-1') < said(r).indexOf('l-2'), 'one sender\'s items keep their order');
+      ok(said(r).indexOf('l-1') < said(r).indexOf('l-2') && said(r).indexOf('b-1') < said(r).indexOf('b-2'), 'each sender\'s items keep their order');
     }
   });
 
