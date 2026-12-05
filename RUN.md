@@ -26,7 +26,7 @@ On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), ru
 
 - [procedures/task-work.md](procedures/task-work.md): all task-level build, oracle, review or findings work, including `amend` and gated-PR tasks; their specialised procedures also apply.
 - [procedures/merging.md](procedures/merging.md): ordinary approved-task merges (including immediate reviewer merges) or non-milestone approved review/process reconciliation.
-- [procedures/chat-review.md](procedures/chat-review.md): task-level split-execution chat review or manual Gemini relay.
+- [procedures/chat-review.md](procedures/chat-review.md): task-level split-execution chat review, Sol's chat oracle authorship or manual Gemini relay.
 - [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task or inspecting recovery snapshots.
 - [procedures/local-dispatch.md](procedures/local-dispatch.md): every local dispatched run (registration and recovery notes).
 - For [procedures/rulings.md](procedures/rulings.md) and [procedures/milestones.md](procedures/milestones.md), see *Rulings and amendments* and *Milestones* below.
@@ -65,7 +65,7 @@ If nothing is open, log idle (step 9) and end. Never invent work.
 
 **5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. A task too large for one run is split in the queue: do its first part, and add the rest as new tasks.
 
-Follow step 2's procedures for task work, merging and reconciliation, chat-mode review and manual Gemini relay, rulings, amendments and milestones.
+Follow step 2's procedures for task work, merging and reconciliation, chat-mode review, oracle authorship and manual Gemini relay, rulings, amendments and milestones.
 
 **6. Approvals.** **One formal approval.** Apply *The rules that never bend* above, including the designer's separate manual milestone review. See [rollout](reviews/process/one-formal-approval.md). Any earlier procedure requiring a second formal approval is superseded by this express instruction; historical review reports and approval records remain evidence.
 
