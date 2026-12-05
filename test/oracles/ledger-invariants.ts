@@ -283,6 +283,27 @@ export function checkJournal(genesis: string, commits: readonly LedgerCommit[], 
   fail(generation>=witnessed,'behind-witness');
   if(generation>witnessed) fail(journal.intents.at(-1)?.intent===installations.at(-1)?.r.intent,'not-latest-intent');
   else if(generation>1) fail(journal.witnesses.at(-1)?.intent===installations.at(-1)?.r.intent,'installation-witness');
+  for(const c of commits) for(const raw of c.records) {
+    const cp=raw as RecordView;
+    if(cp.kind==='copy') fail(cp.holds.commit<c.commit&&prefixDigest('copy',cp.generation,genesis,commits.slice(0,cp.holds.commit))===cp.copy,'copy-prefix');
+  }
+  const installedAt=installations.at(-1)?.c.commit??0;
   const anchors=journal.anchors.filter(a=>a.generation===generation);
-  for(const a of anchors){fail(a.commit>0&&a.commit<=commits.length,'behind-anchor');fail(prefixDigest('prefix',generation,genesis,commits.slice(0,a.commit))===a.digest,'anchor-digest');}
+  for(const a of anchors){
+    fail(a.commit>0&&a.commit<=commits.length,'behind-anchor');
+    fail(prefixDigest('prefix',generation,genesis,commits.slice(0,a.commit))===a.digest,'anchor-digest');
+    const c=commits[a.commit-1]!, records=c.records as RecordView[];
+    fail(a.commit>installedAt&&records.some(r=>r.kind==='receipt'&&r.answer==='wrote'&&r.generation===generation&&
+      records.some(x=>x.kind==='admission'&&x.token===r.token&&x.operation==='session')&&
+      c.entries.some(e=>e.kind==='world'&&e.payload.what==='session'&&e.request===r.token)), 'anchor-session');
+  }
+}
+
+/** Journal state survives restoring older campaign bytes: no reservation or
+ * witness can disappear from the external journal. Anchor history is retained. */
+export function checkJournalProgress(before:JournalView,after:JournalView):void {
+  if(after.counter<before.counter||!before.intents.every(i=>after.intents.some(x=>same(i,x)))||
+    !before.witnesses.every(w=>after.witnesses.some(x=>same(w,x)))||
+    !before.anchors.every(a=>after.anchors.some(x=>same(a,x))))
+    throw new InvariantFailure('P8-I5','journal history rolled back');
 }

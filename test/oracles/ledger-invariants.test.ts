@@ -1,8 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import canonicalize from 'canonicalize';
+import { createCampaign, openActive, takeCheckedCopy, restoreFromCopy } from '../../src/adapters/node/generations.ts';
 import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { foldLedger, LedgerFailure, checkJournal, prefixDigest, type LedgerCommit, type JournalView } from './ledger-invariants.ts';
+import { foldLedger, LedgerFailure, checkJournal, checkJournalProgress, decodeLedger, prefixDigest, type LedgerCommit, type JournalView } from './ledger-invariants.ts';
 const data = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json',import.meta.url),'utf8')) as {
   cases: {name:string;commits:LedgerCommit[];refused?:{commit:number;rule:string;also:string[]}}[];
 };
@@ -25,9 +31,12 @@ const source=fixture('a message admitted and answered with its batch');
 const id=prefixDigest('copy',1,genesis,source);
 const install:LedgerCommit={commit:source.length+1,entries:[],records:[{kind:'generation',position:{commit:source.length+1,at:1,n:0},generation:3,counter:3,intent:'install-3',copy:id}]};
 const image=[...source,install];
-const journal:JournalView={counter:3,intents:[{intent:'abandoned-2',generation:2,counter:2,copy:id,sourceGeneration:1},{intent:'install-3',generation:3,counter:3,copy:id,sourceGeneration:1}],witnesses:[{generation:1,counter:1,intent:null,copy:null},{generation:3,counter:3,intent:'install-3',copy:id}],anchors:[{generation:3,commit:image.length,digest:prefixDigest('prefix',3,genesis,image)}]};
+const sessionTemplate=fixture('a session opened, and its copy recorded')[1]!;
+const session:LedgerCommit={commit:4,entries:sessionTemplate.entries.map(e=>({...e,seq:2,batch:2})),records:sessionTemplate.records.map((r,n)=>({...r as object,generation:3,position:{commit:4,at:2,n}}))};
+const anchored=[...image,session];
+const journal:JournalView={counter:3,intents:[{intent:'abandoned-2',generation:2,counter:2,copy:id,sourceGeneration:1},{intent:'install-3',generation:3,counter:3,copy:id,sourceGeneration:1}],witnesses:[{generation:1,counter:1,intent:null,copy:null},{generation:3,counter:3,intent:'install-3',copy:id}],anchors:[{generation:3,commit:anchored.length,digest:prefixDigest('prefix',3,genesis,anchored)}]};
 test('P8-I5 journal: gap in reservations, matched witnessed installation, anchor, and pending latest installation',()=>{
-  checkJournal(genesis,image,journal);
+  checkJournal(genesis,anchored,journal);
   checkJournal(genesis,image,{...journal,witnesses:journal.witnesses.slice(0,1),anchors:[]});
   throws(()=>checkJournal(genesis,source,journal),/behind-witness/);
   throws(()=>checkJournal(genesis,image,{...journal,counter:2}),/journal-counter/);
@@ -35,5 +44,53 @@ test('P8-I5 journal: gap in reservations, matched witnessed installation, anchor
   const changed=structuredClone(image);changed[1]={...changed[1]!,entries:changed[1]!.entries.map(e=>({...e,payload:{...e.payload,text:'Changed.'}}))};
   throws(()=>checkJournal(genesis,changed,journal),/installation-prefix/);
   throws(()=>checkJournal(genesis,image,{...journal,anchors:[{generation:3,commit:image.length,digest:'00'.repeat(32)}]}),/anchor-digest/);
+  throws(()=>checkJournal(genesis,image,{...journal,anchors:[{generation:3,commit:image.length,digest:prefixDigest('prefix',3,genesis,image)}]}),/anchor-session/);
   throws(()=>checkJournal(genesis,image,{...journal,anchors:[{generation:3,commit:image.length+1,digest:'00'.repeat(32)}]}),/behind-anchor/);
+});
+
+/** Read the separate journal, not the adapter's verdict about its store. */
+function journalAt(root:string):JournalView {
+  const db=new DatabaseSync(join(root,'journal.sqlite'),{readOnly:true});
+  try{
+    return {counter:Number(db.prepare('SELECT v FROM counter WHERE k=0').get()!.v),
+      intents:db.prepare('SELECT id AS intent, generation, counter, copy, source_generation AS sourceGeneration FROM intents ORDER BY generation').all() as unknown as JournalView['intents'],
+      witnesses:db.prepare('SELECT generation, counter, intent, copy FROM witnesses ORDER BY generation').all() as unknown as JournalView['witnesses'],
+      anchors:db.prepare('SELECT generation, commit_n AS commit, digest FROM anchors ORDER BY generation, commit_n').all() as unknown as JournalView['anchors']};
+  }finally{db.close();}
+}
+test('P8-I5 actual local adapter: session prefix, checked copy, abandoned reservation and two restores of same copy',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'atra-ledger-invariant-'));
+  const path=join(root,'campaign');
+  try{
+    createCampaign(path,genesis);
+    const initial=journalAt(path);checkJournal(genesis,[],initial);
+    // Rechain the independent session fixture to this campaign genesis.
+    const log=fixture('a session opened, and its copy recorded').slice(0,2);
+    let prev=createHash('sha256').update(genesis).digest('hex');
+    const plans=log.map(c=>({commit:c.commit,row:{text:'{}'},records:c.records.map(r=>({text:canonicalize(r)!})),
+      entries:c.entries.map(e=>{const text=canonicalize({...e,prev})!;prev=createHash('sha256').update(text).digest('hex');return {seq:e.seq,text};})}));
+    const observed=decodeLedger(plans);
+    const o=await openActive(path,genesis);
+    try{for(const plan of plans)await o.store.commit(plan);await o.anchorSession(2);}finally{o.close();}
+    const sessionJournal=journalAt(path);checkJournal(genesis,observed,sessionJournal);
+    strictEqual(sessionJournal.anchors[0]?.digest,prefixDigest('prefix',1,genesis,observed));
+    const copy=await takeCheckedCopy(path,genesis,2);
+    strictEqual(copy.identity,prefixDigest('copy',1,genesis,observed));
+    await (async()=>{try{await restoreFromCopy(path,genesis,copy,step=>{if(step==='after-intent')throw Error('cut after intent');});}catch(e){if((e as Error).message!=='cut after intent')throw e;return;}throw Error('restore did not stop');})();
+    const abandoned=journalAt(path);checkJournalProgress(sessionJournal,abandoned);strictEqual(abandoned.counter,2);
+    checkJournal(genesis,observed,abandoned);
+    let last=abandoned;
+    for(const expected of [3,4]){
+      await restoreFromCopy(path,genesis,copy);
+      const opened=await openActive(path,genesis);
+      try{
+        strictEqual(opened.generation,expected);
+        const held=decodeLedger(await opened.store.commits(1,opened.head.commit));
+        const j=journalAt(path);checkJournalProgress(last,j);checkJournal(genesis,held,j);
+        strictEqual(held.at(-1)?.records.some(r=>(r as {kind:string;generation:number}).kind==='generation'&&(r as {generation:number}).generation===expected),true);
+        strictEqual(j.counter,expected);last=j;
+      }finally{opened.close();}
+    }
+    throws(()=>checkJournalProgress(last,abandoned),/history rolled back/);
+  }finally{rmSync(root,{recursive:true,force:true});}
 });

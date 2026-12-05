@@ -62,7 +62,7 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
   demand(foundHeads.length===obligations.length&&foundHeads.every(c=>nexts.get(c.entries[0]?.request??'')?.head===c.commit),'missing or extraneous next obligation');
   const active=new Map<string,{o:NextObligation;closed:Set<number>;created:Set<number>;seenStages:number[]}>();
   const submissionKeys=new Map<string,string>();
-  const waitRecords=new Map<string,{deadline:number;occasion:string}>();
+  const waitRecords=new Map<string,{deadline:number;occasion:string;open:boolean}>();
   const runRecords=new Map<string,{deadline:number;key:string}>();
   const runId=(r:Run):string=>JSON.stringify([r.generation,r.life,r.key,r.n]);
   for(const c of commits){
@@ -78,10 +78,14 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
       const state=[...active.values()][0]!,o=state.o;
       const deps=o.dependencies.filter((_,i)=>state.created.has(i)&&!state.closed.has(i));
       const keys=new Set(deps.map(d=>d.occasion)), waits=new Set(deps.flatMap(d=>d.wait?[d.wait]:[]));
+      const findingKeys=new Set(rs.filter(r=>r.kind==='occasion closed'&&r.outcome==='committed'&&keys.has(r.occasion??'')).map(r=>r.occasion));
+      const coSettled=new Set(rs.filter(r=>r.kind==='wait settled'&&r.settled==='found'&&r.token&&
+        waitRecords.get(r.token)?.open&&findingKeys.has(waitRecords.get(r.token)?.occasion)).map(r=>r.token));
       const belongs=(r:RecordView):boolean=>{
         if(admin(r))return true;
         if(owner&&r.token===o.token&&['receipt','wait opened','wait settled','admission'].includes(r.kind))return true;
-        if(r.kind==='wait opened'||r.kind==='wait settled')return r.token!==undefined&&waits.has(r.token);
+        if(r.kind==='wait opened'||r.kind==='wait settled')return r.token!==undefined&&(waits.has(r.token)||r.kind==='wait settled'&&coSettled.has(r.token));
+        if(r.kind==='receipt'&&coSettled.has(r.token))return true;
         if(r.kind==='notice raised')return r.notice?.kind==='preparer-exhausted'&&keys.has(r.notice.concerns?.key??'')||
           r.notice?.kind==='committed-empty'&&rs.some(x=>x.kind==='occasion closed'&&x.outcome==='empty'&&x.batch===r.notice?.concerns?.entry&&keys.has(x.occasion??''));
         if(r.kind==='occasion closed')return keys.has(r.occasion??'');
@@ -112,13 +116,14 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
     for(const r of rs){
       if(r.kind==='wait opened'){
         demand(r.token&&r.occasion&&r.deadline&&Date.parse(r.deadline)===time.handed+90_000,'wait deadline not hand-in plus ninety seconds');
-        waitRecords.set(r.token!,{deadline:Date.parse(r.deadline!),occasion:r.occasion!});
+        waitRecords.set(r.token!,{deadline:Date.parse(r.deadline!),occasion:r.occasion!,open:true});
       }
       if(r.kind==='run started'){
         demand(r.run&&r.deadline&&Date.parse(r.deadline)===time.handed+300_000,'run deadline not hand-in plus five minutes');
         runRecords.set(runId(r.run!),{deadline:Date.parse(r.deadline!),key:r.run!.key});
       }
       if(r.kind==='wait settled'&&r.settled==='waiting')demand(r.token&&waitRecords.has(r.token)&&time.handed>=waitRecords.get(r.token)!.deadline,'wait timer committed before deadline');
+      if(r.kind==='wait settled'&&r.token&&waitRecords.has(r.token))waitRecords.get(r.token)!.open=false;
       if(r.kind==='run ended'&&r.outcome==='failed'&&r.failure==='timed out')demand(r.run&&runRecords.has(runId(r.run))&&time.handed>=runRecords.get(runId(r.run))!.deadline,'run timer committed before deadline');
     }
     // The edges are independently scripted; verify the creating and removing
