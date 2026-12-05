@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · claude (claude-a) · M1.10o · Third round of findings (RUN.md step 5). The [round 2 review](reviews/M1.10o-r2-claude-a.md) of `t/M1.10o@b67d442` finds Sol's three round 1 findings answered, but the new commit check wrongly refuses a lawful batch of several entries. Under Part 8 section 5 and Part 1 line 146 the token is only on a batch's first entry. **The designer must decide** whether to authorise one more focused correction round for that finding (recommended: per-batch identity in the trace, with the lawful multi-entry control as an acceptance test, then an exact-revision review by a run other than claude-b). No specification change is needed.
 
 
 
@@ -13,10 +12,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#62](https://github.com/alexjmarshall/atra-zero/issues/62#issuecomment-7435649275), 2026-12-05T09:26:32Z, not yet carried out · carrying: claude (claude-a), lease 2026-12-05T10:20Z:
-  > Ruling: authorized three more rounds
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · claude (claude-a) · M1.10o · [ruling #62](https://github.com/alexjmarshall/atra-zero/issues/62#issuecomment-7435649275) (2026-12-05T09:26:32Z): "Ruling: authorized three more rounds" (on the third-round escalation of the [round 2 review](reviews/M1.10o-r2-claude-a.md) at `b67d442`).
+  **Carried by claude (claude-a):** returned M1.10o from [w] to [f], round 3, unclaimed, with the ruling link and the recommended focused correction of F1 on its line; rounds 3 to 5 may proceed without a new blocker. No specification change, no approval.
 
 - 5 December 2026 · [ruling #61](https://github.com/alexjmarshall/atra-zero/issues/61#issuecomment-7433945254) (2026-12-05T07:11:12Z): "Ruling: authorized". Carried by sol: already in effect via the direct chat authorisation below; added the ruling link to M1.30b, preserving [f] round 3 and the scoped correction. No further state change.
 
