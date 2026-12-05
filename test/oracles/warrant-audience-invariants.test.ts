@@ -153,3 +153,47 @@ test('P7-I8 direct close messages can be narrowed without expanding an aside aud
   throws(() => checkAudiences(b, expected, [release('alex', 1, 2)]), /P7-I8: unlawful first-release/);
   throws(() => checkAudiences(b, expected, [release('bea', 3, 3)]), /P7-I8: unlawful first-release/);
 });
+
+const erratumRelease = (reader: string, entry: number, trigger: number, asOf: number, decision: 'released' | 'withheld' = 'released'): AudienceObservation =>
+  ({ kind: 'erratum-release', reader, entry, trigger, asOf, decision });
+const erratumSend = (reader: string, entry: number, trigger: number, asOf: number, payload: unknown = { entry }): AudienceObservation =>
+  ({ kind: 'erratum-delivery', reader, entry, trigger, asOf, payload });
+
+// The review's precise scenario, extended to recursive citation and a direct
+// narrowing of the original source, not of either correction.
+const corrected = [show(1, full), correction(2, unmarked, [1]), correction(3, unmarked, [2]),
+  correction(4, unmarked, [1], { entry: 1, to: ['lienhart', 'drinkers'] })];
+const correctionContract = { players, written: corrected.map(e => ({ seq: e.seq, audience: e.audience! })) };
+test('adopted C: source narrowed before first correction release, with or without previous source disclosure', () => {
+  const b = book(corrected);
+  for (const prior of [[], [release('bea', 1, 1)]] as const) {
+    doesNotThrow(() => checkAudiences(b, correctionContract, [...prior,
+      release('bea', 2, 4, 'withheld'), release('bea', 3, 4, 'withheld')]));
+    for (const entry of [2, 3]) {
+      throws(() => checkAudiences(b, correctionContract, [...prior, release('bea', entry, 4)]), /unlawful first-release/);
+    }
+  }
+  doesNotThrow(() => checkAudiences(b, correctionContract, [release('alex', 2, 4), release('alex', 3, 4)]));
+  // A correction already released is not recalled even if a cited source narrows.
+  doesNotThrow(() => checkAudiences(b, correctionContract, [
+    release('bea', 1, 1), release('bea', 2, 2), release('bea', 3, 3),
+    send('bea', 2, 4, unmarked), send('bea', 3, 4, unmarked),
+  ]));
+});
+test('C plus erratum: a durable prior release (even lost) qualifies; never tell unexposed readers', () => {
+  const b = book(corrected);
+  const prior = [release('bea', 1, 1)];
+  const notice = erratumRelease('bea', 1, 4, 4);
+  const page = erratumSend('bea', 1, 4, 4);
+  doesNotThrow(() => checkAudiences(b, correctionContract, [...prior, notice, page, page]));
+  doesNotThrow(() => checkAudiences(b, correctionContract, [erratumRelease('bea', 1, 4, 4, 'withheld')]));
+  throws(() => checkAudiences(b, correctionContract, [notice]), /unlawful erratum release/);
+  throws(() => checkAudiences(b, correctionContract, [...prior, erratumRelease('bea', 1, 4, 4, 'withheld')]), /unlawful erratum release/);
+  throws(() => checkAudiences(b, correctionContract, [...prior, page]), /erratum delivery without/);
+  throws(() => checkAudiences(b, correctionContract, [...prior, notice, notice]), /second first erratum/);
+  for (const payload of [{ entry: 2 }, { entry: 1, correction: 2 }, { entry: 1, text: 'hidden' }, { entry: 1, audience: full }]) {
+    throws(() => checkAudiences(b, correctionContract, [...prior, notice, erratumSend('bea', 1, 4, 4, payload)]), /erratum reveals more/);
+  }
+  throws(() => checkAudiences(b, correctionContract, [release('alex', 1, 1), erratumRelease('alex', 1, 4, 4)]), /not a direct book erratum/);
+  throws(() => checkAudiences(b, correctionContract, [release('bea', 2, 2), erratumRelease('bea', 2, 4, 4)]), /not a direct book erratum/);
+});

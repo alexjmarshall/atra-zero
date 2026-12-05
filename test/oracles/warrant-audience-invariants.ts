@@ -152,6 +152,14 @@ export type AudienceObservation = {
 } | {
   readonly kind: 'delivery'; readonly reader: string; readonly entry: number;
   readonly asOf: number; readonly audience: Audience;
+} | {
+  // Synthetic M1 direct book event, trigger names the narrowing entry. Full
+  // stream/generation/trigger-place identity and interval completeness: M1.ACNo.
+  readonly kind: 'erratum-release'; readonly reader: string; readonly entry: number;
+  readonly asOf: number; readonly trigger: number; readonly decision: 'released' | 'withheld';
+} | {
+  readonly kind: 'erratum-delivery'; readonly reader: string; readonly entry: number;
+  readonly asOf: number; readonly trigger: number; readonly payload: unknown;
 };
 
 const I8 = 'P7-I8';
@@ -264,17 +272,24 @@ export function checkAudiences(commits: readonly StoredCommit[], expected: Audie
   }
   // Class decides who may receive ordinary entries; audience and narrowings
   // further constrain their direct reads. Close asides have no fiction audience.
-  function eligible(seq: number, reader: string, character: string, cut: number): boolean {
+  function directEligible(seq: number, reader: string, character: string, cut: number): boolean {
     const e = entries.get(seq)!;
     const a = effective(seq, cut);
     const original = written.get(seq)!;
     const cls = e.class;
-    const allowed = cls === 'patent' ? contains(a, character)
+    return cls === 'patent' ? contains(a, character)
       : cls !== null && typeof cls === 'object' && at(cls, ['close']) === reader
         && (handles(original).length === 0 || contains(a, character));
-    return allowed && (citations.get(seq) ?? []).every(n => eligible(n, reader, character, cut));
   }
-  const released = new Map<string, { readonly decision: 'released' | 'withheld'; readonly audience: Audience }>();
+  // Adopted 5 December 2026 (b52209c): current readability of every cited
+  // source is required for a correction's FIRST release, recursively, even
+  // when that source was already released. The written audience is unchanged.
+  function eligible(seq: number, reader: string, character: string, cut: number): boolean {
+    return directEligible(seq, reader, character, cut) &&
+      (citations.get(seq) ?? []).every(n => eligible(n, reader, character, cut));
+  }
+  const released = new Map<string, { readonly decision: 'released' | 'withheld'; readonly audience: Audience; readonly asOf: number }>();
+  const errata = new Map<string, 'released' | 'withheld'>();
   let cut = 0;
   for (const o of observations) {
     requireThat(Number.isSafeInteger(o.asOf) && o.asOf >= cut && o.asOf <= entries.size, I8, 'invalid reading position');
@@ -283,11 +298,34 @@ export function checkAudiences(commits: readonly StoredCommit[], expected: Audie
     const character = expected.players[o.reader]!;
     const key = JSON.stringify([o.reader, o.entry]);
     const previous = released.get(key);
+    if (o.kind === 'erratum-release' || o.kind === 'erratum-delivery') {
+      // Errata identify an already disclosed passage directly excluded by
+      // this narrowing. A change in a citation's readability is not itself
+      // a narrowing of the dependent correction. No fictional content.
+      requireThat(entries.get(o.entry)?.kind !== 'aside' &&
+        narrowings.some(n => n.seq === o.trigger && n.entry === o.entry) &&
+        o.trigger <= cut && directEligible(o.entry, o.reader, character, o.trigger - 1) &&
+        !directEligible(o.entry, o.reader, character, o.trigger),
+        I8, 'not a direct book erratum candidate');
+      const erratumKey = JSON.stringify([o.reader, o.trigger, o.entry]);
+      if (o.kind === 'erratum-release') {
+        requireThat(!errata.has(erratumKey), I8, 'second first erratum release decision');
+        const allowed = previous?.decision === 'released' && previous.asOf < o.trigger;
+        requireThat((o.decision === 'released') === allowed, I8, 'unlawful erratum release decision');
+        errata.set(erratumKey, o.decision);
+      } else {
+        requireThat(errata.get(erratumKey) === 'released', I8, 'erratum delivery without lawful first release');
+        const payload = fields(o.payload, I8, 'missing erratum payload');
+        requireThat(Object.keys(payload).length === 1 && payload.entry === o.entry,
+          I8, 'erratum reveals more than the previously released entry');
+      }
+      continue;
+    }
     if (o.kind === 'release') {
       requireThat(previous === undefined, I8, 'second first-release decision for ' + key);
       const allowed = eligible(o.entry, o.reader, character, cut);
       requireThat((o.decision === 'released') === allowed, I8, 'unlawful first-release decision for ' + key);
-      released.set(key, { decision: o.decision, audience: effective(o.entry, cut) });
+      released.set(key, { decision: o.decision, audience: effective(o.entry, cut), asOf: cut });
     } else {
       requireThat(previous?.decision === 'released', I8, 'delivery without lawful first release for ' + key);
       requireThat(equalAudience(audience(o.audience), previous.audience), I8, 'released audience changed on delivery for ' + key);
