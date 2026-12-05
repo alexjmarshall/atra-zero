@@ -11,7 +11,7 @@ export type OccasionKind = 'finding' | 'answer' | 'pass' | 'ruling';
 export type RunId = { readonly key: string; readonly number: number; readonly life: number; readonly generation: 1 };
 export type Failure = 'timed out' | 'submissions refused' | 'preparer died';
 export type Source = { readonly at: number; readonly do: 'source' | 'next'; readonly key: string; readonly kind: OccasionKind };
-export type Submission = { readonly at: number; readonly do: 'submit'; readonly run: RunId; readonly ordinal: number; readonly candidate: string; readonly verdict: 'accept' | 'refuse'; readonly lose?: boolean };
+export type Submission = { readonly at: number; readonly do: 'submit'; readonly run: RunId; readonly ordinal: number; readonly candidate: string; readonly verdict: 'accept' | 'refuse'; readonly lose?: boolean; readonly divergence?: { readonly key: string; readonly read: boolean } };
 export type OccasionInput = Source | Submission
   | { readonly at: number; readonly do: 'died'; readonly run: RunId }
   | { readonly at: number; readonly do: 'disconnect' | 'connect' | 'steward-connect' }
@@ -31,7 +31,7 @@ type Admission = { readonly kind: 'admission'; readonly token: string; readonly 
 type Receipt = { readonly kind: 'receipt'; readonly token: string; readonly answer: 'accepted' | 'refused' | 'release granted' | 'release-pending' | 'acknowledged'; readonly content: string };
 export type OccasionRecord = Started | Ended | Grant | Notice | Admission | Receipt
   | { readonly kind: 'opening'; readonly life: number }
-  | { readonly kind: 'source'; readonly key: string; readonly occasion: OccasionKind; readonly cutoff: number }
+  | { readonly kind: 'source'; readonly key: string; readonly occasion: OccasionKind; readonly cutoff: number; readonly parent?: string }
   | { readonly kind: 'head'; readonly key: string; readonly occasion: OccasionKind }
   | { readonly kind: 'wait'; readonly key: string; readonly deadline: number }
   | { readonly kind: 'settled'; readonly key: string; readonly how: 'found' | 'waiting' }
@@ -42,7 +42,7 @@ export type OccasionRecord = Started | Ended | Grant | Notice | Admission | Rece
 export interface OccasionCommit { readonly at: number; readonly n: number; readonly entries: readonly Entry[]; readonly records: readonly OccasionRecord[] }
 export interface OccasionMessage {
   readonly at: number; readonly to: 'preparer' | 'steward'; readonly what: 'run request' | 'notice' | 'reply' | 'status';
-  readonly id: string; readonly content: string; readonly delivered: boolean;
+  readonly id: string; readonly content: string; readonly delivered: boolean; readonly after: number;
 }
 export interface OccasionHistory {
   readonly store: readonly OccasionCommit[]; readonly trace: readonly OccasionMessage[];
@@ -84,11 +84,11 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   const closed = (key: string) => all().some(r => r.kind === 'close' && r.key === key);
   const grant = (key: string, number: number) => store.find(c => c.records.some(r => r.kind === 'grant' && r.key === key && r.number === number));
   const held = () => all().find((r): r is Extract<OccasionRecord,{kind:'head'}> => r.kind === 'head' && !all().some(e => e.kind === 'next end' && e.key === r.key));
-  const allowed = (key: string) => !held() || held()?.key === key;
+  const allowed = (key: string) => !held() || held()?.key === key || source(key)?.parent===held()?.key;
   const receipt = (token: string) => all().find((r): r is Receipt => r.kind === 'receipt' && r.token === token);
   const admitted = (token: string) => all().find((r): r is Admission => r.kind === 'admission' && r.token === token);
   const send = (to: OccasionMessage['to'], what: OccasionMessage['what'], id: string, content: string, delivered = true) =>
-    trace.push({ at: now, to, what, id, content, delivered });
+    trace.push({ at: now, to, what, id, content, delivered, after: store.length });
   function halt(seconds: number) {
     fired = true; atFault = store.slice(); down = [now, now + seconds]; up = false; reopenAt = now + seconds;
     eligibility.clear(); requests.clear(); notices.clear();
@@ -170,14 +170,16 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     if(i.do==='disconnect'||i.do==='connect'||i.do==='steward-connect')return; // handled at arrival, outside writer
     if(i.do==='submit'){
       const token=submissionToken(i.run,i.ordinal);
-      const a:Admission={kind:'admission',token,sender:'preparer',payload:json({run:i.run,ordinal:i.ordinal,candidate:i.candidate}),run:i.run,ordinal:i.ordinal};
+      const a:Admission={kind:'admission',token,sender:'preparer',payload:json({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})}),run:i.run,ordinal:i.ordinal};
       if(existing(a,i.lose))return; // receipt before the live-run check
       const s=active().find(s=>same(s.run,i.run));
       if(!s){send('preparer','status',token,'attempt-closed',!i.lose);return;}
       const r:Receipt={kind:'receipt',token,answer:i.verdict==='accept'?'accepted':'refused',content:i.verdict==='accept'?i.candidate:'scripted refusal'};
       if(i.verdict==='accept'){
         const settle:OccasionRecord[]=all().some(w=>w.kind==='wait'&&w.key===s.run.key)&&!all().some(w=>w.kind==='settled'&&w.key===s.run.key)?[{kind:'settled',key:s.run.key,how:'found'}]:[];
-        commit([a,r,{kind:'run end',run:s.run,outcome:'committed'},{kind:'close',key:s.run.key,disposition:'prepared'},...settle],[{kind:'prepared',key:s.run.key,content:i.candidate}]);
+        const divergence = i.divergence && source(s.run.key)?.occasion==='pass' ? i.divergence : undefined;
+        const added:OccasionRecord[]=divergence?[{kind:'source',key:divergence.key,occasion:'ruling',cutoff:seq+2,...(divergence.read?{parent:s.run.key}:{})}]:[];
+        commit([a,r,{kind:'run end',run:s.run,outcome:'committed'},{kind:'close',key:s.run.key,disposition:'prepared'},...settle,...added],[{kind:'prepared',key:s.run.key,content:i.candidate},...(divergence?[{kind:'source' as const,key:divergence.key}]:[])]);
       }else{
         const count=all().filter(x=>x.kind==='admission'&&x.run&&same(x.run,i.run)&&receipt(x.token)?.answer==='refused').length;
         if(count===4)finishFailure(s,'submissions refused',[a,r]);else commit([a,r]);
@@ -207,7 +209,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true)=>{if(!eligibility.has(id))eligibility.set(id,now);if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
     const h=held();
     if(h&&!source(h.key))return [{id:'next-source',since:now,rank:0,pos:0,act:()=>commit([{kind:'source',key:h.key,occasion:h.occasion,cutoff:seq+1},...(h.occasion==='finding'?[{kind:'wait' as const,key:h.key,deadline:now+90}]:[])],[{kind:'source',key:h.key}])}];
-    if(h&&(closed(h.key)||all().some(r=>r.kind==='settled'&&r.key===h.key)))return [{id:'next-end',since:now,rank:0,pos:0,act:()=>commit([{kind:'next end',key:h.key}],[{kind:'end',key:h.key}])}];
+    if(h&&(closed(h.key)||all().some(r=>r.kind==='settled'&&r.key===h.key))&&sources().filter(s=>s.parent===h.key).every(s=>closed(s.key)))return [{id:'next-end',since:now,rank:0,pos:0,act:()=>commit([{kind:'next end',key:h.key}],[{kind:'end',key:h.key}])}];
     for(const s of sources()){
       if(closed(s.key)||active().some(r=>r.run.key===s.key))continue;
       const n=failures(s.key)+1;
@@ -229,8 +231,8 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       const i=q.input;
       const key=i.do==='submit'||i.do==='died'?i.run.key:i.do==='source'||i.do==='next'||i.do==='release'?i.key:undefined;
       // A new passage, release, or unrelated play cannot enter a held writer.
-      if(h&&(!(i.do==='submit'||i.do==='died')||key!==h.key))continue;
-      out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{deliver(i);queue=queue.filter(x=>x!==q)}});
+      if(h&&(!(i.do==='submit'||i.do==='died')||key===undefined||!allowed(key)))continue;
+      out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{deliver(i);queue=queue.filter(x=>x!==q)}catch(e){if(e instanceof Stopped&&fault&&'call' in fault&&fault.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
     }
     return out.sort((a,b)=>a.since-b.since||a.rank-b.rank||a.pos-b.pos);
   }
@@ -284,7 +286,7 @@ export function compareOccasions(expected: OccasionHistory, actual: OccasionHist
 export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, schedule: OccasionSchedule): string[] {
   const errors: string[] = [];
   const fail = (m: string) => errors.push(m);
-  const states = new Map<string, { cutoff: number; kind: OccasionKind; failures: number; closed: boolean; running?: Started; grant?: { n:number; commit:number; used:boolean } }>();
+  const states = new Map<string, { cutoff: number; kind: OccasionKind; parent?: string; failures: number; closed: boolean; running?: Started; grant?: { n:number; commit:number; used:boolean } }>();
   const ended = new Set<string>(), seen = new Set<string>();
   const admissions = new Map<string,Admission>(), receipts = new Map<string,Receipt>();
   const raised = new Map<number,Notice>(), acked = new Set<number>();
@@ -314,7 +316,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
       if(r.kind==='next end'){if(holding!==r.key)fail('G4: next end not owed');holding=undefined;}
       if(r.kind==='source'){
         if(states.has(r.key)||!c.entries.some(e=>e.kind==='source'&&e.key===r.key&&e.seq===r.cutoff))fail('G3: wrong or duplicate source');
-        states.set(r.key,{cutoff:r.cutoff,kind:r.occasion,failures:0,closed:false});
+        states.set(r.key,{cutoff:r.cutoff,kind:r.occasion,parent:r.parent,failures:0,closed:false});
       }
       if(r.kind==='start'){
         const s=states.get(r.run.key), id=runName(r.run);
@@ -329,7 +331,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
             s.grant.used=true;
           }
         }else if(r.grant!==undefined)fail('G3: gratuitous release grant');
-        if(priorHolding&&priorHolding!==r.run.key)fail('G3: unrelated run under next hold');
+        if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding)fail('G3: unrelated run under next hold');
         seen.add(id);s.running=r;
       }
       if(r.kind==='admission'){
@@ -340,7 +342,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           if(!s?.running||!same(s.running.run,r.run))fail('G3: late or foreign-run submission admitted');
           const expected='sub-'+createHash('sha256').update('atra-zero:submission').update('\0').update(JSON.stringify([r.run.generation,r.run.key,r.run.number,r.run.life,r.ordinal])).digest('hex').slice(0,60);
           if(r.token!==expected)fail('G3: invalid submission token');
-          if(priorHolding&&priorHolding!==r.run.key)fail('G3: unrelated submission under next hold');
+          if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding)fail('G3: unrelated submission under next hold');
           if(!schedule.inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate})===r.payload))fail('G3: admission not the scheduled candidate');
         }
         if(!c.records.some(x=>x.kind==='receipt'&&x.token===r.token))fail('G2: admission not answered atomically');
@@ -373,7 +375,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         if(!s?.running||!same(s.running.run,r.run)||ended.has(id)){fail('G3: end without matching live attempt');continue;}
         const start=s.running;
         s.running=undefined;ended.add(id);
-        if(priorHolding&&priorHolding!==r.run.key&&r.outcome!=='interrupted')fail('G3: unrelated attempt ended under hold');
+        if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding&&r.outcome!=='interrupted')fail('G3: unrelated attempt ended under hold');
         if(r.outcome==='interrupted'){
           if(!opening||r.why!==undefined)fail('G3: interruption not administrative');
           if(c.records.some(x=>x.kind==='close'&&x.key===r.run.key))fail('G3: interruption closed occasion');
@@ -398,7 +400,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
             if(isFinding&&c.records.some(x=>x.kind==='close'&&x.key===r.run.key))fail('G3: exhausted finding closed');
           }
         }else{
-          const accepted=c.records.find(x=>x.kind==='admission'&&x.run&&same(x.run,r.run)&&c.records.some(y=>y.kind==='receipt'&&y.token===x.token&&y.answer==='accepted'));
+          const accepted=c.records.find((x): x is Admission=>x.kind==='admission'&&x.run&&same(x.run,r.run)&&c.records.some(y=>y.kind==='receipt'&&y.token===x.token&&y.answer==='accepted'));
           const acceptedReceipt=accepted&&c.records.find(x=>x.kind==='receipt'&&x.token===accepted.token);
           if(!acceptedReceipt||acceptedReceipt.kind!=='receipt'||!c.entries.some(x=>x.kind==='prepared'&&x.key===r.run.key&&x.content===acceptedReceipt.content)
             ||!c.records.some(x=>x.kind==='close'&&x.key===r.run.key&&x.disposition==='prepared'))fail('G3: committed attempt without atomic accepted candidate and close');
@@ -419,22 +421,22 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         acked.add(r.notice);
       }
     }
-    if(priorHolding&&c.entries.some(e=>e.kind==='play'||e.key!==priorHolding))fail('G3: unrelated world write under next hold');
+    if(priorHolding&&c.entries.some(e=>e.kind==='play'||(e.key!==priorHolding&&states.get(e.key)?.parent!==priorHolding)))fail('G3: unrelated world write under next hold');
   }
   for(const msg of actual.trace){
     if(msg.what==='notice'){
       const id=Number(msg.id), n=raised.get(id), c=actual.store.find(x=>x.n===id);
-      if(!n||msg.to!=='steward'||msg.content!==json(n)||!c||msg.at<c.at)fail('G3: notice sent to wrong party, prematurely or with changed identity/content');
-      if(actual.store.some(x=>x.at<msg.at&&x.records.some(r=>r.kind==='ack'&&r.notice===id)))fail('G3: acknowledged notice resent');
+      if(!n||msg.to!=='steward'||msg.content!==json(n)||!c||msg.at<c.at||msg.after<c.n)fail('G3: notice sent to wrong party, prematurely or with changed identity/content');
+      if(actual.store.some(x=>x.n<=msg.after&&x.records.some(r=>r.kind==='ack'&&r.notice===id)))fail('G3: acknowledged notice resent');
     }else if(msg.what==='reply'){
       const a=admissions.get(msg.id), r=receipts.get(msg.id);
       const c=actual.store.find(x=>x.records.some(y=>y.kind==='receipt'&&y.token===msg.id));
-      if(!a||!r||!c||c.at>msg.at||msg.to!==a.sender||msg.content!==render(r))fail('G2: reply not rendered from durable receipt');
+      if(!a||!r||!c||c.at>msg.at||msg.after<c.n||msg.to!==a.sender||msg.content!==render(r))fail('G2: reply not rendered from durable receipt');
     }else if(msg.what==='run request'){
       const c=actual.store.find(x=>x.records.some(r=>r.kind==='start'&&runName(r.run)===msg.id));
       const r=c?.records.find((x):x is Started=>x.kind==='start'&&runName(x.run)===msg.id);
-      if(!r||!c||c.at>msg.at||msg.to!=='preparer'||msg.content!==json({run:r.run,cutoff:r.cutoff,deadline:r.deadline}))fail('G3: run request not from durable start');
-      if(actual.store.some(x=>x.at<msg.at&&x.records.some(y=>y.kind==='run end'&&runName(y.run)===msg.id)))fail('G3: ended run resent');
+      if(!r||!c||c.at>msg.at||msg.after<c.n||msg.to!=='preparer'||msg.content!==json({run:r.run,cutoff:r.cutoff,deadline:r.deadline}))fail('G3: run request not from durable start');
+      if(actual.store.some(x=>x.n<=msg.after&&x.records.some(y=>y.kind==='run end'&&runName(y.run)===msg.id)))fail('G3: ended run resent');
     }
   }
   // If an occasion was already closed before the fault, or has neither a run
