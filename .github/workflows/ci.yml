@@ -19,8 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: Gate and attribution regression tests
-        run: node --test .github/gate/agent.test.mjs .github/gate/gate.test.mjs
+      - name: Attribution regression tests
+        run: node --test .github/gate/agent.test.mjs .github/gate/single-review.test.mjs
       - name: Check attribution of every new task commit
         if: github.event_name == 'push' && startsWith(github.ref_name, 't/')
         run: |

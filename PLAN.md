@@ -28,7 +28,7 @@ Each milestone is built on its own branch (`m0-foundation` to `m5-acceptance`), 
 
 Each of these milestones' gates checks that no check or family member is missing from the manifest, and that nothing due has been missed.
 
-The milestone reviews, the Phase 3 gate and the specification's guarantees are unchanged.
+The Phase 3 gate and the specification's guarantees are unchanged; the designer's later one-formal-approval policy in RUN.md governs the milestone review mechanics.
 
 **Inference is the harnesses', not the engine's** *(the designer's [ruling](https://github.com/alexjmarshall/atra-zero/issues/2#issuecomment-7382972344), 3 December 2026; Part 11, section 18)*. The interface is built in M2 from the narrator harness's actual requirements and generalised only as later harnesses establish shared needs; no universal model interface is frozen before then. Shared inference infrastructure shares no role credentials, conversation state, tool authority or campaign knowledge. Provider-specific failures remain outside the mechanical engine, and the engine stays fully executable and testable without live model inference. M0's *Done when* is unchanged.
 
@@ -40,7 +40,7 @@ The milestone reviews, the Phase 3 gate and the specification's guarantees are u
 
 - **Claude** is lead implementer and owns the engine's architecture (the ports, the store, the book). **Gemini** is second implementer. **Sol** is lead reviewer and writes the test oracles: vectors, independent reference implementations, crash injection, the crash matrix, property and conformance tests, so the tests that judge the engine are not written by the model that wrote it. These are priorities, not fences: any model may take any open task it is allowed to.
 - **A task** joins its milestone branch when its GitHub test run passes and a model that didn't write it approves that exact commit.
-- **A milestone** enters `main` only through a pull request the designer merges, when the `test` check passes and the `review-gate` check holds: two approvals of the milestone branch's exact head, at least one from a model that wrote none of its engine code. Findings get two rounds, then go to the designer. When the gate passes, every run stops (`HOLD`) and the designer is notified.
+- **A milestone** enters `main` only through a pull request the designer merges, when the `test` check passes and the `review-gate` check holds: one approval of the milestone branch's exact head from a model that wrote none of its engine code. Before merging, the designer also verifies Gemini's independent milestone review of that exact revision (relayed by Sol when necessary); this second review is manual, not a GitHub gate input or an automatic queue dependency. Findings get two rounds, then go to the designer. When the gate passes, every run stops (`HOLD`) and the designer is notified.
 - **Measured, then adjusted:** each run logs its model, effort, minutes, findings, rework and idle runs; at the end of M0 and M1 Claude summarises them, and the designer may change the split.
 
 ## Rules for the build
