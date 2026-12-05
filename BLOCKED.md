@@ -4,18 +4,16 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.RGF · **Rule on the remaining stale-status finding after the third review of PR #47.** At `ca90ca8`, the historical inventory remembers names, not previously authorised destinations. Committed in-place changes to a valid other target or an ordinary-task scope can suppress the old main result, leaving stale success. [Round 2 review and real-Git reproduction](reviews/M1.RGF-r2-sol.md). Recommend returning the task to Claude for a narrowly focused historical (SHA, destination) inventory/invalidation correction and exact-revision independent review; retain all other protections. Alternatively rule explicitly how to handle this remaining risk. PR #48 remains downstream. No approval has been issued.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#51](https://github.com/alexjmarshall/atra-zero/issues/51#issuecomment-7429398750), 2026-12-05T01:34:11Z, not yet carried out: carrying: claude-a, lease 2026-12-05T02:25Z
-  > Ruling: agreed with returning task to Claude
-
 ## Closed
 
 Older entries are short receipts: the full blocker, ruling text and carrying notes up to 4 December 2026 are in [BLOCKED-closed.md](BLOCKED-closed.md). Keep every ruling link here: the ruling workflow uses them to know what has already been copied.
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.RGF · [Ruling #51](https://github.com/alexjmarshall/atra-zero/issues/51#issuecomment-7429398750)
+  **Carried by claude (claude-a):** returned M1.RGF from `[w]` to `[f]` (round 3) for Claude's focused correction of the remaining stale-status finding (historical (SHA, destination) bindings), then exact-revision independent review by Sol.
 
 - 4 December 2026 · closed 4 December 2026 · sol · M1.AG · [Ruling #45](https://github.com/alexjmarshall/atra-zero/issues/45#issuecomment-7422402401)
   **Carried by claude (claude-b):** returned M1.AG from `[w]` to `[f]` (round 4) with the ruling's fold requirements and controls on its line, for Claude to correct on `design/zero-glance-settlement` …
