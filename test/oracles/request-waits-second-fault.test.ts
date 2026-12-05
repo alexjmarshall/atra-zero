@@ -6,8 +6,8 @@
 import { describe, it } from 'node:test';
 import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import {
-  judgeWaits, recoveryWaitsFaults, steppedWhileDown, waitsFaults, waitsFired, waitsReference,
-  type TimedFault, type TimedInput, type TimedSchedule, type WRun,
+  judgeWaits, recoveryWaitsFaults, renderW, steppedWhileDown, waitsFirstFaults, waitsFired, waitsReference,
+  type TimedFault, type TimedInput, type TimedSchedule, type WRecord, type WRun,
 } from './request-reference.ts';
 
 const ask = (at: number, token: string, occasion = 'well', sender = 'narrator'): TimedInput => ({ at, do: 'ask', token, sender, occasion });
@@ -22,13 +22,31 @@ const next = sc('next', [{ at: 0, do: 'next', token: 'n1', sender: 'narrator', o
 const slow = sc('slow', [ask(0, 'g1'), find(85, 'sub-1', 'well', 6), say(87, 'b1')]);
 const schedules = [glance, late, next, slow];
 
-/** The first faults: every store boundary of the clean run, and the engine killed at every tenth second. */
-const firsts = (s: TimedSchedule): TimedFault[] => {
-  const out = [...waitsFaults(s)];
-  for (let at = 5; at <= 145; at += 10) for (const down of [30, 120]) out.push({ at, kind: 'killed at', down });
-  return out;
-};
+/** The first faults: every store boundary of the clean run, and the engine killed before anything at each instant where
+ * it has a boundary and just after each of its observed boundaries (M1.23oe-r0-F1). */
+const firsts = (s: TimedSchedule): TimedFault[] => waitsFirstFaults(s);
 const fellAt = (r: WRun, i: number) => r.faults?.[i];
+const isKill = (f: TimedFault) => f.kind !== 'write failed';
+
+/** The second fault fell where it was aimed, and the run until then is the single-fault run's: the same boundaries, in
+ * the same order, and the same store at it (M1.23oe-r0-F1). */
+function fellAsAimed(name: string, once: WRun, run: WRun, g: TimedFault) {
+  strictEqual(waitsFired(run), 2, `${name}: both fell`);
+  const second = fellAt(run, 1)!;
+  const b = second.at!.b!;
+  deepStrictEqual(run.boundaries!.slice(0, b), once.boundaries!.slice(0, b), `${name}: the boundaries before the second fault`);
+  ok(b >= once.recovery!.from.b! && b <= once.recovery!.to.b! && (!("boundary" in g) || b > once.recovery!.from.b!), `${name}: the second fell within the recovery's boundaries`);
+  ok(second.down[0] >= once.faults![0]!.down[1] && second.down[0] <= once.recovery!.to.t, `${name}: the second fell within the recovery`);
+  if ('boundary' in g) strictEqual(b, g.boundary, `${name}: killed just after boundary ${g.boundary}`);
+  if ('at' in g) deepStrictEqual([second.down[0], run.boundaries!.filter((x) => x.i <= b).every((x) => x.t < g.at)], [g.at, true], `${name}: killed at ${g.at}, before anything at it`);
+  if ('commit' in g) strictEqual(second.at!.calls, g.commit, `${name}: the ${g.commit}th store call`);
+  // The store at the second fault is the single run's store at the first fault and as its recovery's boundaries had
+  // reported it since, plus at most the call
+  // the fault caught in the store (present, or reported and killed before anything followed).
+  const k = once.faults![0]!.atFault.length + run.boundaries!.slice(once.recovery!.from.b!, b).filter((x) => x.what === 'stored').length;
+  deepStrictEqual(second.atFault.slice(0, k), once.store.slice(0, k), `${name}: the store at the second fault`);
+  ok(second.atFault.length - k <= 1, `${name}: at most the caught call beyond what was reported`);
+}
 
 describe('R, part 5: a second fault in the waits\' recovery (Part 8, sections 12 and 13)', () => {
   const two = sc('two downs', [ask(0, 'g1'), find(100, 'sub-1'), ask(140, 'g2')]);
@@ -38,7 +56,7 @@ describe('R, part 5: a second fault in the waits\' recovery (Part 8, sections 12
   it('killed at 10 (down 30), then at 50 in its recovery (down 120): the wait, due while down, settles *waiting* at the third opening, before the finding held for it', () => {
     const run = waitsReference(two, [f1, f2]);
     deepStrictEqual(run.faults!.map((f) => [f.down, f.atFault.length, f.afterPhase1?.length]), [[[10, 40], 2, 3], [[50, 170], 3, 4]]);
-    deepStrictEqual(run.recovery, { from: { calls: 2, t: 10 }, to: { calls: 7, t: 170 } });
+    deepStrictEqual(run.recovery, { from: { calls: 2, t: 10, b: 3 }, to: { calls: 7, t: 170, b: 16 } });
     const kinds = run.store.map((c) => `${c.at} ${c.records.map((r) => ('token' in r ? `${r.kind} ${r.token}` : `${r.kind} ${(r as { life: number }).life}`)).join(', ')}`);
     deepStrictEqual(kinds, ['0 opening 1', '0 admission g1, wait g1', '40 opening 2', '170 opening 3', '170 settled g1, receipt g1', '170 admission sub-1, receipt sub-1', '170 admission g2, receipt g2']);
     deepStrictEqual(run.trace.map((t) => [t.at, t.token, JSON.parse(t.content).answer]), [[170, 'g1', 'waiting'], [170, 'sub-1', 'wrote'], [170, 'g2', 'replayed']]);
@@ -84,11 +102,7 @@ describe('R, part 5: a second fault in the waits\' recovery (Part 8, sections 12
         for (const g of recoveryWaitsFaults(s, f)) {
           const run = waitsReference(s, [f, g]);
           const name = `${s.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`;
-          strictEqual(waitsFired(run), 2, `${name}: both fell`);
-          // The run is the single-fault run's until the second fault: the same store at it as the single run had then.
-          const second = fellAt(run, 1)!;
-          ok(second.down[0] >= once.faults![0]!.down[1], `${name}: the second fell once the engine listened again`);
-          ok(second.down[0] <= once.recovery!.to.t, `${name}: the second fell within the recovery`);
+          fellAsAimed(name, once, run, g);
           deepStrictEqual(judgeWaits(clean, run, s), [], name);
           runs += 1;
           if (run.faults!.length === 2) twice += 1;

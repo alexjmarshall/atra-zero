@@ -350,8 +350,17 @@ export interface TimedSchedule { readonly name: string; readonly inputs: readonl
 export type TimedFault =
   | { readonly commit: number; readonly kind: 'killed'; readonly moment: 'before' | 'in the store' | 'reported'; readonly present?: boolean; readonly down?: number }
   | { readonly commit: number; readonly kind: 'write failed' }
-  /** Killed at an instant; `present` says whether a store call then outstanding is durable (unreported) or absent. */
-  | { readonly at: number; readonly kind: 'killed at'; readonly down?: number; readonly present?: boolean };
+  /** Killed at an instant, before anything happens at it; `present` says whether a store call then outstanding is
+   * durable (unreported) or absent. */
+  | { readonly at: number; readonly kind: 'killed at'; readonly down?: number; readonly present?: boolean }
+  /** Killed just after the `boundary`th observed boundary of the faulted run (`WBoundary`), before the next: between
+   * two sends at one instant, after an arrival, after a deadline is reached, after a slow call is begun (M1.23oe-r0-F1). */
+  | { readonly boundary: number; readonly kind: 'killed after'; readonly down?: number; readonly present?: boolean };
+
+/** One observed boundary of a timed run, in its real order (section 13, *Coverage*): a request or status question
+ * arriving while the engine listens, a message handed to the transport, a slow store call begun, a store call reported
+ * (an opening's included), a timer reaching its deadline. `pending` says whether a store call is outstanding after it. */
+export interface WBoundary { readonly i: number; readonly t: number; readonly what: 'arrival' | 'send' | 'begun' | 'stored' | 'deadline'; readonly token?: string; readonly pending: boolean }
 
 export interface WEntry { readonly seq: number; readonly kind: 'waiting' | 'found' | 'said' | 'head' | 'end'; readonly token: string; readonly occasion?: string; readonly refers?: number }
 export type WRecord =
@@ -373,12 +382,14 @@ export interface WRun {
   readonly down?: readonly [number, number];
   /** Every fault that fell, in order: the store at it, at the end of the phase 1 that followed it (if one ended), and
    * the instants the engine stopped listening and listened again. */
-  readonly faults?: readonly { readonly atFault: readonly WCommit[]; readonly afterPhase1?: readonly WCommit[]; readonly down: readonly [number, number] }[];
+  readonly faults?: readonly { readonly atFault: readonly WCommit[]; readonly afterPhase1?: readonly WCommit[]; readonly down: readonly [number, number]; readonly at?: WAt }[];
   /** The first fault's recovery: store calls and instant where it began (the fault's own) and where it ended. */
   readonly recovery?: { readonly from: WAt; readonly to: WAt };
+  /** Every boundary observed, in order. */
+  readonly boundaries?: readonly WBoundary[];
 }
-/** A point in a timed run: the store calls made so far and the instant. */
-export interface WAt { readonly calls: number; readonly t: number }
+/** A point in a timed run: the store calls made so far, the instant and the boundaries observed so far. */
+export interface WAt { readonly calls: number; readonly t: number; readonly b?: number }
 /** Broken references, for the judge's and the comparison's teeth: `begun-order` orders a delivery by when it is
  * begun, not when it became eligible; `no-hold` lets unrelated play in while a `next` is in progress; `receipt-apart`
  * commits a glance's receipt after its settlement (damage under ruling #27). */
@@ -406,14 +417,26 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
   const done = new Set<TimedFault>();
   let falling: TimedFault | undefined; // the fault now falling, for its downtime
   let upAt: number | undefined;
-  const fell: { atFault: WCommit[]; afterPhase1?: WCommit[]; down: [number, number] }[] = [];
+  const fell: { atFault: WCommit[]; afterPhase1?: WCommit[]; down: [number, number]; at: WAt }[] = [];
   let recovery: { from: WAt; to?: WAt; open: string[] } | undefined;
+  const boundaries: WBoundary[] = [];
   /** The fault falls now, with the store as it leaves it. */
   const fall = (f: TimedFault, t: number) => {
     done.add(f);
     falling = f;
-    fell.push({ atFault: store.slice(), down: [t, t] });
-    recovery ??= { from: { calls, t }, open: openWaits().map((w) => w.token) };
+    const at = { calls, t, b: boundaries.length };
+    fell.push({ atFault: store.slice(), down: [t, t], at });
+    recovery ??= { from: at, open: openWaits().map((w) => w.token) };
+  };
+  /** A boundary observed at `t`; a fault planned just after it falls there (a store call outstanding is durable but
+   * unreported, or absent, as the fault says). */
+  const mark = (what: WBoundary['what'], t: number, token?: string) => {
+    boundaries.push({ i: boundaries.length + 1, t, what, ...(token === undefined ? {} : { token }), pending: !!pending });
+    const f = planned.find((x) => !done.has(x) && 'boundary' in x && x.boundary === boundaries.length) as Extract<TimedFault, { boundary: number }> | undefined;
+    if (!f) return;
+    if (pending && f.present) store.push({ ...pending.c, at: t });
+    fall(f, t);
+    throw new Killed();
   };
   let queue: Item[] = [];
   const timers = new Map<string, number>(); // an open wait's token -> the instant its timer became eligible
@@ -426,7 +449,9 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
   let now = 0;
   /** A store call begun and not yet reported (a slow store): it is not in the store, and nothing of it leaves the
    * engine, until it completes; what depends on it waits for its completion (M1.23ob-r0-F1). */
-  let pending: { readonly c: WCommit; readonly at: number; readonly after: (at: number) => void; readonly req: Req | undefined } | undefined;
+  let pending: { readonly c: WCommit; readonly at: number; readonly after: (at: number) => void; readonly req: Req | undefined; readonly fault?: TimedFault } | undefined;
+  /** A kill planned at a slow call's report falls when the call completes, not when it is begun (M1.23oe-r0-F1). */
+  let lateReport: TimedFault | undefined;
 
   const records = () => store.flatMap((c) => c.records);
   const entries = () => store.flatMap((c) => c.entries);
@@ -445,6 +470,7 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
   function send(to: string, token: string, what: WSent['what'], content: string, lost: boolean, at: number) {
     trace.push({ at, to, token, what, content, delivered: !lost });
     if (!lost && what === 'reply') answered.add(token);
+    mark('send', at, token);
   }
   /** Replies to everyone waiting on a token's receipt, and answers the status questions held for it. */
   function answer(rc: Rc, at: number) {
@@ -460,13 +486,18 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
     const seq0 = lastSeq();
     const c: WCommit = { n: (store.at(-1)?.n ?? 0) + 1, at: now, entries: es.map((e, i) => ({ ...e, seq: seq0 + i + 1 }) as WEntry), records: recs };
     const f = planned.find((x) => !done.has(x) && 'commit' in x && x.commit === calls) as Extract<TimedFault, { commit: number }> | undefined;
-    if (f) {
+    lateReport = undefined;
+    if (f && defer && f.kind === 'killed' && f.moment === 'reported') lateReport = f;
+    else if (f) {
       if (f.kind === 'write failed') { fall(f, now); throw new WriteFailed(); }
       if (f.moment === 'reported' || (f.moment === 'in the store' && f.present)) store.push(c);
       fall(f, now);
       throw new Killed();
     }
-    if (!defer) store.push(c);
+    if (!defer) {
+      store.push(c);
+      mark('stored', now);
+    }
     return c;
   }
   /** A store call taking `latency` seconds: begun now, durable and reported at `t + latency`, when `after` runs. */
@@ -476,7 +507,10 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
       after(t);
       return;
     }
-    pending = { c: commit(es, recs, true), at: t + latency, after, req: inFlight };
+    const c = commit(es, recs, true);
+    pending = { c, at: t + latency, after, req: inFlight, ...(lateReport ? { fault: lateReport } : {}) };
+    busyUntil = t + latency;
+    mark('begun', t);
   }
   function complete(t: number) {
     const p = pending!;
@@ -484,6 +518,8 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
     now = t;
     store.push({ ...p.c, at: t });
     inFlight = p.req;
+    if (p.fault) { fall(p.fault, t); throw new Killed(); }
+    mark('stored', t);
     p.after(t);
   }
 
@@ -597,6 +633,9 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
   /** A request or status question arriving while the engine listens. */
   function arrive(input: TimedInput, t: number) {
     if (input.do === 'clock') return;
+    if (input.do !== 'status' && !sentBy.has(input.token)) sentBy.set(input.token, input);
+    // The arrival is a boundary of its own: a kill just after it loses what it put in memory (M1.23oe-r0-F1).
+    mark('arrival', t, input.token);
     if (input.do === 'status') {
       // A status question writes nothing and can't name another sender (section 5).
       const ad = admission(input.token);
@@ -606,7 +645,6 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
       held.push({ to: input.sender, token: input.token });
       return;
     }
-    if (!sentBy.has(input.token)) sentBy.set(input.token, input);
     const sender = senderOf(input);
     const lost = 'lose' in input && input.lose === 'reply';
     const ad = admission(input.token);
@@ -652,7 +690,7 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
     const last = fell.at(-1);
     if (last && !last.afterPhase1) last.afterPhase1 = store.slice();
     // A timer already due becomes eligible at the reopening, as the resent deliveries do (after a failed write too).
-    for (const w of openWaits()) if (clock(t) >= w.deadline) timers.set(w.token, t);
+    for (const w of openWaits()) if (clock(t) >= w.deadline) { timers.set(w.token, t); mark('deadline', t, w.token); }
     goOn(t);
     resendAll(t);
     for (const i of buffered) arrive(i, t);
@@ -664,7 +702,13 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
       if (e instanceof WriteFailed) {
         // The engine survives a write it knows committed nothing: `engine-fault` to its sender, then it opens again.
         const rq = inFlight as Req | undefined;
-        if (rq) send(senderOf(rq), rq.token, 'status', 'engine-fault', false, t);
+        try {
+          if (rq) send(senderOf(rq), rq.token, 'status', 'engine-fault', false, t);
+        } catch (k) {
+          if (!(k instanceof Killed)) throw k;
+          goDown(t, (falling as { down?: number }).down ?? 30); // killed just after the `engine-fault` status
+          return;
+        }
         goDown(t, 0);
         guard(() => listen(t), t);
       } else if (e instanceof Killed) goDown(t, (falling as { down?: number }).down ?? 30);
@@ -691,10 +735,12 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
       else guard(() => arrive(i, t), t);
     }
     if (t === schedule.until && upAt === undefined) guard(() => resendAll(t), t);
-    for (const w of openWaits()) {
-      if (clock(t) < w.deadline) timers.delete(w.token);
-      else if (!timers.has(w.token)) timers.set(w.token, t);
-    }
+    if (upAt === undefined) guard(() => {
+      for (const w of openWaits()) {
+        if (clock(t) < w.deadline) timers.delete(w.token);
+        else if (!timers.has(w.token)) { timers.set(w.token, t); mark('deadline', t, w.token); }
+      }
+    }, t);
     while (upAt === undefined && busyUntil <= t) {
       const item = candidates()[0];
       if (!item) break;
@@ -704,14 +750,15 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
     }
     // The recovery ends once what the first fault interrupted has been taken up again (see above).
     if (recovery && !recovery.to && upAt === undefined && life > fell.length && queue.length === 0 && !pending && busyUntil <= t && !nextInProgress()
-      && recovery.open.every((w) => settlement(w))) recovery.to = { calls, t };
+      && recovery.open.every((w) => settlement(w))) recovery.to = { calls, t, b: boundaries.length };
     if (t >= schedule.until && upAt === undefined && queue.length === 0 && openWaits().length === 0 && !nextInProgress() && sentBy.size === [...sentBy.keys()].filter((k) => answered.has(k)).length) break;
   }
   const first = fell[0];
   return {
     store, trace,
     ...(first ? { atFault: first.atFault, ...(first.afterPhase1 ? { afterPhase1: first.afterPhase1 } : {}), down: first.down, faults: fell } : {}),
-    ...(recovery ? { recovery: { from: recovery.from, to: recovery.to ?? { calls, t: now } } } : {}),
+    ...(recovery ? { recovery: { from: recovery.from, to: recovery.to ?? { calls, t: now, b: boundaries.length } } } : {}),
+    boundaries,
   };
 }
 
@@ -734,10 +781,38 @@ export function waitsFaults(schedule: TimedSchedule, downs: readonly number[] = 
   return out;
 }
 
+/** The engine killed at each observed boundary of `run` in `[from, to]` (boundary counts) and before anything at each
+ * instant in `[t0, t1]` where one falls, each kill with each downtime; where a slow store call is outstanding, its
+ * commit present and absent (M1.23oe-r0-F1). Boundaries at an instant are faulted one by one, in their real order. */
+function boundaryKills(run: WRun, from: number, to: number, t0: number, t1: number, downs: readonly number[]): TimedFault[] {
+  const out: TimedFault[] = [];
+  const bs = (run.boundaries ?? []).filter((x) => x.i > from && x.i <= to);
+  // Each instant where a boundary falls, and each instant a slow store call spans (its commit then present or absent).
+  const all = run.boundaries ?? [];
+  const spans = all.flatMap((x, k) => (x.pending && x.i >= from && x.i < to && all[k + 1] ? Array.from({ length: all[k + 1]!.t - x.t }, (_, j) => x.t + j + 1) : []));
+  const instants = [...new Set([...bs.map((x) => x.t), ...spans].filter((t) => t >= t0 && t <= t1))].sort((x, y) => x - y);
+  for (const at of instants) {
+    const outstanding = (run.boundaries ?? []).filter((x) => x.t < at).at(-1)?.pending ?? false;
+    for (const down of downs) for (const present of outstanding ? [true, false] : [undefined]) out.push({ at, kind: 'killed at', down, ...(present === undefined ? {} : { present }) });
+  }
+  for (const x of bs) for (const down of downs) for (const present of x.pending ? [true, false] : [undefined])
+    out.push({ boundary: x.i, kind: 'killed after', down, ...(present === undefined ? {} : { present }) });
+  return out;
+}
+
+/** Every first fault of a timed schedule: every store boundary of the clean run (`waitsFaults`), and the engine killed
+ * before anything at each instant where the clean run has a boundary, and just after each of its boundaries. */
+export function waitsFirstFaults(schedule: TimedSchedule, downs: readonly number[] = [30, 120]): TimedFault[] {
+  const clean = waitsReference(schedule);
+  // The first opening (boundary 1, at 0) is faulted as a store call; the instant 0 and its first boundary are not.
+  return [...waitsFaults(schedule, downs), ...boundaryKills(clean, 1, Infinity, 1, Infinity, downs)];
+}
+
 /** After a single fault, every boundary of the recovery that follows it, faulted once (section 13, *Coverage*), each
- * kill with each downtime: every store call of the recovery, counted in that faulted run, and the engine killed at
- * each instant of the recovery at which the run does anything (a commit reported, a message sent), and at each instant
- * a slow store call is outstanding, its commit present or absent. Never a boundary at or before the first fault. */
+ * kill with each downtime: every store call of the recovery, counted in that faulted run (`commit`), every observed
+ * boundary of its recovery trace in its real order (`killed after`: arrivals, sends, deadlines, slow calls begun and
+ * reported, the reopening's included), and the engine killed before anything at each instant of the recovery where a
+ * boundary falls. Never a boundary at or before the first fault, nor while the engine is down (M1.23oe-r0-F1). */
 export function recoveryWaitsFaults(schedule: TimedSchedule, first: TimedFault, downs: readonly number[] = [30, 120]): TimedFault[] {
   const run = waitsReference(schedule, first);
   if (!run.recovery || !run.faults) return [];
@@ -753,23 +828,16 @@ export function recoveryWaitsFaults(schedule: TimedSchedule, first: TimedFault, 
     }
     out.push({ commit: k, kind: 'write failed' });
   }
-  // Instants once it listens again (a kill while down never falls), each where something happens, and each a slow
-  // call spans: the call begun at `at - latency`, for every commit whose latency the schedule gave.
-  const instants = new Set<number>();
-  for (const c of run.store) if (c.at > up && c.at <= to.t) instants.add(c.at);
-  for (const s of run.trace) if (s.at > up && s.at <= to.t) instants.add(s.at);
-  for (const i of schedule.inputs) if ((i.do === 'say' || i.do === 'find') && i.latency) {
-    const c = run.store.find((x) => x.entries.some((e) => e.token === i.token));
-    if (c) for (let u = c.at - i.latency + 1; u <= c.at; u += 1) if (u > up && u <= to.t) instants.add(u);
-  }
-  for (const at of [...instants].sort((a, b) => a - b)) for (const down of downs) for (const present of [true, false]) out.push({ at, kind: 'killed at', down, present });
+  // A kill before anything at the reopening instant falls while the engine is still down: only later instants.
+  out.push(...boundaryKills(run, from.b ?? 0, to.b ?? Infinity, up + 1, to.t, downs));
   return out;
 }
 
-/** The schedule with the operational clock stepped by `by` seconds while the engine is down after `run`'s first fault
- * (section 13, *Downtimes and clock steps*): at the instant after the fault, or none if it is down for under two. */
-export function steppedWhileDown(schedule: TimedSchedule, run: WRun, by: number): TimedSchedule | undefined {
-  const [a, b] = run.faults?.[0]?.down ?? [0, 0];
+/** The schedule with the operational clock stepped by `by` seconds while the engine is down after `run`'s `which`th
+ * fault (0: the first, 1: the second) (section 13, *Downtimes and clock steps*): at the instant after the fault falls,
+ * or none if it is down for under two seconds. The step changes nothing before it, so the faults fall as in `run`. */
+export function steppedWhileDown(schedule: TimedSchedule, run: WRun, by: number, which = 0): TimedSchedule | undefined {
+  const [a, b] = run.faults?.[which]?.down ?? [0, 0];
   if (b - a < 2) return undefined;
   const inputs = [...schedule.inputs, { at: a + 1, do: 'clock' as const, by }].sort((x, y) => x.at - y.at);
   return { name: `${schedule.name} stepped ${by > 0 ? '+' : ''}${by} at ${a + 1}`, inputs, until: schedule.until };
@@ -789,21 +857,28 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   // G1, after each fault: the store at the end of its phase 1 is the store at that fault plus one administrative opening
   // commit. A fault that cut a phase 1 short leaves, at the next fault, at most that opening added (present or absent
   // as S4 allows). Every later fault's store, and the final store, keep all that was durable before it.
-  const opening = (c: WCommit | undefined) => !!c && c.entries.length === 0 && c.records.length > 0 && c.records.every((r) => r.kind === 'opening');
+  // The one opening commit holds exactly one opening record, of a life new to the durable history before it (section 9,
+  // step 3): no second record, no old life reused (M1.23oe-r0-F3).
+  const lives = (st: readonly WCommit[]) => st.flatMap((c) => c.records.flatMap((r) => (r.kind === 'opening' ? [r.life] : [])));
+  const opening = (c: WCommit | undefined, prefix: readonly WCommit[]) => {
+    if (!c || c.entries.length !== 0 || c.records.length !== 1) return false;
+    const r = c.records[0]!;
+    return r.kind === 'opening' && lives(prefix).every((l) => l < r.life);
+  };
   let kept: readonly WCommit[] = [];
   fs.forEach((f, i) => {
     if (canon(f.atFault.slice(0, kept.length)) !== canon(kept)) out.push(`G1: fault ${i + 1} found durable history lost or changed`);
     if (f.afterPhase1) {
       const extra = f.afterPhase1.slice(f.atFault.length);
       if (canon(f.afterPhase1.slice(0, f.atFault.length)) !== canon(f.atFault)) out.push(i === 0 ? 'G1: the durable history was changed' : `G1: the durable history was changed after fault ${i + 1}`);
-      if (extra.length !== 1 || !opening(extra[0])) out.push(i === 0 ? 'G1: phase 1 wrote more than one administrative opening commit' : `G1: phase 1 after fault ${i + 1} wrote more than one administrative opening commit`);
+      if (extra.length !== 1 || !opening(extra[0], f.atFault)) out.push(i === 0 ? 'G1: phase 1 wrote more than one administrative opening commit, or not one opening of a new life' : `G1: phase 1 after fault ${i + 1} wrote more than one administrative opening commit, or not one opening of a new life`);
       kept = f.afterPhase1;
       return;
     }
     const next = fs[i + 1];
     if (!next) { out.push(`G1: no opening after fault ${i + 1}`); return; }
     const extra = next.atFault.slice(f.atFault.length);
-    if (extra.length > 1 || (extra.length === 1 && !opening(extra[0]))) out.push(`G1: fault ${i + 2} cut phase 1 after fault ${i + 1}, which wrote more than its opening`);
+    if (extra.length > 1 || (extra.length === 1 && !opening(extra[0], f.atFault))) out.push(`G1: fault ${i + 2} cut phase 1 after fault ${i + 1}, which wrote more than its opening, or not one opening of a new life`);
     kept = f.atFault;
   });
   if (canon(faulted.store.slice(0, kept.length)) !== canon(kept)) out.push('G1: the final store lost or changed durable history');
@@ -988,6 +1063,60 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   const writes = (r: WRun) => canon(r.store.flatMap((c) => c.entries).map((e) => `${e.kind}:${e.token}:${e.occasion ?? ''}`).sort());
   const admitted = (r: WRun) => canon(r.store.flatMap((c) => c.records).filter((x): x is Adm => x.kind === 'admission').map((x) => canon(x)).sort());
   if (faulted.atFault && open && (writes(faulted) !== writes(clean) || admitted(faulted) !== admitted(clean))) out.push('G5: a batch or an admission beyond the race the fault reopened');
+  // G7, field by field (M1.23oe-r0-F4). A reopened race permits a difference only in what that race decides, and only
+  // for the requests in it; everything else is compared with the clean run field by field, an entry a record names by
+  // what it is (its kind and token), not its position. In these schedules a race decides a wait's outcome (its timer
+  // or its occasion's finding first) and whether a glance or a `next` finds its occasion's finding durable, so it can
+  // touch only the `ask`s and `next`s of an occasion whose finding or request was moved by a fault (lost with the
+  // engine's memory and resent, or held while it was down, or arriving at a reopening behind the resends), that had a
+  // request in progress at a fault (phase 2 takes its next stage up after the downtime) or that had a wait open across
+  // a fault; and, if such an occasion has a `next`, every `ask` and `next` it may have held.
+  const sym = (st: readonly WCommit[]) => {
+    const by = new Map(st.flatMap((c) => c.entries).map((e) => [e.seq, `${e.kind}:${e.token}`] as const));
+    return (seq: number) => by.get(seq) ?? `missing:${seq}`;
+  };
+  const sF = sym(faulted.store), sC = sym(clean.store);
+  const norm = (r: WRecord, f: (n: number) => string): unknown =>
+    r.kind === 'receipt' ? { ...r, batches: r.batches.map(f), refers: r.refers.map(f) } : r.kind === 'wait' ? { ...r, step: f(r.step) } : r;
+  const occasionOf = (t: string) => adm(t)?.payload ?? clean.store.flatMap((c) => c.records).find((r): r is Adm => r.kind === 'admission' && r.token === t)?.payload;
+  const racing = new Set<string>();
+  if (open) {
+    const occ = new Set<string>();
+    for (const { atFault: st, down: [, to] } of fs) {
+      const there = st.flatMap((c) => c.records);
+      for (const w of there) if (w.kind === 'wait' && !there.some((x) => x.kind === 'settled' && x.token === w.token)) occ.add(w.occasion);
+      // A request in progress at the fault (admitted, unanswered): phase 2 takes its next stage up later.
+      for (const a of there) if (a.kind === 'admission' && a.operation !== 'message' && !there.some((x) => x.kind === 'receipt' && x.token === a.token)) occ.add(a.payload);
+      for (const i of schedule.inputs) if ((i.do === 'ask' || i.do === 'next' || i.do === 'find') && i.at <= to && !there.some((r) => r.kind === 'admission' && r.token === i.token)) occ.add(i.occasion);
+    }
+    const waiting = (i: TimedInput) => i.do === 'ask' || i.do === 'next';
+    const nextRaces = schedule.inputs.some((i) => i.do === 'next' && occ.has(i.occasion));
+    for (const i of schedule.inputs) if (waiting(i) && (nextRaces || occ.has((i as { occasion: string }).occasion))) racing.add((i as { token: string }).token);
+  }
+  const cleanRecs = clean.store.flatMap((c) => c.records);
+  for (const t of new Set([...tokens, ...cleanRecs.flatMap((r) => ('token' in r ? [r.token] : []))])) {
+    if (racing.has(t)) continue;
+    const mine = (rs: readonly WRecord[], f: (n: number) => string) => canon(rs.filter((r) => 'token' in r && r.token === t && r.kind !== 'admission').map((r) => norm(r, f)));
+    if (mine(recs, sF) !== mine(cleanRecs, sC)) out.push(`G7: ${t}'s records differ from the clean run, with no race to permit it`);
+    const ents = (st: readonly WCommit[], f: (n: number) => string) => canon(st.flatMap((c) => c.entries).filter((e) => e.token === t).map((e) => ({ kind: e.kind, occasion: e.occasion, refers: e.refers === undefined ? undefined : f(e.refers) })));
+    if (ents(faulted.store, sF) !== ents(clean.store, sC)) out.push(`G7: ${t}'s entries differ from the clean run, with no race to permit it`);
+  }
+  // In a race, each field is still what the race's own outcome makes it: everything a receipt or an entry names exists;
+  // a replayed glance names its occasion's finding, durable before its commit, and writes nothing; a finding's and a
+  // message's receipts are their own (the races' outcomes for glances and `next`s are checked above).
+  for (const [i, c] of faulted.store.entries()) {
+    for (const r of c.records) if (r.kind === 'receipt') {
+      if ([...r.batches, ...r.refers].some((n) => sF(n).startsWith('missing'))) out.push(`G7: ${r.token}'s receipt names an entry that does not exist`);
+      const op = adm(r.token)?.operation;
+      if (r.answer === 'replayed') {
+        const f = faulted.store.slice(0, i).flatMap((x) => x.entries).find((e) => e.kind === 'found' && e.occasion === occasionOf(r.token));
+        if (op !== 'ask' || !f || canon(r.refers) !== canon([f.seq]) || r.batches.length !== 0 || r.reply !== 'found') out.push(`G7: ${r.token}'s replayed receipt doesn't name its occasion's finding, durable before it`);
+      }
+      if (op === 'message' && (r.answer !== 'wrote' || r.refers.length !== 0 || r.reply !== 'said')) out.push(`G7: ${r.token}'s message receipt is not its own`);
+      if (op === 'submission' && (r.answer !== 'wrote' || r.refers.length !== 0 || r.reply !== 'accepted')) out.push(`G7: ${r.token}'s finding's receipt is not its own`);
+    }
+    for (const e of c.entries) if (e.refers !== undefined && sF(e.refers).startsWith('missing')) out.push(`G7: ${e.token}'s ${e.kind} names an entry that does not exist`);
+  }
   // Unrelated play is no part of any race: players' messages are admitted in the clean run's order, whatever the fault
   // (a party resends in the order it first sent, and what arrived while the engine was down follows) (M1.23ob-r0-F3).
   const messages = (r: WRun) => r.store.flatMap((c) => c.records).filter((x): x is Adm => x.kind === 'admission' && x.operation === 'message').map((x) => x.token);
