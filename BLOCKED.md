@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.ACN/M1.ACK/M1.ACR/M1.ACG · **Third-round review finding; designer authorisation needed.** F1 and F2 correction cases pass; one residual opening-target defect in the new citation fixture at `1e0b425`: crash reordering redirects a fixed sequence opening to a future unrelated patent entry; G6 and corr_ok accept it. [Joint review](https://github.com/alexjmarshall/atra-rpg/commit/39b2f172bfef426cac499a9c543481e3558f029d). Recommend authorise Claude to repair synthetic opening identity and trigger dependency, add focused fault and mutant controls, rerun exact-revision suite and return all four for one further independent review. No change to C plus erratum. All four `[w]` round 3; M1.ACNo remains downstream.
 
 
 
@@ -14,6 +13,8 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+
+- 5 December 2026 · sol · M1.ACN/M1.ACK/M1.ACR/M1.ACG · Third-round escalation resolved by designer's direct chat instruction **"authorized"** in response to the recommendation to permit focused F3 repair and another review. [Recorded authorisation](reviews/M1.ACN-ACK-ACR-ACG-designer-authorisation-r3.md); [review](reviews/M1.ACN-ACK-ACR-ACG-r2-sol.md). Returned all four to [f] round 3, unclaimed, exact prior candidate `1e0b425`. No game-rule change, no approval, no GitHub issue comment in the designer's name.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.15o · Designer's direct chat instruction (“another round is authrorized”), [record](reviews/M1.15o-r3-designer-authorisation.md). **Carried by sol:** returned M1.15o from [w] to [f], round 3, for focused correction of both reproduced fused-commit cases at 766ce67; no specification change or approval. [Round 2 review](reviews/M1.15o-r2-sol.md).
 
