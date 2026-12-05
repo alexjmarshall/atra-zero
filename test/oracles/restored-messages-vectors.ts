@@ -10,8 +10,9 @@
 // - Barbara's glance, asked and still waiting when the steward opened the session, so the copy holds its
 //   admission and its open wait: settled once at opening, *waiting*, by its recorded deadline (the old wait's,
 //   never a new one, and only once the opening's clock has reached it), its receipt in the settlement's commit
-//   (section 5, *Waits*; ruling #27) naming its admission's generation, the copy's, and referring to its wait's
-//   step. A glance is the narrator's `ask` (a call's sender is the narrator, section 4), so the copy's admission
+//   (section 5, *Waits*; ruling #27) naming its admission's generation, the copy's, naming exactly the batch its
+//   call heads in the copy (a ledger-only settlement adds no batch, but its receipt names what the request owns),
+//   and referring to its wait's step. A glance is the narrator's `ask` (a call's sender is the narrator, section 4), so the copy's admission
 //   is the narrator's, and *her* status question is its owner's: answered with that receipt, by the authenticated
 //   owner only (section 5, *Resends*: the generation check's one exception); anyone else is told nothing of it.
 // - Lienhart's queued, pending and *taken* messages, none admitted by the copy (the *taken* one's admission came
@@ -44,7 +45,8 @@
 // a question about one of his lost tokens, or by anyone but its owner about the glance, is refused
 // `generation-changed` when asked in an earlier generation and is *unknown* in the restored one; never *open* or
 // *answered* (the restored store holds no admission for it). Nothing of a lost request is written again: no batch
-// carrying its token and no entry of the lost branch; every receipt names only batches carrying its own token.
+// carrying its token and no entry of the lost branch. No book entry at all is written after the restore, since no
+// step of these schedules admits a request that writes one; every receipt names exactly its token's batches.
 //
 // What waits for M2's streams: the table's catch-up from the start of the restored stream (the events it then
 // gets, and their positions), and the restored generation's inherited disclosure carried into each reader's
@@ -70,16 +72,26 @@ const whoOf = (sender: unknown): Who => {
 };
 
 /**
+ * The batches a token owns in these commits: each batch whose first entry carries it (section 5, *A request owns its
+ * batches by its token*), by that first entry's number, in order. A receipt names exactly these (section 5's
+ * receipt schema; section 9, step 2), a ledger-only settlement's included: it adds none, but owns what it had.
+ */
+export function owned(commits: readonly Commit[], token: string): number[] {
+  return commits.flatMap((c) => c.entries).filter((e) => e.request === token && e.seq === e.batch).map((e) => e.batch).sort((a, b) => a - b);
+}
+
+/**
  * The glance a copy inherits open: a call admitted in it whose wait it opened and never settled, with its deadline,
- * its step and its admission's generation, all read from the copy's own records. Throws when the copy holds no
+ * its step, its admission's generation and the batches it owns, all read from the copy's own records and entries
+ * (the narrator's call heads batch 1, its token on the first entry). Throws when the copy holds no
  * such glance: its admission or its open wait missing (P8-L2: the copy holds its admission and open wait).
  */
-export function inherited(commits: readonly Commit[]): { readonly token: string; readonly sender: Who; readonly deadline: string; readonly step: number; readonly generation: number } {
+export function inherited(commits: readonly Commit[]): { readonly token: string; readonly sender: Who; readonly deadline: string; readonly step: number; readonly generation: number; readonly batches: readonly number[] } {
   const records = commits.flatMap((c) => c.records);
   const waits = records.filter((r) => r.kind === 'wait opened' && !records.some((x) => x.kind === 'wait settled' && x['token'] === r['token']));
   for (const w of waits) {
     const admitted = records.find((r) => r.kind === 'admission' && r['operation'] === 'call' && r['token'] === w['token']);
-    if (admitted) return { token: String(w['token']), sender: whoOf(admitted['sender']), deadline: String(w['deadline']), step: Number(w['step']), generation: Number(admitted['generation']) };
+    if (admitted) return { token: String(w['token']), sender: whoOf(admitted['sender']), deadline: String(w['deadline']), step: Number(w['step']), generation: Number(admitted['generation']), batches: owned(commits, String(w['token'])) };
   }
   throw new Error(`the copy holds no glance admitted and still waiting (${waits.length} open waits)`);
 }
@@ -249,6 +261,7 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
   }
   const generated = store[n];
   if (!generated || generated.records.length !== 1 || generated.records[0]!.kind !== 'generation' || generated.records[0]!['generation'] !== G) bad.push(`the restored store's commit after the copy's image is not its generation record, generation ${G}`);
+  if (generated?.entries.length) bad.push(`the restored store's generation commit ${generated.commit} writes entries ${text(generated.entries.map(entryView))}; installing a generation writes none (section 10)`);
   const tail = store.slice(n + 1);
   if (tail.length !== commits.length) bad.push(`the trace reports ${commits.length} commits; the restored store holds ${tail.length} after its generation record`);
   tail.forEach((c, i) => {
@@ -256,6 +269,15 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (ev && text(c.records.map(recOf).map(norm)) !== text(ev.ev.records.map(norm))) bad.push(`the trace's commit at ${ev.at} is not the restored store's commit ${c.commit}: ${text(c.records.map(recOf))}`);
     if (ev && text(c.entries.map(entryView)) !== text(ev.ev.entries ?? [])) bad.push(`the trace's commit at ${ev.at} reports entries ${text(ev.ev.entries ?? [])}, the restored store's commit ${c.commit} holds ${text(c.entries.map(entryView))}`);
   });
+  // No book entry is written after the restore. Nothing these schedules give admits a request that writes one: the
+  // opening's phase 1 is its administrative commit alone (section 9; P8-I2), the glance's waiting settlement is the
+  // ledger's alone (section 5, *Waits*), and the stale cursor, the reconciliation, the status questions and the old
+  // submission are each answered by a transport status, which writes nothing (P8-I4); Lienhart's items come back
+  // returned, never admitted (section 10; P8-L2). So every entry in a commit after the generation record, however
+  // coherently the trace reports it, is one the schedule has no lawful source for. (A run the restored world owed
+  // would write only ledger records here; the copy holds none.)
+  for (const c of tail) if (c.entries.length) bad.push(`the restored store's commit ${c.commit} writes entries ${text(c.entries.map(entryView))}; nothing this schedule admits writes a book entry`);
+  for (const { at, ev } of commits) if (ev.entries?.length) bad.push(`the trace's commit at ${at} writes entries ${text(ev.entries)}; nothing this schedule admits writes a book entry`);
   // Nothing of a lost request comes back (sections 5 and 10): no batch carrying a lost token, and no entry of the
   // lost branch, by its content, whatever request it names or none.
   const lostEntries = new Set(worldLog.store.slice(copy.position).flatMap((c) => c.entries).map((e) => text({ kind: e['kind'], payload: e['payload'] })));
@@ -263,12 +285,14 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (e.request !== undefined && refusedTokens.has(e.request)) bad.push(`the restored store's commit ${c.commit} holds a batch carrying ${e.request}, which the copy never admitted`);
     if (lostEntries.has(text({ kind: e['kind'], payload: e['payload'] }))) bad.push(`the restored store's commit ${c.commit} holds the lost branch's ${String(e['kind'])} entry ${e.seq}`);
   }
-  // Every receipt after the restore names only batches that carry its token, and refers only to entries the store holds.
+  // Every receipt after the restore names exactly the batches its token owns in the store, the copy's prefix included,
+  // each once (section 5's receipt schema; section 9, step 2), and refers only to entries the store holds.
   const seqs = new Set(store.flatMap((c) => c.entries.map((e) => e.seq)));
-  const carrying = new Map(store.flatMap((c) => c.entries.filter((e) => e.request !== undefined).map((e) => [e.batch, e.request!] as const)));
   for (const c of tail) for (const r of c.records) {
     if (r.kind !== 'receipt') continue;
-    for (const b of (r['batches'] as readonly number[] | undefined) ?? []) if (carrying.get(b) !== r['token']) bad.push(`the receipt for ${String(r['token'])} in commit ${c.commit} names batch ${b}, which doesn't carry its token`);
+    const named = (r['batches'] as readonly number[] | undefined) ?? [];
+    const owns = owned(store, String(r['token']));
+    if (text([...named].sort((x, y) => x - y)) !== text(owns)) bad.push(`the receipt for ${String(r['token'])} in commit ${c.commit} names batches [${named.join(', ')}], not exactly the batches its token owns, [${owns.join(', ')}]`);
     for (const x of (r['refers'] as readonly number[] | undefined) ?? []) if (!seqs.has(x)) bad.push(`the receipt for ${String(r['token'])} in commit ${c.commit} refers to entry ${x}, which the store doesn't hold`);
   }
 
@@ -309,7 +333,10 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
     if (s && rc.at !== s.at) bad.push(`Barbara's glance's receipt is at ${rc.at}, not in its settlement's commit (${s.at}); ruling #27`);
     if (rc.rec.answer !== 'waiting') bad.push(`Barbara's glance answered ${rc.rec.answer}, not waiting`);
     if (rc.rec.generation !== copyGeneration) bad.push(`Barbara's glance's receipt names generation ${rc.rec.generation}, not its admission's, the copy's ${copyGeneration}`);
-    if (rc.rec.batches?.length) bad.push(`Barbara's glance's waiting receipt names batches ${rc.rec.batches.join(', ')}; its settlement at opening writes none`);
+    // The glance owns the batch its call heads in the copy; its ledger-only settlement adds none, and its receipt
+    // names exactly what it owns (section 5; section 31 lets a waiting receipt refer to its own wait's step as well).
+    const named = rc.rec.batches ?? [];
+    if (text([...named].sort((x, y) => x - y)) !== text(glance.batches)) bad.push(`Barbara's glance's waiting receipt names batches [${named.join(', ')}], not exactly the batches its call owns in the copy, [${glance.batches.join(', ')}]`);
     const settling = commits.find((c) => c.at === rc.at);
     if (settling?.ev.entries?.length) bad.push(`Barbara's glance's settlement commit at ${rc.at} writes entries; a waiting settlement is the ledger's alone`);
     if (rc.rec.refers !== glance.step) bad.push(`Barbara's glance's waiting receipt refers to step ${String(rc.rec.refers)}, not its own wait's ${glance.step}`);

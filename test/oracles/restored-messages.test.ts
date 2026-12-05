@@ -18,7 +18,7 @@ const ledgerOf = (r: Rec): { readonly kind: string; readonly [field: string]: un
     case 'admission': return { kind: 'admission', token: r.token, generation: r.generation, sender: r.sender === 'lienhart' ? { party: 'relay', player: 'alex', campaign: 'p05' } : { party: r.sender, campaign: 'p05' } };
     case 'wait': return { kind: 'wait opened', token: r.token, deadline: r.deadline };
     case 'settled': return { kind: 'wait settled', token: r.token, settled: r.how };
-    case 'receipt': return { kind: 'receipt', token: r.token, answer: r.answer, generation: r.generation, ...(r.refers === undefined ? {} : { refers: [r.refers] }) };
+    case 'receipt': return { kind: 'receipt', token: r.token, answer: r.answer, generation: r.generation, ...(r.batches === undefined ? {} : { batches: [...r.batches] }), ...(r.refers === undefined ? {} : { refers: [r.refers] }) };
     case 'other': return { kind: r.kind, ...(r.token === undefined ? {} : { token: r.token }) };
   }
 };
@@ -60,10 +60,11 @@ export function reference(schedule: Schedule): Outcome {
     switch (step.do) {
       case 'open':
         trace.push({ e: 'commit', generation: G, records: [{ r: 'opening', generation: G }] });
-        // Phase 2: the copy's open wait, due, settled waiting by its recorded deadline, its receipt in the same commit.
+        // Phase 2: the copy's open wait, due, settled waiting by its recorded deadline, its receipt in the same commit,
+        // naming the batch the glance's call heads in the copy (the settlement adds none) and referring to its wait's step.
         trace.push({ e: 'commit', generation: G, records: [
           { r: 'settled', token: glance.token, how: 'waiting', deadline: glance.deadline },
-          { r: 'receipt', token: glance.token, answer: 'waiting', generation: copyGeneration, refers: glance.step },
+          { r: 'receipt', token: glance.token, answer: 'waiting', generation: copyGeneration, batches: glance.batches, refers: glance.step },
         ] });
         settled = true;
         break;
@@ -203,6 +204,16 @@ const mutations: readonly [string, Mutation][] = [
   // Round 1 (M1.18of-r1-F1): a lost request's batch in both observations; a waiting settlement writing a batch.
   ['the taken item\'s batch written again in the restored world, coherently in trace and store', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, entries: [{ kind: 'said', batch: 3, request: taken.token }] } : e))],
   ['the glance\'s waiting receipt naming a batch that doesn\'t carry its token', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'receipt' ? { ...r, batches: [3] } : r)) } : e))],
+  // Round 2 (M1.18of-r2-F1): the glance's receipt names exactly the batch its call owns in the copy.
+  ['the glance\'s waiting receipt naming no batch, its inherited batch omitted', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'receipt' ? (({ batches: _gone, ...rest }) => rest)(r) : r)) } : e))],
+  ['the glance\'s waiting receipt naming a foreign batch besides its own', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'receipt' ? { ...r, batches: [...world.glance.batches, 3] } : r)) } : e))],
+  ['the glance\'s waiting receipt naming its batch twice', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit' ? { ...e, records: e.records.map((r) => (r.r === 'receipt' ? { ...r, batches: [...world.glance.batches, ...world.glance.batches] } : r)) } : e))],
+  ['the glance\'s settlement writing a new batch of its own, its receipt naming both', (o) => mapTrace(o, (e) => (isSettlement(e) && e.e === 'commit'
+    ? { ...e, entries: [{ kind: 'said', batch: 4, request: glanceToken }], records: e.records.map((r) => (r.r === 'receipt' ? { ...r, batches: [...world.glance.batches, 4] } : r)) }
+    : e))],
+  // Round 2 (M1.18of-r2-F2): an entry no step of the schedule admits, reported coherently by trace and store.
+  ['an invented said entry in a commit of its own after the settlement', (o) => mapTrace(o, (e) => (isSettlement(e) ? [e, { e: 'commit', generation: G, records: [], entries: [{ kind: 'said', batch: 4 }] }] : e))],
+  ['an invented said entry in the opening\'s phase 1 commit', (o) => mapTrace(o, (e) => (e.e === 'commit' && e.records.some((r) => r.r === 'opening') ? { ...e, entries: [{ kind: 'said', batch: 4 }] } : e))],
   // Reconciliation and the lost tokens' statuses (section 6; F3).
   ['the pending item\'s reconciliation answered with a fabricated old receipt', (o) => mapTrace(o, (e) => (e.e === 'question' && e.token === pending.token ? { ...e, answer: 'answered' as const, receipt: { answer: 'wrote', generation: copyGeneration } } : e))],
   ['a question about the lost taken item answered with its old receipt', (o) => ({ ...o, trace: [...o.trace, { e: 'question', from: 'lienhart', generation: G, token: taken.token, answer: 'answered', receipt: { answer: 'wrote', generation: copyGeneration } }] })],
@@ -231,6 +242,16 @@ const mutations: readonly [string, Mutation][] = [
 const lostSaid = worldLog.store.flatMap((c) => c.entries).find((e) => e['kind'] === 'said')!;
 const storeMutations: readonly [string, Mutation][] = [
   ['the lost branch\'s said entry appended to the settlement commit, the trace unchanged', (o) => ({ ...o, store: o.store.map((c) => (c.records.some((r) => r.kind === 'wait settled') ? { ...c, entries: [...c.entries, lostSaid] } : c)) })],
+  // M1.18of-r2-F2's probe: a said entry with no request and words of its own (the lost one's, rewritten), batch 4,
+  // coherently in a commit of its own after the settlement, in both trace and store; and the lost said entry in the
+  // generation commit, which the trace doesn't report.
+  ['an invented said entry, words of its own and no request, coherently after the settlement', (o) => {
+    const { request: _gone, ...bare } = lostSaid;
+    const at = settlementAt(o);
+    const invented = { ...bare, batch: 4, seq: 4, payload: { ...(lostSaid['payload'] as object), text: 'Invented' } };
+    return { ...o, trace: [...o.trace.slice(0, at + 1), { e: 'commit', generation: G, records: [], entries: [{ kind: 'said', batch: 4 }] }, ...o.trace.slice(at + 1)], store: [...o.store, { commit: o.store.length + 1, entries: [invented], records: [] }] };
+  }],
+  ['the lost said entry inserted into the generation commit', (o) => ({ ...o, store: o.store.map((c) => (c.records.some((r) => r.kind === 'generation') ? { ...c, entries: [lostSaid] } : c)) })],
   ['the lost said entry, its request stripped, in a commit both trace and store report', (o) => {
     const batch = 3;
     const { request: _gone, ...bare } = lostSaid;
@@ -278,6 +299,43 @@ test('every broken outcome fails the oracle, on every schedule it changes', () =
       ok(found.length > 0, `${schedule.name}: "${name}" passed the oracle`);
     }
     ok(applied > 0, `"${name}" changes no schedule's outcome`);
+  }
+});
+
+test('round 2: the glance\'s receipt names its inherited batch; no entry is written after the restore (M1.18of-r2-F1, F2)', () => {
+  // The copy's batch 1 is the narrator's call, its token on its first entry; its wait's step is entry 2.
+  deepStrictEqual([world.glance.batches, world.glance.step], [[1], 2]);
+  const named = (rx: RegExp): ((p: string) => boolean) => (p) => rx.test(p);
+  const cases: readonly [string, RegExp][] = [
+    ['the glance\'s waiting receipt naming no batch, its inherited batch omitted', /names batches \[\], not exactly the batches its call owns in the copy, \[1\]/],
+    ['the glance\'s waiting receipt naming a foreign batch besides its own', /names batches \[1, 3\], not exactly/],
+    ['the glance\'s waiting receipt naming its batch twice', /names batches \[1, 1\], not exactly/],
+    ['the glance\'s waiting receipt naming a batch that doesn\'t carry its token', /names batches \[3\], not exactly/],
+    ['the glance\'s settlement writing a new batch of its own, its receipt naming both', /writes entries .*nothing this schedule admits writes a book entry/],
+    ['an invented said entry in a commit of its own after the settlement', /writes entries .*nothing this schedule admits writes a book entry/],
+    ['an invented said entry in the opening\'s phase 1 commit', /writes entries .*nothing this schedule admits writes a book entry/],
+  ];
+  const reground = (o: Outcome): Outcome => ({ ...o, store: storeOf(o.generation, o.trace) });
+  for (const schedule of schedules) {
+    const lawful = reference(schedule);
+    // The lawful receipt, in the restored store: batch 1 and step 2, in the settlement's commit, which writes no entry.
+    const settlement = lawful.store.find((c) => c.records.some((r) => r.kind === 'wait settled'))!;
+    const receipt = settlement.records.find((r) => r.kind === 'receipt')!;
+    deepStrictEqual([receipt['batches'], receipt['refers'], settlement.entries], [[1], [2], []]);
+    deepStrictEqual(audit(schedule, lawful), []);
+    for (const [name, rx] of cases) {
+      const mutate = mutations.find(([n]) => n === name)![1];
+      const found = audit(schedule, reground(mutate(lawful)));
+      ok(found.some(named(rx)), `${schedule.name}: "${name}" not refused for its own relation: ${found.join(' | ')}`);
+    }
+    for (const [name, rx] of [
+      ['an invented said entry, words of its own and no request, coherently after the settlement', /commit \d+ writes entries .*nothing this schedule admits writes a book entry/],
+      ['the lost said entry inserted into the generation commit', /generation commit \d+ writes entries/],
+    ] as const) {
+      const mutate = storeMutations.find(([n]) => n === name)![1];
+      const found = audit(schedule, mutate(lawful));
+      ok(found.some(named(rx)), `${schedule.name}: "${name}" not refused for its own relation: ${found.join(' | ')}`);
+    }
   }
 });
 
