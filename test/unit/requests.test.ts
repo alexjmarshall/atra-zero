@@ -349,3 +349,75 @@ test('M1.10-r1-F1: a handler that resumes its own token before its first await s
   strictEqual((await left.store.head()).commit, 2);
   deepStrictEqual(await records(left.store), ['admission', 'receipt']);
 });
+
+/** Fails its first worker with a known failure after `before` (sync throw, or after an await); settles on the second. */
+function failsOnce(before: 'at-once' | 'after-await', calls: { n: number }): OperationHandler {
+  return {
+    serve(ctx) {
+      calls.n++;
+      if (calls.n === 1) {
+        if (before === 'at-once') throw new Error('a known failure');
+        return Promise.resolve().then(() => { throw new Error('a known failure'); });
+      }
+      return ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN }).then(() => undefined);
+    },
+    render,
+  };
+}
+const drain = async (n = 50) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+
+for (const before of ['at-once', 'after-await'] as const) {
+  test(`M1.10-r2-F1 (${before}): a resume awaited straight after a fault starts recovery; one admission, one receipt`, async () => {
+    const calls = { n: 0 };
+    const token = before === 'at-once' ? 'rrrrrrrrrrrrrrrr' : 'ssssssssssssssss';
+    const { store, desk } = await leftOpen(token, failsOnce(before, calls));
+    // Direct await, no race: the first resume's fault, then at once the recovery resume.
+    const first = await desk.resume(token);
+    deepStrictEqual(first, { kind: 'status', status: 'engine-fault' });
+    const second = desk.resume(token);
+    let settled: unknown = 'pending';
+    void second.then((a) => (settled = a));
+    await drain();
+    const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+    deepStrictEqual(settled, reply, 'the recovery resume is served without a further resume');
+    strictEqual(calls.n, 2);
+    strictEqual(desk.failures.length, 1);
+    deepStrictEqual(await desk.request(msg(token)), reply);
+    deepStrictEqual(await desk.status({ sender: alex, generation: 1, token }), reply);
+    strictEqual(calls.n, 2);
+    deepStrictEqual(await records(store), ['admission', 'receipt']);
+  });
+
+  test(`M1.10-r2-F1 (${before}): an exact resend and a status question at the fault boundary get the fault and open, and strand nothing`, async () => {
+    const calls = { n: 0 };
+    const token = before === 'at-once' ? 'tttttttttttttttt' : 'uuuuuuuuuuuuuuuu';
+    const { store, desk } = await leftOpen(token, failsOnce(before, calls));
+    const fault = { kind: 'status', status: 'engine-fault' };
+    deepStrictEqual(await desk.resume(token), fault);
+    // At once after the fault: no worker is reserved, so neither waits on a deferred nobody settles.
+    let resend: unknown = 'pending';
+    let asked: unknown = 'pending';
+    void desk.request(msg(token)).then((a) => (resend = a));
+    void desk.status({ sender: alex, generation: 1, token }).then((a) => (asked = a));
+    await drain();
+    deepStrictEqual(resend, fault);
+    deepStrictEqual(asked, { kind: 'token', state: 'open' });
+    strictEqual(calls.n, 1, 'neither starts a worker');
+    const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+    deepStrictEqual(await desk.resume(token), reply);
+    strictEqual(calls.n, 2);
+    deepStrictEqual(await records(store), ['admission', 'receipt']);
+  });
+}
+
+test('M1.10-r2-F1: resumes racing a recovery after a fault still share one worker', async () => {
+  const calls = { n: 0 };
+  const token = 'vvvvvvvvvvvvvvvv';
+  const { store, desk } = await leftOpen(token, failsOnce('after-await', calls));
+  deepStrictEqual(await desk.resume(token), { kind: 'status', status: 'engine-fault' });
+  const [a, b, c] = [desk.resume(token), desk.resume(token), desk.request(msg(token))];
+  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  for (const p of [a, b, c]) deepStrictEqual(await p, reply);
+  strictEqual(calls.n, 2);
+  deepStrictEqual(await records(store), ['admission', 'receipt']);
+});

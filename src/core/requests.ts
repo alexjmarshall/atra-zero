@@ -287,7 +287,8 @@ export class RequestDesk {
     // The reservation is made before any operation code runs (M1.10-r1-F1): the worker starts
     // on a later microtask, so a handler that throws at once, or resumes its own token before
     // its first await, finds the claim already served, and every waiter bound to the deferred
-    // the worker's outcome settles.
+    // the worker's outcome settles. A worker that ends in a known fault releases its own
+    // reservation when it publishes the fault (M1.10-r2-F1); this releases it otherwise.
     const working: Promise<void> = Promise.resolve()
       .then(() => this.#work(claim))
       .finally(() => {
@@ -318,16 +319,22 @@ export class RequestDesk {
       // write, a commit refused before the store, a broken worker) settled nothing:
       // waiters get `engine-fault`, which is no answer.
       if (!(error instanceof WriterKilled)) {
-        claim.finish({ kind: 'fault', status: 'engine-fault' });
-        // An admitted claim stays open in the store: its waiters now got the fault, and a
-        // later recovery worker (`resume`) may still settle it, whose receipt then answers
-        // every later resend and status question (F3). Until then a resend gets the fault.
+        // An admitted claim stays open in the store: its waiters get the fault, and a later
+        // recovery worker (`resume`) may still settle it, whose receipt then answers every
+        // later resend and status question (F3). Until then a resend gets the fault.
+        // The fault, the replacement deferred and the worker's release are published together,
+        // before any waiter can run (M1.10-r2-F1): a waiter that resumes as soon as it has the
+        // fault finds no worker reserved, so it starts the recovery worker rather than binding
+        // to a deferred nobody would settle.
+        const finish = claim.finish;
         if (claim.admitted) {
           claim.fault = 'engine-fault';
           const d = deferred();
           claim.done = d.promise;
           claim.finish = d.resolve;
         }
+        delete claim.working;
+        finish({ kind: 'fault', status: 'engine-fault' });
       }
       this.#failures.push(error);
     }
