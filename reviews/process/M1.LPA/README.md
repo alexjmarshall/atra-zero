@@ -40,7 +40,7 @@ Both scripts refuse rather than guess. A declared span or anchor that isn't foun
 
 An earlier run of the same script, with a narrower pin rule (backticked, `@` or commit-URL hashes only), passed. It noted that some hashes outside backticks, such as atra-rpg `f932a6b1` on M1.25oa, had left their lines. I widened the rule and made such a loss a failure before generating this candidate, to meet Sol's stricter requirement that relied-on pins stay on the line.
 
-**Regression suites:** `.github/ops/blockers.test.mjs` 12/12 on this tree (Windows, node). The dispatcher's own `test_dispatcher` and `test_recovery` also run in CI on this pull request (`dispatcher-tests.yml`, both platforms); the local Windows result is in the run log. No dispatcher, prompt, workflow or BLOCKED.md file is changed.
+**Regression suites:** `.github/ops/blockers.test.mjs` 12/12 and the dispatcher's `test_dispatcher` OK (1 skipped), both run locally on Windows against this tree. No CI workflow runs on this pull request: `dispatcher-tests.yml` triggers only on `dispatcher/**`, which is unchanged. The pull request already conflicts with `ops`, as expected (see *Concurrency and adoption*). No dispatcher, prompt, workflow or BLOCKED.md file is changed.
 
 ## For the reviewer to adjudicate one by one (not changed by the migration)
 
