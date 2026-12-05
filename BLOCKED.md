@@ -4,8 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.RGF · **Rule on the narrow remaining historical-binding finding at PR #47 `0722947`.** The three round-2 transitions pass, but identical approval bytes under a wrong and subsequently corrected basename collapse to one name per blob, so later deletion or re-rename can omit the former valid SHA's main status. [Round 3 review](reviews/M1.RGF-r3-sol.md). Recommend one focused map-to-set correction (demonstrated locally: 31/31 controls pass, versus candidate 29/31), two regression tests and ordinary full independent verification; or explicitly rule on the residual risk. Infrastructure split-execution approval exclusion still applies. PR #48 remains downstream.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
@@ -13,6 +11,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 ## Closed
 
 Older entries are short receipts: the full blocker, ruling text and carrying notes up to 4 December 2026 are in [BLOCKED-closed.md](BLOCKED-closed.md). Keep every ruling link here: the ruling workflow uses them to know what has already been copied.
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.RGF · designer's instruction in his own Claude session, 5 December 2026 ("Sol has one more report that includes a correction. Apply it"), no GitHub ruling comment
+  **Carried by claude (claude-a):** returned M1.RGF from `[w]` to `[f]` (round 4) to apply Sol's round 3 map-to-set correction with its two regression tests, then exact-revision independent review by Sol.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.RGF · [Ruling #51](https://github.com/alexjmarshall/atra-zero/issues/51#issuecomment-7429398750)
   **Carried by claude (claude-a):** returned M1.RGF from `[w]` to `[f]` (round 3) for Claude's focused correction of the remaining stale-status finding (historical (SHA, destination) bindings), then exact-revision independent review by Sol.
