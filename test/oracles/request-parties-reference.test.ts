@@ -37,7 +37,32 @@ const fellAt = (r: PRun, i: number, f: PFault) => {
   if (!x || JSON.stringify(x.fault) !== JSON.stringify(f)) return false;
   if (f.kind === 'killed' || f.kind === 'write failed') return x.at.calls === f.commit;
   if (f.kind === 'party killed') return x.at.party === f.boundary;
-  return x.at.messages === f.message - 1;
+  // A message fault falls once its message is on the transport and sent (M1.23od-r1-F3); before a send, there is none.
+  return x.at.messages === (f.kind === 'engine killed' && f.moment === 'before send' ? f.message - 1 : f.message);
+};
+/** The boundary a party or message fault names, as it stands in a run: who, which token, which way and what moment. */
+const where = (r: PRun, f: PFault) => {
+  if (f.kind === 'party killed') { const b = r.party[f.boundary - 1]; return b && { ev: b.ev, id: `party ${b.sender} ${b.token} ${b.moment}` }; }
+  if (f.kind === 'lost' || f.kind === 'engine killed') { const m = r.trace[f.message - 1]; return m && { ev: m.ev, id: `message ${m.way} ${m.sender} ${m.token} ${m.what}` }; }
+  return undefined;
+};
+type Ev = { s: 'trace' | 'party' | 'commits'; i: number; ev: number };
+/** The run with its events put in `order(events)` and numbered 1, 2, … again: whole numbers, each stream's own order kept
+ * unless the reordering moves it. Messages are renumbered too. */
+const renumber = (r: PRun, order: (all: Ev[]) => Ev[] = (a) => a): PRun => {
+  const all: Ev[] = [
+    ...r.trace.map((x, i) => ({ s: 'trace' as const, i, ev: x.ev })), ...r.party.map((x, i) => ({ s: 'party' as const, i, ev: x.ev })),
+    ...r.commits.map((x, i) => ({ s: 'commits' as const, i, ev: x.ev })),
+  ].sort((a, b) => a.ev - b.ev);
+  const num = new Map(order(all).map((e, k) => [`${e.s} ${e.i}`, k + 1]));
+  const trace = r.trace.map((x, i) => ({ ...x, ev: num.get(`trace ${i}`)! })).sort((a, b) => a.ev - b.ev).map((x, i) => ({ ...x, n: i + 1 }));
+  return { ...r, trace, party: r.party.map((x, i) => ({ ...x, ev: num.get(`party ${i}`)! })), commits: r.commits.map((x, i) => ({ ...x, ev: num.get(`commits ${i}`)! })) };
+};
+/** Moves the events `pick` chooses, in their order, to just before the first other event `anchor` chooses. */
+const before = (pick: (e: Ev) => boolean, anchor: (e: Ev) => boolean) => (all: Ev[]) => {
+  const moved = all.filter(pick), rest = all.filter((e) => !pick(e));
+  const k = rest.findIndex(anchor);
+  return [...rest.slice(0, k), ...moved, ...rest.slice(k)];
 };
 
 describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 12 and 13)', () => {
@@ -116,15 +141,28 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
     let runs = 0, second = 0;
     for (const s of [outbox, ...orders]) {
       const clean = partiesReference(s);
-      for (const f of partiesFaults(s)) for (const g of recoveryFaults(s, f)) {
+      for (const f of partiesFaults(s)) {
+        const once = partiesReference(s, [f]);
+        for (const g of recoveryFaults(s, f)) {
         const run = partiesReference(s, [f, g]);
         const name = `${s.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`;
         strictEqual(run.fired, 2, `${name}: both faults fell`);
         ok(fellAt(run, 0, f) && fellAt(run, 1, g), `${name}: each fell at its own boundary`);
-        ok(run.fell[1]!.at.calls >= run.recovery!.from.calls && run.fell[1]!.at.messages >= run.recovery!.from.messages, `${name}: the second fell in the recovery`);
+        // The second boundary is one of the recovery's, after the first fault fell (M1.23od-r1-F3): the run is the
+        // single-fault run's until then, and the boundary it fell at is that run's, with its sender, token, way and moment.
+        const at = run.fell[1]!.at;
+        const upTo = g.kind === 'lost' ? at.messages - 1 : at.messages; // a lost message is the same message, undelivered
+        deepStrictEqual([run.trace.slice(0, upTo), run.party.slice(0, at.party)], [once.trace.slice(0, upTo), once.party.slice(0, at.party)], `${name}: the same run until the second fault`);
+        ok(at.calls >= once.recovery!.from.calls && at.ev >= once.fell[0]!.at.ev && at.ev <= once.recovery!.to.ev, `${name}: the second fell in the recovery`);
+        const w = where(once, g);
+        if (w) {
+          ok(w.ev > once.fell[0]!.at.ev && w.ev <= once.recovery!.to.ev, `${name}: its boundary is in the recovery, not before the first fault`);
+          if (g.kind !== 'engine killed' || g.moment !== 'before send') deepStrictEqual(where(run, g)!.id, w.id, `${name}: the boundary named`);
+        }
         deepStrictEqual(judgeParties(clean, run), [], name);
         if (run.engineFaults.length === 2) second += 1;
         runs += 1;
+        }
       }
     }
     ok(second > 100, `${second} runs with two engine faults`);
@@ -209,6 +247,77 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
     // The final store must keep the last phase 1's history.
     const lost: PRun = { ...run, store: run.store.filter((c) => c !== b) };
     has(judgeParties(clean, lost), 'G1: the final store lost or changed durable history');
+  });
+
+  it('judges each item\'s lifecycle on one whole-numbered order, and R keeps messages in it (M1.23od-r1-F1)', () => {
+    const clean = partiesReference(outbox);
+    const has = (r: string[], what: string) => ok(r.some((x) => x.startsWith(what)), `${what} in ${JSON.stringify(r)}`);
+    const is = (r: PRun, e: Ev, s: Ev['s'], p: (x: never) => boolean) => e.s === s && p((s === 'trace' ? r.trace : s === 'party' ? r.party : r.commits)[e.i] as never);
+    const msg = (r: PRun, token: string, what: string) => (e: Ev) => is(r, e, 'trace', (m: PRun['trace'][number]) => m.token === token && m.what === what);
+    const bnd = (r: PRun, token: string, moment: string) => (e: Ev) => is(r, e, 'party', (b: PRun['party'][number]) => b.token === token && b.moment === moment);
+    const rcpt = (r: PRun, token: string) => (e: Ev) => is(r, e, 'commits', (c: PRun['commits'][number]) => r.store.find((x) => x.n === c.n)!.records.some((y) => y.kind === 'receipt' && y.token === token));
+    // Lawful baselines, renumbered unchanged: the clean run and a recovered item (Lienhart killed once l-1 is sent).
+    const sent = clean.party.find((b) => b.token === 'l-1' && b.moment === 'sent')!;
+    const recovered = partiesReference(outbox, [{ kind: 'party killed', boundary: sent.n }]);
+    for (const r of [clean, recovered]) { deepStrictEqual(judgeParties(clean, renumber(r)), []); deepStrictEqual(compareParties(r, renumber(r)), []); }
+    // l-1's first item, its reconciliation and request moved before the item is durable on the device.
+    const early = renumber(clean, before((e) => ['question', 'status', 'request'].some((w) => msg(clean, 'l-1', w)(e)) && e.ev < clean.trace.find((m) => m.token === 'l-1' && m.what === 'reply')!.ev, bnd(clean, 'l-1', 'durable')));
+    has(judgeParties(clean, early), 'section 6: lienhart\'s l-1 question sent before its item was durable');
+    has(judgeParties(clean, early), 'section 6: lienhart\'s l-1 request sent before its item was durable');
+    ok(compareParties(clean, early).includes('trace'));
+    // l-1's final state made durable as soon as it is sent, before its receipt is durable and its reply delivered.
+    const final = renumber(clean, before(bnd(clean, 'l-1', 'final'), rcpt(clean, 'l-1')));
+    has(judgeParties(clean, final), 'section 6: lienhart\'s l-1 final on its device before its answer was delivered and taken');
+    ok(compareParties(clean, final).includes('party'));
+    // The last item too: l-2's final before its reply.
+    has(judgeParties(clean, renumber(clean, before(bnd(clean, 'l-2', 'final'), msg(clean, 'l-2', 'reply')))), 'section 6: lienhart\'s l-2 final on its device');
+    // The reply moved before its receipt's commit: G finds P8-I1, and R now sees the message out of its place.
+    const reply = renumber(clean, before(msg(clean, 'l-1', 'reply'), rcpt(clean, 'l-1')));
+    has(judgeParties(clean, reply), 'P8-I1: l-1\'s answer sent before its receipt was durable');
+    ok(compareParties(clean, reply).includes('trace'));
+    // Event numbers that are not whole, or not distinct, are no order.
+    has(judgeParties(clean, { ...clean, trace: clean.trace.map((m, i) => (i === 0 ? { ...m, ev: m.ev + 0.5 } : m)) }), 'order: the events are not');
+    has(judgeParties(clean, { ...clean, party: clean.party.map((b, i) => (i === 0 ? { ...b, ev: clean.trace[0]!.ev } : b)) }), 'order: the events are not');
+  });
+
+  it('a receipt physically present at a kill but never reported is answered only after a later opening (M1.23od-r1-F2)', () => {
+    const clean = partiesReference(outbox);
+    const has = (r: string[], what: string) => ok(r.some((x) => x.startsWith(what)), `${what} in ${JSON.stringify(r)}`);
+    // b-1's commit (the second store call) is in the store when the engine is killed, unreported.
+    const run = partiesReference(outbox, [{ kind: 'killed', commit: 2, moment: 'in the store', present: true }]);
+    deepStrictEqual(run.commits.slice(0, 3).map((c) => `${c.n} ${c.reported}`), ['1 true', '2 false', '3 true']);
+    deepStrictEqual(run.store[2]!.records.map((r) => r.kind), ['opening']);
+    // The lawful replay: after opening 2, the reconciliation finds b-1 answered.
+    deepStrictEqual(judgeParties(clean, run), []);
+    const answered = run.trace.find((m) => m.token === 'b-1' && m.content.startsWith('answered '))!;
+    ok(answered.ev > run.commits[2]!.ev);
+    // The mutation: the killed life sends b-1's reply as soon as the receipt is in the store, before any report.
+    const c2 = run.commits[1]!;
+    const leak = { ...answered, ev: c2.ev + 0.5, what: 'reply' as const, content: answered.content.slice('answered '.length) };
+    const leaked = renumber({ ...run, trace: [...run.trace, leak].sort((a, b) => a.ev - b.ev) });
+    has(judgeParties(clean, leaked), 'P8-I1: b-1\'s answer sent before its receipt was durable');
+    // The same history with that commit reported is lawful as far as P8-I1 goes: the report is what the judge reads.
+    ok(!judgeParties(clean, { ...leaked, commits: leaked.commits.map((c) => (c.n === 2 ? { ...c, reported: true } : c)) }).some((x) => x.startsWith('P8-I1')));
+  });
+
+  it('a second fault falls only at the recovery\'s own boundaries: the resend, never the original send (M1.23od-r1-F3)', () => {
+    const clean = partiesReference(outbox);
+    const req = clean.trace.find((m) => m.token === 'l-1' && m.what === 'request')!;
+    for (const first of [{ kind: 'engine killed', message: req.n, moment: 'arrive' }, { kind: 'lost', message: req.n }] as PFault[]) {
+      const once = partiesReference(outbox, [first]);
+      const sends = once.party.filter((b) => b.token === 'l-1' && b.moment === 'sent');
+      strictEqual(sends.length, 2);
+      const [original, resend] = [sends[0]!, sends[1]!];
+      ok(original.ev <= once.fell[0]!.at.ev && resend.ev > once.fell[0]!.at.ev, 'the original send precedes the fault; the resend follows it');
+      const inRecovery = recoveryFaults(outbox, first).filter((g) => g.kind === 'party killed').map((g) => (g as { boundary: number }).boundary);
+      ok(!inRecovery.includes(original.n), `${first.kind}: the original send is no recovery boundary`);
+      ok(inRecovery.includes(resend.n), `${first.kind}: the resend is`);
+      const two = partiesReference(outbox, [first, { kind: 'party killed', boundary: resend.n }]);
+      strictEqual(two.fired, 2);
+      deepStrictEqual(where(two, { kind: 'party killed', boundary: resend.n })!.id, 'party lienhart l-1 sent');
+      ok(two.fell[1]!.at.ev > two.fell[0]!.at.ev);
+      deepStrictEqual(judgeParties(clean, two), []);
+    }
   });
 
   it('has teeth: broken parties and damaged runs fail G', () => {
