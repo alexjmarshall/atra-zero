@@ -31,7 +31,7 @@ test('the exported schemas match schemas/spec.json schema-for-schema, with no st
   }
 });
 
-test('M0.6 SchemaSet accepts and refuses all 971 checker samples identically to Python jsonschema (M0.6o)', () => {
+test('M0.6 SchemaSet accepts and refuses all 974 checker samples identically to Python jsonschema (M0.6o)', () => {
   checkSchemaSamples(spec);
 });
 

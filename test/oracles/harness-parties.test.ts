@@ -36,13 +36,14 @@ interface Held {
   readonly token?: string;
   readonly operation?: string;
   readonly answer?: string;
+  readonly run?: Run;
 }
 
 /**
  * Writes each request once with its receipt, and answers from the store. Once the steward
  * releases the finding, runs the preparer until it submits one or has failed twice.
  */
-function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening'): (ports: Ports) => void {
+function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening' | 'answers another token' | 'replies without writing'): (ports: Ports) => void {
   return ({ store, clock, transport, supervisor, randomness }) => {
     let queue: Promise<unknown> = Promise.resolve();
     let counted = 0;
@@ -86,12 +87,20 @@ function engine(broken?: 'no queue' | 'counts in memory' | 'writes at opening'):
     };
     const answer = async (arrival: Arrival): Promise<Answer> => {
       if (arrival.kind === 'catch-up') return { kind: 'reply', body: '[]' };
-      const found = (await records()).find((r) => r.token === arrival.token);
+      const all = await records();
+      const found = all.find((r) => r.token === arrival.token);
+      if (found !== undefined && broken === 'answers another token' && arrival.kind === 'status') {
+        const other = all.find((r) => r.kind === 'receipt' && r.token !== arrival.token) ?? found;
+        return { kind: 'reply', body: canonicalJson(other as unknown as Json) };
+      }
       if (found !== undefined) return { kind: 'reply', body: canonicalJson(found as unknown as Json) };
       if (arrival.kind === 'status') return { kind: 'token', state: 'unknown' };
       const { token, operation, payload } = arrival;
       const refused = payload.includes('refuse');
       const count = broken === 'counts in memory' ? { count: ++counted } : {};
+      if (broken === 'replies without writing' && token === 'token-pay-000000') {
+        return { kind: 'reply', body: canonicalJson({ kind: 'receipt', token, operation, answer: 'wrote', random: [...randomness.bytes(2)] }) };
+      }
       const body = await write({ kind: 'receipt', token, operation, answer: refused ? 'refused' : 'wrote', random: [...randomness.bytes(2)], ...count });
       if (operation === 'release') await prepare();
       if (operation === 'finding' && !refused) {
@@ -154,6 +163,102 @@ const states = ({ devices }: Outcome): Record<string, string[]> =>
   Object.fromEntries(Object.entries(devices).map(([name, items]) => [name, (items as unknown as Item[]).map((i) => `${i.operation} ${i.state}`)]));
 const settled = { alex: ['message taken', 'message refused'], bea: ['message taken'], steward: ['release taken'] };
 
+// What the schedule above must leave durable, written from it and not read from any outcome
+// (Part 8, sections 5, 6 and 10): each scheduled request's receipt once, with its operation
+// and answer; and each run's submissions, a prefix of that run's script, under the token its
+// identity gives (a run is lawfully begun again, with the next life, when an engine restarts).
+const scheduled: Readonly<Record<string, Pick<Held, 'operation' | 'answer'>>> = {
+  'token-pay-000000': { operation: 'message', answer: 'wrote' },
+  'token-leave-000000': { operation: 'message', answer: 'refused' },
+  'token-look-000000': { operation: 'message', answer: 'wrote' },
+  'token-call-000000': { operation: 'cite', answer: 'wrote' },
+  'token-release-000000': { operation: 'release', answer: 'wrote' },
+};
+/** The preparer's script, by run number: each ordinal's answer. */
+const scripted: Readonly<Record<number, readonly string[]>> = { 1: ['refused', 'wrote'], 2: ['wrote'] };
+/**
+ * The narrator keeps nothing and never sends a call again (Part 8, section 7), so a call lost
+ * before its receipt is durable is lawfully never written; but then nobody may have been told
+ * it was. Every other scheduled sender's outbox drains when it connects again.
+ */
+const unkept = new Set(['token-call-000000']);
+const outboxes: Readonly<Record<string, readonly string[]>> = { alex: ['token-pay-000000', 'token-leave-000000'], bea: ['token-look-000000'], steward: ['token-release-000000'] };
+
+/**
+ * What is wrong with an outcome's durable requests, its devices' receipts and its status
+ * answers: nothing lost, nothing written twice, nothing a question wrote; a device holds its
+ * own token's durable receipt; a status answer is `unknown` only for a token with no durable
+ * receipt when the question arrived, and otherwise that token's own receipt.
+ */
+function audit(outcome: Outcome): string[] {
+  const problems: string[] = [];
+  const receipts = new Map<string, Held>();
+  const expected = new Map(Object.entries(scheduled));
+  const runs: Run[] = [];
+  let failed = 0;
+  for (const record of held(outcome)) {
+    if (record.kind === 'receipt') {
+      if (receipts.has(record.token!)) problems.push(`${record.token} is written twice`);
+      receipts.set(record.token!, record);
+    } else if (record.kind === 'run') {
+      const run = record.run!;
+      const lawful = { key, n: failed + 1, generation: 1, life: runs.length + 1 };
+      if (canonicalJson(run as unknown as Json) !== canonicalJson(lawful)) problems.push(`run ${canonicalJson(run as unknown as Json)} is not ${canonicalJson(lawful)}`);
+      runs.push(run);
+    } else if (record.kind === 'failed' && runs.some((run) => canonicalJson(run as unknown as Json) === canonicalJson(record.run as unknown as Json))) failed++;
+    else problems.push(`unexpected record ${canonicalJson(record as unknown as Json)}`);
+  }
+  runs.forEach((run, i) => {
+    const answers = scripted[run.n] ?? [];
+    const made = answers.map((_, k) => receipts.has(submissionToken(run, k + 1)));
+    // The last run is the one that wrote the finding, so all of its script is durable.
+    const count = i === runs.length - 1 ? answers.length : made.filter(Boolean).length;
+    answers.slice(0, Math.max(count, made.lastIndexOf(true) + 1)).forEach((answer, k) => expected.set(submissionToken(run, k + 1), { operation: 'finding', answer }));
+  });
+  const replied = new Set(outcome.events.flatMap((e) => (e.kind === 'delivery' && e.token !== undefined && (e.body as Answer).kind === 'reply' ? [e.token] : [])));
+  for (const [token, want] of expected) {
+    const got = receipts.get(token);
+    if (got === undefined && unkept.has(token) && !replied.has(token)) continue;
+    if (got === undefined) problems.push(`${token} has no durable receipt`);
+    else if (got.operation !== want.operation || got.answer !== want.answer) problems.push(`${token}'s receipt says ${got.operation} ${got.answer}, not ${want.operation} ${want.answer}`);
+  }
+  for (const token of receipts.keys()) if (!expected.has(token)) problems.push(`${token} is durable but was never scheduled`);
+  for (const [name, mine] of Object.entries(outboxes)) {
+    const items = (outcome.devices[name] ?? []) as unknown as Item[];
+    if (canonicalJson(items.map((i) => i.token)) !== canonicalJson(mine as Json)) problems.push(`${name} holds ${canonicalJson(items.map((i) => i.token))}`);
+    for (const item of items) {
+      const receipt = receipts.get(item.token);
+      if (item.reply === undefined || receipt === undefined || item.reply !== canonicalJson(receipt as unknown as Json)) problems.push(`${name}'s ${item.token} holds ${item.reply ?? 'no reply'}, not its durable receipt`);
+      else if (item.state !== (receipt.answer === 'refused' ? 'refused' : 'taken')) problems.push(`${name}'s ${item.token} is ${item.state} for ${receipt.answer}`);
+    }
+  }
+  // Each status question, by the engine that took it, its sender and its token, in order.
+  const durable = new Set<string>();
+  const asked = new Map<string, boolean[]>();
+  const of = (engine: number, sender: Sender, token: string): string => `${engine} ${canonicalJson(sender as unknown as Json)} ${token}`;
+  for (const event of outcome.events) {
+    if (event.kind === 'commit') {
+      const { token } = JSON.parse(event.commit.records[0]!.text) as Held;
+      if (token !== undefined) durable.add(token);
+    } else if (event.kind === 'arrival' && event.arrival.kind === 'status') {
+      const at = of(event.engine, event.arrival.sender, event.arrival.token);
+      asked.set(at, [...(asked.get(at) ?? []), durable.has(event.arrival.token)]);
+    } else if ((event.kind === 'delivery' || event.kind === 'lost') && event.message === 'status answer') {
+      const token = event.token!;
+      const present = asked.get(of(event.engine, event.to, token))?.shift();
+      const body = event.body as Answer;
+      if (present === undefined) problems.push(`a status answer about ${token} that nobody asked`);
+      else if (body.kind === 'token' && (body.state !== 'unknown' || present)) problems.push(`${token}'s status is ${body.state}, with its receipt ${present ? '' : 'not '}durable`);
+      else if (body.kind === 'reply' && body.body !== canonicalJson((receipts.get(token) ?? null) as unknown as Json)) problems.push(`${token}'s status answer is ${body.body}, not its own receipt`);
+      else if (body.kind !== 'token' && body.kind !== 'reply') problems.push(`${token}'s status answer is ${canonicalJson(body as unknown as Json)}`);
+    } else if (event.kind === 'delivery' && event.token !== undefined && (event.body as Answer).kind === 'reply') {
+      const { body } = event.body as Extract<Answer, { kind: 'reply' }>;
+      if (body !== canonicalJson((receipts.get(event.token) ?? null) as unknown as Json)) problems.push(`the ${event.message} to ${event.token} is ${body}, not its own durable receipt`);
+    }
+  }
+  return problems;
+}
+
 /** Every fault the specification puts at a boundary, as `crash:fault` names it. */
 function faults(boundary: Boundary): FaultRecord[] {
   const of = (fault: FaultRecord['fault'], process: string, more: Partial<FaultRecord> = {}): FaultRecord => ({ id: `fault-${boundary.ordinal}`, case: 'P8-L3', trace: 'clean', boundary, fault, process, ...more });
@@ -171,6 +276,7 @@ function faults(boundary: Boundary): FaultRecord[] {
 test('the scripted parties play a schedule, one item at a time, and it replays from its record', async () => {
   const clean = await play(scenario);
   deepStrictEqual(states(clean), settled);
+  deepStrictEqual(audit(clean), []);
   strictEqual(clean.recorded, canonicalJson(schedule as unknown as Json));
   deepStrictEqual(await play({ ...scenario, schedule: JSON.parse(clean.recorded) as Schedule }), clean);
   const run = { key, n: 1, generation: 1, life: 1 };
@@ -207,6 +313,7 @@ test('after any fault at any boundary every queue drains, and nothing is written
   const finding = canonicalJson(clean.store.at(-1) as unknown as Json);
   const seen = new Set<string>();
   let questions = 0;
+  const unwritten = new Set<number>();
   for (const boundary of trace(clean)) {
     for (const record of faults(boundary)) {
       const name = `${record.fault} at ${canonicalJson(boundary as unknown as Json)} ${record.present} ${record.down}`;
@@ -218,6 +325,8 @@ test('after any fault at any boundary every queue drains, and nothing is written
       strictEqual(outcome.alive, true, name);
       deepStrictEqual(states(outcome), settled, name);
       strictEqual(new Set(tokens(outcome)).size, tokens(outcome).length, name);
+      deepStrictEqual(audit(outcome), [], name);
+      if (!tokens(outcome).includes('token-call-000000')) unwritten.add(boundary.ordinal);
       strictEqual(held(outcome).filter((r) => r.operation === 'finding' && r.answer === 'wrote').length, 1, name);
       // Only the preparer's own death counts against its run, and only before it is done.
       const done = clean.events.findIndex((e) => e.kind === 'commit' && canonicalJson(e.commit as unknown as Json) === finding);
@@ -227,7 +336,52 @@ test('after any fault at any boundary every queue drains, and nothing is written
     }
   }
   deepStrictEqual([...seen].sort(), ['killed', 'lost', 'party killed', 'write failed']);
+  // The narrator's call goes unwritten exactly when its one sending is lost or killed before its receipt is durable.
+  const call = trace(clean).find((b) => b.party === 'narrator' && b.moment === 'outbox sent')!;
+  const written = trace(clean).find((b) => b.ordinal > call.ordinal && b.moment === 'in the store')!;
+  deepStrictEqual([...unwritten], trace(clean).filter((b) => b.ordinal >= call.ordinal && b.ordinal <= written.ordinal).map((b) => b.ordinal));
   ok(questions > 0, "a status question's arrival is among the faulted boundaries (ruling #39)");
+});
+
+/** The final checks the all-faults test made before M1.25oa's round 0 review, which see neither a lost receipt nor another token's. */
+const drained = (outcome: Outcome): boolean =>
+  outcome.alive &&
+  canonicalJson(states(outcome)) === canonicalJson(settled) &&
+  new Set(tokens(outcome)).size === tokens(outcome).length &&
+  held(outcome).filter((r) => r.operation === 'finding' && r.answer === 'wrote').length === 1;
+
+test("the audit rejects a lost durable receipt and another token's status answer, which draining alone accepts", async () => {
+  const clean = await play(scenario);
+  const boundaries = trace(clean);
+  const question = boundaries.find((b) => b.message === 'status question')!;
+  const outcome = await faulted(scenario, faultOf(faults(question)[0]!));
+  ok(drained(outcome));
+  deepStrictEqual(audit(outcome), []);
+  // A durable receipt taken away, its device still showing it taken.
+  const lost = { ...outcome, store: outcome.store.filter((c) => !c.records[0]!.text.includes('token-pay-000000')) };
+  ok(drained(lost));
+  deepStrictEqual(audit(lost), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(outcome.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`, `the reply to token-pay-000000 is ${(outcome.devices.alex as unknown as Item[])[0]!.reply}, not its own durable receipt`]);
+  // Alex's device holding Bea's receipt, and a status answer giving it.
+  const look = canonicalJson(held(outcome).find((r) => r.token === 'token-look-000000') as unknown as Json);
+  const devices = { ...outcome.devices, alex: (outcome.devices.alex as unknown as Item[]).map((i, k) => (k === 0 ? { ...i, reply: look } : i)) as unknown as Json };
+  ok(drained({ ...outcome, devices }));
+  strictEqual(audit({ ...outcome, devices }).length, 1);
+  const pay = outcome.events.find((e) => e.kind === 'arrival' && e.arrival.kind === 'status' && e.arrival.token === 'token-pay-000000')!;
+  const answered = { at: pay.at, engine: pay.engine, kind: 'delivery', to: senders.alex, message: 'status answer', token: 'token-pay-000000', body: { kind: 'reply', body: look } } as const;
+  const events = outcome.events.toSpliced(outcome.events.indexOf(pay) + 1, 0, pay, answered);
+  ok(audit({ ...outcome, events }).some((p) => p.startsWith('token-pay-000000') && p.includes('status')));
+  // And end to end: engines that reply without writing, or answer a status question with another token's receipt.
+  const unwritten = await play({ ...scenario, engine: engine('replies without writing') });
+  ok(drained(unwritten));
+  deepStrictEqual(audit(unwritten), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`, `the reply to token-pay-000000 is ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its own durable receipt`]);
+  let caught = 0;
+  for (const boundary of boundaries.filter((b) => b.moment === 'sent' && b.message === 'reply')) {
+    const other = await faulted({ ...scenario, engine: engine('answers another token') }, faultOf({ id: 'fault-x', case: 'P8-L3', trace: 'clean', boundary, fault: 'lost', process: 'transport', direction: 'from engine' }));
+    const problems = audit(other);
+    if (problems.some((p) => p.includes('status answer is'))) caught++;
+    ok(problems.length > 0 || !other.events.some((e) => e.kind === 'delivery' && e.message === 'status answer' && (e.body as Answer).kind === 'reply'), canonicalJson(boundary as unknown as Json));
+  }
+  ok(caught > 0, "a lost reply's resend meets the status answer of another token, and the audit sees it");
 });
 
 test('a restart takes the time the engine was down, and steps its clock', async () => {
