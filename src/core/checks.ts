@@ -3,12 +3,16 @@
 // 8, order and commitment). The writer runs them on a whole batch before it commits;
 // one broken check refuses the whole batch, and nothing of it is written.
 //
-// Here (M1.9, first part):
+// Here (M1.9, and its second part M1.9b):
 //   - the class's player is the payload's player (said, whispered, aside);
 //   - the audience is that player's character alone (said, whispered);
-//   - a whisper of imagination or gift cites an earlier return, or for imagination a
-//     memory entry close to that player (section 5); whether the return carries a
-//     filled slot for him is M1.9b's, with Part 2's slot shapes;
+//   - a whisper of gift cites an earlier return carrying a filled gift slot for that
+//     player, and a whisper of imagination a memory entry close to him (section 5; Part
+//     2, section 3's slot table). The gift slot is the `gift` field of `heart`'s
+//     `result`, `ask`'s `devotion` and `confession`, and `next`'s `gift` part (whose
+//     `who` is his character), each close to him; it is filled unless it is *nothing*
+//     (index section 6.4, rule 4), and an empty string fills nothing either. No return
+//     part carries an imagination slot: Part 5's `memory` world entry is that slot;
 //   - a correction's class and audience are those of the entries it cites (section 10,
 //     ruling #31), by `correctionVisibility` (M1.8), reading `cites`, `concerns` and a
 //     narrowing's `narrows.entry` together (delivery reads the same three, M1.8's
@@ -16,11 +20,18 @@
 //     entries of different players give `{ "present": [] }`, not `none`);
 //   - a person record's history lines are dated strictly before the fiction day of the
 //     entry that writes it (ruling #32, section 20), and a player character's sheet
-//     names him (section 14);
+//     names him (section 14), for each route the specification names that is written in
+//     M1: a prepared `person` (Part 6), and a return's `registered` part whose fields are
+//     a `record:person` (Part 2, section 3);
 //   - a world entry's `fields` validate against the schema its `what` names, and a world
 //     entry whose `what` has no row is refused (Part 4, section 11, with Part 3's,
 //     Part 5's, Part 6's and Part 9's rows); a prepared entry's `what`, `record` and
 //     `known_to` validate as Part 6's `preparer:item`;
+//   - a close world row's audience is its player's character alone: `memory`, `cue`
+//     and `fight-stop`, and `roll` and `fight-raised` when written close (Part 3,
+//     section 9; Part 5's dispatch);
+//   - the warrant rule's check (section 9) is `warrantRefusal`, in `warrant.ts`, for the
+//     routes that lay acts to call; none is built in M1 (its header names them);
 //   - a choice sealed ahead is refused once a player message has arrived in its scene
 //     since the narrator's last post, and a choice in answer names a player message in
 //     its scene written after that post (section 8). A choice is a `choose` return's
@@ -30,8 +41,15 @@
 //
 // Not here, and whose:
 //   - the batch's consecutive numbers, `batch` and `prev`: `buildBatch` (M1.1);
-//   - the warrant rule (section 9), and the records `enter` writes (person history and
-//     sheet among them) when an `enter` return carries them: M1.9b and the verbs (M2);
+//   - the records `enter` writes (person history and sheet among them), and those a
+//     correction's `writes` makes through `enter`: M2, the verbs (M1.13 answers `writes`
+//     `not built` until then); a person record a `next`, `ask` or episode return makes
+//     other than as `registered`: none is named in M1's parts;
+//   - the audiences the dispatch tables leave to the step that writes the entry (the
+//     man, the company, those who could see, the person who chose, and which player a
+//     close entry is close to): the step's own writer, from M1.14 on for `next` and the
+//     scheduler's rows (Part 4), M3 for an episode's (Part 3), and the knowledge
+//     service (Part 5) for `memory`'s player and `session`;
 //   - a declaration answering a pending stop in an open fight (Part 3, section 4.2): M3;
 //   - speech: its heading, span and speaker, its audience by placement, placing quoted
 //     words, drafts, `releases` and `accepts` (Part 2, section 2): M2, the calls and
@@ -157,6 +175,11 @@ export const WORLD_SCHEMAS: Readonly<Record<string, string>> = Object.freeze({
 });
 
 const PREPARED_ITEM = 'urn:atra:zero:preparer:item';
+const PERSON = 'urn:atra:zero:record:person';
+
+function isObject(v: Json | undefined): v is { readonly [k: string]: Json } {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
 
 /** The parts of a `choose` return that are the choice (Part 2, section 3). */
 const CHOICE_PARTS: ReadonlySet<string> = new Set(['drawn', 'options', 'prevented']);
@@ -200,7 +223,7 @@ function checkEntry(entry: BookEntry, lookup: Lookup, context: CheckContext, add
         if (character === undefined) add('audience-character', `the payload's player plays no character`);
         else if (!isCharacterAlone(entry.audience, character)) add('audience-character', `the audience must be ${character} alone`);
       }
-      if (entry.kind === 'whispered') checkWhisper(entry, lookup, add);
+      if (entry.kind === 'whispered') checkWhisper(entry, lookup, context, add);
       break;
     }
     case 'correction':
@@ -215,6 +238,9 @@ function checkEntry(entry: BookEntry, lookup: Lookup, context: CheckContext, add
     case 'return':
       if (payload.verb === 'choose' && typeof payload.part === 'string' && CHOICE_PARTS.has(payload.part)) {
         checkOrder(entry, lookup, add);
+      }
+      if (payload.part === 'registered' && isObject(payload.fields) && context.schemas.validate(PERSON, payload.fields).valid) {
+        checkPerson(payload.fields, entry, add);
       }
       break;
     default:
@@ -232,7 +258,7 @@ function isCharacterAlone(audience: Audience, character: string): boolean {
   return 'who' in party && party.who === character;
 }
 
-function checkWhisper(entry: BookEntry, lookup: Lookup, add: Add): void {
+function checkWhisper(entry: BookEntry, lookup: Lookup, context: CheckContext, add: Add): void {
   const { voice, voices, player } = entry.payload;
   if (voice !== 'imagination' && voice !== 'gift') return;
   if (typeof voices !== 'number' || !Number.isInteger(voices)) {
@@ -244,18 +270,32 @@ function checkWhisper(entry: BookEntry, lookup: Lookup, add: Add): void {
     add('whisper-voices', `the whisper cites ${voices}, which is not an earlier entry`);
     return;
   }
-  if (cited.kind === 'return') return;
-  const memory =
-    voice === 'imagination' &&
-    cited.kind === 'world' &&
-    cited.payload.what === 'memory' &&
-    typeof player === 'string' &&
-    isCloseTo(cited.class, player);
-  if (!memory) {
-    add('whisper-voices', voice === 'gift'
-      ? `a whisper of gift cites a return`
-      : `a whisper of imagination cites a return, or a memory entry close to its player`);
+  if (typeof player !== 'string') return; // class-player has already refused it
+  if (voice === 'gift') {
+    if (!carriesGift(cited, player, context)) {
+      add('whisper-voices', `a whisper of gift cites a return carrying a filled gift slot for ${player}`);
+    }
+    return;
   }
+  const memory = cited.kind === 'world' && cited.payload.what === 'memory' && isCloseTo(cited.class, player);
+  if (!memory) add('whisper-voices', `a whisper of imagination cites a memory entry close to ${player}`);
+}
+
+/** The return parts that carry a gift slot (Part 2, section 3, *The gift slot*). */
+const GIFT_PARTS: ReadonlySet<string> = new Set(['heart:result', 'ask:devotion', 'ask:confession', 'next:gift']);
+
+/** Whether `e` is a return carrying a filled gift slot for `player`. */
+function carriesGift(e: BookEntry, player: string, context: CheckContext): boolean {
+  if (e.kind !== 'return' || !isCloseTo(e.class, player)) return false;
+  const { verb, part, fields } = e.payload as { verb?: Json; part?: Json; fields?: { readonly [k: string]: Json } };
+  if (typeof verb !== 'string' || typeof part !== 'string' || !GIFT_PARTS.has(`${verb}:${part}`)) return false;
+  const gift = fields?.gift;
+  if (typeof gift !== 'string' || gift === '' || gift === 'nothing') return false;
+  if (verb === 'next') {
+    const character = context.book.characterOf(player);
+    if (character === undefined || fields?.who !== character) return false;
+  }
+  return true;
 }
 
 function checkCorrection(entry: BookEntry, lookup: Lookup, context: CheckContext, add: Add): void {
@@ -428,6 +468,12 @@ function checkWorld(entry: BookEntry, context: CheckContext, add: Add): void {
   if (!verdict.valid) add('world-dispatch', `the fields do not validate as ${schema}`, verdict.errors);
   const row = WORLD_VISIBILITY[what as string];
   if (row !== undefined) checkVisibility(entry, row, 'world-dispatch', what as string, add);
+  // A close row's audience is his character alone, whichever player the step chose.
+  if (typeof entry.class === 'object') {
+    const character = context.book.characterOf(entry.class.close);
+    if (character === undefined) add('world-dispatch', `a close ${String(what)} entry's player plays no character`);
+    else if (!isCharacterAlone(entry.audience, character)) add('world-dispatch', `a close ${String(what)} entry's audience is ${character} alone`);
+  }
 }
 
 function isPlayerMessage(e: BookEntry): boolean {
