@@ -1,6 +1,6 @@
 # How a run works
 
-On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), run logs (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and switches (`STOP`, `HOLD`). Code never lives here, nor this state on a code branch, except `dispatcher/`, the designer's tool for waking runs; runs never edit it. **Core size:** RUN.md stays at 20 KB or less (20,000 UTF-8 bytes); a change that would exceed this replaces or shortens existing text instead of adding to it.
+On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), run logs (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and switches (`STOP`, `HOLD`). Code never lives here, nor this state on a code branch, except `dispatcher/`, the designer's tool for waking runs; runs never edit it. **Core size:** RUN.md stays at 20 KB or less (20,000 UTF-8 bytes); a change that would exceed this replaces or shortens existing text instead of adding to it. Apply the same editorial discipline to procedures: state each rule once, replace or shorten existing text where possible, and keep only relevant work in each file.
 
 **Claude**, **Sol** and **Gemini** run the build. Claude has two instances on two accounts. Runner names are `claude-a`, `claude-b`, `sol` and `gemini`; the dispatcher's wake message identifies the runner. Claude defaults to `claude-a` when not dispatched, unless the designer says otherwise. Dispatched, scheduled and manually initiated runs follow the same steps; runs may overlap. `atra-rpg`'s `AGENTS.md` applies throughout; `zero/spec/` governs the code.
 
@@ -27,7 +27,8 @@ On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), ru
 - [procedures/task-work.md](procedures/task-work.md): all task-level build, oracle, review or findings work, including `amend` and gated-PR tasks; their specialised procedures also apply.
 - [procedures/merging.md](procedures/merging.md): ordinary approved-task merges (including immediate reviewer merges) or non-milestone approved review/process reconciliation.
 - [procedures/chat-review.md](procedures/chat-review.md): task-level split-execution chat review or manual Gemini relay.
-- [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task, inspecting recovery snapshots, or working in a local dispatched run.
+- [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task or inspecting recovery snapshots.
+- [procedures/local-dispatch.md](procedures/local-dispatch.md): every local dispatched run (registration and recovery notes).
 - For [procedures/rulings.md](procedures/rulings.md) and [procedures/milestones.md](procedures/milestones.md), see *Rulings and amendments* and *Milestones* below.
 
 **2a. Rulings first.** Read `BLOCKED.md`'s *Ruled* section. An entry there is the designer's ruling on a blocker, copied from his GitHub comment with its link. Until it is carried out, carrying it out comes before any task, for whichever model sees it: claim the entry by adding `carrying: <you>, lease <UTC +50 min>` to it and pushing (step 4's lock), then read [procedures/rulings.md](procedures/rulings.md) in full and follow *Rulings and amendments* there.
@@ -60,7 +61,7 @@ If nothing is open, log idle (step 9) and end. Never invent work.
 
 **Resuming an interrupted task.** A lease that has run out is an ordinary interruption, not a failed run or a review round. Obtain a fresh claim and follow [procedures/recovery.md](procedures/recovery.md); never weaken a test or criterion because of interruption.
 
-**Checkpoints.** Push your task branch at coherent points, and by 40 minutes at the latest, finished or not (`WIP:` commit; its tests may fail). Recovery snapshots do not replace this rule. **Local dispatched runs:** follow [procedures/recovery.md](procedures/recovery.md) after claiming, including worktree registration and recovery notes.
+**Checkpoints.** Push your task branch at coherent points, and by 40 minutes at the latest, finished or not (`WIP:` commit; its tests may fail). Recovery snapshots do not replace this rule. **Local dispatched runs:** follow [procedures/local-dispatch.md](procedures/local-dispatch.md) after claiming, including worktree registration and recovery notes.
 
 **5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. A task too large for one run is split in the queue: do its first part, and add the rest as new tasks.
 
