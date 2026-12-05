@@ -96,7 +96,8 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
           }
           return playerAnswer.promise;
         }
-        throw Error('request has no receipt: ' + a.token);
+        if (a.token === nextToken) return deferred<Answer>().promise; // an open resend joins, it is not a fresh write
+        throw Error('unexpected request: ' + a.token);
       },
     });
     if (f === 'long') {
@@ -125,7 +126,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
         depAnswer.resolve(reply(r));
         supervisor.stop(run);
         if (!boundary('recovery commit')) return;
-        await write(frame(['next-end'], [receipt(nextToken, 'wrote', 'next-head,' + (f === 'search' ? 'search-step,' : '') + 'next-end', 'prepared-' + f)]));
+        await write(frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + (f === 'search' ? 'search-step,' : '') + 'next-end:prepared-' + f)]));
         if (!boundary('recovery commit')) return;
         const msg = await playerArrival.promise;
         if (mutant !== 'early-player') {
@@ -142,7 +143,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation): Pr
       const answer = f === 'glance-finding' ? 'found' : 'waiting';
       const refers = mutant === 'wrong-refers' ? 'other-step' : answer === 'found' ? 'finding' : 'waiting-step';
       const settled = 'settled|' + glanceToken + '|' + answer;
-      const r = receipt(glanceToken, answer, '', refers);
+      const r = receipt(glanceToken, answer, 'waiting-step', refers);
       const batch = answer === 'found' ? ['finding'] : [];
       if (mutant === 'split-settlement') {
         await write(frame(batch, [settled]));
@@ -188,12 +189,22 @@ test('X3: a finished next written again on recovery is detected', async () => {
   await rejects(async () => checkOpening('long', await play('long', faults, 'repeat-end'), faults), /duplicated|receipt/);
 });
 for (const [f, mutant, expected] of [
-  ['answer', 'hold-submission', /missing|duplicated|no receipt/],
+  ['answer', 'hold-submission', /duplicated, lost, split or reordered/],
   ['search', 'early-player', /duplicated|reordered/],
   ['glance-timer', 'split-settlement', /split|reordered/],
   ['glance-finding', 'wrong-refers', /duplicated|reordered/],
-  ['idle', 'write-before-check', /before checks|two idle/],
   ['horizon', 'count-interruption', /wrong run|token/],
 ] as const) test('negative control: ' + mutant, async () => {
   await rejects(async () => checkOpening(f, await play(f, [], mutant), []), expected);
+});
+
+test('negative control: phase 1 writes before checking', async () => {
+  const first = await reference('idle', []);
+  // A simple mutation has a different trace; use two complete openings by
+  // restarting at its own open boundary, then check the trace ordering.
+  const broken = await play('idle', [], 'write-before-check');
+  const end = openingBoundaries(broken, 1).find(b => b.class === 'opening' && b.moment === 'open')!;
+  ok(first.alive);
+  const faults = kills(end);
+  await rejects(async () => checkOpening('idle', await play('idle', faults, 'write-before-check'), faults), /write before checks/);
 });

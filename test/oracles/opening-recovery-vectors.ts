@@ -43,19 +43,19 @@ export function prefix(f: Fixture): Frame[] {
 // number are fixed by the pre-crash fixture.
 export function expectedWork(f: Fixture): Frame[] {
   if (f === 'idle' || f === 'pass') return [];
-  if (f === 'glance-timer') return [frame([], ['settled|' + glanceToken + '|waiting', receipt(glanceToken, 'waiting', '', 'waiting-step')])];
-  if (f === 'glance-finding') return [frame(['finding'], ['settled|' + glanceToken + '|found', receipt(glanceToken, 'found', '', 'finding')])];
+  if (f === 'glance-timer') return [frame([], ['settled|' + glanceToken + '|waiting', receipt(glanceToken, 'waiting', 'waiting-step', 'waiting-step')])];
+  if (f === 'glance-finding') return [frame(['finding'], ['settled|' + glanceToken + '|found', receipt(glanceToken, 'found', 'waiting-step', 'finding')])];
   if (f === 'long') return [
     frame(['next-run']),
     frame(['next-end'], [receipt(nextToken, 'wrote', 'next-head,next-run,next-end')]),
-    frame([], ['settled|' + glanceToken + '|waiting', receipt(glanceToken, 'waiting', '', 'waiting-step')]),
+    frame([], ['settled|' + glanceToken + '|waiting', receipt(glanceToken, 'waiting', 'waiting-step', 'waiting-step')]),
   ];
   const sub = submission(f, 2);
   return [
     frame([], ['start|' + runId(f, 2)]),
     frame(['prepared-' + f], ['admit|' + sub, 'committed|' + runId(f, 2), 'close|' + f, receipt(sub, 'wrote', 'prepared-' + f),
       ...(f === 'search' ? ['settled|' + nextToken + '|found'] : [])]),
-    frame(['next-end'], [receipt(nextToken, 'wrote', 'next-head,' + (f === 'search' ? 'search-step,' : '') + 'next-end', 'prepared-' + f)]),
+    frame(['next-end:prepared-' + f], [receipt(nextToken, 'wrote', 'next-head,' + (f === 'search' ? 'search-step,' : '') + 'next-end:prepared-' + f)]),
     frame(['said'], ['admit|' + messageToken, receipt(messageToken, 'wrote', 'said')]),
   ];
 }
@@ -192,7 +192,7 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
     const rebuilt = index(e => e.kind === 'boundary' && e.boundary.class === 'opening' && e.boundary.moment === 'rebuilt');
     const arrival = (token: string) => index(e => e.kind === 'arrival' && e.arrival.kind === 'request' && e.arrival.token === token);
     const batch = (label: string) => index(e => e.kind === 'commit' && decode(e.commit).entries.includes(label));
-    const end = batch('next-end');
+    const end = batch('next-end:prepared-' + f);
     ok(rebuilt < arrival(messageToken) && arrival(messageToken) < arrival(submission(f, 2)), 'player not sending during phase 2');
     ok(arrival(submission(f, 2)) < batch('prepared-' + f) && batch('prepared-' + f) < end, 'submission held out of phase 2 (X6)');
     ok(end < batch('said'), 'player admitted before next end');
