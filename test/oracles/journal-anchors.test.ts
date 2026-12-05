@@ -11,9 +11,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { journalAdapterAvailable, journalProbe, refusal, removeProbe, type JournalProbe } from '../support/journal-driver.ts';
+import { playGenesis } from '../support/play-genesis.ts';
 
 const skip = !journalAdapterAvailable();
-const genesis = '{"campaign":"a73-oracle"}';
+const genesis = playGenesis('a73-oracle');
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const hex = (c: string): string => c.repeat(64);
 
