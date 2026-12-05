@@ -1,7 +1,7 @@
 // M1.ACNo — independent synthetic book-release oracle (Part 1 §24,
 // Part 5 §12, Part 8 R7/§10/G6). No engine or specification-checker imports.
-// Deliberately limited to patent entries, whole-entry openings and narrowing
-// in scripted M1 traces. Field openings, actual streams and rendering are M2.
+// Deliberately limited to patent and close entries, whole-entry openings and
+// narrowing in scripted M1 traces. Field openings, actual streams and rendering are M2.
 import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 
 export interface EventId { readonly at: number; readonly n: number }
@@ -16,7 +16,9 @@ export interface Passage {
   readonly at: number;
   readonly commit: number;
   // Independently scripted written candidate audience (authenticated players).
+  // A close entry (a whisper, or a correction citing one) is written to one player.
   readonly readers: readonly string[];
+  readonly class?: 'patent' | 'close';
   readonly sealed?: true;
   readonly cites?: readonly number[];
   readonly narrows?: { readonly entry: number; readonly to: readonly string[] };
@@ -55,6 +57,9 @@ function readable(book: readonly Passage[], seq: number, player: string, before:
 
 /** Enumerate candidates before release decisions, including withheld ones. */
 export function candidates(book: readonly Passage[], player: string, generation: number): readonly BookEvent[] {
+  for (const p of book) {
+    ok(p.class !== 'close' || p.readers.length === 1, 'a close entry is written to one player');
+  }
   const events: BookEvent[] = [];
   const batches = [...new Set(book.map(p => p.at))].sort((a, b) => a - b);
   for (const at of batches) {
@@ -165,4 +170,58 @@ export function checkRestoreReleases(old: CopiedGeneration, restoredBook: readon
 /** Compare the complete observed book-event page, rejecting extra metadata. */
 export function checkPage(actual: unknown, expected: readonly BookEvent[]): void {
   deepStrictEqual(actual, expected.map(event => ({ event })), 'book event page');
+}
+
+/** One request as the script submitted it, before the store gave it an entry number.
+ * References name the logical request they target, never a number (Part 8 §34, P8-L8). */
+export interface ScriptedPassage {
+  readonly id: string;
+  readonly readers: readonly string[];
+  readonly sealed?: true;
+  readonly cites?: readonly string[];
+  readonly narrows?: { readonly entry: string; readonly to: readonly string[] };
+  readonly opens?: readonly { readonly entry: string; readonly readers: readonly string[] }[];
+}
+
+/** Check that an observed book wrote exactly the submitted script, whatever numbers
+ * the entries were given: each scripted request once, and every citation, narrowing
+ * and opening naming the same logical target, which must be an earlier entry.
+ * `ids` maps each observed entry number to the request that wrote it. Refuses a
+ * stale number, an omitted or extra citation, and a wrong or future opening. */
+export function bindScript(script: readonly ScriptedPassage[], observed: readonly Passage[],
+  ids: ReadonlyMap<number, string>): void {
+  strictEqual(observed.length, script.length, 'every scripted request written once');
+  deepStrictEqual([...observed.map(p => ids.get(p.seq))].sort(), script.map(s => s.id).sort(),
+    'observed entries are the scripted requests');
+  const target = (from: Passage, seq: number): string => {
+    const name = ids.get(seq);
+    ok(name !== undefined && observed.some(p => p.seq === seq), 'reference to an unwritten entry');
+    ok(seq < from.seq, 'reference to a later entry');
+    return name;
+  };
+  for (const p of observed) {
+    const s = script.find(x => x.id === ids.get(p.seq));
+    ok(s);
+    const name = s.id;
+    deepStrictEqual([...p.readers].sort(), [...s.readers].sort(), name + ' readers');
+    strictEqual(p.sealed, s.sealed, name + ' sealed');
+    deepStrictEqual((p.cites ?? []).map(c => target(p, c)).sort(), [...(s.cites ?? [])].sort(),
+      name + ' cites');
+    deepStrictEqual(p.narrows && { entry: target(p, p.narrows.entry), to: [...p.narrows.to].sort() },
+      s.narrows && { entry: s.narrows.entry, to: [...s.narrows.to].sort() }, name + ' narrows');
+    const opens = (list: readonly { entry: string; readers: readonly string[] }[]) =>
+      list.map(o => o.entry + ':' + [...o.readers].sort().join(',')).sort();
+    deepStrictEqual(opens((p.opens ?? []).map(o => ({ entry: target(p, o.entry), readers: o.readers }))),
+      opens(s.opens ?? []), name + ' opens');
+  }
+}
+
+/** Released events named by the request they disclose, not by entry number. */
+export function logical(events: readonly BookEvent[], ids: ReadonlyMap<number, string>):
+  readonly (readonly [BookEvent['kind'], string])[] {
+  return events.map(e => {
+    const name = ids.get(e.entry);
+    ok(name !== undefined, 'event names an unwritten entry');
+    return [e.kind, name] as const;
+  });
 }
