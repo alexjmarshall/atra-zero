@@ -22,7 +22,7 @@ On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), ru
 
 **1. Work in your own checkout.** Never share a working tree with another run. On the designer's computer, Sol and Gemini each keep their own clone in their own folder (or a Codex worktree), never the same one.
 
-**2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` by name (time order), all `reviews/` files about the task you take (including its linked `reviews/tasks/<id>.md` brief before any work), and PLAN.md on `main`. Read each relevant procedure in full before entering its work; read the adopted text of any relied-on specification part in full, including tables and change records. Don't read all of `atra-rpg`'s `guide/Current Work.md`; add your line to it.
+**2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` by name (time order), the `reviews/` files about the task you take (its linked `reviews/tasks/<id>.md` brief before any work; review history as task-work.md limits it), and PLAN.md on `main`. Read each relevant procedure in full before entering its work; read the adopted text of any relied-on specification part in full, including tables and change records. Don't read all of `atra-rpg`'s `guide/Current Work.md`; add your line to it.
 
 - [procedures/task-work.md](procedures/task-work.md): all task-level build, oracle, review or findings work, including `amend` and gated-PR tasks; their specialised procedures also apply.
 - [procedures/merging.md](procedures/merging.md): ordinary approved-task merges (including immediate reviewer merges) or non-milestone approved review/process reconciliation.
