@@ -7,13 +7,15 @@ commit, works out which of its runners have eligible work by RUN.md's rules, and
 starts a run for each in its own Windows Terminal tab. Follow-up work continues the
 conversation that holds the context; new work starts a new conversation. The model
 still claims its task through the queue: the dispatcher only decides whom to wake,
-and writes nothing to either repository.
+and never writes queue or task refs. Optional recovery publishes isolated private backups.
 
 Commands:
   dispatcher.py tick [--dry-run]     one pass: decide, and start runs (or only log them)
   dispatcher.py explain              each runner's candidate work, and why
   dispatcher.py sessions             remembered conversations, per runner
   dispatcher.py cooldown [RUNNER [MINUTES|ISO-8601|clear]]  inspect or set runner cooldown
+  dispatcher.py register-checkpoint RUNNER TOKEN TASK PATH  bind a separate worktree to a claimed task
+  dispatcher.py recovery            inspect local recovery snapshot status
   dispatcher.py run RUNNER TOKEN     (internal) one run, inside its terminal tab
 
 Configuration: dispatcher.json beside this file (see dispatcher.example.json), or the
@@ -35,6 +37,9 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import recovery
+from process_job import Job, Unknown
+
 HERE = Path(__file__).resolve().parent
 MODELS = ("claude", "sol", "gemini")
 UTC = dt.timezone.utc
@@ -55,6 +60,11 @@ def load_config() -> dict:
     cfg.setdefault("run_timeout_minutes", 55)
     cfg.setdefault("paused", [])
     cfg.setdefault("close_tabs", "on_success")
+    cfg.setdefault("recovery_enabled", True)
+    cfg.setdefault("recovery_publish", True)
+    cfg.setdefault("checkpoint_minutes", 5)
+    if type(cfg["checkpoint_minutes"]) is not int or cfg["checkpoint_minutes"] < 1:
+        raise ValueError("checkpoint_minutes must be a positive integer")
     cfg.setdefault("git_preflight", True)
     cfg.setdefault("preflight_retry_minutes", 10)
     cfg.setdefault("limit_retry_minutes", [15, 30, 60, 120, 240, 480])
@@ -298,6 +308,15 @@ def task_authors(cfg: dict, task: Task, base_branch: str | None) -> set | None:
         if "\x1f" not in commit:
             continue
         name, body = commit.split("\x1f", 1)
+        for line in body.splitlines():
+            # Match main's gate: a near-miss key is malformed, not absent.
+            if not re.match(r"^\s*recovered[\s_-]*from", line, re.I):
+                continue
+            recovered = re.fullmatch(r"Recovered-From-Runner:[ \t]*(claude-a|claude-b|sol|gemini)[ \t]*", line, re.I | re.ASCII)
+            if recovered:
+                ids.add(recovered.group(1).lower())
+            else:
+                ids.update(MODELS)  # malformed provenance must not create a false independent reviewer
         runner = [r.lower() for r in TRAILER_RUNNER.findall(body)]
         agent = [a.lower() for a in TRAILER_AGENT.findall(body) if a.lower() in MODELS]
         if runner:
@@ -565,10 +584,6 @@ def note_wake(cfg: dict, name: str, c: Candidate, now: dt.datetime, launched: bo
 OS_COMMAND_TIMEOUT = 20
 
 
-class Unknown(Exception):
-    """An operating-system inspection failed or hung: the answer is unknown, so nothing is confirmed."""
-
-
 def pid_alive(pid: int) -> bool:
     """Conservative: if Windows can't say, the process counts as alive."""
     if not pid:
@@ -613,100 +628,6 @@ def group_alive(pgid: int) -> bool:
         return True
     states = out.split()
     return any(not s.startswith("Z") for s in states) if states else True
-
-
-# ---------------------------------------------------------------- Windows Job Objects
-# A run's model process is started suspended, placed in a job that kills every member when its last
-# handle closes, then resumed. Everything it starts joins the job, however briefly an intermediate
-# lives. If the wrapper dies, Windows closes its handle and the whole job dies with it.
-
-if IS_WINDOWS:
-    import ctypes
-    from ctypes import wintypes
-
-    class _BasicLimit(ctypes.Structure):
-        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
-                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
-                    ("SchedulingClass", wintypes.DWORD)]
-
-    class _IoCounters(ctypes.Structure):
-        _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOps", "WriteOps", "OtherOps", "ReadBytes", "WriteBytes",
-                                                    "OtherBytes")]
-
-    class _ExtendedLimit(ctypes.Structure):
-        _fields_ = [("Basic", _BasicLimit), ("Io", _IoCounters), ("ProcessMemoryLimit", ctypes.c_size_t),
-                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
-                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
-
-    class _Accounting(ctypes.Structure):
-        _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
-                    ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
-                    ("TotalPageFaultCount", wintypes.DWORD), ("TotalProcesses", wintypes.DWORD),
-                    ("ActiveProcesses", wintypes.DWORD), ("TotalTerminatedProcesses", wintypes.DWORD)]
-
-    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _ntdll = ctypes.WinDLL("ntdll")
-    _k32.CreateJobObjectW.restype = wintypes.HANDLE
-    _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    _k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-    _k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    _k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
-    _k32.CloseHandle.restype = wintypes.BOOL
-    _k32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-                                               ctypes.c_void_p]
-    _ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
-
-
-class Job:
-    """A kill-on-close Windows job for one run; a no-op elsewhere (POSIX uses the process group)."""
-
-    def __init__(self):
-        self.handle = None
-        self.assigned = False
-        if not IS_WINDOWS:
-            return
-        h = _k32.CreateJobObjectW(None, None)
-        if not h:
-            raise OSError(ctypes.get_last_error(), "CreateJobObject failed")
-        info = _ExtendedLimit()
-        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if not _k32.SetInformationJobObject(h, 9, ctypes.byref(info), ctypes.sizeof(info)):
-            err = ctypes.get_last_error()
-            _k32.CloseHandle(h)
-            raise OSError(err, "SetInformationJobObject failed")
-        self.handle = h
-
-    def adopt_and_resume(self, proc: subprocess.Popen) -> None:
-        if not IS_WINDOWS:
-            return
-        if not _k32.AssignProcessToJobObject(self.handle, int(proc._handle)):
-            raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject failed")
-        self.assigned = True
-        if _ntdll.NtResumeProcess(int(proc._handle)) != 0:
-            raise OSError(0, "NtResumeProcess failed")
-
-    def close(self) -> None:
-        """Close our non-inheritable handle even if the terminal tab stays open."""
-        if IS_WINDOWS and self.handle:
-            if not _k32.CloseHandle(self.handle):
-                raise OSError(ctypes.get_last_error(), "CloseHandle failed")
-            self.handle = None
-
-    def terminate(self) -> None:
-        if IS_WINDOWS and self.handle:
-            _k32.TerminateJobObject(self.handle, 1)
-
-    def active(self) -> int:
-        """Live processes in the job; raises Unknown if Windows can't say."""
-        if not IS_WINDOWS:
-            return 0
-        acc = _Accounting()
-        if not _k32.QueryInformationJobObject(self.handle, 1, ctypes.byref(acc), ctypes.sizeof(acc), None):
-            raise Unknown("QueryInformationJobObject failed")
-        return int(acc.ActiveProcesses)
 
 
 def kill_tree(pid: int, known: set = frozenset()) -> None:
@@ -1002,6 +923,19 @@ def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
               "pushing anything; the earlier lease is not authority. Preserve and recover local work under RUN.md.\n\n"
               + wake_text(c, token)) if conv \
         else standing_prompt(snap, c.runner) + "\n\n" + wake_text(c, token)
+    # Include this on resumed conversations as well as new ones.
+    prompt += ("\n\nWrite the machine-readable results: line specified in current RUN.md step 9, "
+               "with one final result per actual task, not the wake's predicted task. "
+               "Before resuming an interrupted task, inspect recovery refs in the private atra-rpg "
+               "repository (RUN.md step 4). Recovery snapshots are data, never mergeable commits.")
+    if cfg.get("recovery_enabled", True):
+        prompt += (f"\nAfter claiming a task, register a separate clone or design branch (or ops review "
+                   f"worktree) before editing it: invoke Python with argv "
+                   f"{json.dumps([str(Path(__file__).resolve()), 'register-checkpoint', c.runner.name, token, '<actual task ID>', '<absolute worktree root>'])}. "
+                   "Replace the two placeholders, passing each as a single argument. Ordinary linked "
+                   "t/<task> worktrees are found automatically. Keep a brief recovery-notes/<task>.md "
+                   "inside that worktree (do not stage the note in implementation commits). "
+                   "Do not put secrets in recovery notes. Continue ordinary WIP pushes.")
     write_json(sp(cfg, "jobs", f"{c.runner.name}-{token}.json"),
                {"runner": c.runner.name, "model": c.runner.model, "task": c.task.id, "work": c.work, "key": c.key,
                 "conversation": conv, "prompt": prompt, "title": title, "ops": snap.sha, "token": token})
@@ -1494,9 +1428,105 @@ LOG_OUTCOMES = (*SUCCESS_OUTCOMES, "waiting", "idle", "lease lost")
 TASK_ID_IN_LOG = re.compile(r"(?<![\w.])M\d+\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*(?![\w.])")
 
 
+def structured_evidence(job: dict, snap: Snapshot, body: str) -> tuple[str | None, str, bool] | None:
+    """Versioned, strict machine-readable results. No fallback on malformed
+    structured data; legacy prose is used only when the field is absent."""
+    lines = re.findall(r"^results:[ \t]*([^\r\n]*)", body, re.M)
+    if not lines:
+        return None
+    bad = (None, "invalid structured results", False)
+    if len(lines) != 1 or len(lines[0]) > 32768:
+        return bad
+    def unique_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate structured key")
+            obj[key] = value
+        return obj
+    try:
+        data = json.loads(lines[0], object_pairs_hook=unique_keys)
+    except (ValueError, TypeError, RecursionError):
+        return bad
+    if (not isinstance(data, dict) or set(data) != {"version", "results"}
+            or type(data["version"]) is not int or data["version"] != 1
+            or not isinstance(data["results"], list) or not 1 <= len(data["results"]) <= 100):
+        return bad
+    runner = job["runner"]
+    if not re.search(rf"(?m)^agent:[^\r\n]*\brunner:\s*{re.escape(runner)}(?=\s|$)", body):
+        return bad
+    allowed = {"done", "review_pending", "review_approved", "findings", "split",
+               "waiting", "idle", "lease_lost", "failed"}
+    work_kinds = {"build", "oracle", "amend", "review", "findings", "merge",
+                  "consolidate", "close", "process", "reassign", "plan", "ruling", "idle"}
+    rows = data["results"]
+    seen = set()
+    for item in rows:
+        if (not isinstance(item, dict) or set(item) != {"task", "work", "outcome"}
+                or not all(isinstance(v, str) for v in item.values())
+                or item["outcome"] not in allowed or item["work"] not in work_kinds
+                or item["task"] in seen):
+            return bad
+        tid, work, outcome = item["task"], item["work"], item["outcome"]
+        seen.add(tid)
+        if tid == "idle" or work == "idle" or outcome == "idle":
+            if len(rows) != 1 or (tid, work, outcome) != ("idle", "idle", "idle"):
+                return bad
+        elif tid == "RULING":
+            if work != "ruling":
+                return bad
+        elif re.fullmatch(r"PLAN-after-M\d+", tid):
+            if work != "plan":
+                return bad
+        elif not recovery.TASK.fullmatch(tid) or work in ("plan", "ruling"):
+            return bad
+    if rows[0]["outcome"] == "idle":
+        return None, "idle", False
+    if any(row["outcome"] in ("lease_lost", "failed") for row in rows):
+        return None, "lease lost" if any(row["outcome"] == "lease_lost" for row in rows) else "failed", False
+    try:
+        old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
+    except (KeyError, subprocess.CalledProcessError):
+        return None, "structured progress unverified", False
+    before = {t.id: t for t in parse_queue(old_queue)}
+    after = {t.id: t for t in parse_queue(snap.queue)}
+    def without_claim(t):
+        return re.sub(r" · (?:by|lease) [^·]*?(?= · |$)", "", t.line)
+    verified = []
+    for row in rows:
+        tid, work, outcome = row["task"], row["work"], row["outcome"]
+        if outcome == "waiting":
+            continue
+        key = None
+        if tid == "RULING":
+            try:
+                changed = git(snap.repo, "show", f"{job['ops']}:BLOCKED.md") != snap.blocked
+            except (KeyError, subprocess.CalledProcessError):
+                changed = False
+        elif work == "plan":
+            changed = current_milestone(old_queue) == tid.removeprefix("PLAN-after-") and current_milestone(old_queue) != current_milestone(snap.queue)
+        else:
+            task = after.get(tid)
+            changed = task is not None and (tid not in before or without_claim(before[tid]) != without_claim(task))
+            if outcome == "review_pending":
+                changed = changed and task.state in ("r", "a", "f", "x", "w") and task.word("sha") is not None
+            if task:
+                key = (f"{runner}:review:{tid.split('.')[0]}" if task.is_milestone_review else f"{runner}:review:{tid}") if work == "review" else f"{runner}:{tid}"
+        if not changed:
+            return None, "structured progress unverified", False
+        verified.append((key, {"review_pending": "done", "review_approved": "review approved"}.get(outcome, outcome)))
+    if verified:
+        key, outcome = verified[-1]
+        return key, outcome, True
+    return None, "waiting", False
+
+
 def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple[str | None, str, bool]:
     """A run can do more than one task. Verify each explicitly reported outcome
     against the corresponding task, not just the first word in the log."""
+    structured = structured_evidence(job, snap, body)
+    if structured is not None:
+        return structured
     runner = job["runner"]
     tm = re.search(r"^task:\s*([^\r\n]+)", body, re.M)
     if not tm:
@@ -1583,6 +1613,16 @@ def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple
     aggregate = []
     for clause in outcome_text.split(";"):
         clause = clause.strip()
+        # Compatibility with logs written before the structured field existed.
+        suffix = re.fullmatch(r"(done|review approved|findings|split|waiting for review|waiting) \((m\d+\.[a-z0-9.]+)\)", clause)
+        if suffix:
+            outcome, subject = suffix.groups()
+            if outcome == "waiting for review":
+                tid = next((t for t in tids if t.lower() == subject), None)
+                if not tid or tid not in tasks or tasks[tid].state not in ("r", "a", "f", "x", "w"):
+                    return fallback, outcome_text, False
+                outcome = "done"
+            clause = subject + " " + outcome
         if clause in SUCCESS_OUTCOMES:
             aggregate.append(clause)
             continue
@@ -1722,6 +1762,214 @@ def quarantine(cfg: dict, runner_name: str, pid: int | None, known: set, why: st
              f"{exec_path(cfg, runner_name)} if present, followed by {quarantine_path(cfg, runner_name)}.")
 
 
+def checkpoint_enabled(cfg: dict, r: Runner) -> bool:
+    return r.conf.get("recovery_enabled", cfg.get("recovery_enabled", True))
+
+
+def recovery_snapshot(cfg: dict, deadline: float) -> Snapshot:
+    # Fetch only ops, with bounded, noninteractive Git. Never use a stale
+    # cached queue to infer a claim.
+    repo = cfg["dispatcher_clone"]
+    recovery.git(repo, deadline, "fetch", "--quiet", "origin",
+                 "+refs/heads/ops:refs/remotes/origin/ops")
+    sha = recovery.text(recovery.git(repo, deadline, "rev-parse", "origin/ops"))
+    root = set(recovery.text(recovery.git(repo, deadline, "ls-tree", "--name-only", sha)).split())
+    queue = recovery.git(repo, deadline, "show", f"{sha}:QUEUE.md").decode("utf-8")
+    return Snapshot(sha, root, queue, "", [], repo)
+
+
+def checkpoint_claims(job: dict, snap: Snapshot, started: dt.datetime, *, final=False, deadline=None) -> list[Task]:
+    if deadline is None:
+        deadline = time.monotonic() + 8
+    previous = recovery.git(snap.repo, deadline, "show", f"{job['ops']}:QUEUE.md").decode("utf-8")
+    old = {t.id: t for t in parse_queue(previous)}
+    return [t for t in parse_queue(snap.queue)
+            if recovery.TASK.fullmatch(t.id) and t.by == job["runner"]
+            and t.state in (" ", "~", "f", "r") and t.lease is not None and t.lease > started
+            and (final or t.lease > now_utc())
+            and (t.id not in old or old[t.id].by != t.by or old[t.id].lease != t.lease)]
+
+
+def claim_cache_path(cfg: dict, job: dict) -> Path:
+    return sp(cfg, "recovery-claims", job["runner"], job["token"] + ".json")
+
+
+def cache_checkpoint_claims(cfg: dict, job: dict, snap: Snapshot, claims: list[Task]) -> None:
+    # Past verified claim evidence, never authority for a task push.
+    recovery.atomic_json(claim_cache_path(cfg, job),
+                         {"ops": snap.sha, "milestone": milestone_branch(snap.queue),
+                          "lines": [t.line for t in claims]})
+
+
+def cached_checkpoint_claims(cfg: dict, job: dict, started: dt.datetime) -> tuple[list[Task], str | None]:
+    cached = recovery.load_json(claim_cache_path(cfg, job), {}) or {}
+    lines = cached.get("lines", [])
+    if not isinstance(lines, list) or not all(isinstance(l, str) for l in lines):
+        return [], None
+    return ([t for t in parse_queue("\n".join(lines)) if t.by == job["runner"]
+             and t.lease and t.lease > started and recovery.TASK.fullmatch(t.id)
+             and t.state in (" ", "~", "f", "r")], cached.get("milestone"))
+
+
+def register_checkpoint(cfg: dict, args: list) -> int:
+    if len(args) != 4:
+        print("Usage: register-checkpoint RUNNER TOKEN TASK PATH")
+        return 2
+    runner, token, tid, raw_path = args
+    if not (recovery.RUNNER.fullmatch(runner) and recovery.TOKEN.fullmatch(token) and recovery.TASK.fullmatch(tid)):
+        return 2
+    r = next((x for x in runners(cfg) if x.name == runner), None)
+    job = read_json(sp(cfg, "jobs", f"{runner}-{token}.json"), None)
+    execution = read_json(exec_path(cfg, runner), None)
+    if not r or not job or not execution or execution.get("token") != token or not checkpoint_enabled(cfg, r):
+        print("Registration requires a current dispatched execution.")
+        return 1
+    deadline = time.monotonic() + 20
+    try:
+        snap = recovery_snapshot(cfg, deadline)
+        if snap.has("STOP") or snap.has("HOLD") or snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
+            raise recovery.RecoveryError("run stopped")
+        started = dt.datetime.fromisoformat(execution["started"])
+        claims = checkpoint_claims(job, snap, started, deadline=deadline)
+        t = next((t for t in claims if t.id == tid), None)
+        if claims:
+            cache_checkpoint_claims(cfg, job, snap, claims)
+        path = Path(raw_path).resolve(strict=True)
+        kind = recovery.repo_kind(path, deadline)
+        branch = recovery.worktree_branch(path, deadline)
+        if not t or not recovery.permitted_branch(kind, branch, tid, t.kind, t.state, True):
+            raise recovery.RecoveryError("no matching task claim and permitted worktree branch")
+        dest = recovery.registration_path(Path(cfg["state_dir"]), runner, token, tid, path)
+        recovery.atomic_json(dest, {"task": tid, "path": str(path), "branch": branch, "kind": kind,
+                                    "claim": t.line})
+        print(f"Registered {tid} on {branch} for recovery.")
+        return 0
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError) as e:
+        print(f"Checkpoint registration refused ({type(e).__name__}).")
+        return 1
+
+
+def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conversation,
+                    *, final=False, budget=25) -> None:
+    if not checkpoint_enabled(cfg, r) or not all(k in job for k in ("ops", "runner", "token")):
+        return
+    deadline = time.monotonic() + budget
+    phase = "final" if final else "periodic"
+    state = Path(cfg["state_dir"])
+    try:
+        try:
+            # Reserve time for local copying even if the network is unavailable.
+            snap = recovery_snapshot(cfg, min(deadline, time.monotonic() + 8))
+            claims = checkpoint_claims(job, snap, started, final=final, deadline=deadline)
+            if final:
+                # Preserve stopped work on a previous claim if another runner
+                # has taken the same unfinished revision. Archival only.
+                prior, _ = cached_checkpoint_claims(cfg, job, started)
+                current = {t.id: t for t in parse_queue(snap.queue)}
+                for old in prior:
+                    new = current.get(old.id)
+                    if (new and new.by and new.by != r.name and old.lease <= now_utc()
+                            and new.state == old.state and new.word("sha") == old.word("sha")
+                            and all(t.id != old.id for t in claims)):
+                        claims.append(old)
+            cache_checkpoint_claims(cfg, job, snap, claims)
+            milestone = milestone_branch(snap.queue)
+            stopped = any(snap.has(s) for s in ("STOP", "HOLD", f"STOP-{r.name}", f"STOP-{r.model}"))
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError):
+            claims, milestone = cached_checkpoint_claims(cfg, job, started)
+            stopped = True
+            if claims:
+                log(cfg, f"{r.name}: queue unavailable; preserving previously verified work locally")
+        if not claims:
+            return
+        # One dispatch can register the same worktree for several tasks.
+        # Preserve every record; directory iteration order must not decide
+        # whether the current claim has a valid registration.
+        roots: dict[Path, list[dict]] = {}
+        for root in [r.conf["workdir"], *r.conf.get("add_dirs", [])]:
+            for path in recovery.worktrees(root, deadline):
+                roots.setdefault(path.resolve(), [])
+        registry = state / "recovery-registrations" / r.name / job["token"]
+        for item in registry.glob("*.json"):
+            record = recovery.load_json(item, {})
+            if isinstance(record, dict) and isinstance(record.get("path"), str):
+                roots.setdefault(Path(record["path"]).resolve(), []).append(record)
+        saved = []
+        for path, registrations in roots.items():
+            if time.monotonic() >= deadline:
+                break
+            try:
+                kind = recovery.repo_kind(path, deadline)
+                branch = recovery.worktree_branch(path, deadline)
+                for t in claims:
+                    bound = any(record.get("task") == t.id and record.get("claim") == t.line
+                                and record.get("branch") == branch and record.get("kind") == kind
+                                for record in registrations)
+                    if not recovery.permitted_branch(kind, branch, t.id, t.kind, t.state, bound):
+                        continue
+                    folder, omitted = recovery.save_snapshot(state, r.name, t.id, job["token"], path,
+                        kind, branch, milestone, conversation, t.line, phase, deadline)
+                    if folder:
+                        log(cfg, f"{r.name}: {phase} recovery saved locally for {t.id}; excluded files {omitted}")
+                        saved.append((folder, t.id))
+                    elif omitted:
+                        log(cfg, f"{r.name}: no eligible recovery files for {t.id}; excluded files {omitted}")
+            except (OSError, ValueError, subprocess.SubprocessError, recovery.RecoveryError):
+                log(cfg, f"{r.name}: {phase} recovery worktree skipped or incomplete")
+        if cfg.get("recovery_publish", True) and not stopped:
+            for folder, tid in saved:
+                try:
+                    if recovery.publish(folder, deadline):
+                        log(cfg, f"{r.name}: recovery published for {tid}: {folder.name}")
+                except (OSError, ValueError, recovery.RecoveryError):
+                    log(cfg, f"{r.name}: recovery publication deferred for {tid}; local copy retained")
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError):
+        log(cfg, f"{r.name}: {phase} recovery could not verify queue or worktree; prior snapshots retained")
+
+
+def retry_recovery(cfg: dict, snap: Snapshot) -> None:
+    if not cfg.get("recovery_enabled", True) or not cfg.get("recovery_publish", True) or snap.has("STOP") or snap.has("HOLD"):
+        return
+    # At most one pending branch per tick, from an idle runner, under its lock.
+    # Do not block the tick on every disconnected runner's pending snapshots.
+    for r in runners(cfg):
+        if not checkpoint_enabled(cfg, r) or snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
+            continue
+        held = OsLock(lock_path(cfg, r.name))
+        if not held.acquire(0):
+            continue
+        try:
+            if launching_path(cfg, r.name).exists() or exec_path(cfg, r.name).exists() or quarantine_path(cfg, r.name).exists():
+                continue
+            for folder in recovery.pending(Path(cfg["state_dir"]), r.name):
+                meta = recovery.load_json(folder / "meta.json", {})
+                published = recovery.load_json(folder / "published.json", {})
+                if meta and published == {"sha": meta.get("sha")}:
+                    continue
+                retry = recovery.load_json(folder / "retry.json", {}) or {}
+                if retry.get("after", 0) > time.time():
+                    continue
+                try:
+                    if recovery.publish(folder, time.monotonic() + 20):
+                        log(cfg, f"{r.name}: deferred recovery published ({folder.name})")
+                    (folder / "retry.json").unlink(missing_ok=True)
+                except (OSError, ValueError, recovery.RecoveryError):
+                    recovery.atomic_json(folder / "retry.json", {"after": time.time() + 300})
+                    log(cfg, f"{r.name}: deferred recovery still local ({folder.name})")
+                return
+        finally:
+            held.release()
+
+
+def recovery_status(cfg: dict) -> None:
+    for r in runners(cfg):
+        for folder in recovery.pending(Path(cfg["state_dir"]), r.name):
+            meta = recovery.load_json(folder / "meta.json", {}) or {}
+            published = recovery.load_json(folder / "published.json", {}) or {}
+            status = "published" if meta.get("sha") and meta.get("sha") == published.get("sha") else "local/pending"
+            print(f"{r.name}: {folder.parent.parent.name} {folder.name} {status} {meta.get('ref', '')}")
+
+
 def run(cfg: dict, runner_name: str, token: str) -> int:
     job = read_json(sp(cfg, "jobs", f"{runner_name}-{token}.json"), None)
     marker = launching_path(cfg, runner_name)
@@ -1769,6 +2017,7 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
     signal_seen = None
     next_claim_probe = time.monotonic() + 20
     claim_recorded = False
+    next_checkpoint = time.monotonic() + min(60, cfg.get('checkpoint_minutes', 5) * 60)
     record = {"pid": None, "token": token, "wrapper": os.getpid(),
               "started": now_utc().isoformat(), "phase": "starting"}
     record_path = exec_path(cfg, runner_name)
@@ -1812,6 +2061,9 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                 if found and not claim_recorded and time.monotonic() >= next_claim_probe:
                     claim_recorded = remember_claim(cfg, job, found, started)
                     next_claim_probe = time.monotonic() + 30
+                if checkpoint_enabled(cfg, r) and time.monotonic() >= next_checkpoint and deadline - time.monotonic() > 30:
+                    checkpoint_pass(cfg, r, job, started, found)
+                    next_checkpoint = time.monotonic() + cfg.get("checkpoint_minutes", 5) * 60
                 if time.monotonic() > deadline:
                     print(f"\n== stopping: {run_timeout_seconds(cfg) / 60:.1f} minutes are up", flush=True)
                     code = -9
@@ -1848,6 +2100,10 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                 found = job["conversation"]
             else:
                 found = None            # ambiguous: record nothing rather than a guess
+        # After confirmed termination, save final unpushed work even if the
+        # client has exhausted its allowance. Never snapshot a live orphan.
+        if stopped and proc is not None:
+            checkpoint_pass(cfg, r, job, started, found, final=True, budget=45)
         key, outcome, progress = run_evidence(cfg, job)
         if found:
             if r.model == "gemini" and found != job["conversation"]:
@@ -1902,6 +2158,8 @@ def tick(cfg: dict, dry_run: bool) -> None:
         except (OpsUnreadable, subprocess.CalledProcessError) as e:
             log(cfg, f"{prefix}cannot read ops ({e}): no wakes this tick")
             return
+        if not dry_run:
+            retry_recovery(cfg, snap)
         wakes, notes = plan(cfg, snap, now_utc(), observe=dry_run)
         for n in notes:
             log(cfg, prefix + n)
@@ -1950,6 +2208,10 @@ def main(argv: list) -> int:
                 print("  interrupted claims:", json.dumps(recovered, indent=2))
     elif argv[0] == "cooldown":
         return cooldown_command(cfg, argv[1:])
+    elif argv[0] == "register-checkpoint":
+        return register_checkpoint(cfg, argv[1:])
+    elif argv[0] == "recovery":
+        recovery_status(cfg)
     elif argv[0] == "run":
         return run(cfg, argv[1], argv[2])
     else:

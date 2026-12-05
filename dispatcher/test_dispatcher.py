@@ -77,7 +77,7 @@ class World:
                              "prompt_file": "prompts/claude-local.md" if model == "claude" else f"prompts/{model}.md"}
         self.cfg_path = root / "dispatcher.json"
         self.cfg_path.write_text(json.dumps({"dispatcher_clone": str(self.clone), "state_dir": str(self.state),
-                                             "terminal": "inline", "git_preflight": False, "models": models}))
+                                             "terminal": "inline", "git_preflight": False, "recovery_enabled": False, "models": models}))
         os.environ["ATRA_DISPATCHER_CONFIG"] = str(self.cfg_path)
         os.environ.pop("ATRA_DISPATCHER_NOW", None)
         os.environ.pop("ATRA_DISPATCHER_AUTHOR_BASE", None)
@@ -566,6 +566,225 @@ class MultiTaskEvidence(Base):
                      "task: M1.1 oracle   outcome: idle"):
             _, outcome, progress = d.published_evidence(cfg, job, snap, body)
             self.assertFalse(d.successful_run(0, True, outcome, progress))
+
+
+class StructuredResults(Base):
+    def setUp(self):
+        super().setUp()
+        self.w.queue(line("a", "M1.AH", "amend"), line(" ", "M1.ADI", "amend"))
+        self.cfg = self.w.cfg()
+        self.job = {"runner": "claude-b", "model": "claude", "token": "0712f30778da",
+                    "ops": self.w.snap(self.cfg).sha, "work": "merge"}
+        self.rows = [{"task": "M1.AH", "work": "merge", "outcome": "done"},
+                     {"task": "M1.ADI", "work": "amend", "outcome": "review_pending"}]
+
+    def body(self, rows):
+        return ("agent: claude   runner: claude-b\ndispatch: 0712f30778da\n"
+                "task: M1.AH amend (merge); then M1.ADI amend (delegated, draft)   "
+                "outcome: done (M1.AH); waiting for review (M1.ADI)\n"
+                "results: " + json.dumps({"version": 1, "results": rows}) + "\n")
+
+    def advance(self):
+        self.w.queue(line("x", "M1.AH", "amend"),
+                     line("r", "M1.ADI", "amend", sha="fc4e240"))
+        return self.w.snap(self.cfg)
+
+    def test_real_claude_b_log_and_structured_results(self):
+        snap = self.advance()
+        body = self.body(self.rows)
+        self.w.push_ops(**{"log/2026-12-04T2259Z-claude.md": body})
+        expected = ("claude-b:M1.ADI", "done", True)
+        self.assertEqual(d.run_evidence(self.cfg, self.job), expected)
+        self.assertEqual(d.published_evidence(self.cfg, self.job, snap, body.split("results:")[0]), expected)
+        self.assertTrue(d.successful_run(0, True, *expected[1:]))
+
+    def test_malformed_or_duplicate_results_do_not_fall_back_to_successful_prose(self):
+        snap = self.advance()
+        body = self.body(self.rows)
+        for invalid in (body + "results: {}\n", body.replace('"version": 1', '"version": true'),
+                        body.replace('"version": 1', '"version": 2'),
+                        body.replace('"version": 1', '"version": 2, "version": 1'),
+                        self.body(self.rows + [self.rows[0]]),
+                        body.replace("runner: claude-b", "runner: claude-a"),
+                        body.replace('"work": "merge"', '"work": "guess"'),
+                        body.replace('"outcome": "done"', '"outcome": "probably done"'),
+                        body.split("results:")[0] + "results: invalid\n"):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(d.published_evidence(self.cfg, self.job, snap, invalid),
+                                 (None, "invalid structured results", False))
+
+    def test_result_requires_substantive_progress_and_review_revision(self):
+        self.w.queue(line("a", "M1.AH", "amend", by="claude-b", lease="2026-12-04T12:50Z"),
+                     line("r", "M1.ADI", "amend"))
+        snap = self.w.snap(self.cfg)
+        self.assertFalse(d.published_evidence(self.cfg, self.job, snap, self.body(self.rows))[2])
+        self.w.queue(line("x", "M1.AH", "amend"), line("r", "M1.ADI", "amend"))
+        self.assertFalse(d.published_evidence(self.cfg, self.job, self.w.snap(self.cfg), self.body(self.rows))[2])
+
+    def test_idle_waiting_and_failed_results(self):
+        snap = self.advance()
+        idle = self.body([{"task": "idle", "work": "idle", "outcome": "idle"}])
+        self.assertEqual(d.published_evidence(self.cfg, self.job, snap, idle), (None, "idle", False))
+        waiting = self.body([{"task": "M1.ADI", "work": "amend", "outcome": "waiting"}])
+        self.assertEqual(d.published_evidence(self.cfg, self.job, snap, waiting), (None, "waiting", False))
+        for failure in ("failed", "lease_lost"):
+            rows = [self.rows[0], dict(self.rows[1], outcome=failure)]
+            result = d.published_evidence(self.cfg, self.job, snap, self.body(rows))
+            self.assertFalse(d.successful_run(0, True, *result[1:]))
+
+
+class CheckpointClaims(Base):
+    def test_claim_is_actual_not_predicted_and_cached_when_offline(self):
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"), line(" ", "M1.2", "oracle"))
+        job = {"runner": "sol", "task": "M1.1", "ops": self.w.snap(cfg).sha, "token": "abcdef012345"}
+        claim = line(" ", "M1.2", "oracle", by="sol", lease="2026-12-04T12:50Z")
+        self.w.queue(line(" ", "M1.1", "oracle"), claim)
+        snap = self.w.snap(cfg)
+        claims = d.checkpoint_claims(job, snap, NOW, final=True)
+        self.assertEqual([t.id for t in claims], ["M1.2"])
+        d.cache_checkpoint_claims(cfg, job, snap, claims)
+        cached, milestone = d.cached_checkpoint_claims(cfg, job, NOW)
+        self.assertEqual([t.line for t in cached], [claim])
+        self.assertEqual(milestone, "m1-book")
+        self.w.queue(line(" ", "M1.1", "oracle"), line(" ", "M1.2", "oracle", by="gemini",
+                     lease="2026-12-04T13:50Z"))
+        self.assertEqual(d.checkpoint_claims(job, self.w.snap(cfg), NOW, final=True), [])
+
+    def test_offline_final_checkpoint_saves_only_verified_task(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg(recovery_enabled=True, recovery_publish=True)
+        self.w.queue(line(" ", "M1.1", "oracle"))
+        job = {"runner": "sol", "task": "M1.1", "ops": self.w.snap(cfg).sha, "token": "abcdef012345"}
+        self.w.queue(line(" ", "M1.1", "oracle", by="sol", lease="2026-12-04T12:50Z"))
+        snap = self.w.snap(cfg)
+        d.cache_checkpoint_claims(cfg, job, snap, d.checkpoint_claims(job, snap, NOW, final=True))
+        self.w.git("switch", "-qc", "t/M1.1", "m1-book")
+        self.w.git("update-ref", "refs/remotes/origin/main", "main")
+        self.w.git("remote", "set-url", "origin", "https://github.com/alexjmarshall/atra-zero.git")
+        (self.w.work / "test").mkdir(exist_ok=True)
+        (self.w.work / "test" / "part.ts").write_text("export const partial = true;\n", encoding="utf-8")
+        runner = d.Runner("sol", "sol", {"workdir": str(self.w.work), "add_dirs": []})
+        with patch.object(d, "recovery_snapshot", side_effect=d.recovery.RecoveryError("offline")), \
+                patch.object(d.recovery, "publish") as publish:
+            d.checkpoint_pass(cfg, runner, job, NOW, "chat-id", final=True, budget=30)
+            publish.assert_not_called()
+        folders = d.recovery.pending(Path(cfg["state_dir"]), "sol")
+        self.assertEqual(len(folders), 1)
+        self.assertEqual(folders[0].parent.parent.name, "M1.1")
+        self.assertIn("test/part.ts", self.w.git("status", "--porcelain", "--untracked-files=all"))
+
+    def test_sequential_registrations_for_same_ops_worktree_are_order_independent(self):
+        from unittest.mock import patch
+        os.environ["ATRA_DISPATCHER_NOW"] = NOW.isoformat()
+        cfg = self.w.cfg(recovery_enabled=True, recovery_publish=False)
+        first, second = "M1.2", "M1.10"
+        self.w.queue(line("r", first, "review"), line("r", second, "review"))
+        token = "abcdef012345"
+        job = {"runner": "sol", "task": first, "ops": self.w.snap(cfg).sha, "token": token}
+        d.write_json(d.sp(cfg, "jobs", f"sol-{token}.json"), job)
+        d.write_json(d.exec_path(cfg, "sol"), {"token": token, "started": NOW.isoformat()})
+
+        # Use a separate ops clone for both reviews, leaving the fixture's
+        # queue-publishing clone and dispatcher clone on their local origin.
+        worktree = self.tmp / "review-clone"
+        sh(self.tmp, "git", "clone", "-q", "-b", "ops", str(self.w.origin), str(worktree))
+        sh(worktree, "git", "remote", "set-url", "origin",
+           "https://github.com/alexjmarshall/atra-zero.git")
+        cfg["models"]["sol"]["workdir"] = str(worktree)
+        runner = next(r for r in d.runners(cfg) if r.name == "sol")
+        reviews = worktree / "reviews"
+        reviews.mkdir()
+        state = Path(cfg["state_dir"])
+        registry = state / "recovery-registrations" / "sol" / token
+
+        def register(tid):
+            self.assertEqual(d.register_checkpoint(cfg, ["sol", token, tid, str(worktree)]), 0)
+
+        def folder_for(tid):
+            folders = [p for p in d.recovery.pending(state, "sol")
+                       if p.parent.parent.name == tid]
+            self.assertEqual(len(folders), 1, f"missing or duplicate recovery for {tid}")
+            return folders[0]
+
+        def snapshot_value(tid):
+            folder = folder_for(tid)
+            meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+            return meta["sha"], sh(folder / "objects.git", "git", "show",
+                                   f"{meta['sha']}:payload/reviews/{tid}-notes.md")
+
+        claim = lambda tid, lease: line("r", tid, "review", by="sol", lease=lease)
+        self.w.queue(claim(first, "2026-12-04T12:50Z"), line("r", second, "review"))
+        register(first)
+        (reviews / f"{first}-notes.md").write_text("first review\n", encoding="utf-8")
+        d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+        first_sha, first_value = snapshot_value(first)
+        self.assertEqual(first_value, "first review\n")
+
+        self.w.queue(line("x", first, "review"), claim(second, "2026-12-04T12:50Z"))
+        register(second)
+        self.assertEqual(len(list(registry.glob("*.json"))), 2)
+        real_glob = Path.glob
+
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                def ordered_glob(path, pattern):
+                    entries = real_glob(path, pattern)
+                    if path == registry and pattern == "*.json":
+                        return iter(sorted(entries, reverse=reverse))
+                    return entries
+                # Force both possible enumeration orders, not OS-dependent luck.
+                value = f"second review {reverse}\n"
+                (reviews / f"{second}-notes.md").write_text(value, encoding="utf-8")
+                with patch.object(Path, "glob", ordered_glob):
+                    d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+                second_sha, second_value = snapshot_value(second)
+                self.assertEqual(second_value, value)
+                self.assertEqual(snapshot_value(first), (first_sha, first_value))
+
+        # A stale registration is still not authority for a new claim.
+        self.w.queue(line("x", first, "review"), claim(second, "2026-12-04T13:00Z"))
+        (reviews / f"{second}-notes.md").write_text("new lease, not yet registered\n", encoding="utf-8")
+        d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+        self.assertEqual(snapshot_value(second), (second_sha, second_value))
+        register(second)
+        d.checkpoint_pass(cfg, runner, job, NOW, "chat", budget=45)
+        self.assertEqual(snapshot_value(second)[1], "new lease, not yet registered\n")
+
+    def test_recovered_authors_are_not_eligible_to_review(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.1", "build", prefer="gemini"))
+        self.w.task_branch("M1.1", "Agent: gemini\nRunner: gemini\nRecovered-From-Runner: claude-b")
+        snap = self.w.snap(cfg)
+        task = next(t for t in d.parse_queue(snap.queue) if t.id == "M1.1")
+        self.assertEqual(d.task_authors(cfg, task, "m1-book"), {"gemini", "claude-b"})
+
+
+    def test_malformed_recovery_provenance_prevents_reviewer_wakes(self):
+        cfg = self.w.cfg()
+        self.w.queue(line("r", "M1.1", "build", prefer="gemini"))
+        for bad in (" Recovered-From-Runner: claude-b", "Recovered-From-Runners: claude-b",
+                    "Recovered_From_Runner: claude-b", "Recovered From Runner: claude-b",
+                    "Recovered-From-Runner: bogus", "Recovered-From-Runner: sol extra",
+                    "Recovered-From-Runner:", "Recovered-From-Runner: ſol"):
+            with self.subTest(bad=bad):
+                self.w.task_branch("M1.1", "Agent: gemini\nRunner: gemini\n" + bad)
+                snap = self.w.snap(cfg)
+                task = next(t for t in d.parse_queue(snap.queue) if t.id == "M1.1")
+                ids = d.task_authors(cfg, task, "m1-book")
+                self.assertTrue(set(d.MODELS).issubset(ids), ids)
+                self.assertTrue(all(d.wrote(ids, runner) for runner in d.runners(cfg)))
+
+    def test_checkpoint_claim_read_obeys_pass_deadline(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"))
+        snap = self.w.snap(cfg)
+        job = {"runner": "sol", "task": "M1.1", "ops": snap.sha, "token": "abcdef012345"}
+        deadline = time.monotonic() - 1
+        with patch.object(d, "git", side_effect=AssertionError("unbounded git must not run")):
+            with self.assertRaisesRegex(d.recovery.RecoveryError, "budget expired"):
+                d.checkpoint_claims(job, snap, NOW, deadline=deadline)
 
 
 class UsageRecovery(Base):

@@ -54,5 +54,8 @@
     120,
     240,
     480
-  ]
+  ],
+  "recovery_enabled": true,
+  "recovery_publish": true,
+  "checkpoint_minutes": 5
 }
