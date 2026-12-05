@@ -1,14 +1,15 @@
 // P8-L2's damage forks, run through opening-damage-vectors.ts against a small reference opening and broken
 // copies of it that must each fail there. The reference is an opening's phase 1 and nothing else: no writer and
-// no engine. It checks the book's sequence and chain itself, and the one ledger rule M1.18o's own fork adds
-// (a receipt names exactly the batches carrying its token); for M1.4o's logs it takes the verdict the
-// specification's checker gave them, which ledger.test.ts already holds them to.
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+// no engine. It checks the book's sequence, chain and batches itself, and the one ledger rule M1.18o's own forks
+// touch (a receipt names exactly the batches whose first entry carries its token); for M1.4o's logs it takes
+// the verdict the specification's checker gave them, which ledger.test.ts already holds them to. It reads and
+// writes the store only through the handle the checks give it.
+import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  forks, later, lawful, openingDamageChecks, schemas, sha,
-  type Check, type Commit, type Notice, type OpeningUnderTest,
+  forks, later, lawful, openingDamageChecks, schemas, sha, text,
+  type Check, type Commit, type Notice, type OpeningUnderTest, type StoreHandle,
 } from './opening-damage-vectors.ts';
 
 const ledgerLog = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json', import.meta.url), 'utf8')) as {
@@ -26,66 +27,100 @@ interface Broken {
   readonly freshReport?: boolean;
   readonly noOpening?: boolean;
   readonly wholeBatches?: boolean;
+  readonly stagedTorn?: boolean;
+  readonly report?: 'constant' | 'last' | 'first';
+  readonly writesAndRefuses?: boolean;
+  readonly mutatesRead?: boolean;
+  readonly entryInOpening?: boolean;
+  readonly recordInOpening?: boolean;
+  readonly oldLife?: boolean;
+  readonly twoCommits?: boolean;
 }
 
-/** The first damaged commit and the check that failed there, or undefined for a whole store. */
-function damage(commits: readonly Commit[], bookOnly: boolean, wholeBatches = false): { commit: number; failed: Check } | undefined {
-  const entries = commits.flatMap((c) => c.entries.map((e) => ({ e, commit: c.commit })));
-  for (const [i, { e, commit }] of entries.entries()) {
-    if (i === 0) continue;
-    const before = entries[i - 1]!.e;
-    if (e.seq !== before.seq + 1) return { commit, failed: 'gap' };
-    if (e.prev !== sha(before)) return { commit, failed: 'chain' };
-  }
-  // A call and its return are one batch (Part 1, section 3): a batch headed by a call holds a return.
-  const batches = new Map<number, { commit: number; kinds: unknown[] }>();
-  for (const { e, commit } of entries) {
-    const b = batches.get(e.batch) ?? { commit, kinds: [] };
-    b.kinds.push(e['kind']);
-    batches.set(e.batch, b);
-  }
-  for (const { commit, kinds } of batches.values()) if (!wholeBatches && kinds[0] === 'call' && !kinds.includes('return')) return { commit, failed: 'batch' };
-  if (bookOnly) return undefined;
+/**
+ * The first damaged commit and the check that failed there, or undefined for a whole store. Commit by commit:
+ * each entry's number, link and batch, each batch whole by its kind once its commit is in, then the receipts;
+ * the checker's verdict where it gave one. A call and its return are one batch, except `next`, whose head may
+ * stand alone as its accepted head (Part 1, section 3; Part 4, section 4); a `next`'s refused head is answered
+ * in its own commit, so a call standing alone in a commit that carries its token's receipt is a torn batch.
+ */
+function damage(commits: readonly Commit[], bookOnly: boolean, options: { wholeBatches?: boolean; stagedTorn?: boolean } = {}): { commit: number; failed: Check } | undefined {
+  const refused = verdicts.get(sha(commits));
+  let before: Commit['entries'][number] | undefined;
+  const batches = new Map<number, Commit['entries'][number][]>();
+  const heads = new Map<number, string | undefined>();
   for (const c of commits) {
+    for (const e of c.entries) {
+      if (before && e.seq !== before.seq + 1) return { commit: c.commit, failed: 'gap' };
+      if (before && e.prev !== sha(before)) return { commit: c.commit, failed: 'chain' };
+      if (!batches.has(e.batch) && e.batch !== e.seq) return { commit: c.commit, failed: 'batch' };
+      batches.set(e.batch, [...(batches.get(e.batch) ?? []), e]);
+      if (e.batch === e.seq) heads.set(e.batch, e.request);
+      before = e;
+    }
+    const answered = new Set(c.records.filter((r) => r.kind === 'receipt').map((r) => r['token']));
+    for (const b of new Set(c.entries.map((e) => e.batch))) {
+      const kinds = batches.get(b)!.map((e) => e['kind']);
+      if (options.wholeBatches || kinds[0] !== 'call' || kinds.includes('return')) continue;
+      const head = batches.get(b)![0]!;
+      const stagedHead = (head['payload'] as { verb?: string } | undefined)?.verb === 'next' && !answered.has(head.request);
+      if (!stagedHead || options.stagedTorn) return { commit: c.commit, failed: 'batch' };
+    }
+    if (bookOnly) continue;
     for (const r of c.records) {
       if (r.kind !== 'receipt' || r['answer'] !== 'wrote') continue;
-      const carrying = new Set(entries.filter(({ e }) => e.request === r['token']).map(({ e }) => e.batch));
+      const carrying = new Set([...heads].filter(([, token]) => token === r['token']).map(([b]) => b));
       const named = new Set(r['batches'] as number[]);
       if (carrying.size !== named.size || [...carrying].some((b) => !named.has(b))) return { commit: c.commit, failed: 'ledger' };
     }
+    if (refused === c.commit) return { commit: c.commit, failed: 'ledger' };
   }
-  const refused = verdicts.get(sha(commits));
-  return refused === undefined ? undefined : { commit: refused, failed: 'ledger' };
+  return undefined;
 }
 
-const reference = (broken: Broken = {}): OpeningUnderTest => (s) => {
-  let commits: Commit[] = [...s.commits];
+const reference = (broken: Broken = {}): OpeningUnderTest => (s: StoreHandle) => {
   let attempts = 0;
-  const openingCommit = (): Commit => ({
-    commit: commits.length + 1,
-    entries: [],
-    records: [{ kind: 'opening', position: { commit: commits.length + 1, at: commits.flatMap((c) => c.entries).length, n: 0 } }],
-  });
+  const openingCommit = (commits: readonly Commit[]): Commit => {
+    const records = commits.flatMap((c) => c.records);
+    const openings = records.filter((r) => r.kind === 'opening');
+    const seqs = commits.flatMap((c) => c.entries.map((e) => e.seq));
+    const at = seqs.length ? Math.max(...seqs) : 0;
+    const life = broken.oldLife ? 1 : Math.max(0, ...openings.map((r) => Number(r['life']))) + 1;
+    const extra = broken.recordInOpening
+      ? [{ kind: 'notice raised', position: { commit: commits.length + 1, at, n: 1 }, notice: { campaign: s.campaign, generation: s.generation, kind: 'committed-empty', cause: { commit: commits.length + 1, at, n: 1 } } }]
+      : [];
+    return {
+      commit: commits.length + 1,
+      entries: broken.entryInOpening ? [commits.flatMap((c) => c.entries)[0]!] : [],
+      records: [{ kind: 'opening', position: { commit: commits.length + 1, at, n: 0 }, generation: s.generation, life, release: openings.at(-1)?.['release'] }, ...extra],
+    };
+  };
   return {
     async open() {
       attempts += 1;
-      if (broken.writesFirst) commits.push(openingCommit());
-      const found = damage(broken.writesFirst ? commits.slice(0, -1) : commits, broken.bookOnly ?? false, broken.wholeBatches);
+      const commits = s.read();
+      if (broken.mutatesRead) (commits[0]!.records[0] as { kind: string }).kind = 'copy';
+      if (broken.writesFirst) await s.commit(openingCommit(commits));
+      const found = damage(commits, broken.bookOnly ?? false, broken);
       if (found && broken.cutsBack) {
-        commits = commits.filter((c) => c.commit < found.commit);
-        commits.push(openingCommit());
-        return { store: commits, notices: [] };
+        await s.commit(openingCommit(commits.filter((c) => c.commit < found.commit)));
+        return { notices: [] };
       }
       if (found) {
+        if (broken.writesAndRefuses) await s.commit({ commit: commits.length + 1, entries: [], records: [] });
+        const at = broken.report === 'last' ? commits.length : broken.report === 'first' ? 1 : found.commit;
+        const report = broken.report === 'constant' ? 'unrelated-record-999' : s.report(at);
         const notice: Notice = {
           campaign: s.campaign, generation: s.generation, kind: 'book-damaged',
-          cause: { report: `store-report-commit-${found.commit}${broken.freshReport ? `-${attempts}` : ''}` },
+          cause: { report: broken.freshReport ? `${report}-${attempts}` : report },
           failed: broken.names ?? found.failed,
         };
-        return { refused: 'book-damaged', store: [...commits], notices: broken.notifiesOnce && attempts > 1 ? [] : [notice] };
+        return { refused: 'book-damaged', notices: broken.notifiesOnce && attempts > 1 ? [] : [notice] };
       }
-      if (!broken.noOpening) commits.push(openingCommit());
-      return { store: [...commits], notices: [] };
+      if (broken.mutatesRead) await s.commit(commits[0]!);
+      if (!broken.noOpening && !broken.writesFirst) await s.commit(openingCommit(commits));
+      if (broken.twoCommits) await s.commit(openingCommit([...commits, openingCommit(commits)]));
+      return { notices: [] };
     },
   };
 };
@@ -111,15 +146,49 @@ test('the forks are P8-L2\'s damage, each from a store the checker refuses or a 
     'the genesis record changed',
   ].sort());
   strictEqual(new Set(forks.map((f) => f.name)).size, forks.length);
-  for (const f of forks) ok(f.failed.length > 0, f.name);
+  for (const f of forks) ok(f.failed.length > 0 && f.commit >= 1 && f.commit <= f.store.commits.length, f.name);
 });
 
-test('the reference finds each fork damaged where it says, and each lawful store whole', () => {
-  for (const f of forks) ok(damage(f.store.commits, false), f.name);
+test('each store\'s reports are distinct, one for each commit, and its generation is the one it installed last', () => {
+  for (const { name, store: s } of [...lawful, ...forks]) {
+    strictEqual(s.reports.length, s.commits.length, name);
+    strictEqual(new Set(s.reports).size, s.reports.length, name);
+    for (const r of s.reports) ok(r.length >= 8, `${name}: ${r}`);
+  }
+  for (const f of forks.filter((x) => x.fork.startsWith('a generation'))) strictEqual(f.store.generation, 2, f.name);
+  for (const l of lawful) strictEqual(l.store.generation, 1, l.name);
+});
+
+test('the reference finds each fork damaged first at the commit the fork names, by a check it names, and each lawful store whole', () => {
+  for (const f of forks) {
+    const found = damage(f.store.commits, false);
+    strictEqual(found?.commit, f.commit, f.name);
+    ok((f.failed as readonly string[]).includes(found!.failed), `${f.name}: ${found!.failed}`);
+  }
   for (const l of lawful) strictEqual(damage(l.store.commits, false), undefined, l.name);
   const own = forks.find((f) => f.name.startsWith('a message written as two batches'))!;
   deepStrictEqual(damage(own.store.commits, false), { commit: 2, failed: 'ledger' });
   strictEqual(verdicts.get(sha(own.store.commits)), undefined, 'the fork is M1.18o\'s own, not one of M1.4o\'s logs');
+});
+
+test('a lawful staged next\'s head stands alone; the same head torn from a refusal answered in its commit does not', () => {
+  const staged = lawful.filter((l) => l.name.startsWith("a next's wait settled by its finding"));
+  strictEqual(staged.length, 2);
+  for (const l of staged) {
+    const head = l.store.commits[1]!;
+    deepStrictEqual(head.entries.map((e) => e['kind']), ['call']);
+    strictEqual(head.records.some((r) => r.kind === 'receipt'), false);
+    strictEqual(damage(l.store.commits, true), undefined, l.name);
+    // The old reference, which took every lone call for a torn batch, refuses it at its head.
+    deepStrictEqual(damage(l.store.commits, true, { stagedTorn: true }), { commit: 2, failed: 'batch' }, l.name);
+  }
+  const torn = forks.find((f) => f.fork.startsWith('a batch missing an entry'))!;
+  deepStrictEqual(damage(torn.store.commits, true), { commit: torn.commit, failed: 'batch' });
+  // The torn fork damages nothing before its last commit, and the removed entry's fork nothing before commit 5.
+  strictEqual(damage(torn.store.commits.slice(0, -1), false), undefined);
+  const removed = forks.find((f) => f.fork === 'an entry removed')!;
+  strictEqual(removed.commit, 5);
+  strictEqual(damage(removed.store.commits.slice(0, removed.commit - 1), false), undefined);
 });
 
 test('the forks M1.18o builds are valid entries and records, damaged only as they say', () => {
@@ -134,19 +203,46 @@ test('the forks M1.18o builds are valid entries and records, damaged only as the
   strictEqual(damage(own.store.commits, true), undefined);
 });
 
+test('no lawful book has a run left running, so phase 1 owes no run ended interrupted', () => {
+  for (const { name, store: s } of lawful) {
+    const records = s.commits.flatMap((c) => c.records);
+    const key = (r: (typeof records)[number]): string => text(r['run']);
+    const ended = new Set(records.filter((r) => r.kind === 'run ended').map(key));
+    deepStrictEqual(records.filter((r) => r.kind === 'run started' && !ended.has(key(r))), [], name);
+  }
+});
+
+test('the store handle gives fresh copies: what an opening does to what it read never reaches the store', async () => {
+  let handle: StoreHandle | undefined;
+  await openingDamageChecks((s) => { handle ??= s; return reference()(s); });
+  const first = handle!.read();
+  (first[0]!.records[0] as { kind: string }).kind = 'copy';
+  notStrictEqual(handle!.read()[0]!.records[0]!.kind, 'copy');
+});
+
 test('the reference opening keeps P8-L2\'s damage oracle', async () => {
   deepStrictEqual(await openingDamageChecks(reference()), []);
 });
 
 const brokenCopies: readonly [string, Broken, RegExp][] = [
-  ['writes its opening record before checking', { writesFirst: true }, /wrote to, repaired or cut back/],
+  ['writes its opening record before checking', { writesFirst: true }, /attempted 1 writes to a damaged store/],
   ['cuts the store back to its last whole commit and opens', { cutsBack: true }, /opened, not book-damaged/],
   ['sends the notice at the first attempt only', { notifiesOnce: true }, /attempt 2: 0 book-damaged notices/],
   ['names the wrong check', { names: 'schema' }, /names schema failed/],
   ['checks the book and not the ledger', { bookOnly: true }, /opened, not book-damaged/],
-  ['sends a new notice at each attempt', { freshReport: true }, /two different notices/],
+  ['sends a new notice at each attempt', { freshReport: true }, /not the store's report/],
   ['takes every batch for whole', { wholeBatches: true }, /torn after its call.*opened, not book-damaged/],
-  ['opens a whole store without its opening record', { noOpening: true }, /wrote no opening commit/],
+  ['takes a lawful staged next\'s head for a torn batch', { stagedTorn: true }, /through its accepted head: a whole store refused book-damaged/],
+  ['opens a whole store without its opening record', { noOpening: true }, /made 0 writes/],
+  ['names the same unrelated report every time', { report: 'constant' }, /names \{"report":"unrelated-record-999"\}/],
+  ['names the store\'s last commit, not the first failing one', { report: 'last' }, /entry 3 removed.*not the store's report/],
+  ['names the store\'s first commit', { report: 'first' }, /not the store's report/],
+  ['writes to a damaged store, then refuses it', { writesAndRefuses: true }, /attempted 1 writes to a damaged store/],
+  ['changes what it read, and writes it back', { mutatesRead: true }, /made 2 writes/],
+  ['writes an entry in the opening commit', { entryInOpening: true }, /writes 1 entries, and phase 1 writes none/],
+  ['raises a notice in the opening commit', { recordInOpening: true }, /holds 2 records, not the opening record alone/],
+  ['opens in a life already used', { oldLife: true }, /is not a new one/],
+  ['writes a second commit as it opens', { twoCommits: true }, /made 2 writes/],
 ];
 
 for (const [what, broken, expected] of brokenCopies) {
