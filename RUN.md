@@ -24,7 +24,7 @@ On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), ru
 
 **2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` by name (time order), all `reviews/` files about the task you take (including its linked `reviews/tasks/<id>.md` brief before any work), and PLAN.md on `main`. Read each relevant procedure in full before entering its work; read the adopted text of any relied-on specification part in full, including tables and change records. Don't read all of `atra-rpg`'s `guide/Current Work.md`; add your line to it.
 
-- [procedures/task-work.md](procedures/task-work.md): ordinary build, oracle, task-level review or findings; also follow any specialised amendment or infrastructure procedure.
+- [procedures/task-work.md](procedures/task-work.md): all task-level build, oracle, review or findings work, including `amend` and gated-PR tasks; their specialised procedures also apply.
 - [procedures/merging.md](procedures/merging.md): ordinary approved-task merges (including immediate reviewer merges) or non-milestone approved review/process reconciliation.
 - [procedures/chat-review.md](procedures/chat-review.md): task-level split-execution chat review or manual Gemini relay.
 - [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task, inspecting recovery snapshots, or working in a local dispatched run.
