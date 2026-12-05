@@ -18,7 +18,11 @@ export type OccasionInput = Source | Submission
   | { readonly at: number; readonly do: 'play'; readonly token: string }
   | { readonly at: number; readonly do: 'release'; readonly key: string; readonly token: string }
   | { readonly at: number; readonly do: 'ack'; readonly notice: number; readonly token: string };
-export interface OccasionSchedule { readonly inputs: readonly OccasionInput[]; readonly until: number }
+// The conformance preparer is keyed by key, number, ordinal, not by life (§7).
+// A delivered request starts its script once; a rerun executes the same script
+// under a new run identity. Explicit submissions model late real-preparer inputs.
+export interface OccasionScript { readonly key: string; readonly number: number; readonly ordinal: number; readonly after: number; readonly candidate: string; readonly verdict: 'accept' | 'refuse' }
+export interface OccasionSchedule { readonly inputs: readonly OccasionInput[]; readonly until: number; readonly scripts?: readonly OccasionScript[] }
 export type OccasionFault =
   | { readonly at: number; readonly down: number }
   | { readonly call: number; readonly present: boolean; readonly down: number; readonly failed?: boolean };
@@ -73,6 +77,10 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   let queue: { input: OccasionInput; eligible: number; order: number }[] = [];
   let order = 0;
   const requests = new Map<string, number>();
+  // This is the external preparer's memory, which survives an engine-only kill.
+  const scripted = new Set<string>();
+  const generated: Submission[] = [];
+  for(const script of schedule.scripts??[])if(!Number.isInteger(script.after)||script.after<1)throw Error('script delay must be a positive integral second');
   const notices = new Map<number, number>();
   const owedNotices = new Set<number>();
   const eligibility = new Map<string, number>();
@@ -122,6 +130,11 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   function sendRun(s: Started) {
     send('preparer','run request',runName(s.run),json({run:s.run,cutoff:s.cutoff,deadline:s.deadline}),connected);
     requests.set(runName(s.run),now+30);
+    if(connected&&!scripted.has(runName(s.run))){
+      scripted.add(runName(s.run));
+      for(const p of schedule.scripts??[])if(p.key===s.run.key&&p.number===s.run.number)
+        generated.push({do:'submit',at:now+p.after,run:s.run,ordinal:p.ordinal,candidate:p.candidate,verdict:p.verdict});
+    }
   }
   function closeRecords(s: Started, why: Failure): OccasionRecord[] {
     const n = failures(s.run.key)+1;
@@ -271,7 +284,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       if(!up&&now>=reopenAt)opening();
       if(life===0&&up)opening();
     }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt)opening();}
-    for(const i of schedule.inputs.filter(x=>x.at===now)){
+    for(const i of [...schedule.inputs,...generated].filter(x=>x.at===now)){
       if(i.do==='connect'||i.do==='disconnect'){
         connected=i.do==='connect';supervisor.push({at:now,event:i.do});continue;
       }
@@ -310,6 +323,12 @@ export function compareOccasions(expected: OccasionHistory, actual: OccasionHist
  * they were stable identities across independent histories.
  */
 export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, schedule: OccasionSchedule): string[] {
+  const inputs: OccasionInput[] = [...schedule.inputs];
+  for(const c of actual.store)for(const r of c.records)if(r.kind==='start'){
+    const first=actual.trace.find(m=>m.what==='run request'&&m.delivered&&m.id===runName(r.run));
+    if(first)for(const p of schedule.scripts??[])if(p.key===r.run.key&&p.number===r.run.number)
+      inputs.push({do:'submit',at:first.at+p.after,run:r.run,ordinal:p.ordinal,candidate:p.candidate,verdict:p.verdict});
+  }
   const errors: string[] = [];
   const fail = (m: string) => errors.push(m);
   const states = new Map<string, { cutoff: number; kind: OccasionKind; parent?: string; failures: number; closed: boolean; running?: Started; grant?: { n:number; commit:number; used:boolean } }>();
@@ -369,7 +388,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           const expected='sub-'+createHash('sha256').update('atra-zero:submission').update('\0').update(JSON.stringify([r.run.generation,r.run.key,r.run.number,r.run.life,r.ordinal])).digest('hex').slice(0,60);
           if(r.token!==expected)fail('G3: invalid submission token');
           if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding)fail('G3: unrelated submission under next hold');
-          if(!schedule.inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})})===r.payload))fail('G3: admission not the scheduled candidate');
+          if(!inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})})===r.payload))fail('G3: admission not the scheduled candidate');
         }
         if(!c.records.some(x=>x.kind==='receipt'&&x.token===r.token))fail('G2: admission not answered atomically');
       }
@@ -378,7 +397,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         receipts.set(r.token,r);
         const a=admissions.get(r.token);
         if(a?.run){
-          const submitted=schedule.inputs.find(i=>i.do==='submit'&&same(i.run,a.run!)&&i.ordinal===a.ordinal&&i.at<=c.at);
+          const submitted=inputs.find(i=>i.do==='submit'&&same(i.run,a.run!)&&i.ordinal===a.ordinal&&i.at<=c.at);
           if(submitted?.do==='submit'&&(r.answer!==(submitted.verdict==='accept'?'accepted':'refused')||(submitted.verdict==='accept'&&r.content!==submitted.candidate)))fail('G3: reply differs from scripted decision');
           if(r.answer==='refused'){
             const id=runName(a.run), ordinals=refused.get(id)??new Set<number>();ordinals.add(a.ordinal!);refused.set(id,ordinals);
@@ -412,11 +431,11 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           s.failures++;
           if(r.why==='timed out'){
             if(c.at<start.deadline)fail('G3: early timeout');
-            if(schedule.inputs.some(i=>i.do==='died'&&same(i.run,r.run)&&i.at>=actual.store.find(x=>x.records.includes(start))!.at&&i.at<start.deadline))fail('G3: timeout overtook earlier confirmed death');
+            if(inputs.some(i=>i.do==='died'&&same(i.run,r.run)&&i.at>=actual.store.find(x=>x.records.includes(start))!.at&&i.at<start.deadline))fail('G3: timeout overtook earlier confirmed death');
           }else if(r.why==='submissions refused'){
             if(refused.get(id)?.size!==5)fail('G3: failure not earned by five distinct refusals');
           }else if(r.why==='preparer died'){
-            const confirmed=schedule.inputs.find(i=>i.do==='died'&&same(i.run,r.run)&&i.at<=c.at);
+            const confirmed=inputs.find(i=>i.do==='died'&&same(i.run,r.run)&&i.at<=c.at);
             if(!confirmed)fail('G3: death not confirmed');
             else if(confirmed.at>=start.deadline)fail('G3: death took precedence over due timeout');
           }else fail('G3: unexplained failure');
@@ -477,7 +496,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
       if(!['attempt-closed','token-foreign','token-mismatch','engine-fault'].includes(msg.content))fail('G2: non-transport status');
       if(msg.content==='attempt-closed'){
         const before=actual.store.slice(0,msg.after).flatMap(c=>c.records);
-        const input=schedule.inputs.find(i=>i.do==='submit'&&submissionToken(i.run,i.ordinal)===msg.id&&i.at<=msg.at);
+        const input=inputs.find(i=>i.do==='submit'&&submissionToken(i.run,i.ordinal)===msg.id&&i.at<=msg.at);
         if(!input||input.do!=='submit'||msg.to!=='preparer'||before.some(r=>r.kind==='receipt'&&r.token===msg.id)
           ||(before.some(r=>r.kind==='start'&&same(r.run,input.run))&&!before.some(r=>r.kind==='run end'&&same(r.run,input.run))))fail('G3: attempt-closed for live or already answered submission');
       }
@@ -498,10 +517,10 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
     const pre=prefix.flatMap(c=>c.records);
     const closedBefore=pre.some(r=>r.kind==='close'&&r.key===key);
     const openBefore=pre.some(r=>r.kind==='source'&&r.key===key)&&!closedBefore;
-    const inputDuring=schedule.inputs.some(i=>i.at>=from&&i.at<=to&&((i.do==='source'||i.do==='next'||i.do==='release')?i.key===key:(i.do==='submit'||i.do==='died')&&i.run.key===key));
+    const inputDuring=inputs.some(i=>i.at>=from&&i.at<=to&&((i.do==='source'||i.do==='next'||i.do==='release')?i.key===key:(i.do==='submit'||i.do==='died')&&i.run.key===key));
     // Explicit scripted life identities may differ on an opening even if the
     // source was not yet present: that is a delivery race for this slice.
-    const futureRunInput=schedule.inputs.some(i=>i.at>=from&&(i.do==='submit'||i.do==='died')&&i.run.key===key);
+    const futureRunInput=inputs.some(i=>i.at>=from&&(i.do==='submit'||i.do==='died')&&i.run.key===key);
     if((closedBefore||(!openBefore&&!inputDuring&&!futureRunInput))&&json(disposition(clean,key))!==json(disposition(actual,key)))fail('G3: completed outcomes changed without reopened race');
   }
   return errors;

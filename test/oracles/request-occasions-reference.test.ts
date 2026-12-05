@@ -48,6 +48,18 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
     equal(recs(h).filter(r=>r.kind==='receipt'&&r.token===b).length,1);
     deepStrictEqual(shape(h),[[1,1,'interrupted',undefined],[1,2,'committed',undefined]]);
   });
+  it('a conformance script is keyed by occasion, number and ordinal; a retransmission does not run it twice',()=>{
+    const s:OccasionSchedule={inputs:[source(answer,'answer')],until:150,scripts:[{key:answer,number:1,ordinal:1,after:60,verdict:'accept',candidate:'same scripted answer'}]};
+    const clean=checked(s);
+    deepStrictEqual(books(clean).filter(e=>e.kind==='prepared').map(e=>e.content),['same scripted answer']);
+    const h=checked(s,{at:20,down:10});
+    deepStrictEqual(shape(h),[[1,1,'interrupted',undefined],[1,2,'committed',undefined]]);
+    deepStrictEqual(books(h).filter(e=>e.kind==='prepared').map(e=>e.content),['same scripted answer']);
+    deepStrictEqual(status(h,submissionToken(id(answer),1)),['attempt-closed']);
+    const accepted=h.trace.filter(m=>m.id===submissionToken(id(answer,1,2),1));
+    equal(accepted.length,1);equal(accepted[0]?.at,90);
+    equal(recs(h).filter(r=>r.kind==='admission').length,1);
+  });
   it('five distinct refusals, not a resend, end the run atomically',()=>{
     const s=schedule([source(answer,'answer'),...([1,1,2,3,4,5] as const).map((n,i)=>sub(10+i*5,id(answer),n,'refuse','bad '+n))],50);
     const h=checked(s);
