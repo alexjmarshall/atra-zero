@@ -55,7 +55,7 @@ function journalAt(root:string):JournalView {
     return {counter:Number(db.prepare('SELECT v FROM counter WHERE k=0').get()!.v),
       intents:db.prepare('SELECT id AS intent, generation, counter, copy, source_generation AS sourceGeneration FROM intents ORDER BY generation').all() as unknown as JournalView['intents'],
       witnesses:db.prepare('SELECT generation, counter, intent, copy FROM witnesses ORDER BY generation').all() as unknown as JournalView['witnesses'],
-      anchors:db.prepare('SELECT generation, commit_n AS commit, digest FROM anchors ORDER BY generation, commit_n').all() as unknown as JournalView['anchors']};
+      anchors:db.prepare('SELECT generation, commit_n AS "commit", digest FROM anchors ORDER BY generation, commit_n').all() as unknown as JournalView['anchors']};
   }finally{db.close();}
 }
 test('P8-I5 actual local adapter: session prefix, checked copy, abandoned reservation and two restores of same copy',async()=>{
