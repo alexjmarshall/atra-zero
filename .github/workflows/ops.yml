@@ -1,9 +1,12 @@
 # Runs on every push to ops (RUN.md, steps 6 and 8):
 #  1. reconcile every open blocker with its own issue assigned to the designer;
-#  2. every milestone approval is judged by the review gate, and the result is posted
-#     as the "review-gate" status on the approved commit; when a milestone branch's head
-#     passes, HOLD is written here and the designer is notified with a link to open
-#     the pull request into main.
+#  2. every (commit, destination) an approval binds, or once bound, is judged by main's
+#     review gate (gate.mjs), and each result is posted to the context the gate names
+#     for its destination: "review-gate" for main, "review-gate/ops" for ops. The gate
+#     binds each approval to its destination itself; pull-request metadata routes
+#     nothing, so none is fetched. When a milestone branch's head passes for main,
+#     HOLD is written here and the designer is notified with a link to open the pull
+#     request into main. An ops result can never write "review-gate" or HOLD.
 name: ops
 on:
   push:
@@ -11,7 +14,6 @@ on:
 permissions:
   contents: write
   issues: write
-  pull-requests: read
   statuses: write
 concurrency:
   group: ops-notifications-and-gate
@@ -51,11 +53,9 @@ jobs:
       - name: Judge approvals, post target-specific review-gate, hold a passed milestone
         if: ${{ !cancelled() && (steps.blockers.outcome == 'success' || steps.blockers.outcome == 'failure') }}
         run: |
+          set -euo pipefail
           git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
-          gh api --paginate "repos/$REPO/pulls?state=all&per_page=100" \
-            --jq '[.[] | {number, headSha: .head.sha, baseRef: .base.ref, state}]' \
-            | jq -s 'add // []' > prs.json
-          node code/.github/gate/gate.mjs --repo code --ops ops --prs prs.json --include-all-targets > results.jsonl
+          node code/.github/gate/gate.mjs --repo code --ops ops --include-all-targets > results.jsonl
           cat results.jsonl
           while IFS= read -r line; do
             [ -z "$line" ] && continue
