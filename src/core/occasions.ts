@@ -1,0 +1,256 @@
+// The preparer's occasions: Part 8, section 7 (*A run*, *A submission*), with Part 11's pin 10 and the
+// designer's ruling #22 (a death confirmed as its run's deadline falls due is no death: the deadline is
+// first; a confirmation after its run has ended writes nothing).
+//
+// Each occasion is a state machine kept in the ledger. Nothing here is kept but what the durable records
+// say, as with the waits: `observe` reads each commit the store reports durable, and an opening builds the
+// occasions again from the store (phase 1 has already ended every run of an earlier life *interrupted*,
+// opening.ts). What this module decides is returned as drafts for the writer's commit; it writes nothing.
+//
+// Left to others: the steward's release and its use, and every notice (M1.16): a finding with two failures
+// and no release is *exhausted* here, and `start` refuses it; the empty commit itself (Part 4, section 6),
+// which the writer builds from `Failure.closes`; and which source in the book makes an occasion owed
+// (section 9's table), which the caller names to `owe`.
+import { canonicalJson } from './canonical.ts';
+import type { OccasionKind, RecordDraft, Run } from './ledger.ts';
+import type { Timer } from './order.ts';
+import { confirmsExit, type SupervisorReport } from './ports/supervisor.ts';
+import type { DurableCommit } from './waits.ts';
+
+/** Part 6's five minutes (*judgment*), from the run's start. */
+export const RUN_MS = 300_000;
+/** The transport sends a running run's request again this often (*judgment*). */
+export const RESEND_MS = 30_000;
+/** The distinct refused submission that fails a run. */
+export const REFUSALS = 5;
+
+interface Running {
+  readonly run: Run;
+  /** Operational milliseconds. */
+  readonly deadline: number;
+  readonly position: { readonly commit: number; readonly n: number };
+  /** The ordinals of its refused submissions. */
+  readonly refused: Set<number>;
+}
+
+interface Kept {
+  readonly kind: OccasionKind;
+  /** The packet's cutoff, fixed by the first run, or by `owe` before it. */
+  readonly asOf: number;
+  failures: number;
+  running?: Running;
+  closed?: 'committed' | 'empty';
+  /** Every run it has had, in order, with how each ended. */
+  readonly runs: { run: Run; ended?: 'committed' | 'failed' | 'interrupted' }[];
+}
+
+/** What a run's failure commits: its end, and whether it closes the occasion (with the empty commit) or exhausts the finding. */
+export interface Failure {
+  readonly records: readonly RecordDraft[];
+  readonly closes?: 'empty' | 'exhausted';
+  readonly run: Run;
+}
+
+/** A submission's verdict here, before the writer's checks on its contents. */
+export type Admitted =
+  /** Its run is no longer the one running (ended, interrupted or of another life): refused `attempt-closed`. */
+  | { readonly as: 'attempt-closed' }
+  /** Its ordinal was refused already: a resend, which is no second refusal. */
+  | { readonly as: 'resend' }
+  /** Its run is running: the writer's checks decide. */
+  | { readonly as: 'live'; readonly run: Run };
+
+/** A run's deadline, as the writer's order takes it. */
+export interface RunTimer extends Timer {
+  readonly occasion: string;
+}
+
+/** An occasion's key: the canonical JSON of Part 6, section 2's key, the same on the wire and in the ledger. */
+export function occasionKey(key: { readonly [field: string]: import('./canonical.ts').Json }): string {
+  return canonicalJson(key);
+}
+
+export class Occasions {
+  readonly #kept = new Map<string, Kept>();
+  /** When each running run's request was last sent, by occasion: the transport's, never durable. */
+  readonly #sent = new Map<string, number>();
+
+  static from(commits: Iterable<DurableCommit>): Occasions {
+    const o = new Occasions();
+    for (const c of commits) o.observe(c);
+    return o;
+  }
+
+  /** Makes an occasion owed, its cutoff the last entry of the batch that made it so. A later call changes nothing. */
+  owe(key: string, kind: OccasionKind, asOf: number): void {
+    if (!this.#kept.has(key)) this.#kept.set(key, { kind, asOf, failures: 0, runs: [] });
+  }
+
+  observe(c: DurableCommit): void {
+    for (const { text } of c.records) {
+      const r = JSON.parse(text) as RecordDraft & { position: { commit: number; at: number; n: number } };
+      switch (r.kind) {
+        case 'run started': {
+          const k = this.#kept.get(r.run.key);
+          if (k === undefined) this.#kept.set(r.run.key, { kind: r.occasion_kind, asOf: r.as_of, failures: 0, runs: [] });
+          const kept = this.#kept.get(r.run.key)!;
+          if (kept.running !== undefined) throw new RangeError(`${r.run.key}: a run started while another runs`);
+          kept.running = { run: r.run, deadline: Date.parse(r.deadline), position: { commit: r.position.commit, n: r.position.n }, refused: new Set() };
+          kept.runs.push({ run: r.run });
+          this.#sent.delete(r.run.key);
+          break;
+        }
+        case 'run ended': {
+          const kept = this.#kept.get(r.run.key);
+          if (kept?.running === undefined || !sameRun(kept.running.run, r.run)) throw new RangeError(`${r.run.key}: a run ended that wasn't running`);
+          kept.running = undefined;
+          kept.runs[kept.runs.length - 1]!.ended = r.outcome;
+          if (r.outcome === 'failed') kept.failures += 1;
+          this.#sent.delete(r.run.key);
+          break;
+        }
+        case 'occasion closed': {
+          const kept = this.#kept.get(r.occasion);
+          if (kept !== undefined) kept.closed = r.outcome;
+          break;
+        }
+        case 'admission': {
+          if (r.operation !== 'submission') break;
+          const { run, ordinal } = r.request as unknown as { run: Run; ordinal: number };
+          this.#pending.set(r.token, { run, ordinal });
+          break;
+        }
+        case 'receipt': {
+          const s = this.#pending.get(r.token);
+          if (s === undefined) break;
+          this.#pending.delete(r.token);
+          const running = this.#kept.get(s.run.key)?.running;
+          if (r.answer === 'refused' && running !== undefined && sameRun(running.run, s.run)) running.refused.add(s.ordinal);
+          break;
+        }
+        default:
+      }
+    }
+  }
+
+  /** Submissions admitted whose receipt is not yet read. */
+  readonly #pending = new Map<string, { run: Run; ordinal: number }>();
+
+  /** The occasion's state (section 7's table). */
+  state(key: string): 'owed' | 'running' | 'exhausted' | 'closed' | undefined {
+    const k = this.#kept.get(key);
+    if (k === undefined) return undefined;
+    if (k.closed !== undefined) return 'closed';
+    if (k.running !== undefined) return 'running';
+    return this.#exhausted(k) ? 'exhausted' : 'owed';
+  }
+
+  /** The runs an occasion has had, and how each ended. */
+  runs(key: string): readonly { readonly run: Run; readonly ended?: 'committed' | 'failed' | 'interrupted' }[] {
+    return this.#kept.get(key)?.runs ?? [];
+  }
+
+  /** The run running now, if any. */
+  running(key: string): Run | undefined {
+    return this.#kept.get(key)?.running?.run;
+  }
+
+  /**
+   * The record that starts the occasion's next run, if it may run: numbered its completed failures plus one,
+   * with the first run's cutoff and a deadline five minutes from `now`. Committed before its request is sent.
+   */
+  start(key: string, generation: number, life: number, now: number): RecordDraft | undefined {
+    const k = this.#kept.get(key);
+    if (k === undefined || k.closed !== undefined || k.running !== undefined || this.#exhausted(k)) return undefined;
+    const run: Run = { key, n: k.failures + 1, generation, life };
+    return { kind: 'run started', run, occasion_kind: k.kind, as_of: k.asOf, deadline: new Date(now + RUN_MS).toISOString() };
+  }
+
+  /** The running runs' deadlines, for the writer's order. */
+  timers(): RunTimer[] {
+    return [...this.#kept.entries()].flatMap(([occasion, k]) =>
+      k.running === undefined ? [] : [{ kind: 'timer' as const, at: k.running.deadline, position: k.running.position, occasion }]);
+  }
+
+  /** What the run's deadline commits, once due at `now`: its failure, *timed out*. Nothing if it has ended. */
+  onDeadline(key: string, now: number): Failure | undefined {
+    const r = this.#kept.get(key)?.running;
+    return r === undefined || r.deadline > now ? undefined : this.#fail(key, 'timed out');
+  }
+
+  /**
+   * What a supervisor's report commits (pin 10): a confirmed exit of the running run, of this generation
+   * and life, fails it *preparer died*. A lost connection, or an exit of another run or an earlier life,
+   * confirms nothing. A run whose deadline is due at `now` has timed out first (ruling #22): the caller
+   * takes due timers before deliveries, so this sees the run already ended.
+   */
+  onReport(report: SupervisorReport, now: number): Failure | undefined {
+    const r = this.#kept.get(report.run.key)?.running;
+    if (r === undefined || !confirmsExit(report, r.run)) return undefined;
+    if (r.deadline <= now) return this.#fail(report.run.key, 'timed out');
+    return this.#fail(report.run.key, 'preparer died');
+  }
+
+  /** How a submission for `run` with `ordinal` is to be taken (section 7, *A submission*). */
+  admit(run: Run, ordinal: number): Admitted {
+    const r = this.#kept.get(run.key)?.running;
+    if (r === undefined || !sameRun(r.run, run)) return { as: 'attempt-closed' };
+    if (r.refused.has(ordinal)) return { as: 'resend' };
+    return { as: 'live', run: r.run };
+  }
+
+  /**
+   * What a refusal of a live submission commits with its admission and receipt: nothing more for the first
+   * four distinct ordinals; at the fifth, the run's failure, *submissions refused*, in the same commit.
+   */
+  onRefused(run: Run, ordinal: number): Failure | undefined {
+    const r = this.#kept.get(run.key)?.running;
+    if (r === undefined || !sameRun(r.run, run)) return undefined;
+    const distinct = new Set([...r.refused, ordinal]).size;
+    return distinct >= REFUSALS ? this.#fail(run.key, 'submissions refused') : undefined;
+  }
+
+  /** What an accepted submission commits with its admission, receipt and batch: the run's end and the occasion's close. */
+  onAccepted(run: Run, batch: number): readonly RecordDraft[] {
+    const k = this.#kept.get(run.key);
+    if (k?.running === undefined || !sameRun(k.running.run, run)) throw new RangeError(`${run.key}: accepted for a run not running`);
+    return [
+      { kind: 'run ended', run, outcome: 'committed', batch },
+      { kind: 'occasion closed', occasion: run.key, occasion_kind: k.kind, outcome: 'committed', batch },
+    ];
+  }
+
+  /** The close an answer's, the pass's or a ruling's second failure commits with its empty commit, whose batch is `batch`. */
+  emptyClose(failure: Failure, batch: number): RecordDraft {
+    const k = this.#kept.get(failure.run.key);
+    if (failure.closes !== 'empty' || k === undefined) throw new RangeError(`${failure.run.key}: no empty close is owed`);
+    return { kind: 'occasion closed', occasion: failure.run.key, occasion_kind: k.kind, outcome: 'empty', batch };
+  }
+
+  /** The running runs whose request is due to be sent, first or again, at `now`; marks them sent. */
+  sendsDue(now: number): Run[] {
+    const due: Run[] = [];
+    for (const [key, k] of this.#kept) {
+      if (k.running === undefined || k.running.deadline <= now) continue;
+      const last = this.#sent.get(key);
+      if (last === undefined || now - last >= RESEND_MS) { due.push(k.running.run); this.#sent.set(key, now); }
+    }
+    return due;
+  }
+
+  #exhausted(k: Kept): boolean {
+    return k.kind === 'a finding' && k.failures >= 2;
+  }
+
+  #fail(key: string, failure: NonNullable<Extract<RecordDraft, { kind: 'run ended' }>['failure']>): Failure {
+    const k = this.#kept.get(key)!;
+    const run = k.running!.run;
+    const failures = k.failures + 1;
+    const closes = failures < 2 ? undefined : k.kind === 'a finding' ? 'exhausted' as const : 'empty' as const;
+    return { run, records: [{ kind: 'run ended', run, outcome: 'failed', failure }], ...(closes === undefined ? {} : { closes }) };
+  }
+}
+
+function sameRun(a: Run, b: Run): boolean {
+  return a.key === b.key && a.n === b.n && a.generation === b.generation && a.life === b.life;
+}
