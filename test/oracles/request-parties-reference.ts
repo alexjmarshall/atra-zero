@@ -24,9 +24,9 @@
 // downtimes of 30 and 120 seconds and clock steps is part 2's (`waitsReference`, `waitsFaults`), whose waits are what
 // reads operational time (section 13, *Downtimes and clock steps*).
 //
-// Split to M1.23oe (R, part 5): a second fault in the recovery of parts 2 and 3 (waits, occasions), each with its
-// downtimes and clock steps, and these outboxes on part 2's timed transport, so that an item sent while the engine is
-// down meets its reconciliation when it listens again. What waits beyond M1 (named, not judged here): the narrator's
+// Split on: a second fault in the recovery of part 2's waits, with its downtimes and clock steps, is M1.23oe's (R,
+// part 5); of part 3's occasions, M1.23of's; these outboxes on part 2's timed transport, so that an item sent while
+// the engine is down meets its reconciliation when it listens again, M1.23og's. What waits beyond M1 (named, not judged here): the narrator's
 // harness keeps no outbox and makes afresh from its recovery seed (section 6), which with every stream, cursor, page,
 // push, release and a reader's applied event is M2's, so G6 has nothing to judge here; the restored world's messages
 // and `returned` items are M1.18of's (one generation here); the preparer's own boundaries, attempts and G3 are

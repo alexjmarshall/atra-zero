@@ -734,6 +734,47 @@ export function waitsFaults(schedule: TimedSchedule, downs: readonly number[] = 
   return out;
 }
 
+/** After a single fault, every boundary of the recovery that follows it, faulted once (section 13, *Coverage*), each
+ * kill with each downtime: every store call of the recovery, counted in that faulted run, and the engine killed at
+ * each instant of the recovery at which the run does anything (a commit reported, a message sent), and at each instant
+ * a slow store call is outstanding, its commit present or absent. Never a boundary at or before the first fault. */
+export function recoveryWaitsFaults(schedule: TimedSchedule, first: TimedFault, downs: readonly number[] = [30, 120]): TimedFault[] {
+  const run = waitsReference(schedule, first);
+  if (!run.recovery || !run.faults) return [];
+  const { from, to } = run.recovery;
+  const up = run.faults[0]!.down[1];
+  const out: TimedFault[] = [];
+  for (let k = from.calls + 1; k <= to.calls; k += 1) {
+    for (const down of downs) {
+      out.push({ commit: k, kind: 'killed', moment: 'before', down });
+      out.push({ commit: k, kind: 'killed', moment: 'in the store', present: true, down });
+      out.push({ commit: k, kind: 'killed', moment: 'in the store', present: false, down });
+      out.push({ commit: k, kind: 'killed', moment: 'reported', down });
+    }
+    out.push({ commit: k, kind: 'write failed' });
+  }
+  // Instants once it listens again (a kill while down never falls), each where something happens, and each a slow
+  // call spans: the call begun at `at - latency`, for every commit whose latency the schedule gave.
+  const instants = new Set<number>();
+  for (const c of run.store) if (c.at > up && c.at <= to.t) instants.add(c.at);
+  for (const s of run.trace) if (s.at > up && s.at <= to.t) instants.add(s.at);
+  for (const i of schedule.inputs) if ((i.do === 'say' || i.do === 'find') && i.latency) {
+    const c = run.store.find((x) => x.entries.some((e) => e.token === i.token));
+    if (c) for (let u = c.at - i.latency + 1; u <= c.at; u += 1) if (u > up && u <= to.t) instants.add(u);
+  }
+  for (const at of [...instants].sort((a, b) => a - b)) for (const down of downs) for (const present of [true, false]) out.push({ at, kind: 'killed at', down, present });
+  return out;
+}
+
+/** The schedule with the operational clock stepped by `by` seconds while the engine is down after `run`'s first fault
+ * (section 13, *Downtimes and clock steps*): at the instant after the fault, or none if it is down for under two. */
+export function steppedWhileDown(schedule: TimedSchedule, run: WRun, by: number): TimedSchedule | undefined {
+  const [a, b] = run.faults?.[0]?.down ?? [0, 0];
+  if (b - a < 2) return undefined;
+  const inputs = [...schedule.inputs, { at: a + 1, do: 'clock' as const, by }].sort((x, y) => x.at - y.at);
+  return { name: `${schedule.name} stepped ${by > 0 ? '+' : ''}${by} at ${a + 1}`, inputs, until: schedule.until };
+}
+
 /** G1, G2, G4 and G5 over a faulted timed run, against the clean run, with the waits' rules (section 5; ruling #27;
  * section 9, step 2's fold, as far as waits) put on its history. Returns each breach. */
 export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule): string[] {
@@ -742,21 +783,39 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   const where = (pred: (r: WRecord) => boolean) => faulted.store.findIndex((c) => c.records.some(pred));
   const rc = (t: string) => recs.find((r): r is Rc => r.kind === 'receipt' && r.token === t);
   const adm = (t: string) => recs.find((r): r is Adm => r.kind === 'admission' && r.token === t);
-  // G1.
-  if (faulted.atFault && faulted.afterPhase1) {
-    const extra = faulted.afterPhase1.slice(faulted.atFault.length);
-    if (canon(faulted.afterPhase1.slice(0, faulted.atFault.length)) !== canon(faulted.atFault)) out.push('G1: the durable history was changed');
-    if (extra.length !== 1 || extra[0]!.entries.length !== 0 || extra[0]!.records.some((r) => r.kind !== 'opening')) out.push('G1: phase 1 wrote more than one administrative opening commit');
-  }
-  // G2: receipts and settlements durable at the fault unchanged; every reply rendered from its receipt, one way.
-  const atFault = (faulted.atFault ?? []).flatMap((c) => c.records);
+  // Every fault that fell, with its store and its down window (M1.23oe: up to two; a run from before carries one).
+  const fs = faulted.faults ?? (faulted.atFault ? [{ atFault: faulted.atFault, afterPhase1: faulted.afterPhase1, down: faulted.down ?? [0, -1] as const }] : []);
+  const windows = fs.map((f) => f.down);
+  // G1, after each fault: the store at the end of its phase 1 is the store at that fault plus one administrative opening
+  // commit. A fault that cut a phase 1 short leaves, at the next fault, at most that opening added (present or absent
+  // as S4 allows). Every later fault's store, and the final store, keep all that was durable before it.
+  const opening = (c: WCommit | undefined) => !!c && c.entries.length === 0 && c.records.length > 0 && c.records.every((r) => r.kind === 'opening');
+  let kept: readonly WCommit[] = [];
+  fs.forEach((f, i) => {
+    if (canon(f.atFault.slice(0, kept.length)) !== canon(kept)) out.push(`G1: fault ${i + 1} found durable history lost or changed`);
+    if (f.afterPhase1) {
+      const extra = f.afterPhase1.slice(f.atFault.length);
+      if (canon(f.afterPhase1.slice(0, f.atFault.length)) !== canon(f.atFault)) out.push(i === 0 ? 'G1: the durable history was changed' : `G1: the durable history was changed after fault ${i + 1}`);
+      if (extra.length !== 1 || !opening(extra[0])) out.push(i === 0 ? 'G1: phase 1 wrote more than one administrative opening commit' : `G1: phase 1 after fault ${i + 1} wrote more than one administrative opening commit`);
+      kept = f.afterPhase1;
+      return;
+    }
+    const next = fs[i + 1];
+    if (!next) { out.push(`G1: no opening after fault ${i + 1}`); return; }
+    const extra = next.atFault.slice(f.atFault.length);
+    if (extra.length > 1 || (extra.length === 1 && !opening(extra[0]))) out.push(`G1: fault ${i + 2} cut phase 1 after fault ${i + 1}, which wrote more than its opening`);
+    kept = f.atFault;
+  });
+  if (canon(faulted.store.slice(0, kept.length)) !== canon(kept)) out.push('G1: the final store lost or changed durable history');
+  // G2: receipts and settlements durable at any fault unchanged; every reply rendered from its receipt, one way.
+  const atFault = fs.flatMap((f) => f.atFault.flatMap((c) => c.records));
   for (const r of atFault) {
     if (r.kind === 'receipt' && canon(rc(r.token)) !== canon(r)) out.push(`G2: ${r.token}'s receipt changed`);
     if (r.kind === 'settled' && !recs.some((x) => canon(x) === canon(r))) out.push(`G2: ${r.token}'s settlement changed`);
   }
   const replies = new Map<string, string>();
   const commitOf = (t: string) => faulted.store.find((c) => c.records.some((r) => r.kind === 'receipt' && r.token === t));
-  const [downFrom, downTo] = faulted.down ?? [0, -1];
+  const reopenings = new Set(windows.map(([, b]) => b));
   // Eligibility, put on the schedule alone (section 8): the writer takes the eligible item that became eligible first,
   // a timer before a delivery at one instant, and never overtakes a commit already begun (M1.23ob-r1-F2). A timer is
   // eligible at an instant the engine listens, its wait durable before it and the operational clock (every clock step
@@ -764,12 +823,12 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   // a reopening starts a new run. A finding's submission is eligible from the instant it arrives while the engine
   // listens: at the reopening if it arrives while the engine is down, or was delivered before the fault and isn't
   // durable at it (lost with the engine's memory, and resent).
-  const listening = (u: number) => !(u >= downFrom && u < downTo);
+  const listening = (u: number) => windows.every(([a, b]) => !(u >= a && u < b));
   const timerSince = (w: Wt, openedAt: number, u: number): number | undefined => {
     const eligible = (v: number) => v >= 0 && listening(v) && v > openedAt && v + offsetAt(schedule, v) >= w.deadline;
     if (!eligible(u)) return undefined;
     let v = u;
-    while (eligible(v - 1) && !(faulted.down && v === downTo)) v -= 1;
+    while (eligible(v - 1) && !reopenings.has(v)) v -= 1;
     return v;
   };
   const findInput = (t: string) => schedule.inputs.find((i): i is Extract<TimedInput, { do: 'find' }> => i.do === 'find' && i.token === t);
@@ -777,9 +836,15 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   const findingEligible = (t: string): number | undefined => {
     const i = findInput(t);
     if (!i) return undefined;
-    // Durable at the fault (taken before it, even at its instant), it raced nothing after it.
-    if (!faulted.down || (faulted.atFault ?? []).some((c) => c.records.some((r) => r.kind === 'admission' && r.token === t))) return i.at;
-    return i.at < downTo ? downTo : i.at;
+    // Fault by fault: durable at a fault (taken before it, even at its instant), it raced nothing after it; otherwise,
+    // arriving before that fault's reopening (lost with the engine's memory and resent, or held while down), it became
+    // eligible again when the engine listened.
+    let e = i.at;
+    for (const f of fs) {
+      if (f.atFault.some((c) => c.records.some((r) => r.kind === 'admission' && r.token === t))) return e;
+      if (e < f.down[1]) e = f.down[1];
+    }
+    return e;
   };
   // While a `next` is in progress (its head committed, its receipt not yet), only its own wait's timer is taken: any
   // other wait's timer is held (section 8).
@@ -792,7 +857,7 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
     if (s.to !== adm(s.token)?.sender) out.push(`G2: ${s.token}'s answer sent to ${s.to}, not its sender`);
     const c = commitOf(s.token);
     if (!c || s.at < c.at) out.push(`G2: ${s.token} answered at ${s.at}, before its receipt's commit was reported`);
-    if (s.at > downFrom && s.at < downTo) out.push(`G2: ${s.token} answered at ${s.at}, while the engine was down`);
+    if (windows.some(([a, b]) => s.at > a && s.at < b)) out.push(`G2: ${s.token} answered at ${s.at}, while the engine was down`);
   }
   for (const s of faulted.trace.filter((x) => x.what === 'reply')) {
     const r = rc(s.token);
@@ -905,13 +970,16 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   // request received before the fault but not yet durable, lost and resent at reopening: the downtime moved each one's
   // delivery), the book and request records are the clean run's, openings aside. Where it did, outcomes, deadlines and
   // what follows from them may differ (G5, G7); G2 above keeps what was durable.
-  const [from, to] = faulted.down ?? [0, -1];
+  // Judged fault by fault: any fault that reopened a race makes the run's a reopened race.
   const cleanAdm = clean.store.flatMap((c) => c.records).filter((r): r is Adm => r.kind === 'admission');
-  const lost = schedule.inputs.some((i) => i.do !== 'clock' && i.do !== 'status' && i.at < from
-    && cleanAdm.some((a) => a.token === i.token && a.sender === senderOf(i) && a.digest === digestOf(i))
-    && !atFault.some((r) => r.kind === 'admission' && r.token === i.token));
-  const open = atFault.some((r) => r.kind === 'wait' && !atFault.some((x) => x.kind === 'settled' && x.token === r.token))
-    || schedule.inputs.some((i) => i.do !== 'clock' && i.at >= from && i.at < to) || lost;
+  const open = fs.some(({ atFault: st, down: [from, to] }) => {
+    const there = st.flatMap((c) => c.records);
+    const lost = schedule.inputs.some((i) => i.do !== 'clock' && i.do !== 'status' && i.at < from
+      && cleanAdm.some((a) => a.token === i.token && a.sender === senderOf(i) && a.digest === digestOf(i))
+      && !there.some((r) => r.kind === 'admission' && r.token === i.token));
+    return there.some((r) => r.kind === 'wait' && !there.some((x) => x.kind === 'settled' && x.token === r.token))
+      || schedule.inputs.some((i) => i.do !== 'clock' && i.at >= from && i.at < to) || lost;
+  });
   const strip = (s: readonly WCommit[]) => s.filter((c) => c.entries.length > 0 || c.records.some((r) => r.kind !== 'opening')).map((c) => ({ entries: c.entries.map((e) => ({ ...e, seq: 0 })), records: c.records.filter((r) => r.kind !== 'opening') }));
   if (faulted.atFault && !open && canon(strip(faulted.store)) !== canon(strip(clean.store))) out.push('G5: the book or the request records differ from the clean run with no race reopened');
   // Even where a race was reopened, nothing reaches beyond it: these schedules' races decide only a wait's outcome
