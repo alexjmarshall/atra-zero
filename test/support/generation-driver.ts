@@ -2,6 +2,7 @@
 // translate production names and storage layout; the oracle uses only behavior.
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { playGenesis } from './play-genesis.ts';
 
 export type RestoreStep = 'after-intent' | 'mid-build' | 'before-rename' | 'after-rename' | 'after-witness';
 export interface CopyRef { readonly identity: string; readonly file: string; readonly at: number }
@@ -26,9 +27,48 @@ export interface GenerationProbe {
 const adapter = new URL('../../src/adapters/node/generations.ts', import.meta.url);
 export function nodeGenerationsAvailable(): boolean { return existsSync(fileURLToPath(adapter)); }
 
+/** The secrets of the probe's campaigns, which are the tests' own: no source holds them. */
+const genesis = playGenesis('p3');
+
 export async function generationProbe(root: string): Promise<GenerationProbe> {
-  const module: unknown = await import(adapter.href);
-  const create = (module as { generationProbe?: (root: string) => GenerationProbe | Promise<GenerationProbe> }).generationProbe;
-  if (typeof create !== 'function') throw new Error('M0.10 must wire generationProbe in test/support/generation-driver.ts');
-  return create(root);
+  const { createCampaign, openActive, restoreFromCopy, takeCheckedCopy } = await import('../../src/adapters/node/generations.ts');
+  return {
+    async seed(commits) {
+      createCampaign(root, genesis);
+      const opened = await openActive(root, genesis);
+      try {
+        for (let n = 1; n <= commits; n++) {
+          await opened.store.commit({
+            commit: n,
+            row: { text: `{"commit":${n}}` },
+            entries: [{ seq: n, text: `{"seq":${n}}` }],
+            records: [{ text: `{"n":${n}}` }],
+          });
+        }
+      } finally {
+        opened.close();
+      }
+    },
+    async takeCopy(at) {
+      const { identity, file, at: taken } = await takeCheckedCopy(root, genesis, at);
+      return { identity, file, at: taken };
+    },
+    async restore(copy, onStep) {
+      await restoreFromCopy(root, genesis, copy, onStep);
+    },
+    async open() {
+      const opened = await openActive(root, genesis);
+      try {
+        return {
+          counter: opened.journalState.counter,
+          generation: opened.generation,
+          head: opened.head.commit,
+          latestIntentGeneration: opened.journalState.latestIntent?.generation ?? null,
+          latestWitnessGeneration: opened.journalState.latestWitness?.generation ?? 0,
+        };
+      } finally {
+        opened.close();
+      }
+    },
+  };
 }

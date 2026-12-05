@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "5de4d0d56fea6075b6756a86249c542dbc455396",
+    "commit": "b52209c7cfa0564850f7db0c89cc4edb4937b727",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -1837,13 +1837,14 @@
             "opening",
             "aside",
             "hand-off",
-            "notice"
+            "notice",
+            "erratum"
           ]
         },
         "entry": {
           "type": "integer",
           "minimum": 1,
-          "description": "The entry it delivers or opens; for a hand-off, the said entry."
+          "description": "The entry it delivers or opens; for a hand-off, the said entry; for an erratum, the entry released to him that a narrowing has since excluded him from (section 10; the designer's ruling of 5 December 2026)."
         },
         "field": {
           "type": "string",
@@ -1864,7 +1865,8 @@
               "kind": {
                 "enum": [
                   "entry",
-                  "opening"
+                  "opening",
+                  "erratum"
                 ]
               }
             }
@@ -2064,6 +2066,7 @@
                 "status answer",
                 "request",
                 "submission",
+                "status question",
                 "catch-up"
               ],
               "description": "For send and arrive: the message."
@@ -2100,6 +2103,7 @@
                     "enum": [
                       "request",
                       "submission",
+                      "status question",
                       "catch-up"
                     ]
                   }
@@ -3362,7 +3366,7 @@
             "type": "integer",
             "minimum": 1
           },
-          "description": "Entries the reply returns that the request didn't write."
+          "description": "Entries the reply returns that the request didn't write. For waiting only: its wait's step and nothing else, even where the request wrote that step itself."
         },
         "records": {
           "type": "array",
@@ -15189,7 +15193,7 @@
               },
               "opening": {
                 "$ref": "urn:atra:zero:knowledge:opening",
-                "description": "For an opening event: what opens to him."
+                "description": "For an opening event: what opens to him. An erratum event carries nothing beyond the event: the entry it names is the event's own `entry` (section 12; the designer's ruling of 5 December 2026)."
               }
             },
             "if": {
@@ -17700,7 +17704,18 @@
           "then": {
             "properties": {
               "record": {
-                "$ref": "urn:atra:zero:record:death"
+                "allOf": [
+                  {
+                    "$ref": "urn:atra:zero:record:death"
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -20249,6 +20264,10 @@
         "writer"
       ],
       "properties": {
+        "id": {
+          "type": "integer",
+          "description": "In the view: the entry that first wrote it, read from the book. A stored death (a `death` world entry's fields, Part 3; a registration item's record, Part 6) never carries it."
+        },
         "who": {
           "$ref": "urn:atra:zero:book:handle"
         },
@@ -21043,7 +21062,7 @@
             "additionalProperties": false
           },
           "x-class": "sealed",
-          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated after the entry that writes it. What he means to do is a dated entry, held until its day."
+          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated on the fiction day of the entry that writes it, or later. What he did that day is in the book by its own entries. What he means to do is a dated entry, held until its day."
         },
         "sheet": {
           "$ref": "urn:atra:zero:record:sheet",

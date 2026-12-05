@@ -1,0 +1,226 @@
+// P8-I1, P8-I2, P8-I4; Part 8 §§3–5, 7, 9–10, 15.
+// Observations at the store/transport boundary, and independent script obligations.
+// No engine fold, receipt renderer, validator or canonicalizer is used here.
+import { createHash } from 'node:crypto';
+import { deepStrictEqual } from 'node:assert/strict';
+import canonicalize from 'canonicalize';
+import { InvariantFailure } from './book-invariants.ts';
+import type { StoredCommit } from '../../src/core/ports/store.ts';
+import type { Arrival, Answer, Sender, Stream } from '../../src/core/ports/transport.ts';
+import type { Observed } from '../support/harness.ts';
+
+type Fields = Readonly<Record<string, unknown>>;
+function demand(condition: unknown, id: string, detail: string): asserts condition {
+  if (!condition) throw new InvariantFailure(id, detail);
+}
+function equal(a: unknown, b: unknown, id: string, detail: string): void {
+  try { deepStrictEqual(a, b); } catch { throw new InvariantFailure(id, detail); }
+}
+const json = (value: unknown): string => canonicalize(value) ?? '';
+const hash = (s: string): string => createHash('sha256').update(s).digest('hex');
+const identity = (s: Sender): string => json([s.party, s.campaign, s.player ?? null]);
+function records(c: StoredCommit): Fields[] { return c.records.map(r => JSON.parse(r.text) as Fields); }
+export const transportStatuses = ['token-foreign', 'token-mismatch', 'generation-changed', 'cursor-invalid', 'engine-fault', 'attempt-closed'] as const;
+const receiptAnswers = ['wrote', 'operational', 'replayed', 'found', 'waiting', 'refused'];
+
+export interface DurableDependency {
+  readonly commit: number;
+  // Exact record or entry bytes that constitute the obligation. A commit number
+  // alone is not proof: a different commit may occupy that number after a fault.
+  readonly text: string;
+  readonly kind: 'entry' | 'record';
+}
+export interface SendObligation {
+  readonly to: Sender;
+  readonly message: string;
+  readonly token?: string;
+  readonly body: Answer | Stream | string;
+  readonly dependencies: readonly DurableDependency[];
+  // Session answers (including replay/status answers) must wait for the journal's anchor.
+  readonly anchor?: { readonly generation: number; readonly commit: number };
+}
+export interface AnchorObservation {
+  // Index in the complete observer stream before which the journal reported the anchor durable.
+  readonly before: number;
+  readonly generation: number;
+  readonly commit: number;
+}
+export interface TrafficObligations {
+  // Includes attempts lost by transport; the script enumerates obligations under this fault schedule.
+  readonly sends: readonly SendObligation[];
+  readonly anchors?: readonly AnchorObservation[];
+  // Independent canonical answer for every token admitted and answered in this script.
+  // Replays may use only the separately scripted allowed marking, not a changed payload.
+  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string }>>;
+}
+type IndexedArrival = Extract<Arrival, { kind: 'request' | 'status' }>;
+
+/** Checks the complete ordered trace, not final-state presence. A physically
+ * present, unreported commit becomes visible to a subsequent life through its
+ * durable store, never to the killed life. A lost send is still a send. */
+export function checkTraffic(events: readonly Observed[], expected: TrafficObligations): void {
+  const durable = new Map<number, { c: StoredCommit; life: number; reported: boolean }>();
+  const admissions = new Map<string, Fields>(), receipts = new Map<string, Fields>();
+  const arrivals: { life: number; arrival: IndexedArrival; done: boolean }[] = [];
+  let pending: { c: StoredCommit; life: number; reported: boolean } | undefined;
+  let sendIndex = 0;
+  for (const [index, event] of events.entries()) {
+    if (event.kind === 'commit') {
+      const c = event.commit;
+      demand(!durable.has(c.commit) && c.commit === durable.size + 1, 'P8-I1', 'noncontiguous durable trace');
+      pending = { c, life: event.engine, reported: false };
+      durable.set(c.commit, pending);
+      for (const rec of records(c)) {
+        const token = rec.token;
+        if (rec.kind === 'admission') {
+          demand(typeof token === 'string' && !admissions.has(token), 'P8-I4', 'duplicate admission');
+          const digest = hash(json({ operation: rec.operation, payload: rec.request }));
+          demand(rec.digest === digest, 'P8-I4', 'admission digest mismatch');
+          admissions.set(token, rec);
+        } else if (rec.kind === 'receipt') {
+          demand(typeof token === 'string' && !receipts.has(token), 'P8-I4', 'duplicate receipt');
+          const admitted = admissions.get(token);
+          demand(admitted !== undefined && admitted.generation === rec.generation, 'P8-I4', 'receipt without its own admission/generation');
+          demand(receiptAnswers.includes(String(rec.answer)), 'P8-I4', 'transport status or invalid answer in receipt');
+          demand(Object.hasOwn(expected.answers, token), 'P8-I4', 'missing independent answer obligation');
+          if (rec.answer === 'refused' || rec.answer === 'operational') {
+            const wanted = expected.answers[token]!;
+            equal(json(rec.reply), wanted.first, 'P8-I4', 'durable receipt body differs');
+          }
+          receipts.set(token, rec);
+        }
+      }
+      continue;
+    }
+    if (event.kind === 'boundary' && event.boundary.class === 'store' && event.boundary.moment === 'reported') {
+      demand(pending !== undefined && pending.life === event.engine, 'P8-I1', 'report without matching durable commit');
+      pending.reported = true;
+      pending = undefined;
+      continue;
+    }
+    if (event.kind === 'arrival' && event.arrival.kind !== 'catch-up') {
+      arrivals.push({ life: event.engine, arrival: event.arrival, done: false });
+      continue;
+    }
+    if (event.kind !== 'delivery' && event.kind !== 'lost') continue;
+    const obligation = expected.sends[sendIndex++];
+    demand(obligation !== undefined, 'P8-I1', 'unaccounted send');
+    equal({ to: event.to, message: event.message, token: event.token, body: event.body },
+      { to: obligation.to, message: obligation.message, token: obligation.token, body: obligation.body }, 'P8-I1', 'send differs from independent script');
+    const visible = (n: number): boolean => {
+      const got = durable.get(n);
+      return got !== undefined && (got.reported || got.life < event.engine);
+    };
+    const damaged = event.message === 'notice' && event.to.party === 'steward' && typeof event.body === 'string' &&
+      (() => { try { return JSON.parse(event.body).kind === 'book-damaged'; } catch { return false; } })();
+    const body = event.body;
+    const answer = typeof body === 'object' ? body : undefined;
+    const isStatus = answer?.kind === 'status' || answer?.kind === 'token';
+    if (answer?.kind === 'status') {
+      demand(transportStatuses.includes(answer.status), 'P8-I4', 'unknown transport status');
+      equal(Object.keys(answer).sort(), ['kind', 'status'], 'P8-I4', 'transport status leaks fields');
+    }
+    // A push, page, request, notice and actual reply must name durable causes.
+    // Transport statuses and an outside-store damage notice are the exceptions.
+    // An empty catch-up has no delivered events to account for. Its snapshot
+    // and release (if any) are still explicit independent dependencies.
+    const emptyPage = event.message === 'page' && answer?.kind === 'reply' && (() => {
+      try { const page = JSON.parse(answer.body); return Array.isArray(page.events) && page.events.length === 0; }
+      catch { return false; }
+    })();
+    if (!damaged && !isStatus && !emptyPage) demand(obligation.dependencies.length > 0, 'P8-I1', 'send lacks durable-cause obligation');
+    for (const dep of obligation.dependencies) {
+      const got = durable.get(dep.commit);
+      demand(visible(dep.commit), 'P8-I1', 'send before durable report: commit ' + dep.commit);
+      demand(got !== undefined && (dep.kind === 'entry' ? got.c.entries : got.c.records).some(x => x.text === dep.text),
+        'P8-I1', 'durable commit does not contain exact send dependency');
+    }
+    if (obligation.anchor !== undefined) {
+      const { commit, generation } = obligation.anchor;
+      demand((expected.anchors ?? []).some(a => a.before <= index && a.generation === generation && a.commit >= commit),
+        'P8-I1', 'session answer before anchor');
+    }
+    if (event.token === undefined) {
+      demand(!['reply', 'submission reply', 'status answer'].includes(event.message), 'P8-I4', 'token missing on answer');
+      demand(answer?.kind !== 'token', 'P8-I4', 'status question answer lacks token');
+      continue;
+    }
+    const route = (arrival: IndexedArrival): string => arrival.kind === 'status' ? 'status answer' : arrival.sender.party === 'preparer' ? 'submission reply' : 'reply';
+    const match = arrivals.find(a => !a.done && a.life === event.engine && a.arrival.token === event.token && identity(a.arrival.sender) === identity(event.to) && route(a.arrival) === event.message);
+    demand(match !== undefined, 'P8-I4', 'answer without corresponding arrival on its route');
+    match.done = true;
+    const token = event.token;
+    const admission = admissions.get(token);
+    const receipt = receipts.get(token);
+    const owns = admission !== undefined && identity(admission.sender as unknown as Sender) === identity(event.to);
+    if (answer?.kind === 'reply') {
+      demand(owns && receipt !== undefined, 'P8-I4', 'reply not owned by sender or no receipt');
+      const receiptPosition = receipt.position as Fields;
+      demand(visible(Number(receiptPosition.commit)), 'P8-I1', 'receipt not durable before reply');
+      if (match.arrival.kind === 'request') {
+        demand(match.arrival.generation === admission.generation &&
+          match.arrival.operation === admission.operation &&
+          hash(json({ operation: match.arrival.operation, payload: JSON.parse(match.arrival.payload) })) === admission.digest,
+          'P8-I4', 'reply to mismatched request');
+      }
+      const wanted = expected.answers[token];
+      demand(wanted !== undefined && (answer.body === wanted.first || answer.body === wanted.replay), 'P8-I4', 'reply differs from receipt obligation');
+    } else if (answer?.kind === 'status') {
+      if (answer.status === 'token-foreign') demand(admission === undefined || !owns, 'P8-I4', 'owner marked foreign');
+      if (answer.status === 'attempt-closed') {
+        demand(match.arrival.kind === 'request' && match.arrival.sender.party === 'preparer' && receipt === undefined,
+          'P8-I4', 'attempt-closed for answered or non-preparer request');
+      }
+      if (answer.status === 'cursor-invalid') throw new InvariantFailure('P8-I4', 'cursor-invalid for token request');
+      if (answer.status === 'token-mismatch' && admission !== undefined) {
+        demand(owns && match.arrival.kind === 'request', 'P8-I4', 'wrong sender or status question marked mismatch');
+        demand(match.arrival.operation !== admission.operation ||
+          hash(json({ operation: match.arrival.operation, payload: JSON.parse(match.arrival.payload) })) !== admission.digest,
+          'P8-I4', 'matching payload marked mismatch');
+      }
+    } else if (answer?.kind === 'token') {
+      equal(Object.keys(answer).sort(), ['kind', 'state'], 'P8-I4', 'status answer leaks fields');
+      demand(match.arrival.kind === 'status', 'P8-I4', 'status answer to request');
+      demand(answer.state === 'unknown' ? !owns : answer.state === 'open' && owns && receipt === undefined, 'P8-I4', 'wrong status answer');
+    } else throw new InvariantFailure('P8-I4', 'token answer is not an answer');
+  }
+  equal(sendIndex, expected.sends.length, 'P8-I1', 'missing expected send(s)');
+  equal([...receipts.keys()].sort(), Object.keys(expected.answers).sort(), 'P8-I4', 'receipt obligation mismatch');
+}
+
+export interface OpeningObligation {
+  readonly whole: boolean;
+  // Phase 1's administrative commit, from the pending tails, prior life, release
+  // and interrupted runs; generation installation is already in before.
+  readonly administrative?: StoredCommit;
+  // Exactly owed stage/dependency writes in order, from independent scenario.
+  readonly owed: readonly StoredCommit[];
+}
+export interface OpeningObservation {
+  readonly before: readonly StoredCommit[];
+  readonly beforeCheck: readonly StoredCommit[];
+  readonly phase1: readonly StoredCommit[];
+  readonly phase2: readonly StoredCommit[];
+  readonly attemptedBeforeCheck: readonly StoredCommit[];
+  readonly damageNotice?: unknown;
+}
+export function checkOpening(actual: OpeningObservation, expected: OpeningObligation): void {
+  const id = 'P8-I2';
+  equal(actual.beforeCheck, actual.before, id, 'phase 1 changed store before check');
+  demand(actual.attemptedBeforeCheck.length === 0, id, 'phase 1 attempted a write before check');
+  if (!expected.whole) {
+    equal(actual.phase1, actual.before, id, 'damaged book was written');
+    equal(actual.phase2, actual.before, id, 'damaged book entered phase 2');
+    demand(actual.damageNotice !== undefined && (actual.damageNotice as Fields).kind === 'book-damaged', id, 'missing outside damage notice');
+    return;
+  }
+  demand(expected.administrative !== undefined, id, 'missing administrative obligation');
+  const admin = expected.administrative;
+  demand(admin.commit === actual.before.length + 1 && admin.entries.length === 0, id, 'bad administrative obligation');
+  const rs = records(admin);
+  demand(rs.filter(r => r.kind === 'opening').length === 1 && rs.every(r => r.kind === 'opening' ||
+    r.kind === 'notice raised' || (r.kind === 'run ended' && r.outcome === 'interrupted')), id, 'not an administrative opening');
+  equal(actual.phase1, [...actual.before, admin], id, 'wrong phase 1 administrative commit');
+  equal(actual.phase2, [...actual.before, admin, ...expected.owed], id, 'phase 2 writes other than exactly owed work');
+  demand(actual.damageNotice === undefined, id, 'whole book reported damaged');
+}
