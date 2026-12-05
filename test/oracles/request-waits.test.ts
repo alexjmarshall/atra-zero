@@ -373,3 +373,96 @@ describe('G5 round 1: unrelated play (Sol\'s round 0 review, F3)', () => {
     ok(judgeWaits(clean, { ...run, store: run.store.map(swap) }, s).includes('G5: unrelated play admitted in another order than the clean run'));
   });
 });
+
+describe('G, round 2 (Sol\'s round 1 review of M1.23ob)', () => {
+  type Rec = WRun['store'][number]['records'][number];
+  type Rc = Extract<Rec, { kind: 'receipt' }>;
+  type Sent = WRun['trace'][number];
+  // Sol's control: g1 asked at 0 (deadline 90), the engine killed at 10 and listening again at 40, the finding at 50.
+  const s = sc('race', [ask(0, 'g1'), find(50, 'sub-1')]);
+  const clean = waitsReference(s);
+  const run = waitsReference(s, { at: 10, kind: 'killed at', down: 30 });
+  const rcOf = (r: WRun, t: string) => recs(r).find((x): x is Rc => x.kind === 'receipt' && x.token === t)!;
+  const withTrace = (trace: Sent[]): WRun => ({ ...run, trace });
+  const g1Reply = run.trace.find((x) => x.token === 'g1' && x.what === 'reply')!;
+
+  it('the lawful recovery and an answered status rendered from its own receipt are accepted', () => {
+    deepStrictEqual(judgeWaits(clean, run, s), []);
+    strictEqual(answerOf(run, 'g1'), 'found');
+    const status: Sent = { at: 60, to: 'narrator', token: 'g1', what: 'status', content: `answered ${renderW(rcOf(run, 'g1'))}`, delivered: true };
+    deepStrictEqual(judgeWaits(clean, withTrace([...run.trace, status]), s), []);
+    // A bare status to anyone names nothing, and is accepted.
+    for (const content of ['unknown', 'token-foreign']) deepStrictEqual(judgeWaits(clean, withTrace([...run.trace, { ...status, to: 'intruder', content }]), s), [], content);
+  });
+
+  it('F1: an answered status carrying another request\'s receipt, or a bare status naming the request, is refused', () => {
+    const wrong: Sent = { at: 60, to: 'narrator', token: 'g1', what: 'status', content: `answered ${renderW(rcOf(run, 'sub-1'))}`, delivered: true };
+    ok(judgeWaits(clean, withTrace([...run.trace, wrong]), s).includes('G2: a status answer about g1 not rendered from its own receipt'));
+    const named: Sent = { ...wrong, to: 'intruder', content: `unknown ${renderW(rcOf(run, 'g1'))}` };
+    ok(judgeWaits(clean, withTrace([...run.trace, named]), s).includes('G2: a status answer about g1 to intruder carries more than its status'));
+  });
+
+  it('F1: a reply sent to another party, or before its receipt was reported, is refused even when the transport lost it', () => {
+    for (const delivered of [true, false]) {
+      const foreign: Sent = { ...g1Reply, at: 51, to: 'intruder', delivered };
+      ok(judgeWaits(clean, withTrace([...run.trace, foreign]), s).includes("G2: g1's answer sent to intruder, not its sender"), `delivered ${delivered}`);
+      const early: Sent = { ...g1Reply, at: 5, delivered };
+      ok(judgeWaits(clean, withTrace([early, ...run.trace]), s).includes("G2: g1 answered at 5, before its receipt's commit was reported"), `delivered ${delivered}`);
+    }
+  });
+
+  it('F1: a reply lawfully lost in transit is accepted, and its resend answers it', () => {
+    const lost = sc('lost reply', [{ ...ask(0, 'g1'), lose: 'reply' } as TimedInput, find(50, 'sub-1')]);
+    const r = waitsReference(lost);
+    ok(r.trace.some((x) => x.token === 'g1' && x.what === 'reply' && !x.delivered));
+    ok(r.trace.some((x) => x.token === 'g1' && x.what === 'reply' && x.delivered));
+    deepStrictEqual(judgeWaits(r, r, lost), []);
+    for (const f of waitsFaults(lost)) deepStrictEqual(judgeWaits(r, waitsReference(lost, f), lost), [], JSON.stringify(f));
+  });
+
+  it('F2: after the reopening, the timer overtaking a finding that became eligible first is refused', () => {
+    // Sol's mutant: the timer at 90 settles g1 *waiting*; the finding, delivered at 50 to a listening engine, commits at 100.
+    const i = run.store.findIndex((c) => c.entries.some((e) => e.kind === 'found'));
+    const waiting: Rc = { kind: 'receipt', token: 'g1', answer: 'waiting', batches: [1], refers: [1], reply: 'waiting' };
+    const timer = { n: run.store[i]!.n, at: 90, entries: [], records: [{ kind: 'settled', token: 'g1', how: 'waiting' }, waiting] } as WRun['store'][number];
+    const mine = (x: Rec) => (x.kind === 'settled' || x.kind === 'receipt') && x.token === 'g1';
+    const finding = { ...run.store[i]!, n: run.store[i]!.n + 1, at: 100, records: run.store[i]!.records.filter((x) => !mine(x)) };
+    const trace = run.trace.map((x) => (x.token === 'g1' ? { ...x, at: 90, content: renderW(waiting) } : { ...x, at: 100 }));
+    const mutated: WRun = { ...run, store: [...run.store.slice(0, i), timer, finding], trace: [trace[1]!, trace[0]!] };
+    const breaches = judgeWaits(clean, mutated, s);
+    deepStrictEqual(breaches, ["G5: g1's timer, eligible at 90, taken at 90 before its finding, eligible at 50"]);
+  });
+
+  it('F2, inverse: a later finding overtaking a timer already due, with no commit begun, is refused; its lawful order is not', () => {
+    const late = sc('late finding', [ask(0, 'g1'), find(95, 'sub-1')]);
+    const r = waitsReference(late);
+    deepStrictEqual(judgeWaits(r, r, late), []);
+    strictEqual(answerOf(r, 'g1'), 'waiting');
+    // The mutant: no timer commit; the finding's commit at 95 settles g1 *found*.
+    const i = r.store.findIndex((c) => c.records.some((x) => x.kind === 'settled'));
+    const found: Rc = { kind: 'receipt', token: 'g1', answer: 'found', batches: [1], refers: [2], reply: 'found' };
+    const fc = r.store[i + 1]!;
+    const store = [...r.store.slice(0, i), { ...fc, n: r.store[i]!.n, records: [...fc.records, { kind: 'settled', token: 'g1', how: 'found' }, found] } as WRun['store'][number]];
+    const trace = r.trace.map((x) => (x.token === 'g1' ? { ...x, at: 95, content: renderW(found) } : x));
+    deepStrictEqual(judgeWaits(r, { ...r, store, trace }, late), ["G5: g1's finding, eligible at 95, taken at 95 before its timer, eligible at 90"]);
+    // A finding begun before the deadline and reported after it is never overtaken: found, and accepted.
+    const slow = sc('slow finding', [ask(0, 'g1'), find(89, 'sub-1', 'well', 5)]);
+    const rs = waitsReference(slow);
+    strictEqual(answerOf(rs, 'g1'), 'found');
+    deepStrictEqual(judgeWaits(rs, rs, slow), []);
+    // A clock stepped back before the finding makes the timer not yet due: the finding wins, and is accepted.
+    const back = sc('stepped finding', [ask(0, 'g1'), { at: 95, do: 'clock', by: -30 }, find(96, 'sub-1')]);
+    const rb = waitsReference(back);
+    deepStrictEqual(judgeWaits(rb, rb, back), []);
+  });
+
+  it('F2: a broken writer ordering by when an item is begun is refused by G, not only by the comparison', () => {
+    const s2 = sc('begun', [ask(0, 'g1'), say(80, 'b1', 15), find(85, 'sub-1')]);
+    const good = waitsReference(s2);
+    strictEqual(answerOf(good, 'g1'), 'found');
+    deepStrictEqual(judgeWaits(good, good, s2), []);
+    const bad = waitsReference(s2, undefined, 'begun-order');
+    strictEqual(answerOf(bad, 'g1'), 'waiting');
+    ok(judgeWaits(good, bad, s2).some((x) => x.startsWith("G5: g1's timer")), judgeWaits(good, bad, s2).join('; '));
+  });
+});
