@@ -39,6 +39,7 @@ import {
 } from '../../core/format.ts';
 import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
+import { commitRow } from '../../core/row.ts';
 import { osRandomness } from './randomness.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -165,9 +166,8 @@ export interface ParsedPrefix {
 
 /**
  * Reads G4 campaign format bytes strictly (`core/format.ts`), as commit plans for a
- * scratch store. G4 carries no commit row, so each plan's row is built here; what a
- * row holds is the engine's to say (pin 1; the store port), and M1's writer replaces
- * this one.
+ * scratch store. G4 carries no commit row, so each plan's row is rebuilt here from
+ * its entries and records, as the writer built it (`core/row.ts`).
  */
 export function parsePrefixBytes(bytes: Uint8Array): ParsedPrefix {
   let prefix;
@@ -179,7 +179,7 @@ export function parsePrefixBytes(bytes: Uint8Array): ParsedPrefix {
   }
   const commits = prefix.commits.map((c) => ({
     commit: c.commit,
-    row: { text: canonicalJson({ commit: c.commit, entries: c.entries.length, records: c.records.length }) },
+    row: commitRow(c.commit, c.entries, c.records),
     entries: c.entries,
     records: c.records,
   }));
@@ -731,11 +731,11 @@ async function computeAnchorDigest(store: NodeStore, generation: number, commit:
   return anchorDigest(generation, commit, prefixBytes);
 }
 
-/** A G4 commit as a plan for a scratch store: G4 carries no row, so one is built here, as `parsePrefixBytes` does. */
+/** A G4 commit as a plan for a scratch store: G4 carries no row, so it is rebuilt here, as `parsePrefixBytes` does. */
 function planFromFormat(c: FormatCommit): CommitPlan {
   return {
     commit: c.commit,
-    row: { text: canonicalJson({ commit: c.commit, entries: c.entries.length, records: c.records.length }) },
+    row: commitRow(c.commit, c.entries, c.records),
     entries: c.entries,
     records: c.records,
   };
@@ -1060,12 +1060,8 @@ export async function restoreFromCopy(
       counter: intent.counter,
       intent: intent.intent,
     };
-    await staged.commit({
-      commit: genCommit,
-      row: { text: canonicalJson({ commit: genCommit, entries: 0, records: 1 }) },
-      entries: [],
-      records: [{ text: canonicalJson(genRecord) }],
-    });
+    const genRecords = [{ text: canonicalJson(genRecord) }];
+    await staged.commit({ commit: genCommit, row: commitRow(genCommit, [], genRecords), entries: [], records: genRecords });
   } finally {
     staged.close();
   }
