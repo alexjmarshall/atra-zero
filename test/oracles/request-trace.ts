@@ -114,6 +114,10 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
   // Every request-owned record belongs to an expected request; nobody's unexpected request wrote anything.
   for (const { rec } of recs) {
     if ((rec.r === 'entry' || rec.r === 'ledger') && rec.token !== undefined && !want.has(rec.token)) bad.push(`${rec.id} owned by unexpected token ${rec.token}`);
+    // The token is on a batch's first entry alone (Part 8, section 5; Part 1's envelope): a later entry carrying one,
+    // even its own batch's token, is refused, so inherited ownership is never confused with a token of its own
+    // (Sol's round 4 finding).
+    if (rec.r === 'entry' && rec.batch !== undefined && rec.token !== undefined) bad.push(`${rec.id}, a later entry of batch ${rec.batch}, carries token ${rec.token}; only a batch's first entry does`);
   }
 
   const headToken = new Map<string, string | undefined>();

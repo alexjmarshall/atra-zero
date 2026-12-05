@@ -135,6 +135,14 @@ test("a next's stage commit holds no other batch beside the stage", () => {
   deepStrictEqual(auditRequests(t([]), [x]), []);
   deepStrictEqual(auditRequests(t([{ r: 'entry', id: 'b2-more', kind: 'turn-line', batch: 'b2' }]), [{ ...x, owned: [...x.owned, 'turn-line'] }]), []);
   ok(auditRequests(t([{ r: 'entry', id: 'zz', kind: 'said' }]), [x]).some((p) => p.includes("doesn't own (zz)")));
+
+  // Sol's round 4 finding: the same lawful batch, its later entry also carrying the request's own token, is refused,
+  // and nothing else about it is: inventory, receipt, deliveries and grouping are unchanged.
+  deepStrictEqual(auditRequests(t([{ r: 'entry', id: 'b2-more', kind: 'turn-line', batch: 'b2', token: tok }]), [{ ...x, owned: [...x.owned, 'turn-line'] }]),
+    [`b2-more, a later entry of batch b2, carries token ${tok}; only a batch's first entry does`]);
+  // A foreign token on a later entry is refused for both faults.
+  const foreign = auditRequests(t([{ r: 'entry', id: 'b2-more', kind: 'turn-line', batch: 'b2', token: 'unexpected-token' }]), [{ ...x, owned: [...x.owned, 'turn-line'] }]);
+  ok(foreign.some((p) => p.includes('carries token unexpected-token')) && foreign.some((p) => p.includes('owned by unexpected token')), foreign.join('; '));
 });
 
 // Sol's round 3 finding: a commit keeps one batch (Part 8, section 18, S2) even when every batch in it is the
