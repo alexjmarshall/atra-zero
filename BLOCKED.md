@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.24oa · **Rule on first release of a correction citing a later-narrowed entry.** The current oracle and earlier vectors use a current-read citation restriction; Claude's round 0 finding proposes the correction's own audience only. Decide A (own audience), B (source already lawfully released or independently readable at first release; recommended), or C (all sources currently readable even if already released), preserving prior correction releases. [Options note](https://github.com/alexjmarshall/atra-rpg/blob/1dc72697e9ed076249e3fc46141a46c055fd4797/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Corrections%20after%20Source%20Narrowing.md); confidentiality/player-visible disclosure, not delegated technical. M1.24oa waits; align adopted parts and engine/oracles after ruling.
 
 ## Ruled
 
@@ -12,6 +11,8 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.24oa · designer's direct chat instruction ("yes let's go with that"), [recorded ruling](reviews/M1.24oa-designer-ruling.md), related [issue #54](https://github.com/alexjmarshall/atra-zero/issues/54) (no ruling comment at recording). **Carried by sol:** C plus non-disclosing player error notification; queued M1.ACN, M1.ACK, M1.ACR, M1.ACG, M1.ACNo; M1.24oa returned to [f] behind these amendments and oracle; applicable unclaimed M1 ledger/correction/reference/schema tasks gated; no specification or code changed.
 
 Older entries are short receipts: the full blocker, ruling text and carrying notes up to 4 December 2026 are in [BLOCKED-closed.md](BLOCKED-closed.md). Keep every ruling link here: the ruling workflow uses them to know what has already been copied.
 
