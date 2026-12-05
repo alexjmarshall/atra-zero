@@ -28,6 +28,20 @@ export interface Clock {
  * The local adapter keeps in-process timers, recomputed at every opening; the hosted
  * one arms a watchdog first (both the engine's, above this port).
  */
+/**
+ * A commit that would record a deadline was refused at its hand-in, writing nothing, because no
+ * confirmed wake-up no later than that deadline was set at that moment (Part 11, section 7): arm
+ * again, then write again.
+ */
+export class WakeUpLost extends Error {
+  readonly deadline: number;
+  constructor(deadline: number) {
+    super(`no confirmed wake-up by ${deadline} was set when the commit was handed to the store`);
+    this.name = 'WakeUpLost';
+    this.deadline = deadline;
+  }
+}
+
 export interface WakeUps {
   /** Sets the one wake-up to operational time `at`, replacing any, and resolves once it is confirmed set. */
   arm(at: number): Promise<void>;
