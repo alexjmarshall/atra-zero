@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "7b352a5f2a492b911470e155f1c53a060f325b26",
+    "commit": "f932a6b1cbc2012102fadd154c1f29eb800b548a",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -2064,6 +2064,7 @@
                 "status answer",
                 "request",
                 "submission",
+                "status question",
                 "catch-up"
               ],
               "description": "For send and arrive: the message."
@@ -2100,6 +2101,7 @@
                     "enum": [
                       "request",
                       "submission",
+                      "status question",
                       "catch-up"
                     ]
                   }
@@ -21043,7 +21045,7 @@
             "additionalProperties": false
           },
           "x-class": "sealed",
-          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated after the entry that writes it. What he means to do is a dated entry, held until its day."
+          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated on the fiction day of the entry that writes it, or later. What he did that day is in the book by its own entries. What he means to do is a dated entry, held until its day."
         },
         "sheet": {
           "$ref": "urn:atra:zero:record:sheet",

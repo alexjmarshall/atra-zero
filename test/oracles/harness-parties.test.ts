@@ -206,11 +206,12 @@ test('after any fault at any boundary every queue drains, and nothing is written
   ok(checkpoints.length > 0);
   const finding = canonicalJson(clean.store.at(-1) as unknown as Json);
   const seen = new Set<string>();
+  let questions = 0;
   for (const boundary of trace(clean)) {
     for (const record of faults(boundary)) {
       const name = `${record.fault} at ${canonicalJson(boundary as unknown as Json)} ${record.present} ${record.down}`;
-      // The specification has no name yet for a status question's arrival (see `harness.ts`).
-      if (boundary.message !== 'status question') ok(schemas.validate('urn:atra:zero:crash:fault', record).valid, name);
+      ok(schemas.validate('urn:atra:zero:crash:fault', record).valid, name);
+      if (boundary.message === 'status question') questions += 1;
       const fault: Fault = faultOf(record);
       const outcome = await faulted(scenario, fault);
       deepStrictEqual(await faulted(scenario, fault, checkpoints), outcome, name);
@@ -226,6 +227,7 @@ test('after any fault at any boundary every queue drains, and nothing is written
     }
   }
   deepStrictEqual([...seen].sort(), ['killed', 'lost', 'party killed', 'write failed']);
+  ok(questions > 0, "a status question's arrival is among the faulted boundaries (ruling #39)");
 });
 
 test('a restart takes the time the engine was down, and steps its clock', async () => {

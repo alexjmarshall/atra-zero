@@ -1,4 +1,4 @@
-// M0.6's validator (SchemaSet over schemas/spec.json) checked against all 971
+// M0.6's validator (SchemaSet over schemas/spec.json) checked against all 974
 // samples exported from atra-rpg's check_spec.py by export_samples.py (Part 11,
 // section 7; P7a). Both the schemas and every sample's accept/refuse verdict must
 // match Python's jsonschema 4.25.1 identically.
@@ -16,9 +16,9 @@ test('the exported checker samples are pinned to the same specification commit a
   strictEqual(/^[0-9a-f]{40}$/.test(sampleSource.commit), true);
   strictEqual(sampleSource.commit, bundle.source.commit);
   strictEqual(sampleSource.counts.schemas, 216);
-  strictEqual(sampleSource.counts.samples, 971);
-  strictEqual(sampleSource.counts.valid, 492);
-  strictEqual(sampleSource.counts.invalid, 479);
+  strictEqual(sampleSource.counts.samples, 974);
+  strictEqual(sampleSource.counts.valid, 493);
+  strictEqual(sampleSource.counts.invalid, 481);
   strictEqual(sampleSource.counts.schemasCovered, 192);
 });
 
