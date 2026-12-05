@@ -1,0 +1,78 @@
+{
+  "source": {
+    "repository": "alexjmarshall/atra-rpg",
+    "commit": "94e675f2bb64b32b9ebe09275b27f31c1409143d"
+  },
+  "cases": [
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "generation": 1,
+      "token": "steward-correction-0001",
+      "key": "[\"z1\",\"correction\",1,\"steward-correction-0001\"]",
+      "salt": "323a8204d8e75983a643676505db0f7b"
+    },
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "generation": 1,
+      "token": "steward-correction-0002",
+      "key": "[\"z1\",\"correction\",1,\"steward-correction-0002\"]",
+      "salt": "33098af83e5976f2b7b387c3b5741a62"
+    },
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "generation": 2,
+      "token": "steward-correction-0001",
+      "key": "[\"z1\",\"correction\",2,\"steward-correction-0001\"]",
+      "salt": "5bdd11befad2e5cf8a5232d31cc2560c"
+    },
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "generation": 12,
+      "token": "A_z-09A_z-09A_z-",
+      "key": "[\"z1\",\"correction\",12,\"A_z-09A_z-09A_z-\"]",
+      "salt": "2e5f12c6ff633252875aca93018a32ad"
+    },
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "generation": 1,
+      "token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "key": "[\"z1\",\"correction\",1,\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]",
+      "salt": "08fdf450c92734271429a2ccf5809959"
+    },
+    {
+      "seed": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "generation": 1,
+      "token": "steward-correction-0001",
+      "key": "[\"z1\",\"correction\",1,\"steward-correction-0001\"]",
+      "salt": "d99f3207a22eb61d486837b91e321f68"
+    },
+    {
+      "seed": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "generation": 1,
+      "token": "steward-correction-0002",
+      "key": "[\"z1\",\"correction\",1,\"steward-correction-0002\"]",
+      "salt": "39066d3e382d2329f3dacf3aebf2cb8e"
+    },
+    {
+      "seed": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "generation": 2,
+      "token": "steward-correction-0001",
+      "key": "[\"z1\",\"correction\",2,\"steward-correction-0001\"]",
+      "salt": "4a542bf180b1707f7da343c7d606ebac"
+    },
+    {
+      "seed": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "generation": 12,
+      "token": "A_z-09A_z-09A_z-",
+      "key": "[\"z1\",\"correction\",12,\"A_z-09A_z-09A_z-\"]",
+      "salt": "33241b0ad9aee46e113c0689bf7910ae"
+    },
+    {
+      "seed": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "generation": 1,
+      "token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "key": "[\"z1\",\"correction\",1,\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]",
+      "salt": "df3d210643fae88ad816280bfd560747"
+    }
+  ]
+}
