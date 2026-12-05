@@ -1,0 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
+import { test } from 'node:test';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { foldLedger, LedgerFailure, checkJournal, prefixDigest, type LedgerCommit, type JournalView } from './ledger-invariants.ts';
+const data = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json',import.meta.url),'utf8')) as {
+  cases: {name:string;commits:LedgerCommit[];refused?:{commit:number;rule:string;also:string[]}}[];
+};
+const schemas=new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json',import.meta.url),'utf8')) as SchemaBundle);
+const options={validRecord:(r:unknown)=>schemas.validate('urn:atra:zero:crash:record',r).valid};
+for(const c of data.cases) test('P8-I5 ledger prefix: '+c.name,()=>{
+  const last=c.refused?.commit??c.commits.length+1;
+  for(let n=0;n<last;n++) foldLedger(c.commits.slice(0,n),options);
+  if(c.refused) throws(()=>foldLedger(c.commits.slice(0,last),options),(e:unknown)=>e instanceof LedgerFailure&&e.commit===last&&[c.refused!.rule,...c.refused!.also].includes(e.rule),JSON.stringify(c.refused));
+});
+function fixture(name:string):LedgerCommit[]{const c=data.cases.find(c=>c.name===name);if(!c||c.refused)throw Error(name);return structuredClone(c.commits);}
+test('P8-I5 fold returns outstanding requests, waits, runs and completed failures',()=>{
+  const waiting=fixture('a glance waiting, as a kill before its settlement leaves it');
+  const a=foldLedger(waiting,options);strictEqual(a.openTokens.length,1);deepStrictEqual(a.waits,a.openTokens);
+  const ended=foldLedger(fixture('a third failure, exhausted again, and a fresh release for the fourth'),options);
+  deepStrictEqual(Object.values(ended.failures),[3]);strictEqual(ended.running[0]?.n,4);strictEqual(ended.waits.length,0);
+});
+const genesis='{"confessional_key":"'+'cd'.repeat(32)+'","seed":"'+'ab'.repeat(32)+'"}';
+const source=fixture('a message admitted and answered with its batch');
+const id=prefixDigest('copy',1,genesis,source);
+const install:LedgerCommit={commit:source.length+1,entries:[],records:[{kind:'generation',position:{commit:source.length+1,at:1,n:0},generation:3,counter:3,intent:'install-3',copy:id}]};
+const image=[...source,install];
+const journal:JournalView={counter:3,intents:[{intent:'abandoned-2',generation:2,counter:2,copy:id,sourceGeneration:1},{intent:'install-3',generation:3,counter:3,copy:id,sourceGeneration:1}],witnesses:[{generation:1,counter:1,intent:null,copy:null},{generation:3,counter:3,intent:'install-3',copy:id}],anchors:[{generation:3,commit:image.length,digest:prefixDigest('prefix',3,genesis,image)}]};
+test('P8-I5 journal: gap in reservations, matched witnessed installation, anchor, and pending latest installation',()=>{
+  checkJournal(genesis,image,journal);
+  checkJournal(genesis,image,{...journal,witnesses:journal.witnesses.slice(0,1),anchors:[]});
+  throws(()=>checkJournal(genesis,source,journal),/behind-witness/);
+  throws(()=>checkJournal(genesis,image,{...journal,counter:2}),/journal-counter/);
+  throws(()=>checkJournal(genesis,image,{...journal,intents:[...journal.intents,{intent:'later-4',generation:4,counter:4,copy:id,sourceGeneration:1}],counter:4,witnesses:journal.witnesses.slice(0,1)}),/not-latest-intent/);
+  const changed=structuredClone(image);changed[1]={...changed[1]!,entries:changed[1]!.entries.map(e=>({...e,payload:{...e.payload,text:'Changed.'}}))};
+  throws(()=>checkJournal(genesis,changed,journal),/installation-prefix/);
+  throws(()=>checkJournal(genesis,image,{...journal,anchors:[{generation:3,commit:image.length,digest:'00'.repeat(32)}]}),/anchor-digest/);
+  throws(()=>checkJournal(genesis,image,{...journal,anchors:[{generation:3,commit:image.length+1,digest:'00'.repeat(32)}]}),/behind-anchor/);
+});
