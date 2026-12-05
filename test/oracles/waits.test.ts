@@ -256,7 +256,7 @@ test('P8-L7: the history refuses a missing or duplicated receipt, a missing wait
   throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [F('s')]] }), /never ended/);
   throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [E('n', 'waiting'), R('n', 'waiting')], [S('n', 'waiting')], [F('s')]] }), /no later than its settlement/);
   throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [E('n', 'found'), R('n', 'found')], [F('s')]] }), /refers found, its wait settled waiting/);
-  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [F('s')], [E('n', 'waiting'), R('n', 'waiting')]] }), /after its occasion's late finding/);
+  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [F('s')], [E('n', 'waiting'), R('n', 'waiting')]] }), /before its occasion's late finding/);
   throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [F('s')]] }), /ended twice/);
   throws(() => atomicity(next, { ...waitingN, commits: [[S('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [F('s')]] }), /without a wait opened before/);
   throws(() => atomicity(next, { ...waitingN, settlements: [], commits: [[E('n', 'waiting'), R('n', 'waiting')], [F('s')]] }), /without its wait/);
@@ -278,6 +278,36 @@ test('P8-L7: the history refuses Sol\'s round 1 traces against the cases\' own e
   throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [E('next-1', 'found'), R('next-1', 'found')], [F('search-1')]]));
   play(down120, [[W('glance-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [F('exam-1')], [R('ask-1', 'found')]])();
   throws(play(down120, [[W('glance-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [F('exam-1')]]));
+  play(killed, [[W('glance-1')], [F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')]])();
+  throws(play(killed, [[W('glance-1')], [F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')], [R('glance-1', 'found')]]));
+});
+
+// Round 2's finding: the writer commits one thing at a time (section 8), and Part 8, section 11 keeps a `next`'s end
+// (B8), a waiting step with its wait (B10) and a finding (B18) apart, so neither pair may share one commit, even
+// where both are begun at one clock reading. Separate commits at one reading stay lawful.
+test('P8-L7: the history refuses a late finding fused with a `next`\'s end, and a wait opened in its finding\'s commit', () => {
+  const named = (prefix: string) => {
+    const c = cases.find((k) => k.name.startsWith(prefix));
+    if (c === undefined) throw new Error(`no case ${prefix}`);
+    return c;
+  };
+  const next = named('a `next` waiting at a search');
+  const down120 = named('down 120');
+  const killed = named('the finding committed, the engine killed');
+  const play = (c: typeof next, commits: DurableRecord[][]) => () => atomicity(c.steps, { ...c.expect, commits });
+  // The `next`'s end and the late finding both begin at 135, in two commits: lawful.
+  strictEqual(next.expect.ends['next-1']?.clock, next.expect.findings['search-1']?.clock);
+  play(next, [[W('next-1')], [S('next-1', 'waiting')], [E('next-1', 'waiting'), R('next-1', 'waiting')], [F('search-1')]])();
+  throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [E('next-1', 'waiting'), R('next-1', 'waiting'), F('search-1')]]), /did not end in a commit before its occasion's late finding/);
+  throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [F('search-1'), E('next-1', 'waiting'), R('next-1', 'waiting')]]), /did not end in a commit before/);
+  play(down120, [[W('glance-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [F('exam-1')], [R('ask-1', 'found')]])();
+  throws(play(down120, [[W('glance-1'), F('exam-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [R('ask-1', 'found')]]), /opened in its occasion's finding commit/);
+  throws(play(down120, [[F('exam-1'), W('glance-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [R('ask-1', 'found')]]), /opened in its occasion's finding commit/);
+  throws(play(killed, [[W('glance-1'), F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')]]), /opened in its occasion's finding commit|without a wait opened before/);
+  // Sol's remaining round 2 controls keep their classifications.
+  throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [F('search-1')], [E('next-1', 'waiting'), R('next-1', 'waiting')]]));
+  throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [F('search-1')]]));
+  throws(play(down120, [[W('glance-1')], [F('exam-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [R('ask-1', 'found')]]));
   play(killed, [[W('glance-1')], [F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')]])();
   throws(play(killed, [[W('glance-1')], [F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')], [R('glance-1', 'found')]]));
 });

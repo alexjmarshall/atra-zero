@@ -378,8 +378,9 @@ export function atomicity(steps: readonly Step[], out: Outcome): void {
  * occasion's finding commit, which settles every wait then open on that occasion. A glance or `ask` whose occasion's
  * finding is already durable opens no wait: its receipt alone, found, is the finding replayed. Each answered token
  * has exactly one receipt, giving the reply expected. A `next` ends once, with its receipt, strictly after its
- * settlement, referring as that settlement does and as expected; settled waiting, it ends before the late finding
- * of its occasion is committed (section 8).
+ * settlement, referring as that settlement does and as expected; settled waiting, it ends in a commit strictly
+ * before the late finding of its occasion is committed (section 8; section 11, B8 and B18 apart), even at one
+ * clock reading. A wait never opens in its own occasion's finding commit (section 11, B10 and B18 apart).
  */
 function history(steps: readonly Step[], out: Outcome): void {
   const scheduled = new Map<string, { occasion: string; kind: 'glance' | 'ask' | 'next' }>();
@@ -403,6 +404,7 @@ function history(steps: readonly Step[], out: Outcome): void {
         const { occasion } = token(r.token);
         if (opened.has(r.token)) throw new Error(`${r.token}'s wait opened twice, ${where}`);
         if (findingAt.has(occasion)) throw new Error(`${r.token}'s wait opened after its occasion's finding was durable, ${where}`);
+        if (occ === occasion) throw new Error(`${r.token}'s wait opened in its occasion's finding commit, ${where}`);
         opened.set(r.token, i);
       } else if (r.r === 'settled') {
         const { occasion } = token(r.token);
@@ -462,7 +464,7 @@ function history(steps: readonly Step[], out: Outcome): void {
     if (expected === undefined || expected.refers !== end.refers) throw new Error(`${t}'s durable end (${end.refers}) is not the reported one (${expected?.refers ?? 'none'})`);
     if (receipt === undefined || receipt.at !== end.at || receipt.outcome !== end.refers) throw new Error(`${t}'s receipt is not with its end`);
     const late = findingAt.get(occasion);
-    if (s.outcome === 'waiting' && late !== undefined && late > s.at && late < end.at) throw new Error(`${t}, settled waiting, ended after its occasion's late finding`);
+    if (s.outcome === 'waiting' && late !== undefined && late > s.at && late <= end.at) throw new Error(`${t}, settled waiting, did not end in a commit before its occasion's late finding`);
   }
   for (const t of scheduled.keys()) {
     const reply = out.replies[t];
