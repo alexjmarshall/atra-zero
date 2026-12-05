@@ -238,3 +238,9 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
 
 - 5 December 2026 · sol · M1.10 · Third-round escalation: [round 2 review](reviews/M1.10-r2-sol.md), one blocking fault/recovery waiter race at e8de478. Designer to authorise further correction or a sound split.
   Ruling on [#69](https://github.com/alexjmarshall/atra-zero/issues/69#issuecomment-7441504670), 2026-12-05T16:40:48Z: "Ruling: third round is authorized". Carried by claude (claude-a), 5 December 2026: M1.10 returned from [w] to [f], round 3, unclaimed, exact prior candidate `e8de478`; ruling link on its queue line and a new section in [its brief](reviews/tasks/M1.10.md). No specification change, no approval, no GitHub comment in the designer's name.
+
+- 5 December 2026 · sol · M1.17 · Round 2 review raises two blocking batch-kind completeness findings at `27bcc09dc37f9c1702d5f2d2fc452b2743d089ed` ([review](reviews/M1.17-r2-sol.md)). A lawful successful draft-carrying post is refused; an unrelated or preceding return can satisfy a call. Round 3 requires designer direction: recommend focused correction under adopted Parts 1/2/8, no specification change, then independent re-review.
+- Ruling on [#70](https://github.com/alexjmarshall/atra-zero/issues/70#issuecomment-7442380078), 2026-12-05T17:39:52Z, not yet carried out:
+  > Ruling: authorized round 3
+
+  Carried by sol: returned M1.17 to [f], round 3, unclaimed, for the two round-2 findings; no specification change or approval.

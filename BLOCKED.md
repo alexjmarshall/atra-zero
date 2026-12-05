@@ -4,16 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.17 · Round 2 review raises two blocking batch-kind completeness findings at `27bcc09dc37f9c1702d5f2d2fc452b2743d089ed` ([review](reviews/M1.17-r2-sol.md)). A lawful successful draft-carrying post is refused; an unrelated or preceding return can satisfy a call. Round 3 requires designer direction: recommend focused correction under adopted Parts 1/2/8, no specification change, then independent re-review.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#70](https://github.com/alexjmarshall/atra-zero/issues/70#issuecomment-7442380078), 2026-12-05T17:39:52Z, not yet carried out; carrying: sol, lease 2026-12-05T18:32Z:
-  > Ruling: authorized round 3
-
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.17 · [ruling #70](https://github.com/alexjmarshall/atra-zero/issues/70#issuecomment-7442380078) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.17 to [f], round 3, unclaimed, at `27bcc09` for focused correction of both findings and independent review. No specification change or approval.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.10 · [ruling #69](https://github.com/alexjmarshall/atra-zero/issues/69#issuecomment-7441504670) · full text in [the archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** returned M1.10 from [w] to [f], round 3, unclaimed, for focused correction of M1.10-r2-F1 at `e8de478`; ruling link on its line and brief. No specification change or approval.
