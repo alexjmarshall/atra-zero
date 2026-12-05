@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "f932a6b1cbc2012102fadd154c1f29eb800b548a",
+    "commit": "b52209c7cfa0564850f7db0c89cc4edb4937b727",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -1837,13 +1837,14 @@
             "opening",
             "aside",
             "hand-off",
-            "notice"
+            "notice",
+            "erratum"
           ]
         },
         "entry": {
           "type": "integer",
           "minimum": 1,
-          "description": "The entry it delivers or opens; for a hand-off, the said entry."
+          "description": "The entry it delivers or opens; for a hand-off, the said entry; for an erratum, the entry released to him that a narrowing has since excluded him from (section 10; the designer's ruling of 5 December 2026)."
         },
         "field": {
           "type": "string",
@@ -1864,7 +1865,8 @@
               "kind": {
                 "enum": [
                   "entry",
-                  "opening"
+                  "opening",
+                  "erratum"
                 ]
               }
             }
@@ -15191,7 +15193,7 @@
               },
               "opening": {
                 "$ref": "urn:atra:zero:knowledge:opening",
-                "description": "For an opening event: what opens to him."
+                "description": "For an opening event: what opens to him. An erratum event carries nothing beyond the event: the entry it names is the event's own `entry` (section 12; the designer's ruling of 5 December 2026)."
               }
             },
             "if": {
@@ -17702,7 +17704,18 @@
           "then": {
             "properties": {
               "record": {
-                "$ref": "urn:atra:zero:record:death"
+                "allOf": [
+                  {
+                    "$ref": "urn:atra:zero:record:death"
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -20251,6 +20264,10 @@
         "writer"
       ],
       "properties": {
+        "id": {
+          "type": "integer",
+          "description": "In the view: the entry that first wrote it, read from the book. A stored death (a `death` world entry's fields, Part 3; a registration item's record, Part 6) never carries it."
+        },
         "who": {
           "$ref": "urn:atra:zero:book:handle"
         },
