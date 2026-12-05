@@ -51,6 +51,32 @@ python dispatcher.py recovery
 
 Inspect local pending/published backups. Recovery spools and remote recovery refs are **not** removed by ordinary transcript pruning; retain them until the task is complete and you have verified that they are no longer needed. Cleanup is deliberately manual in this first version (never delete unpublished recovery data). See RUN.md step 4 for the handoff procedure.
 
+## Token usage (local)
+
+After every run, the wrapper reads that run's transcript and appends one line to `state/usage.jsonl`. Each line records:
+
+- **Who and what:** dispatch id, runner, model, task, work, start, end, wall-clock seconds, exit code and outcome.
+- **Tokens:** fresh input, cache reads, cache writes, output (reasoning included) and reasoning, plus `cost_usd` where the client reports a cost for this run alone.
+- **Provenance:** `usage_source`, which says where the figures came from, or `reason` when they couldn't be read.
+
+The same summary appears at the end of the run's line in `dispatcher.log`. Nothing is pushed, and nothing about waking, leases or recovery reads the file. A failure to record never affects the run.
+
+What each client reports:
+
+- **Claude:** this run's own figures and cost come from `model_usage_since_last_result`. The session totals (`modelUsage`, `total_cost_usd`) include earlier runs when a conversation is resumed, so they aren't used.
+- **Codex (Sol):** `turn.completed` carries the thread's running total. A new thread's last total is the run's usage. A resumed thread's usage is its last total minus the total recorded at the end of its previous run; without that baseline the line has null tokens rather than counting old work again. Codex reports no cost.
+- **Gemini:** its output isn't captured, so it is recorded with null tokens.
+
+To read it:
+
+```powershell
+python dispatcher.py usage                       # per runner, all time
+python dispatcher.py usage --by work             # merge, review, findings, build ...
+python dispatcher.py usage --by outcome --since 2026-12-05T00:00Z
+```
+
+The report gives totals per group, and averages per measured run of output, cache reads and cost. Outcomes come from the run's published log; for runs recorded before their log was published, the report looks the log up in the local clone (fetched at the last tick), and labels the rest "no log". Cache reads are usually the largest figure: each turn re-reads the conversation so far, so they track turns multiplied by context size.
+
 ## Setting it up (Windows)
 
 Needs Python 3.10 or later, Git, Windows Terminal, and each model's command-line tool installed and signed in under your account: `codex` (Sol), `agy` (Gemini) and `claude` (Claude).

@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dispatcher as d  # noqa: E402
+import usage as u  # noqa: E402
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
@@ -1367,6 +1368,153 @@ class M0InvariantScan(unittest.TestCase):
                         bad.append((h[:7], r.name, x.task.id, "unnamed milestone reviewer"))
         os.environ.pop("ATRA_DISPATCHER_AUTHOR_BASE", None)
         self.assertEqual(bad, [])
+
+
+def jl(*events):
+    return "".join(json.dumps(e) + "\n" for e in events)
+
+
+def claude_result(scoped=None, top=None, cost=None, cumulative=None, subtype="success"):
+    e = {"type": "result", "subtype": subtype, "total_cost_usd": cost}
+    if scoped is not None:
+        e["model_usage_since_last_result"] = scoped
+    if cumulative is not None:
+        e["modelUsage"] = cumulative
+    if top is not None:
+        e["usage"] = top
+    return e
+
+
+def model_usage(inp, out, read, write, think, cost):
+    return {"claude-opus-5-5": {"inputTokens": inp, "outputTokens": out, "cacheReadInputTokens": read,
+                                "cacheCreationInputTokens": write, "thinkingTokens": think, "costUSD": cost}}
+
+
+def codex_turn(inp, cached, out, reasoning):
+    return {"type": "turn.completed", "usage": {"input_tokens": inp, "cached_input_tokens": cached,
+                                                "output_tokens": out, "reasoning_output_tokens": reasoning}}
+
+
+class UsageAccounting(Base):
+    """M1.TU: per-run token usage, recorded locally and never affecting a run."""
+
+    def transcript(self, name, text):
+        p = self.tmp / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_claude_run_scoped_usage_not_session_totals(self):
+        # Shapes copied from real claude 2.1.336 transcripts: on a resumed session the session
+        # totals (modelUsage, total_cost_usd) include earlier runs; the scoped field doesn't.
+        t = self.transcript("c.jsonl", "stderr noise\n" + jl(
+            {"type": "system", "subtype": "init", "model": "claude-opus-5-5", "claude_code_version": "2.1.336"},
+            claude_result(scoped=model_usage(48, 12732, 2061195, 31338, 5408, 0.917775),
+                          cumulative=model_usage(94, 22939, 3342137, 86739, 9314, 1.8214954),
+                          top={"input_tokens": 48, "output_tokens": 12732}, cost=1.8214954)))
+        row = u.measure("claude", t, "conv-1", self.tmp / "usage.jsonl")
+        self.assertEqual((row["input_tokens"], row["output_tokens"], row["cache_read_tokens"],
+                          row["cache_write_tokens"], row["reasoning_tokens"]), (48, 12732, 2061195, 31338, 5408))
+        self.assertAlmostEqual(row["cost_usd"], 0.917775)
+        self.assertEqual(row["usage_source"], "result.model_usage_since_last_result")
+
+    def test_claude_without_scoped_field_keeps_tokens_but_not_session_cost(self):
+        top = {"input_tokens": 10, "output_tokens": 200, "cache_read_input_tokens": 3000,
+               "cache_creation_input_tokens": 40, "output_tokens_details": {"thinking_tokens": 50}}
+        t = self.transcript("c.jsonl", jl(claude_result(top=top, cost=9.99)))
+        fresh = u.measure("claude", t, None, self.tmp / "usage.jsonl")
+        self.assertEqual((fresh["output_tokens"], fresh["cost_usd"]), (200, 9.99))
+        resumed = u.measure("claude", t, "conv-1", self.tmp / "usage.jsonl")
+        self.assertEqual(resumed["output_tokens"], 200)
+        self.assertIsNone(resumed["cost_usd"])                       # session cost, not this run's
+        self.assertIn("resumed", resumed["reason"])
+
+    def test_killed_crashed_missing_and_gemini_runs_record_nulls(self):
+        killed = self.transcript("k.jsonl", jl({"type": "system", "subtype": "init", "model": "m"}) + '{"type": "assis')
+        for client, path, conv, why in (("claude", killed, None, "no result event"),
+                                        ("sol", killed, None, "no completed turn"),
+                                        ("claude", self.tmp / "absent.jsonl", None, "transcript missing"),
+                                        ("gemini", None, None, "not captured")):
+            row = u.measure(client, path, conv, self.tmp / "usage.jsonl")
+            self.assertIsNone(row["output_tokens"])
+            self.assertIn(why, row["reason"])
+
+    def test_codex_thread_totals_are_cumulative(self):
+        # codex exec --json reports the thread's running total at each turn.completed.
+        t = self.transcript("s.jsonl", jl({"type": "thread.started", "thread_id": "th-1"},
+                                          codex_turn(1000, 800, 50, 20), codex_turn(2500, 2000, 120, 60)))
+        row = u.measure("sol", t, None, self.tmp / "usage.jsonl")
+        self.assertEqual((row["input_tokens"], row["cache_read_tokens"], row["output_tokens"], row["reasoning_tokens"]),
+                         (500, 2000, 120, 60))                       # final total, never the sum of totals
+        self.assertIsNone(row["cost_usd"])
+
+    def test_codex_resumed_thread_subtracts_its_previous_recorded_total(self):
+        ledger = self.tmp / "usage.jsonl"
+        first = self.transcript("s1.jsonl", jl({"type": "thread.started", "thread_id": "th-2"}, codex_turn(1000, 800, 50, 20)))
+        u.record(ledger, token="aaaaaaaaaaaa", runner="sol", model="sol", task="M1.5", work="oracle",
+                 started=NOW, ended=NOW + dt.timedelta(minutes=5), exit_code=0, outcome="findings",
+                 conversation=None, transcript=first)
+        second = self.transcript("s2.jsonl", jl({"type": "thread.started", "thread_id": "th-2"}, codex_turn(1600, 1300, 90, 30)))
+        row = u.measure("sol", second, "th-2", ledger)
+        self.assertEqual((row["input_tokens"], row["cache_read_tokens"], row["output_tokens"]), (100, 500, 40))
+        unknown = self.transcript("s3.jsonl", jl({"type": "thread.started", "thread_id": "th-9"}, codex_turn(1600, 1300, 90, 30)))
+        row = u.measure("sol", unknown, "th-9", ledger)
+        self.assertIsNone(row["output_tokens"])                      # no baseline: never count old work as new
+        self.assertIn("no recorded total", row["reason"])
+
+    def test_report_groups_and_fills_outcomes_from_later_logs(self):
+        ledger = self.tmp / "usage.jsonl"
+        rows = [
+            {"dispatch": "aaaaaaaaaaaa", "runner": "claude-a", "model": "claude", "task": "M1.1", "work": "build",
+             "started": NOW.isoformat(), "wall_seconds": 600, "outcome": "done", "input_tokens": 10,
+             "cache_read_tokens": 1000, "cache_write_tokens": 5, "output_tokens": 100, "reasoning_tokens": 7, "cost_usd": 1.5},
+            {"dispatch": "bbbbbbbbbbbb", "runner": "claude-b", "model": "claude", "task": "M1.2", "work": "review",
+             "started": NOW.isoformat(), "wall_seconds": 300, "outcome": "no published dispatch log", "input_tokens": 1,
+             "cache_read_tokens": 10, "cache_write_tokens": 0, "output_tokens": 30, "reasoning_tokens": 0, "cost_usd": 0.5},
+            {"dispatch": "cccccccccccc", "runner": "gemini", "model": "gemini", "task": "M1.3", "work": "review",
+             "started": (NOW - dt.timedelta(days=2)).isoformat(), "wall_seconds": 60, "outcome": None,
+             **dict.fromkeys(u.FIELDS)},
+        ]
+        ledger.write_text("".join(json.dumps(r) + "\n" for r in rows) + "not json\n", encoding="utf-8")
+        logs = {"2026-12-04T1200Z-claude-b.md": "agent: claude   runner: claude-b\ndispatch: bbbbbbbbbbbb\n"
+                                               "task: M1.2 review   outcome: findings\n"}
+        text = u.report(u.read_rows(ledger), "outcome", outcomes=u.outcomes_from_logs(logs))
+        self.assertIn("findings", text)                              # joined from the later log
+        self.assertIn("no log", text)
+        recent = u.report(u.read_rows(ledger), "runner", since=NOW - dt.timedelta(hours=1))
+        self.assertNotIn("gemini", recent)
+        self.assertRegex(recent, r"claude-a\s+1\s+1\s+10")
+        with self.assertRaises(ValueError):
+            u.report([], "colour")
+
+    def test_end_to_end_run_records_usage_and_logs_it(self):
+        self.w.fake("sol", """
+            print('{"type":"thread.started","thread_id":"th-e2e"}', flush=True)
+            print('{"type":"turn.completed","usage":{"input_tokens":900,"cached_input_tokens":600,"output_tokens":70,"reasoning_output_tokens":10}}', flush=True)
+        """)
+        self.w.queue(line(" ", "M1.5", "oracle", prefer="sol"))
+        conf = json.loads(self.w.cfg_path.read_text(encoding="utf-8"))
+        conf["models"] = {"sol": conf["models"]["sol"]}
+        self.w.cfg_path.write_text(json.dumps(conf))
+        cfg = self.w.cfg()
+        d.tick(cfg, dry_run=False)
+        rows = u.read_rows(d.sp(cfg, "usage.jsonl"))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["runner"], rows[0]["task"], rows[0]["work"], rows[0]["thread_id"]),
+                         ("sol", "M1.5", "oracle", "th-e2e"))
+        self.assertEqual((rows[0]["input_tokens"], rows[0]["cache_read_tokens"], rows[0]["output_tokens"]), (300, 600, 70))
+        self.assertIn("usage 70 out", (self.w.state / "dispatcher.log").read_text(encoding="utf-8"))
+        self.assertEqual(d.usage_command(cfg, ["--by", "work"]), 0)
+        self.assertRegex(u.report(rows, "work"), r"oracle .* 70\s+—")         # Codex reports no cost: none shown
+        self.assertEqual(d.usage_command(cfg, ["--since", "yesterday"]), 2)
+
+    def test_accounting_failure_never_reaches_the_run(self):
+        from unittest.mock import patch
+        cfg = self.w.cfg()
+        r = d.runners(cfg)[0]
+        job = {"task": "M1.1", "work": "build", "conversation": None}
+        with patch.object(u, "record", side_effect=OSError("disk full")):
+            note = d.record_usage(cfg, job, r, "dddddddddddd", NOW, NOW, 0, "done", None)
+        self.assertEqual(note, "usage not recorded (OSError)")
 
 
 if __name__ == "__main__":

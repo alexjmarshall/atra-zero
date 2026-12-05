@@ -16,6 +16,7 @@ Commands:
   dispatcher.py cooldown [RUNNER [MINUTES|ISO-8601|clear]]  inspect or set runner cooldown
   dispatcher.py register-checkpoint RUNNER TOKEN TASK PATH  bind a separate worktree to a claimed task
   dispatcher.py recovery            inspect local recovery snapshot status
+  dispatcher.py usage [--since ISO-8601] [--by runner|model|work|task|outcome]  local token usage report
   dispatcher.py run RUNNER TOKEN     (internal) one run, inside its terminal tab
 
 Configuration: dispatcher.json beside this file (see dispatcher.example.json), or the
@@ -38,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import recovery
+import usage
 from process_job import Job, Unknown
 
 HERE = Path(__file__).resolve().parent
@@ -2167,14 +2169,60 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
             record = remember_cooldown(cfg, runner_name, "unconfirmed run", None, now_utc())
             log(cfg, f"{runner_name}: {cooldown_description(record)}")
         held.release()
-    minutes = (now_utc() - started).total_seconds() / 60
+    ended = now_utc()
+    minutes = (ended - started).total_seconds() / 60
     status = ("confirmed idle" if outcome == "idle" else "confirmed progress") if success else "not confirmed successful"
+    tokens = record_usage(cfg, job, r, token, started, ended, code, outcome, transcript if piped else None)
     log(cfg, f"{runner_name} {job['task']} [dispatch {token}] ended: exit {code}, {minutes:.0f} min, "
              f"{status}; outcome {outcome}; queue/blocker progress {progress}; "
-             f"conversation {found or 'not recorded'}")
+             f"conversation {found or 'not recorded'}; {tokens}")
     print(f"\n== ended: exit {code}, {minutes:.0f} minutes; {status} ({outcome})", flush=True)
     wait_for_tab(cfg, success)
     return 0 if success else 1
+
+
+def record_usage(cfg: dict, job: dict, r: Runner, token: str, started: dt.datetime, ended: dt.datetime,
+                 code, outcome: str, transcript) -> str:
+    """Append this run's token usage to the local ledger (M1.TU). Best effort: never raises,
+    and nothing about waking, leases or recovery reads it."""
+    try:
+        row = usage.record(sp(cfg, "usage.jsonl"), token=token, runner=r.name, model=r.model,
+                           task=job.get("task", "?"), work=job.get("work", "?"), started=started, ended=ended,
+                           exit_code=code, outcome=outcome, conversation=job.get("conversation"),
+                           transcript=transcript)
+    except Exception as e:  # noqa: BLE001 -- accounting must never affect a run
+        return f"usage not recorded ({type(e).__name__})"
+    if row.get("output_tokens") is None:
+        return f"usage unavailable ({row.get('reason')})"
+    cost = f", ${row['cost_usd']:.2f}" if row.get("cost_usd") is not None else ""
+    return f"usage {row['output_tokens']:,} out, {row.get('cache_read_tokens') or 0:,} cache read{cost}"
+
+
+def usage_command(cfg: dict, args: list) -> int:
+    by, since = "runner", None
+    try:
+        i = 0
+        while i < len(args):
+            if args[i] == "--by":
+                by = args[i + 1]
+            elif args[i] == "--since":
+                since = dt.datetime.fromisoformat(args[i + 1].replace("Z", "+00:00"))
+                if since.tzinfo is None:
+                    raise ValueError("--since needs a timezone, e.g. 2026-12-05T00:00Z")
+            else:
+                raise ValueError(f"unknown argument {args[i]}")
+            i += 2
+        outcomes = {}
+        try:  # outcomes from logs published after a run was recorded; reads the local clone only
+            snap = snapshot(cfg)
+            outcomes = usage.outcomes_from_logs({n: snap.read(f"log/{n}") for n in snap.logs})
+        except Exception:  # noqa: BLE001 -- the report still works without them
+            pass
+        print(usage.report(usage.read_rows(sp(cfg, "usage.jsonl")), by, since, outcomes))
+    except (IndexError, ValueError) as e:
+        print(f"usage: {e}")
+        return 2
+    return 0
 
 
 # ================================================================ entry points
@@ -2246,6 +2294,8 @@ def main(argv: list) -> int:
         return register_checkpoint(cfg, argv[1:])
     elif argv[0] == "recovery":
         recovery_status(cfg)
+    elif argv[0] == "usage":
+        return usage_command(cfg, argv[1:])
     elif argv[0] == "run":
         return run(cfg, argv[1], argv[2])
     else:
