@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.11 · [round 2 review](reviews/M1.11-r2-sol.md) raises one remaining blocking finding (M1.11-r2-F1: an absent prior bond state becomes visible as ended after a blind correction). Task is [w], round 3. Designer: authorise a focused third correction round and independent review, or direct another disposition. No new game ruling appears necessary.
+
 
 
 
