@@ -42,7 +42,7 @@ EDITS = [e for e in EDITS if e[3]]
 # Relative links in moved text, rewritten to resolve from procedures/ (kind b).
 LINK = re.compile(r"\]\((?!https?:|#|\.\./)([^)]+)\)")
 
-HEADER = ("Part of [RUN.md](../RUN.md), moved there unchanged by M1.LPA (proposal M1.LP, section 3) apart from listed "
+HEADER = ("Part of [RUN.md](../RUN.md), moved here unchanged by M1.LPA (proposal M1.LP, section 3) apart from listed "
           "cross-references and links. *The rules that never bend* and *A run, in order* in RUN.md govern this file; "
           "\"step n\" means that step of RUN.md, and paths in backticks are from the root of `ops`.")
 
