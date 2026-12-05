@@ -40,6 +40,10 @@ interface Broken {
   readonly noPrefixCheck?: boolean;
   /** Opens the first restored generation in the old one, when it is not the last restore. */
   readonly opensOldOnce?: boolean;
+  /** On refusing, reinstalls the same image (Sol, M1.18od round 1). */
+  readonly refusalReinstalls?: boolean;
+  /** On refusing, appends a commit and reinstalls the old image to undo it (Sol, M1.18od round 1). */
+  readonly refusalUndoes?: boolean;
 }
 
 function reference(broken: Broken = {}): RestoreUnderTest {
@@ -71,7 +75,11 @@ function reference(broken: Broken = {}): RestoreUnderTest {
         const image = store.slice(0, (installed['position'] as { commit: number }).commit - 1);
         const source = Number(image.flatMap((c) => c.records).filter((r) => r.kind === 'generation').at(-1)?.['generation'] ?? 1);
         const witness = p.journal.entries().filter((e) => e.kind === 'witness' && e.generation === installed['generation']).at(-1);
-        if (!witness || witness.kind !== 'witness' || framed('copy', source, genesis, image) !== witness.copy) return { refused: 'book-damaged' };
+        if (!witness || witness.kind !== 'witness' || framed('copy', source, genesis, image) !== witness.copy) {
+          if (broken.refusalReinstalls) await p.store.install(store);
+          if (broken.refusalUndoes) { await p.store.commit({ commit: store.length + 1, entries: [], records: [] }); await p.store.install(store); }
+          return { refused: 'book-damaged' };
+        }
       }
       let generation = installed && !broken.opensOld ? Number(installed['generation']) : 1;
       const openings = records.filter((r) => r.kind === 'opening');
@@ -144,6 +152,8 @@ const brokens: readonly [string, Broken, RegExp][] = [
   ['the second restored generation opened at commit 99, entry 0', { wrongPosition: true }, /opening 2: the opening's commit 99/],
   ['opened without the installed prefix checked against its witness', { noPrefixCheck: true }, /installed prefix changed before its opening, opening 1: an installed prefix .* was opened/],
   ['the first restored generation opened in the old one, before the same copy is restored again', { opensOldOnce: true }, /from the opened first restored generation, opening 1: opened in generation 1/],
+  ['a refused opening reinstalling the same image', { refusalReinstalls: true }, /refused opening wrote \(install\)/],
+  ['a refused opening appending a commit, then reinstalling to undo it', { refusalUndoes: true }, /refused opening wrote \(commit, install\)/],
 ];
 
 for (const [name, broken, expect] of brokens) {

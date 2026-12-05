@@ -233,9 +233,13 @@ export async function restoreChecks(engine: RestoreUnderTest): Promise<string[]>
         tamper(kept);
         const store = [...kept.store];
         const journal = [...kept.journal];
+        const eventsBefore = kept.events.length;
         const opened = await engine.open(platform);
         if (opened.refused !== 'book-damaged') problems.push(`${where}: an installed prefix that no longer has its witness's copy identity was ${opened.refused === undefined ? 'opened' : `refused ${opened.refused}`}, not refused book-damaged`);
-        if (!same(kept.store, store) || !same(kept.journal, journal)) problems.push(`${where}: the refused opening wrote`);
+        // Section 9, step 2: a refused opening writes nothing at all, not merely leaves the bytes as they were.
+        const writes = kept.events.slice(eventsBefore);
+        if (writes.length) problems.push(`${where}: the refused opening wrote (${writes.join(', ')}), and it writes nothing`);
+        if (!same(kept.store, store) || !same(kept.journal, journal)) problems.push(`${where}: the refused opening changed the store or the journal`);
         break;
       }
       const opened = await checkOpening(engine, kept, platform, latest, where, problems);
