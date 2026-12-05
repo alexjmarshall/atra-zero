@@ -326,7 +326,12 @@ export function compare(expected: Run, actual: Run): string[] {
 // world is M1.18of's.
 //
 // A second fault (M1.23oe). Each fault is counted in the run it falls in: the `commit`th store call of the faulted run,
-// or the engine killed at an instant while it listens (a kill while it is already down is no fault, and never falls).
+// the engine killed at an instant while it listens, before anything happens at it, or killed just after any observed
+// boundary (a kill while it is already down is no fault, and never falls). The run records every boundary it observes,
+// in its real order (`WBoundary`): each arrival, each message handed to the transport, each slow store call begun, each
+// store call reported (the reopening's opening included) and each deadline reached, so a fault can fall between two
+// replies sent at one instant, or after a status question arrives (M1.23oe-r0-F1). A kill planned at a slow call's
+// report falls when the call completes.
 // The recovery from the first fault runs from the moment it falls until what it interrupted has been taken up again:
 // the engine listens, its phase 1 and phase 2 are done, every request resent or held for it is taken, nothing is in the
 // store or in progress, and every wait open at the fault is settled (the race the fault reopened is resolved). A clock

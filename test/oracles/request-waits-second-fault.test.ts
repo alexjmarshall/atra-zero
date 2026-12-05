@@ -14,6 +14,7 @@ const ask = (at: number, token: string, occasion = 'well', sender = 'narrator'):
 const find = (at: number, token: string, occasion = 'well', latency?: number): TimedInput => ({ at, do: 'find', token, occasion, ...(latency ? { latency } : {}) });
 const say = (at: number, token: string, latency?: number): TimedInput => ({ at, do: 'say', token, sender: 'barbara', ...(latency ? { latency } : {}) });
 const sc = (name: string, inputs: TimedInput[], until = 300): TimedSchedule => ({ name, inputs, until });
+const canonOf = (x: unknown) => JSON.stringify(x, Object.keys(x as object).sort());
 const has = (r: string[], what: string) => ok(r.some((x) => x.startsWith(what)), `${what} in ${JSON.stringify(r)}`);
 
 const glance = sc('glance', [ask(0, 'g1'), ask(30, 'g2'), { at: 40, do: 'status', sender: 'narrator', token: 'g1' }, find(60, 'sub-1'), say(70, 'b1'), ask(100, 'g3')]);
@@ -91,6 +92,110 @@ describe('R, part 5: a second fault in the waits\' recovery (Part 8, sections 12
     has(judgeWaits(clean, swapped, two), 'G5: g1\'s finding, eligible at 170, taken at 170 before its timer, eligible at 170');
   });
 
+  it('a kill between two replies sent at one instant, at the reopening: the reply already sent stays sent, the other request reconciles from its receipt (M1.23oe-r0-F1)', () => {
+    // g1 and g2 wait on the well; the finding arrives while the engine is down and is taken at the reopening, settling
+    // both in one commit, whose replies leave one by one.
+    const both = sc('both at reopening', [ask(0, 'g1'), ask(5, 'g2'), find(20, 'sub-1')]);
+    const f: TimedFault = { at: 10, kind: 'killed at', down: 30 };
+    const once = waitsReference(both, f);
+    const sends = once.boundaries!.filter((x) => x.what === 'send' && x.t === 40);
+    deepStrictEqual(sends.map((x) => x.token), ['sub-1', 'g1', 'g2']);
+    const g: TimedFault = { boundary: sends[1]!.i, kind: 'killed after', down: 30 };
+    ok(recoveryWaitsFaults(both, f).some((x) => canonOf(x) === canonOf(g)), 'the generator kills between the two replies');
+    const run = waitsReference(both, [f, g]);
+    fellAsAimed('between the replies', once, run, g);
+    deepStrictEqual(run.trace.map((x) => [x.at, x.token, x.delivered]), [[40, 'sub-1', true], [40, 'g1', true], [70, 'g2', true]]);
+    strictEqual(run.store.filter((c) => c.records.some((r) => r.kind === 'settled')).length, 1, 'settled once, before the second fault');
+    deepStrictEqual(judgeWaits(waitsReference(both), run, both), []);
+    // And between the first reply and the second, after the last, and at the opening's report itself.
+    for (const x of [sends[0]!, sends[2]!, once.boundaries!.find((y) => y.what === 'stored' && y.t === 40)!]) {
+      const h: TimedFault = { boundary: x.i, kind: 'killed after', down: 120 };
+      const r = waitsReference(both, [f, h]);
+      fellAsAimed(`after boundary ${x.i}`, once, r, h);
+      deepStrictEqual(judgeWaits(waitsReference(both), r, both), [], `after boundary ${x.i}`);
+    }
+  });
+
+  it('a status question\'s arrival and a slow call\'s begin and report are boundaries of their own (M1.23oe-r0-F1)', () => {
+    const s = sc('status and slow', [ask(0, 'g1'), { at: 45, do: 'status', sender: 'narrator', token: 'g1' }, find(50, 'sub-1', 'well', 6)]);
+    const f: TimedFault = { at: 10, kind: 'killed at', down: 30 };
+    const once = waitsReference(s, f);
+    const kinds = once.boundaries!.filter((x) => x.t >= 45 && x.t <= 56).map((x) => `${x.t} ${x.what}${x.token ? ` ${x.token}` : ''}${x.pending ? ' pending' : ''}`);
+    deepStrictEqual(kinds, ['45 arrival g1', '50 arrival sub-1', '50 begun pending', '56 stored', '56 send sub-1', '56 send g1', '56 send g1']);
+    const gs = recoveryWaitsFaults(s, f);
+    const status = once.boundaries!.find((x) => x.what === 'arrival' && x.t === 45)!;
+    ok(gs.some((x) => 'boundary' in x && x.boundary === status.i), 'killed just after the status question arrives');
+    const begun = once.boundaries!.find((x) => x.what === 'begun')!;
+    ok(gs.some((x) => 'boundary' in x && x.boundary === begun.i && x.present === true) && gs.some((x) => 'boundary' in x && x.boundary === begun.i && x.present === false), 'killed after the slow call is begun, present and absent');
+    // A kill at the slow call's report falls when it completes, at 56, not when it is begun at 50.
+    const k = gs.find((x): x is Extract<TimedFault, { commit: number }> => 'commit' in x && x.kind === 'killed' && x.moment === 'reported' && once.store[x.commit - 1]?.entries.some((e) => e.kind === 'found') === true)!;
+    const run = waitsReference(s, [f, k]);
+    deepStrictEqual([run.faults![1]!.down[0], run.faults![1]!.atFault.at(-1)!.at], [56, 56]);
+    for (const g of gs) deepStrictEqual(judgeWaits(waitsReference(s), waitsReference(s, [f, g]), s), [], JSON.stringify(g));
+  });
+
+  it('a clock step in the second down window decides the race at the third opening (M1.23oe-r0-F2)', () => {
+    // g1's deadline is 90; the finding comes at 100. Down [10, 40], then [50, 80].
+    const s = sc('step in the second', [ask(0, 'g1'), find(100, 'sub-1')]);
+    const fs: TimedFault[] = [{ at: 10, kind: 'killed at', down: 30 }, { at: 50, kind: 'killed at', down: 30 }];
+    const two = waitsReference(s, fs);
+    const answerOf = (r: WRun) => [r.trace.find((x) => x.token === 'g1')!.at, JSON.parse(r.trace.find((x) => x.token === 'g1')!.content).answer];
+    deepStrictEqual(answerOf(two), [90, 'waiting']);
+    const fwd = steppedWhileDown(s, two, 60, 1)!, back = steppedWhileDown(s, two, -60, 1)!;
+    deepStrictEqual(fwd.inputs.find((i) => i.do === 'clock')!.at, 51);
+    // Forward: due at the third opening, 80; back: the clock reads 20 at 80 and reaches 90 at 150, after the finding.
+    const f = waitsReference(fwd, fs), b = waitsReference(back, fs);
+    deepStrictEqual([answerOf(f), answerOf(b)], [[80, 'waiting'], [100, 'found']]);
+    deepStrictEqual(f.boundaries!.filter((x) => x.what === 'deadline').map((x) => x.t), [80]);
+    deepStrictEqual([judgeWaits(waitsReference(fwd), f, fwd), judgeWaits(waitsReference(back), b, back)], [[], []]);
+    // Teeth: the backward run's g1 settled *waiting* at 100, the finding's instant, before its deadline by that clock.
+    const i = b.store.findIndex((c) => c.records.some((r) => r.kind === 'settled'));
+    const early: WRun = { ...b, store: b.store.map((c, j) => (j === i ? { ...c, records: c.records.map((r) => (r.kind === 'settled' ? { ...r, how: 'waiting' as const } : r)) } : c)) };
+    has(judgeWaits(waitsReference(back), early, back), 'waits: g1 settled waiting at 100, before its deadline 90');
+  });
+
+  it('G1 wants one opening record of a new life after each fault, a cut phase 1\'s included (M1.23oe-r0-F3)', () => {
+    const clean = waitsReference(two);
+    const run = waitsReference(two, [f1, f2]);
+    const [a, b] = [run.faults![0]!, run.faults![1]!];
+    const third = b.afterPhase1!.at(-1)!;
+    const swap = (c: typeof third): WRun => ({ ...run, faults: [a, { ...b, afterPhase1: [...b.afterPhase1!.slice(0, -1), c] }], store: run.store.map((x) => (x.n === c.n ? c : x)) });
+    has(judgeWaits(clean, swap({ ...third, records: [{ kind: 'opening', life: 3 }, { kind: 'opening', life: 3 }] }), two), 'G1: phase 1 after fault 2 wrote more');
+    has(judgeWaits(clean, swap({ ...third, records: [{ kind: 'opening', life: 2 }] }), two), 'G1: phase 1 after fault 2 wrote more');
+    deepStrictEqual(judgeWaits(clean, swap(third), two), []);
+    // The second fault cuts the first reopening's phase 1, its opening durable: it must still be one opening of a new life.
+    const cut: TimedFault = { commit: 3, kind: 'killed', moment: 'in the store', present: true, down: 30 };
+    const c = waitsReference(two, [f1, cut]);
+    deepStrictEqual([c.faults![0]!.afterPhase1, c.faults![1]!.atFault.at(-1)!.records], [undefined, [{ kind: 'opening', life: 2 }]]);
+    deepStrictEqual(judgeWaits(clean, c, two), []);
+    const old = { ...c.faults![1]!.atFault.at(-1)!, records: [{ kind: 'opening', life: 1 }] as WRecord[] };
+    const reused: WRun = { ...c, faults: [c.faults![0]!, { ...c.faults![1]!, atFault: [...c.faults![1]!.atFault.slice(0, -1), old], afterPhase1: [...c.faults![1]!.afterPhase1!.slice(0, c.faults![1]!.atFault.length - 1), old, ...c.faults![1]!.afterPhase1!.slice(c.faults![1]!.atFault.length)] }], store: c.store.map((x) => (x.n === old.n ? old : x)) };
+    has(judgeWaits(clean, reused, two), 'G1: fault 2 cut phase 1 after fault 1');
+  });
+
+  it('G7 compares what no race decides field by field, and a raced receipt against its own outcome (M1.23oe-r0-F4)', () => {
+    const run = waitsReference(two, [f1, f2]);
+    const clean = waitsReference(two);
+    // g2's late ask is replayed from the finding after the second opening: unchanged, it passes (the first test).
+    // Changed to cite a finding that does not exist, with its reply rendered from the changed receipt, it is refused.
+    const bad = (r: WRecord): WRecord => (r.kind === 'receipt' && r.token === 'g2' ? { ...r, refers: [999] } : r);
+    const store = run.store.map((c) => ({ ...c, records: c.records.map(bad) }));
+    const g2 = store.flatMap((c) => c.records).find((r) => r.kind === 'receipt' && r.token === 'g2')!;
+    const trace = run.trace.map((x) => (x.token === 'g2' ? { ...x, content: renderW(g2 as Parameters<typeof renderW>[0]) } : x));
+    const breaches = judgeWaits(clean, { ...run, store, trace }, two);
+    has(breaches, "G7: g2's receipt names an entry that does not exist");
+    has(breaches, "G7: g2's replayed receipt doesn't name its occasion's finding");
+    // A message no race touches, after both windows: its receipt changed (and its reply with it) is refused.
+    const after = sc('two downs and after', [...two.inputs, say(200, 'b2')]);
+    const r2 = waitsReference(after, [f1, f2]);
+    deepStrictEqual(judgeWaits(waitsReference(after), r2, after), []);
+    const heard = (r: WRecord): WRecord => (r.kind === 'receipt' && r.token === 'b2' ? { ...r, reply: 'heard' } : r);
+    const s2 = r2.store.map((c) => ({ ...c, records: c.records.map(heard) }));
+    const b2 = s2.flatMap((c) => c.records).find((r) => r.kind === 'receipt' && r.token === 'b2')!;
+    const t2 = r2.trace.map((x) => (x.token === 'b2' ? { ...x, content: renderW(b2 as Parameters<typeof renderW>[0]) } : x));
+    has(judgeWaits(waitsReference(after), { ...r2, store: s2, trace: t2 }, after), "G7: b2's records differ from the clean run, with no race to permit it");
+  });
+
   for (const s of schedules) {
     it(`after each single fault of ${s.name}, every boundary of its recovery faulted once keeps G, G1 at each fault`, () => {
       const clean = waitsReference(s);
@@ -112,23 +217,49 @@ describe('R, part 5: a second fault in the waits\' recovery (Part 8, sections 12
       strictEqual(twice, runs);
     });
 
-    it(`each engine fault of ${s.name}, with the clock stepped back and forward a minute while down, keeps G, and so does a second fault in its recovery`, () => {
+    it(`each engine fault of ${s.name}, with the clock stepped back and forward a minute while down, keeps G, and so does every second fault in its recovery, killed with 30 and 120 seconds' downtime`, () => {
       let runs = 0;
       for (const f of firsts(s)) {
-        if (f.kind === 'write failed') continue; // the engine is never down: no step falls while it is
+        if (!isKill(f)) continue; // a write failure never goes down: no step falls while it is
         const once = waitsReference(s, f);
         for (const by of [-60, 60]) {
           const st = steppedWhileDown(s, once, by);
           if (!st) continue;
+          const [a, b] = once.faults![0]!.down;
+          ok(st.inputs.some((i) => i.do === 'clock' && i.at > a && i.at < b), `${st.name}: the step falls in the first down window [${a}, ${b}]`);
           const clean = waitsReference(st);
           const one = waitsReference(st, f);
           deepStrictEqual(judgeWaits(clean, one, st), [], `${st.name} ${JSON.stringify(f)}`);
           runs += 1;
-          // Its recovery's own boundaries, each once, with its downtimes.
-          for (const g of recoveryWaitsFaults(st, f, [30])) {
+          // Its recovery's own boundaries, each once, with both downtimes (M1.23oe-r0-F2).
+          for (const g of recoveryWaitsFaults(st, f)) {
             const run = waitsReference(st, [f, g]);
-            strictEqual(waitsFired(run), 2);
-            deepStrictEqual(judgeWaits(clean, run, st), [], `${st.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`);
+            const name: string = `${st.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`;
+            fellAsAimed(name, one, run, g);
+            deepStrictEqual(judgeWaits(clean, run, st), [], name);
+            runs += 1;
+          }
+        }
+      }
+      ok(runs > 100, `${runs} runs`);
+    });
+
+    it(`every second engine fault of ${s.name}'s recoveries, with the clock stepped back and forward a minute while that fault is down, keeps G`, () => {
+      let runs = 0;
+      for (const f of firsts(s)) {
+        for (const g of recoveryWaitsFaults(s, f)) {
+          if (!isKill(g)) continue;
+          const two = waitsReference(s, [f, g]);
+          for (const by of [-60, 60]) {
+            const st = steppedWhileDown(s, two, by, 1);
+            if (!st) continue;
+            const run = waitsReference(st, [f, g]);
+            const name: string = `${st.name} ${JSON.stringify(f)} then ${JSON.stringify(g)}`;
+            // The step changes nothing before it: both faults fall as without it, and the step falls in the second window.
+            deepStrictEqual(run.faults!.map((x) => x.down), two.faults!.map((x) => x.down), `${name}: the same down windows`);
+            const [a, b] = two.faults![1]!.down;
+            ok(st.inputs.some((i) => i.do === 'clock' && i.at > a && i.at < b), `${name}: the step falls in the second down window [${a}, ${b}]`);
+            deepStrictEqual(judgeWaits(waitsReference(st), run, st), [], name);
             runs += 1;
           }
         }
