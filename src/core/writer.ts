@@ -15,6 +15,7 @@
 // (A72): the writer stops for good, and its owner must stop the engine.
 import { buildBatch, emptyBook, type ChainHead, type EntryDraft } from './book.ts';
 import type { Secrets } from './draw.ts';
+import { WakeUpLost, type Clock } from './ports/clock.ts';
 import { sha256, toHex, utf8 } from './hash.ts';
 import { buildRecords, type Position, type RecordDraft, type Receipt } from './ledger.ts';
 import { WriteFailed, type Store, type StoredCommit, type StoredEntry, type StoredRecord } from './ports/store.ts';
@@ -31,6 +32,16 @@ export interface WriteOrder {
   readonly records?: readonly RecordDraft[];
   /** The receipt this commit settles, if any, put after the other records (Part 8, section 5). */
   readonly receipt?: ReceiptOrder;
+  /** A wait this commit opens (Part 8, section 5): its deadline is stamped as the commit is handed to the store. */
+  readonly wait?: WaitOrder;
+  /**
+   * With a wait: called with its deadline at the hand-in, in the same synchronous step as the store's
+   * call, and true only if a confirmed wake-up no later than it is set then (`WriterLoop.covers`).
+   * False refuses the write with `WakeUpLost`, writing nothing (Part 11, section 7).
+   */
+  readonly covered?: (deadline: number) => boolean;
+  /** The waits this commit settles, each with a glance's receipt where it carries one, in this order. */
+  readonly settles?: readonly SettleOrder[];
   /** Real time, UTC, in RFC 3339, for the batch's `written`. */
   readonly written: string;
 }
@@ -53,6 +64,38 @@ export interface ReceiptOrder {
   readonly reply?: Receipt['reply'];
 }
 
+/** How long a wait lasts from the instant its commit is handed to the store (Part 8, section 5). */
+export const WAIT_MS = 90_000;
+
+/**
+ * A wait the commit opens. Its deadline is the operational time at which the writer hands the
+ * commit to the store, plus ninety seconds, read by the writer then, never the batch's `written`.
+ */
+export interface WaitOrder {
+  readonly token: string;
+  readonly occasion: string;
+  /** The waiting step; by default the last entry of this commit's batch, the step it writes. */
+  readonly step?: number;
+}
+
+/**
+ * A wait the commit settles: *found* by its finding (this commit's batch, its first entry the
+ * record's `finding`), or *waiting* by its deadline. With `receipt`, a glance's or `ask`'s, its
+ * receipt goes in the same commit (the designer's ruling #27): *found* refers to the finding's
+ * entries alone, *waiting* to exactly the step its wait recorded. A `next`'s settlement has none.
+ */
+export interface SettleOrder {
+  readonly token: string;
+  readonly settled: 'found' | 'waiting';
+  readonly receipt?: {
+    readonly generation: number;
+    /** The first entry of each batch the request wrote. */
+    readonly earlier: readonly number[];
+    /** For *waiting*: the step its wait recorded. */
+    readonly step?: number;
+  };
+}
+
 /** A commit the store has reported durable. */
 export interface Written {
   readonly commit: number;
@@ -60,6 +103,8 @@ export interface Written {
   readonly records: readonly StoredRecord[];
   /** The book's last entry and its digest once the commit is durable. */
   readonly head: ChainHead;
+  /** The operational time the writer read as it handed the commit to the store, if it has a clock. */
+  readonly handed?: number;
 }
 
 /** A known failed write: nothing was committed, and the request's status is `engine-fault` (Part 8, section 19). */
@@ -93,6 +138,8 @@ export interface WriterOptions {
   readonly store: Store;
   readonly schemas: SchemaSet;
   readonly secrets: Secrets;
+  /** Operational time, read as each commit is handed to the store; needed to open a wait. */
+  readonly clock?: Clock;
   /** Called once, when a write's outcome can't be known; the owner stops the engine. */
   readonly onKill?: (reason: WriterKilled) => void;
 }
@@ -159,6 +206,7 @@ export class BookWriter {
   readonly #schemas: SchemaSet;
   readonly #secrets: Secrets;
   readonly #onKill: ((reason: WriterKilled) => void) | undefined;
+  readonly #clock: Clock | undefined;
   #commit: number;
   #chain: ChainHead;
   #state: WriterState = 'open';
@@ -169,6 +217,7 @@ export class BookWriter {
     this.#schemas = options.schemas;
     this.#secrets = options.secrets;
     this.#onKill = options.onKill;
+    this.#clock = options.clock;
     this.#commit = commit;
     this.#chain = chain;
   }
@@ -198,10 +247,11 @@ export class BookWriter {
     // Taken whole at the call: what the caller changes afterwards is not written.
     let taken: WriteOrder;
     try {
-      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, written: order.written }, '$') as WriteOrder;
+      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, wait: order.wait, settles: order.settles, written: order.written }, '$') as WriteOrder;
     } catch (error) {
       return Promise.reject(error);
     }
+    if (order.covered !== undefined) taken = { ...taken, covered: order.covered };
     const run = this.#queue.then(() => this.#write(taken));
     this.#queue = run.catch(() => undefined);
     return run;
@@ -235,18 +285,40 @@ export class BookWriter {
     if (this.#state === 'reopen') throw new WriterClosed('a write failed; the book must be opened again');
     const drafts = order.entries ?? [];
     const given = order.records ?? [];
-    if (drafts.length === 0 && given.length === 0 && order.receipt === undefined) throw new RangeError('a commit holds a batch, records, or both');
+    const settles = order.settles ?? [];
+    if (drafts.length === 0 && given.length === 0 && order.receipt === undefined && order.wait === undefined && settles.length === 0) throw new RangeError('a commit holds a batch, records, or both');
     if (drafts.length === 0 && order.request !== undefined) throw new RangeError('a request token goes on a batch, and there is none');
+    if (order.wait !== undefined && this.#clock === undefined) throw new RangeError('a wait is opened by a writer with a clock');
+    if (order.wait !== undefined && order.wait.step === undefined && drafts.length === 0) throw new RangeError('a wait with no step of its own names its waiting step');
+    if (settles.some((s) => s.settled === 'found') && drafts.length === 0) throw new RangeError('a wait is settled found by its finding, and this commit holds none');
+    if (new Set(settles.map((s) => s.token)).size !== settles.length) throw new RangeError('a wait is settled once');
+    for (const s of settles) if (s.settled === 'waiting' && s.receipt !== undefined && s.receipt.step === undefined) throw new RangeError('a waiting receipt refers to the step its wait recorded');
 
     // Built whole before the store is reached (pin 1): a refusal here writes nothing.
     const batch = drafts.length === 0
       ? { entries: [] as readonly StoredEntry[], head: this.#chain }
       : buildBatch(this.#chain, drafts, { written: order.written, request: order.request, secrets: this.#secrets, schemas: this.#schemas });
     const commit = this.#commit + 1;
-    const recordDrafts = order.receipt === undefined ? given : [...given, receiptDraft(order.receipt, order.request, commit, batch.head.seq, batch.entries[0]?.seq, given)];
+    const at = batch.head.seq;
+    const first = batch.entries[0]?.seq;
+    const waits: RecordDraft[] = [];
+    // Read now: from here to the store's call nothing waits, so this is the hand-in time.
+    const handed = this.#clock?.now();
+    if (order.wait !== undefined) {
+      waits.push({ kind: 'wait opened', token: order.wait.token, occasion: order.wait.occasion, step: order.wait.step ?? at, deadline: new Date(handed! + WAIT_MS).toISOString() });
+    }
+    for (const s of settles) {
+      waits.push(s.settled === 'found' ? { kind: 'wait settled', token: s.token, settled: 'found', finding: first! } : { kind: 'wait settled', token: s.token, settled: 'waiting' });
+      if (s.receipt === undefined) continue;
+      const refers = s.settled === 'found' ? batch.entries.map((e) => e.seq) : [s.receipt.step!];
+      waits.push({ kind: 'receipt', token: s.token, generation: s.receipt.generation, as_of: at, answer: s.settled, ...(s.receipt.earlier.length > 0 ? { batches: [...s.receipt.earlier] } : {}), refers });
+    }
+    const withWaits = [...given, ...waits];
+    const recordDrafts = order.receipt === undefined ? withWaits : [...withWaits, receiptDraft(order.receipt, order.request, commit, at, first, withWaits)];
     const records = buildRecords(commit, batch.head.seq, recordDrafts, this.#schemas);
     const plan: StoredCommit = Object.freeze({ commit, row: commitRow(commit, batch.entries, records), entries: batch.entries, records });
 
+    if (order.wait !== undefined && order.covered !== undefined && !order.covered(handed! + WAIT_MS)) throw new WakeUpLost(handed! + WAIT_MS);
     let reported;
     try {
       reported = await this.#store.commit(plan);
@@ -263,7 +335,7 @@ export class BookWriter {
     // Only now is it durable (pin 2), and only now does anything of it leave.
     this.#commit = commit;
     this.#chain = batch.head;
-    return Object.freeze({ commit, entries: batch.entries, records, head: batch.head });
+    return Object.freeze({ commit, entries: batch.entries, records, head: batch.head, ...(handed === undefined ? {} : { handed }) });
   }
 
   #kill(message: string, cause?: unknown): WriterKilled {
