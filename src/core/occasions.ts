@@ -8,8 +8,11 @@
 // opening.ts). What this module decides is returned as drafts for the writer's commit; it writes nothing.
 //
 // The failure that makes two commits, with the run's end, the occasion's close or exhaustion and its notice
-// (`emptyClose`, `notice`). Left to others: the steward's release, its use and his acknowledgements (M1.16):
-// a finding with two failures and no release is *exhausted* here, and `start` refuses it; the empty commit's
+// (`emptyClose`, `notice`). The steward's release (M1.16, section 7, *The steward's release*): granted only to
+// an exhausted finding (`release`), it authorises one number, the next; that number's first run uses it in its
+// own start's commit (`starting`), every run of the number names the grant, and the authorisation lasts until
+// the number completes, committed or failed, so a run of it interrupted runs again on the same grant. His
+// acknowledgements of notices are notices.ts's. Left to others: the empty commit's
 // own entries (Part 4, section 6), which the writer builds from `Failure.closes`; and which source in the book
 // makes an occasion owed (section 9's table), which the caller names to `owe`.
 import { canonicalJson } from './canonical.ts';
@@ -43,7 +46,16 @@ interface Kept {
   closed?: 'committed' | 'empty';
   /** Every run it has had, in order, with how each ended. */
   readonly runs: { run: Run; ended?: 'committed' | 'failed' | 'interrupted' }[];
+  /** The release that authorises the next number, until that number completes; `used` once a run of it started. */
+  grant?: { readonly position: Position; used: boolean };
 }
+
+/** The steward's release, judged (section 7): granted to an exhausted finding, refused `release-pending` otherwise. */
+export type ReleaseVerdict =
+  /** The *release granted* record, committed with his request's admission and its *operational* receipt (*granted*). */
+  | { readonly as: 'granted'; readonly record: RecordDraft }
+  /** Not exhausted (owed, running, closed, unknown) or a number already authorised: admitted and refused. */
+  | { readonly as: 'refused'; readonly code: 'release-pending' };
 
 /** What a run's failure commits: its end, and whether it closes the occasion (with the empty commit) or exhausts the finding. */
 export interface Failure {
@@ -114,6 +126,7 @@ export class Occasions {
           const kept = this.#kept.get(r.run.key)!;
           if (kept.running !== undefined) throw new RangeError(`${r.run.key}: a run started while another runs`);
           kept.running = { run: r.run, deadline: Date.parse(r.deadline), position: { commit: r.position.commit, n: r.position.n }, refused: new Set() };
+          if (r.grant !== undefined && kept.grant !== undefined && samePosition(kept.grant.position, r.grant)) kept.grant.used = true;
           kept.runs.push({ run: r.run });
           this.#resendAt.delete(r.run.key);
           break;
@@ -124,7 +137,14 @@ export class Occasions {
           kept.running = undefined;
           kept.runs[kept.runs.length - 1]!.ended = r.outcome;
           if (r.outcome === 'failed') kept.failures += 1;
+          // The authorised number completes, committed or failed; interrupted, it keeps its grant.
+          if (r.outcome !== 'interrupted' && kept.grant?.used === true) kept.grant = undefined;
           this.#resendAt.delete(r.run.key);
+          break;
+        }
+        case 'release granted': {
+          const kept = this.#kept.get(r.occasion);
+          if (kept !== undefined) kept.grant = { position: { commit: r.position.commit, at: r.position.at, n: r.position.n }, used: false };
           break;
         }
         case 'occasion closed': {
@@ -179,7 +199,35 @@ export class Occasions {
     const k = this.#kept.get(key);
     if (k === undefined || k.closed !== undefined || k.running !== undefined || this.#exhausted(k)) return undefined;
     const run: Run = { key, n: k.failures + 1, generation, life };
-    return { kind: 'run started', run, occasion_kind: k.kind, as_of: k.asOf, deadline: new Date(now + RUN_MS).toISOString() };
+    return { kind: 'run started', run, occasion_kind: k.kind, as_of: k.asOf, deadline: new Date(now + RUN_MS).toISOString(), ...(k.grant === undefined ? {} : { grant: k.grant.position }) };
+  }
+
+  /**
+   * Everything the next run's start commits: its *run started* (`start`), and, for the first run of a number a
+   * release authorised, the *release used* naming the grant and the run, in the same commit. A rerun of that
+   * number after an interruption names the same grant and uses no release again.
+   */
+  starting(key: string, generation: number, life: number, now: number): readonly RecordDraft[] | undefined {
+    const started = this.start(key, generation, life, now);
+    if (started === undefined || started.kind !== 'run started') return undefined;
+    const grant = this.#kept.get(key)!.grant;
+    return grant === undefined || grant.used ? [started] : [started, { kind: 'release used', occasion: key, grant: grant.position, run: started.run }];
+  }
+
+  /**
+   * The steward's release of an occasion, asked with his token (section 7): granted if it is exhausted, a finding
+   * with two failures or more and no number authorised; refused `release-pending` otherwise. A resend of his
+   * token is answered from its receipt before this is asked, and judges nothing afresh (section 5).
+   */
+  release(key: string, token: string): ReleaseVerdict {
+    const k = this.#kept.get(key);
+    if (k === undefined || k.closed !== undefined || k.running !== undefined || !this.#exhausted(k)) return { as: 'refused', code: 'release-pending' };
+    return { as: 'granted', record: { kind: 'release granted', occasion: key, token } };
+  }
+
+  /** The release authorising the occasion's next number, if one is outstanding. */
+  grant(key: string): Position | undefined {
+    return this.#kept.get(key)?.grant?.position;
   }
 
   /** The running runs' deadlines, for the writer's order. */
@@ -287,7 +335,7 @@ export class Occasions {
   }
 
   #exhausted(k: Kept): boolean {
-    return k.kind === 'a finding' && k.failures >= 2;
+    return k.kind === 'a finding' && k.failures >= 2 && k.grant === undefined;
   }
 
   #fail(key: string, failure: NonNullable<Extract<RecordDraft, { kind: 'run ended' }>['failure']>): Failure {
@@ -297,6 +345,10 @@ export class Occasions {
     const closes = failures < 2 ? undefined : k.kind === 'a finding' ? 'exhausted' as const : 'empty' as const;
     return { run, records: [{ kind: 'run ended', run, outcome: 'failed', failure }], ...(closes === undefined ? {} : { closes }) };
   }
+}
+
+function samePosition(a: Position, b: Position): boolean {
+  return a.commit === b.commit && a.at === b.at && a.n === b.n;
 }
 
 function sameRun(a: Run, b: Run): boolean {
