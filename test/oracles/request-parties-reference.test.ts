@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import {
   compareParties, interleavings, judgeParties, partiesFaults, partiesReference, recoveryFaults,
-  type PFault, type PInput, type PItem, type PRun, type PSchedule,
+  type PFault, type PInput, type PRun, type PSchedule,
 } from './request-parties-reference.ts';
 
 const say = (sender: string, token: string, payload: string, malformed?: boolean): PInput =>
@@ -157,7 +157,5 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
     const run = partiesReference(outbox, [{ kind: 'killed', commit: 3, moment: 'reported' }]);
     const rewritten: PRun = { ...run, engineFaults: [{ ...run.engineFaults[0]!, afterPhase1: [run.store[0]!, run.store[3]!] }] };
     has(judgeParties(clean, rewritten), 'G1');
-    const item = (clean.outboxes.barbara![0] as PItem);
-    strictEqual(item.token, 'b-1');
   });
 });

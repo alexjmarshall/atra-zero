@@ -20,13 +20,17 @@
 // its items queued, as a table offline does, until it reconnects. So no input is delivered while the engine is down
 // in this untimed slice, and an engine fault reopens no delivery order: two senders' items reach the writer in the
 // order the schedule named them, whatever the fault. Which order that is, where either is lawful, is the schedule's:
-// `interleavings` gives each order as a schedule of its own. Inputs held across a downtime, downtimes of 30 and 120
-// seconds and clock steps are part 2's (`waitsReference`), whose waits are what reads operational time (section 13,
-// *Downtimes and clock steps*); `waitsFaults` gives both downtimes for each store fault there.
+// `interleavings` gives each order as a schedule of its own. A single fault with inputs held across a downtime,
+// downtimes of 30 and 120 seconds and clock steps is part 2's (`waitsReference`, `waitsFaults`), whose waits are what
+// reads operational time (section 13, *Downtimes and clock steps*).
 //
-// What waits (named, not judged here): the narrator's harness keeps no outbox and makes afresh from its recovery seed
-// (section 6), which with every stream, cursor, page, push and release is M2's (G6 here has nothing to judge); the
-// restored world's messages and `returned` items are M1.18of's (one generation here); attempts and G3 are part 3's.
+// Split to M1.23oe (R, part 5): a second fault in the recovery of parts 2 and 3 (waits, occasions), each with its
+// downtimes and clock steps, and these outboxes on part 2's timed transport, so that an item sent while the engine is
+// down meets its reconciliation when it listens again. What waits beyond M1 (named, not judged here): the narrator's
+// harness keeps no outbox and makes afresh from its recovery seed (section 6), which with every stream, cursor, page,
+// push, release and a reader's applied event is M2's, so G6 has nothing to judge here; the restored world's messages
+// and `returned` items are M1.18of's (one generation here); the preparer's own boundaries, attempts and G3 are
+// part 3's.
 import { createHash } from 'node:crypto';
 
 export type POperation = 'message' | 'release';
