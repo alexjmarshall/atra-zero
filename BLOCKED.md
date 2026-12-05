@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.30b · Third-round escalation ([review](reviews/M1.30b-r2-sol.md)): both round 1 findings answered; one new finding from intervening adopted Part 8 §34 at `b52209c` (X19–X22 and new P8-L8 scenarios absent from the pinned coverage census). Authorise a narrowly scoped refresh and independent re-review; no design change needed. Candidate `a97de41` is unapproved; task [w], round 3.
+
 
 
 
