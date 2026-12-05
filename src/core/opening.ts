@@ -315,8 +315,13 @@ const POST_PART_KINDS: ReadonlySet<string> = new Set(['shown', 'whispered', 'asi
  * batch's commit. Returns the entry at fault and why, or undefined for a whole batch.
  *
  * - Speech may head the batch; the call is the batch's first call, and no return stands before it.
+ * - Every return after the call, up to any later call, has the call's verb: a return of another verb is
+ *   never its return, even beside one of its own (Part 1, section 3; Part 2, section 3).
+ * - A refused call writes nothing but itself and its refusal (Part 1, section 5; Part 2, section 2): a
+ *   batch holding the call's refusal is exactly the call and that one refusal, with no speech, part or
+ *   other entry before or after.
  * - An ordinary call is followed by at least one part of its own return: a return entry with the call's
- *   verb. A return of another verb is not its return, nor is one before it.
+ *   verb. One before it is not its return.
  * - `next`, whose return is written in stages: an accepted head may stand alone as its first stage (no
  *   return in the batch), unless its request is answered in its commit, which only a refusal is (Part 4,
  *   section 4; A9).
@@ -325,7 +330,8 @@ const POST_PART_KINDS: ReadonlySet<string> = new Set(['shown', 'whispered', 'asi
  *   draft's fields (releases, offers, accepts, carries, declines), followed by its parts, one entry each,
  *   in the order the call gives them, a whisper as whispered and an aside part as an aside.
  *
- * How several calls in one batch would pair is not adopted; this checks the batch's first call.
+ * How several calls in one batch would pair is not adopted; this checks the batch's first call, and
+ * judges returns only up to a second call, if there is one.
  */
 export function callBatchProblem(entries: readonly BookEntry[], answered: boolean): { readonly seq: number; readonly reason: string } | undefined {
   const at = entries.findIndex((e) => e.kind === 'call');
@@ -334,16 +340,26 @@ export function callBatchProblem(entries: readonly BookEntry[], answered: boolea
   const verb = (call.payload as { readonly verb?: Json }).verb;
   const early = entries.slice(0, at).find((e) => e.kind === 'return');
   if (early !== undefined) return { seq: early.seq, reason: 'a return before its call in its batch' };
+  const verbOf = (e: BookEntry): Json | undefined => (e.payload as { readonly verb?: Json }).verb;
   const after = entries.slice(at + 1);
-  const own = after.filter((e) => e.kind === 'return' && (e.payload as { readonly verb?: Json }).verb === verb);
+  const second = after.findIndex((e) => e.kind === 'call');
+  const segment = second < 0 ? after : after.slice(0, second);
+  const foreign = segment.find((e) => e.kind === 'return' && verbOf(e) !== verb);
+  if (foreign !== undefined) return { seq: foreign.seq, reason: `a ${String(verbOf(foreign))} return in a ${String(verb)} call's batch` };
+  const own = segment.filter((e) => e.kind === 'return' && verbOf(e) === verb);
+  const refusal = own.find((e) => (e.payload as { readonly part?: Json }).part === 'refused');
+  if (refusal !== undefined) {
+    if (at > 0) return { seq: entries[0]!.seq, reason: 'an entry before a refused call in its batch' };
+    if (entries.length !== 2 || entries[1] !== refusal) {
+      const extra = entries.find((e) => e !== call && e !== refusal)!;
+      return { seq: extra.seq, reason: "a refused call's batch holding more than the call and its one refusal" };
+    }
+    return undefined;
+  }
   if (verb === 'post') {
     const parts = after.filter((e) => e.writer === 'narrator' && POST_PART_KINDS.has(e.kind));
-    if (own.length > 0) {
-      const other = own.find((e) => (e.payload as { readonly part?: Json }).part !== 'refused');
-      if (other !== undefined) return { seq: other.seq, reason: 'a post return that is not its refusal' };
-      if (parts.length > 0) return { seq: parts[0]!.seq, reason: 'a refused post with its parts written' };
-      return undefined;
-    }
+    // A refused post was judged above; a post that stands has no return at all.
+    if (own.length > 0) return { seq: own[0]!.seq, reason: 'a post return that is not its refusal' };
     const fields = ((call.payload as { readonly fields?: Json }).fields ?? {}) as Record<string, Json>;
     if (!DRAFT_FIELDS.some((k) => Object.hasOwn(fields, k))) {
       return { seq: call.seq, reason: "a post call with neither its refusal nor a draft's fields" };

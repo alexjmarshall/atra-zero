@@ -322,18 +322,18 @@ test('r1-F2: a speech-headed call batch missing its return is book-damaged (batc
   const { writer } = await open(store);
   await message(writer);
   const token = 'narr-request-000001';
-  const request = { company: [{ name: 'Lienhart' }], to: { place: 'the shop' }, unentered: 'none' };
+  const request = { person: 'hug' };
   const narrator: Sender = { party: 'narrator', campaign: 'p05' };
   const first = writer.head.chain.seq + 1;
   await writer.write({
     entries: [
       { kind: 'speech', writer: 'engine', class: 'patent', audience: { present: [{ who: 'lienhart' }] }, fiction: { day: '1495-09-16', minute: 601 }, payload: { said: 1, span: 1, speaker: 'lienhart', text: 'I look up from the press.' } },
-      { kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, key: ['z1', 'next', 0], payload: { verb: 'next', fields: request } },
-      { kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { verb: 'next', part: 'refused', fields: {}, refused: { why: 'finding-waiting', stands_if: 'Ask again; the finding comes first.' } } },
+      { kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, key: ['z1', 'choose', 0], payload: { verb: 'choose', fields: request } },
+      { kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, answers: first - 1, payload: { verb: 'choose', part: 'drawn', fields: {} } },
     ] as EntryDraft[],
     request: token, written: WRITTEN,
     records: [
-      { kind: 'admission', token, sender: narrator, generation: 1, operation: 'next', digest: requestDigest('next', request), request },
+      { kind: 'admission', token, sender: narrator, generation: 1, operation: 'call', digest: requestDigest('call', { verb: 'choose', fields: request }), request: { verb: 'choose', fields: request } },
       { kind: 'receipt', token, generation: 1, as_of: first + 2, answer: 'wrote', batches: [first] },
     ] as RecordDraft[],
   });
@@ -358,6 +358,9 @@ const DAY = { day: '1495-09-16' };
 const speechEntry = { kind: 'speech', writer: 'engine', class: 'patent', audience: { present: [{ who: 'lienhart' }] }, fiction: { day: '1495-09-16', minute: 601 }, payload: { said: 1, span: 1, speaker: 'lienhart', text: 'I look up from the press.' } };
 const callEntry = (verb: string, fields: Record<string, unknown>) => ({ kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true }, fiction: DAY, key: ['z1', verb, 0], payload: { verb, fields } });
 const refusedEntry = (verb: string) => ({ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: DAY, payload: { verb, part: 'refused', fields: {}, refused: { why: 'bad-fields', stands_if: 'Name a person.' } } });
+/** A choice in answer names the player's message, which storeWith puts just before the batch. */
+const IN_ANSWER = 'the message';
+const drawnEntry = (verb: string) => ({ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: DAY, answers: IN_ANSWER, payload: { verb, part: 'drawn', fields: {} } });
 const shownEntry = (text: string) => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { present: [{ who: 'lienhart' }] }, fiction: { day: '1495-09-16', minute: 602 }, payload: { text } });
 const asideEntry = (text: string) => ({ kind: 'aside', writer: 'narrator', class: { close: 'alex' }, audience: { none: true }, fiction: DAY, payload: { from: 'narrator', player: 'alex', text } });
 const CHOOSE = { person: 'hug' };
@@ -370,8 +373,9 @@ async function storeWith(entries: readonly unknown[], operation: Operation, requ
   await message(writer);
   const token = `narr-${operation}-${String(++tokens).padStart(8, '0')}`.slice(0, 32);
   const first = writer.head.chain.seq + 1;
+  const drafts = entries.map((e) => ((e as { answers?: unknown }).answers === IN_ANSWER ? { ...(e as object), answers: first - 1 } : e));
   await writer.write({
-    entries: entries as EntryDraft[], request: token, written: WRITTEN,
+    entries: drafts as EntryDraft[], request: token, written: WRITTEN,
     records: [
       { kind: 'admission', token, sender: NARRATOR, generation: 1, operation, digest: requestDigest(operation, request as Payload), request },
       { kind: 'receipt', token, generation: 1, as_of: first + entries.length - 1, answer: 'wrote', batches: [first] },
@@ -434,15 +438,19 @@ test('r2-F1: a torn or malformed post batch is book-damaged (batch), writing not
 });
 
 test('r2-F2: an ordinary call needs its own return after it: an unrelated verb\'s return or one before the call is refused (batch), writing nothing', async () => {
-  // Lawful counterparts: choose call then choose's refusal, speech-headed or not.
+  // Lawful counterparts: choose call then choose's refusal; a standing choose, speech-headed or not.
+  {
+    const { store } = await storeWith([callEntry('choose', CHOOSE), refusedEntry('choose')], 'call', { verb: 'choose', fields: CHOOSE });
+    strictEqual((await open(store)).opened.life, 2);
+  }
   for (const lead of [[], [speechEntry]]) {
-    const { store } = await storeWith([...lead, callEntry('choose', CHOOSE), refusedEntry('choose')], 'call', { verb: 'choose', fields: CHOOSE });
+    const { store } = await storeWith([...lead, callEntry('choose', CHOOSE), drawnEntry('choose')], 'call', { verb: 'choose', fields: CHOOSE });
     strictEqual((await open(store)).opened.life, 2, `lead ${lead.length}`);
   }
-  // A choose call followed by an unrelated ask return.
+  // A choose call followed by an unrelated ask return: refused at that return.
   for (const lead of [[], [speechEntry]]) {
     const unrelated = await storeWith([...lead, callEntry('choose', CHOOSE), refusedEntry('ask')], 'call', { verb: 'choose', fields: CHOOSE });
-    await refusedAt(unrelated.store, unrelated.first + lead.length);
+    await refusedAt(unrelated.store, unrelated.first + lead.length + 1);
   }
   // A choose return before the choose call.
   const reversed = await storeWith([refusedEntry('choose'), callEntry('choose', CHOOSE)], 'call', { verb: 'choose', fields: CHOOSE });
@@ -452,5 +460,46 @@ test('r2-F2: an ordinary call needs its own return after it: an unrelated verb\'
   // `next` keeps its stages: an unrelated return does not stand in for next's own, nor make the head a stage.
   const NEXT = { company: [{ name: 'Lienhart' }], to: { place: 'the shop' }, unentered: 'none' };
   const nextOdd = await storeWith([callEntry('next', NEXT), refusedEntry('choose')], 'next', NEXT);
-  await refusedAt(nextOdd.store, nextOdd.first);
+  await refusedAt(nextOdd.store, nextOdd.first + 1);
+});
+
+test('r3-F1: a refused call\'s batch is exactly the call and its one refusal; speech, a second refusal or another return is book-damaged (batch), writing nothing', async () => {
+  const choose = { verb: 'choose', fields: CHOOSE };
+  // Lawful: the call and its refusal alone (post and choose); a standing call may still be speech-headed.
+  for (const [operation, verb, request] of [['post', 'post', DRAFT_POST], ['call', 'choose', choose]] as const) {
+    const { store } = await storeWith([callEntry(verb, verb === 'post' ? DRAFT_POST : CHOOSE), refusedEntry(verb)], operation, request);
+    strictEqual((await open(store)).opened.life, 2, verb);
+  }
+  {
+    const { store } = await storeWith([speechEntry, callEntry('post', DRAFT_POST), shownEntry('The press creaks.'), asideEntry('Say them now?')], 'post', DRAFT_POST);
+    strictEqual((await open(store)).opened.life, 2);
+  }
+  // Speech before a refused call: the refusal placed nothing, so the speech is the fault.
+  const speechPost = await storeWith([speechEntry, callEntry('post', DRAFT_POST), refusedEntry('post')], 'post', DRAFT_POST);
+  await refusedAt(speechPost.store, speechPost.first);
+  const speechChoose = await storeWith([speechEntry, callEntry('choose', CHOOSE), refusedEntry('choose')], 'call', choose);
+  await refusedAt(speechChoose.store, speechChoose.first);
+  // A second refusal of its own verb, or a refusal of another verb, after the refusal.
+  const twicePost = await storeWith([callEntry('post', DRAFT_POST), refusedEntry('post'), refusedEntry('post')], 'post', DRAFT_POST);
+  await refusedAt(twicePost.store, twicePost.first + 2);
+  const twiceChoose = await storeWith([callEntry('choose', CHOOSE), refusedEntry('choose'), refusedEntry('choose')], 'call', choose);
+  await refusedAt(twiceChoose.store, twiceChoose.first + 2);
+  const otherAfter = await storeWith([callEntry('choose', CHOOSE), refusedEntry('choose'), refusedEntry('ask')], 'call', choose);
+  await refusedAt(otherAfter.store, otherAfter.first + 2);
+});
+
+test('r3-F2: a matching return does not excuse a return of another verb, nor does a standing post; several returns of its own verb stand', async () => {
+  const choose = { verb: 'choose', fields: CHOOSE };
+  // Lawful: a choose with two parts of its own return.
+  {
+    const result = { ...drawnEntry('choose'), payload: { verb: 'choose', part: 'result', fields: {} } };
+    const { store } = await storeWith([callEntry('choose', CHOOSE), drawnEntry('choose'), result], 'call', choose);
+    strictEqual((await open(store)).opened.life, 2);
+  }
+  // A choose's own return, then an ask's refusal: refused at the ask's return.
+  const masked = await storeWith([callEntry('choose', CHOOSE), drawnEntry('choose'), refusedEntry('ask')], 'call', choose);
+  await refusedAt(masked.store, masked.first + 2);
+  // A standing post's parts, then an ask's refusal: a post that stands has no return at all.
+  const postMasked = await storeWith([callEntry('post', DRAFT_POST), shownEntry('The press creaks.'), asideEntry('Say them now?'), refusedEntry('ask')], 'post', DRAFT_POST);
+  await refusedAt(postMasked.store, postMasked.first + 3);
 });
