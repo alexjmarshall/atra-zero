@@ -1,6 +1,6 @@
 import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { candidates, checkPage, checkReleases, rebaseProjection, type BookEvent, type EventId,
+import { candidates, checkPage, checkReleases, checkRestoreReleases, rebaseProjection, type BookEvent, type EventId,
   type Passage, type Release } from './correction-notice.ts';
 
 // Deliberate gaps between book commits allow ledger-only releases. Every
@@ -82,7 +82,7 @@ test('adversarial release records: missing/extra erratum, direct/nested leak, pr
     { records: [source, { ...afterSource, from: 'start' }], reason: /release frontier/ },
     { records: [source, { ...afterSource, generation: 2 }], reason: /Expected values/ },
     { records: [source, { ...afterSource, reader: { party: 'table', player: 'alex' } }], reason: /Expected values/ },
-    { records: [release(1, 1, 'start', i(1))], reason: /before durable trigger/ },
+    { records: [release(1, 1, 'start', i(1))], reason: /release book position/ },
     { records: [source, { ...afterSource, through: i(4, 2) }], reason: /through must end/ },
   ];
   for (const { records, reason } of mutants) throws(() => checkReleases(book, 'cy', 1, records), reason);
@@ -95,4 +95,65 @@ test('erratum page carries only the event identity and the already released entr
   }
   throws(() => checkPage([{ event: event(4, 0, 'erratum', 1) }], [erratum]), /book event page/);
   strictEqual(Object.keys(erratum).sort().join(','), 'at,entry,generation,kind,n,stream');
+});
+
+test('restore: inherited frontier extends with erratum, but post-copy disclosure cannot survive', () => {
+  const copyBook = book.filter(p => p.commit <= 6);
+  const newRecord = { ...afterAll, generation: 2 };
+  const expected = [event(1), event(2), event(3), erratum, event(6)]
+    .map(e => ({ ...e, generation: 2 }));
+  deepStrictEqual(checkRestoreReleases(copyBook, [source, corrections], book, [newRecord], 'cy', 1, 2), expected);
+  // The same book in a copy taken before any release: a release after that
+  // copy on the abandoned branch cannot establish entitlement.
+  deepStrictEqual(checkRestoreReleases(book.slice(0, 1), [], book,
+    [{ ...offline, generation: 3 }], 'cy', 1, 3), [{ ...event(6), generation: 3 }]);
+  throws(() => checkRestoreReleases(copyBook, [source, corrections], book,
+    [{ ...newRecord, from: 'start' }], 'cy', 1, 2), /release frontier/);
+  throws(() => checkRestoreReleases(copyBook, [source, corrections], book,
+    [{ ...newRecord, withheld: [...newRecord.withheld, i(4, 1)] }], 'cy', 1, 2), /incorrect withheld set/);
+  throws(() => checkRestoreReleases(copyBook, [source, corrections], book, [], 'cy', 1, 1), /restore generation/);
+});
+test('opened source: a durably released opening qualifies for an erratum; a withheld opening does not', () => {
+  const sealedBook: readonly Passage[] = [
+    { seq: 1, at: 1, commit: 1, readers: both, sealed: true },
+    { seq: 2, at: 2, commit: 2, readers: [], opens: [{ entry: 1, readers: both }] },
+    { seq: 3, at: 3, commit: 4, readers: both, narrows: { entry: 1, to: ['alex'] }, cites: [1] },
+    { seq: 4, at: 4, commit: 5, readers: both },
+  ];
+  const open = event(2, 0, 'opening', 1);
+  const notice = event(3, 1, 'erratum', 1);
+  deepStrictEqual(checkReleases(sealedBook, 'cy', 1,
+    [release(3, 2, 'start', i(2)), release(6, 4, i(2), i(4), [i(3)])]),
+    [open, notice, event(4)]);
+  deepStrictEqual(checkReleases(sealedBook, 'cy', 1,
+    [release(6, 4, 'start', i(4), [i(2), i(3), i(3, 1)])]), [event(4)]);
+});
+test('same trigger: entries, openings and erratum keep their candidate order even if some are withheld', () => {
+  const shared: readonly Passage[] = [
+    { seq: 1, at: 1, commit: 1, readers: both },
+    { seq: 2, at: 2, commit: 2, readers: both, sealed: true },
+    { seq: 3, at: 3, commit: 4, readers: both, cites: [1],
+      narrows: { entry: 1, to: ['alex'] }, opens: [{ entry: 2, readers: both }] },
+  ];
+  const opening = event(3, 1, 'opening', 2);
+  const notice = event(3, 2, 'erratum', 1);
+  deepStrictEqual(candidates(shared, 'cy', 1), [event(1), event(3), opening, notice]);
+  deepStrictEqual(checkReleases(shared, 'cy', 1, [
+    release(3, 2, 'start', i(1)), release(5, 3, i(1), i(3, 2), [i(3)])]),
+    [event(1), opening, notice]);
+});
+test('narrowing a correction itself warrants its own erratum, unlike narrowing its cited source', () => {
+  const directNarrow: readonly Passage[] = [
+    { seq: 1, at: 1, commit: 1, readers: both },
+    { seq: 2, at: 2, commit: 2, readers: both, cites: [1] },
+    { seq: 3, at: 3, commit: 4, readers: both, cites: [2], narrows: { entry: 2, to: ['alex'] } },
+  ];
+  deepStrictEqual(checkReleases(directNarrow, 'cy', 1, [
+    release(3, 2, 'start', i(2)), release(5, 3, i(2), i(3, 1), [i(3)])]),
+    [event(1), event(2), event(3, 1, 'erratum', 2)]);
+});
+test('release before trigger and wrong durable book position are independently refused', () => {
+  throws(() => checkReleases(book, 'cy', 1, [release(1, 0, 'start', i(1))]), /before durable trigger/);
+  throws(() => checkReleases(book, 'cy', 1, [{ ...source, position: { commit: 2, at: 2, n: 0 } }]),
+    /release book position/);
 });

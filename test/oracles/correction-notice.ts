@@ -98,6 +98,8 @@ export function checkReleases(book: readonly Passage[], player: string, generati
     const commit = record.position.commit;
     ok(commit > lastCommit, 'release commit order');
     lastCommit = commit;
+    strictEqual(record.position.at, Math.max(0, ...book.filter(p => p.commit < commit).map(p => p.seq)),
+      'release book position');
     strictEqual(record.kind, 'released');
     deepStrictEqual(record.reader, { party: 'table', player });
     strictEqual(record.stream, 'book');
@@ -133,6 +135,24 @@ export function checkReleases(book: readonly Passage[], player: string, generati
  * the final book. This is an expected output, not an implementation of restore. */
 export function rebaseProjection(events: readonly BookEvent[], generation: number): readonly BookEvent[] {
   return events.map(e => ({ ...e, generation }));
+}
+
+/** Expected new-generation projection after the copy's release prefix, followed
+ * by new releases. Old records are verified in their actual old generation.
+ * Rebase only the oracle's copy of the historical records, not the store.
+ * In this synthetic subset the new branch uses increasing commit positions.
+ */
+export function checkRestoreReleases(copyBook: readonly Passage[], copyRecords: readonly Release[],
+  restoredBook: readonly Passage[], newRecords: readonly Release[], player: string,
+  oldGeneration: number, newGeneration: number): readonly BookEvent[] {
+  ok(newGeneration > oldGeneration, 'restore generation must increase');
+  deepStrictEqual(restoredBook.slice(0, copyBook.length), copyBook, 'copy book prefix');
+  checkReleases(copyBook, player, oldGeneration, copyRecords);
+  const cut = Math.max(0, ...copyBook.map(p => p.commit), ...copyRecords.map(r => r.position.commit));
+  ok(restoredBook.slice(copyBook.length).every(p => p.commit > cut) &&
+    newRecords.every(r => r.position.commit > cut), 'restore extends copy commit prefix');
+  return checkReleases(restoredBook, player, newGeneration,
+    [...copyRecords.map(r => ({ ...r, generation: newGeneration })), ...newRecords]);
 }
 
 /** Compare the complete observed book-event page, rejecting extra metadata. */
