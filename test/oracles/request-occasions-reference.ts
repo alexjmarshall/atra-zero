@@ -95,6 +95,8 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   const done = new Set<OccasionFault>();
   const fell: { atFault: OccasionCommit[]; afterPhase1?: OccasionCommit[]; down: [number, number]; unreportedCommit?: number; at: OAt }[] = [];
   const boundaries: OBoundary[] = [];
+  /** The fault that stopped the engine last: a known failed write answers its delivery `engine-fault`. */
+  let stoppedBy: OccasionFault | undefined;
   let recovery: { from: OAt; to?: OAt; life: number; keys: string[]; waits: string[]; queued: number[] } | undefined;
   /** The operational clock: the instant plus every step so far. */
   const clock = () => now + offset;
@@ -137,7 +139,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     mark('send', id);
   };
   function halt(f: OccasionFault, seconds: number, unreported?: number) {
-    done.add(f);
+    done.add(f); stoppedBy = f;
     const at = { calls, t: now, b: boundaries.length };
     fell.push({ atFault: store.slice(), down: [now, now + seconds], ...(unreported === undefined ? {} : { unreportedCommit: unreported }), at });
     if (!recovery) {
@@ -325,7 +327,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       const key=i.do==='submit'||i.do==='died'?i.run.key:i.do==='source'||i.do==='next'||i.do==='release'?i.key:undefined;
       // A new passage, release, or unrelated play cannot enter a held writer.
       if(h&&(!(i.do==='submit'||i.do==='died')||key===undefined||!allowed(key)))continue;
-      out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{current=q;deliver(i);queue=queue.filter(x=>x!==q);current=undefined}catch(e){if(e instanceof Stopped&&fault&&'call' in fault&&fault.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
+      out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{current=q;deliver(i);queue=queue.filter(x=>x!==q);current=undefined}catch(e){if(e instanceof Stopped&&stoppedBy&&'call' in stoppedBy&&stoppedBy.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
     }
     return out.sort((a,b)=>a.since-b.since||a.rank-b.rank||a.pos-b.pos);
   }
@@ -388,6 +390,48 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     boundaries};
 }
 
+/** The faults that fell, in order: how many. */
+export const occasionsFired = (h: OccasionHistory): number => h.faults?.length ?? 0;
+
+/** Every fault at the boundaries of `h` numbered `fromB + 1` to `toB`, its store calls `fromCalls + 1` to `toCalls` and
+ * the instants from `fromT` to `toT` at which it saw a boundary: each store call absent (before it), present and
+ * unreported, and failed (a write failure, which the engine survives); the engine killed just after each boundary
+ * (after a store call's report among them); and killed at each such instant before anything at it. Each kill with each
+ * downtime (section 13, *Coverage*; *Downtimes and clock steps*) (M1.23of). */
+function occasionFaultsOver(h: OccasionHistory, fromCalls: number, toCalls: number, fromB: number, toB: number, fromT: number, toT: number, downs: readonly number[]): OccasionFault[] {
+  const out: OccasionFault[] = [];
+  for (let call = fromCalls + 1; call <= toCalls; call += 1) {
+    out.push({ call, present: false, down: 0, failed: true });
+    for (const down of downs) out.push({ call, present: false, down }, { call, present: true, down });
+  }
+  for (let b = fromB + 1; b <= toB; b += 1) for (const down of downs) out.push({ boundary: b, down });
+  const instants = [...new Set((h.boundaries ?? []).filter(x => x.t >= fromT && x.t <= toT).map(x => x.t))];
+  for (const at of instants) for (const down of downs) out.push({ at, down });
+  return out;
+}
+/** The first faults of a schedule: every boundary of its clean run, and every instant at which it saw one. */
+export function occasionsFirstFaults(schedule: OccasionSchedule, downs: readonly number[] = [30, 120]): OccasionFault[] {
+  const clean = occasionsReference(schedule);
+  const calls = clean.store.length;
+  return occasionFaultsOver(clean, 0, calls, 0, clean.boundaries!.length, 1, schedule.until, downs);
+}
+/** The second faults after `first`: every boundary of its recovery, from the first fault to the recovery's end, once. An
+ * instant kill falls only while the engine listens, so instants start just after the first reopening (a kill at the
+ * reopening's instant, before anything, is the opening commit's own fault, absent). */
+export function recoveryOccasionsFaults(schedule: OccasionSchedule, first: OccasionFault, downs: readonly number[] = [30, 120]): OccasionFault[] {
+  const once = occasionsReference(schedule, first);
+  const r = once.recovery;
+  if (!r) return [];
+  const reopened = once.faults![0]!.down[1];
+  return occasionFaultsOver(once, r.from.calls, r.to.calls, r.from.b, r.to.b, Math.max(reopened + 1, r.from.t + 1), r.to.t, downs);
+}
+/** `schedule` with the clock stepped by `by` seconds just after the `which`th fault of `h` fell (inside its window). */
+export function occasionsSteppedWhileDown(schedule: OccasionSchedule, h: OccasionHistory, by: number, which = 0): OccasionSchedule | undefined {
+  const [a, b] = h.faults?.[which]?.down ?? [0, 0];
+  if (b - a < 2) return undefined;
+  return { ...schedule, inputs: [...schedule.inputs, { at: a + 1, do: 'clock' as const, by }].sort((x, y) => x.at - y.at) };
+}
+
 /** Exact R comparison in this projection. No production engine output is used as an expectation. */
 export function compareOccasions(expected: OccasionHistory, actual: OccasionHistory): string[]{
   return [ ...(json(expected.store)===json(actual.store)?[]:['store']), ...(json(expected.trace)===json(actual.trace)?[]:['trace']), ...(json(expected.supervisor)===json(actual.supervisor)?[]:['supervisor']) ];
@@ -419,15 +463,38 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
   let holding: string|undefined;
   let currentLife=0, openingAt=0;
   const openWaits=new Map<string,number>(), settledWaits=new Set<string>();
-  if(actual.atFault){
-    if(json(actual.store.slice(0,actual.atFault.length))!==json(actual.atFault))fail('G1/G3: durable prefix changed');
-    if(actual.afterPhase1){
-      const extra=actual.afterPhase1.slice(actual.atFault.length);
-      if(json(actual.afterPhase1.slice(0,actual.atFault.length))!==json(actual.atFault)||extra.length!==1||extra[0]?.entries.length!==0
-        ||extra[0]?.records.filter(r=>r.kind==='opening').length!==1
-        ||extra[0]?.records.some(r=>r.kind!=='opening'&&!(r.kind==='run end'&&r.outcome==='interrupted')))fail('G1: opening changed more than its administrative records');
+  // Every fault that fell, with its store and window (M1.23of: up to two; a history from before carries one).
+  const fs:readonly OFault[]=actual.faults??(actual.atFault?[{atFault:actual.atFault,...(actual.afterPhase1?{afterPhase1:actual.afterPhase1}:{}),down:actual.down??[0,-1],...(actual.unreportedCommit===undefined?{}:{unreportedCommit:actual.unreportedCommit}),at:{calls:0,t:actual.down?.[0]??0,b:0}}]:[]);
+  const windows=fs.map(f=>f.down);
+  // The operational clock at instant t: every step at or before it (a step at an instant applies before the writer's
+  // items at it).
+  const off=(t:number)=>inputs.reduce((sum,i)=>i.do==='clock'&&i.at<=t?sum+i.by:sum,0);
+  // G1 at each fault: the store at it keeps everything durable before it; the store after its phase 1 is that store
+  // plus one administrative commit: one opening and the interruption of each run then live, nothing else. A phase 1
+  // cut short by the next fault leaves at most that commit at it. A fault whose window outlasts the schedule never
+  // reopens within it.
+  const administrative=(c:OccasionCommit|undefined)=>!!c&&c.entries.length===0&&c.records.filter(r=>r.kind==='opening').length===1
+    &&c.records.every(r=>r.kind==='opening'||(r.kind==='run end'&&r.outcome==='interrupted'));
+  let kept:readonly OccasionCommit[]=[];
+  fs.forEach((f,i)=>{
+    if(json(f.atFault.slice(0,kept.length))!==json(kept)||json(actual.store.slice(0,f.atFault.length))!==json(f.atFault))fail(i===0?'G1/G3: durable prefix changed':`G1/G3: durable prefix changed at fault ${i+1}`);
+    if(f.afterPhase1){
+      const extra=f.afterPhase1.slice(f.atFault.length);
+      if(json(f.afterPhase1.slice(0,f.atFault.length))!==json(f.atFault)||extra.length!==1||!administrative(extra[0]))fail(i===0?'G1: opening changed more than its administrative records':`G1: opening after fault ${i+1} changed more than its administrative records`);
+      kept=f.afterPhase1;return;
     }
-  }
+    const next=fs[i+1];
+    if(!next){if(f.down[1]<=schedule.until)fail(`G1: no opening after fault ${i+1}`);kept=f.atFault;return;}
+    const extra=next.atFault.slice(f.atFault.length);
+    if(extra.length>1||(extra.length===1&&!administrative(extra[0])))fail(`G1: fault ${i+2} cut phase 1 after fault ${i+1}, which wrote more than its administrative commit`);
+    kept=f.atFault;
+  });
+  if(json(actual.store.slice(0,kept.length))!==json(kept))fail('G1: the final store lost or changed durable history');
+  // Nothing is written or sent while the engine is down (strictly inside a window: a kill's own instant and the
+  // reopening's are the engine's).
+  const isDown=(t:number)=>windows.some(([a,b])=>t>a&&t<b);
+  for(const c of actual.store)if(isDown(c.at))fail(`G1: commit ${c.n} written at ${c.at}, while the engine was down`);
+  for(const m of actual.trace)if(isDown(m.at))fail(`G2: ${m.what} ${m.id} sent at ${m.at}, while the engine was down`);
   for(const c of actual.store){
     const priorHolding=holding;
     const opening=c.records.find(r=>r.kind==='opening');
@@ -440,8 +507,16 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
     for(const r of c.records){
       if(r.kind==='head'){if(holding)fail('G4: overlapping nexts');holding=r.key;}
       if(r.kind==='next end'){if(holding!==r.key)fail('G4: next end not owed');if(openWaits.has(r.key))fail('G3: next ended before its wait settled');holding=undefined;}
-      if(r.kind==='wait')openWaits.set(r.key,r.deadline);
-      if(r.kind==='settled'){openWaits.delete(r.key);settledWaits.add(r.key);}
+      if(r.kind==='wait'){
+        openWaits.set(r.key,r.deadline);
+        // A wait's deadline is the operational clock when its commit is handed to the store, plus ninety (section 5).
+        if(r.deadline!==c.at+off(c.at)+90)fail(`G3: ${r.key}'s wait deadline not the clock at its commit plus 90`);
+      }
+      if(r.kind==='settled'){
+        // A timer settles a wait only once the clock has reached its deadline (section 5; section 8's timers).
+        if(r.how==='waiting'&&openWaits.has(r.key)&&c.at+off(c.at)<openWaits.get(r.key)!)fail(`G3: ${r.key}'s wait settled waiting at ${c.at}, before its deadline`);
+        openWaits.delete(r.key);settledWaits.add(r.key);
+      }
       if(r.kind==='source'){
         if(states.has(r.key)||!c.entries.some(e=>e.kind==='source'&&e.key===r.key&&e.seq===r.cutoff))fail('G3: wrong or duplicate source');
         states.set(r.key,{cutoff:r.cutoff,kind:r.occasion,parent:r.parent,failures:0,closed:false});
@@ -450,7 +525,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         const s=states.get(r.run.key), id=runName(r.run);
         if(!s){fail('G3: run without a source');continue;}
         if(s.closed||s.running||seen.has(id)||r.run.life!==currentLife||r.run.generation!==1||r.run.number!==s.failures+1)fail('G3: illegal start/attempt number');
-        if(r.cutoff!==s.cutoff||r.deadline!==c.at+300)fail('G3: changed cutoff or deadline');
+        if(r.cutoff!==s.cutoff||r.deadline!==c.at+off(c.at)+300)fail('G3: changed cutoff or deadline');
         if(r.run.number>=3){
           if(s.kind!=='finding'||!s.grant||s.grant.n!==r.run.number||s.grant.commit!==r.grant)fail('G3: unauthorised run number');
           else{
@@ -463,7 +538,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         // Derive the ordering independently from the durable wait and opening
         // timestamps, not R's work list. An unrelated wait is held until the
         // next ends; a dependency wait is not. Same-instant ties are not older.
-        if([...openWaits].some(([key,deadline])=>deadline<openingAt&&(!holding||key===holding||states.get(key)?.parent===holding)))
+        if([...openWaits].some(([key,deadline])=>deadline<openingAt+off(openingAt)&&(!holding||key===holding||states.get(key)?.parent===holding)))
           fail('G3: run started before an eligible overdue wait');
         if(holding===r.run.key&&settledWaits.has(r.run.key))fail('G3: finding run started before its settled next ended');
         seen.add(id);s.running=r;
@@ -519,14 +594,14 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         if(r.outcome==='failed'){
           s.failures++;
           if(r.why==='timed out'){
-            if(c.at<start.deadline)fail('G3: early timeout');
-            if(inputs.some(i=>i.do==='died'&&same(i.run,r.run)&&i.at>=actual.store.find(x=>x.records.includes(start))!.at&&i.at<start.deadline))fail('G3: timeout overtook earlier confirmed death');
+            if(c.at+off(c.at)<start.deadline)fail('G3: early timeout');
+            if(inputs.some(i=>i.do==='died'&&same(i.run,r.run)&&i.at>=actual.store.find(x=>x.records.includes(start))!.at&&i.at+off(i.at)<start.deadline))fail('G3: timeout overtook earlier confirmed death');
           }else if(r.why==='submissions refused'){
             if(refused.get(id)?.size!==5)fail('G3: failure not earned by five distinct refusals');
           }else if(r.why==='preparer died'){
             const confirmed=inputs.find(i=>i.do==='died'&&same(i.run,r.run)&&i.at<=c.at);
             if(!confirmed)fail('G3: death not confirmed');
-            else if(confirmed.at>=start.deadline)fail('G3: death took precedence over due timeout');
+            else if(confirmed.at+off(confirmed.at)>=start.deadline)fail('G3: death took precedence over due timeout');
           }else fail('G3: unexplained failure');
           if(s.failures>=2){
             const isFinding=s.kind==='finding';
@@ -561,13 +636,19 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
   // Immediate sends are owed by each reported start or raised notice, not merely
   // checked if a trace happens to contain one. A physically durable, unreported
   // faulting commit cannot send until recovery; interrupted starts never send.
+  const unreported=new Set(fs.flatMap(f=>f.unreportedCommit===undefined?[]:[f.unreportedCommit]));
+  // A kill at the commit's own instant, with the commit durable at it, may fall between its report and its send
+  // (section 13's store and send boundaries are apart): the send is then not owed (M1.23of).
+  const cutAfter=(c:OccasionCommit)=>fs.some(f=>f.down[0]===c.at&&f.atFault.some(x=>x.n===c.n));
   for(const c of actual.store)for(const r of c.records){
-    if(c.n===actual.unreportedCommit)continue;
-    if(r.kind==='start'&&!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===c.at&&m.after>=c.n))fail('G3: missing initial run request');
-    if(r.kind==='notice'&&!actual.trace.some(m=>m.what==='notice'&&m.id===String(c.n)&&m.at===c.at&&m.after>=c.n))fail('G3: missing initial notice');
+    if(unreported.has(c.n))continue;
+    if(r.kind==='start'&&!cutAfter(c)&&!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===c.at&&m.after>=c.n))fail('G3: missing initial run request');
+    if(r.kind==='notice'&&!cutAfter(c)&&!actual.trace.some(m=>m.what==='notice'&&m.id===String(c.n)&&m.at===c.at&&m.after>=c.n))fail('G3: missing initial notice');
     if(r.kind==='start'){
       const end=actual.store.find(x=>x.records.some(y=>y.kind==='run end'&&same(y.run,r.run)));
-      const stopped=actual.down&&actual.atFault?.some(x=>x.n===c.n)&&(!end||end.n>actual.atFault.length)?actual.down[0]:Infinity;
+      // The transport resends it every thirty seconds until it ends, or the engine stops with it live (each fault's
+      // window starts a stop; its opening interrupts the run).
+      const stopped=Math.min(Infinity,...fs.filter(f=>f.atFault.some(x=>x.n===c.n)&&(!end||end.n>f.atFault.length)).map(f=>f.down[0]));
       const until=Math.min(end?.at??schedule.until+1,stopped,schedule.until+1);
       for(let at=c.at+30;at<until;at+=30)if(!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===at))fail('G3: missing thirty-second run resend');
     }
@@ -599,18 +680,21 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
   // If an occasion was already closed before the fault, or has neither a run
   // nor a delivery across it, there is no reopened attempt race for it.
   // Compare only the logical outcomes (not the shifted positions or lives).
-  const [from,to]=actual.down??[Infinity,Infinity];
-  const prefix=actual.atFault??[];
   const disposition=(history:OccasionHistory,key:string)=>history.store.flatMap(c=>c.records.filter(r=>r.kind==='run end'&&r.run.key===key&&r.outcome!=='interrupted').map(r=>r.kind==='run end'?[r.run.number,r.outcome,r.why]:[]));
-  if(actual.atFault)for(const key of states.keys()){
-    const pre=prefix.flatMap(c=>c.records);
+  // Judged fault by fault (M1.23of): an occasion is compared only where no fault reopened a race for it.
+  const noRace=(key:string,f:OFault)=>{
+    const [from,to]=f.down;
+    const pre=f.atFault.flatMap(c=>c.records);
     const closedBefore=pre.some(r=>r.kind==='close'&&r.key===key);
     const openBefore=pre.some(r=>r.kind==='source'&&r.key===key)&&!closedBefore;
     const inputDuring=inputs.some(i=>i.at>=from&&i.at<=to&&((i.do==='source'||i.do==='next'||i.do==='release')?i.key===key:(i.do==='submit'||i.do==='died')&&i.run.key===key));
     // Explicit scripted life identities may differ on an opening even if the
     // source was not yet present: that is a delivery race for this slice.
     const futureRunInput=inputs.some(i=>i.at>=from&&(i.do==='submit'||i.do==='died')&&i.run.key===key);
-    if((closedBefore||(!openBefore&&!inputDuring&&!futureRunInput))&&json(disposition(clean,key))!==json(disposition(actual,key)))fail('G3: completed outcomes changed without reopened race');
+    return closedBefore||(!openBefore&&!inputDuring&&!futureRunInput);
+  };
+  if(fs.length>0)for(const key of states.keys()){
+    if(fs.every(f=>noRace(key,f))&&json(disposition(clean,key))!==json(disposition(actual,key)))fail('G3: completed outcomes changed without reopened race');
   }
   return errors;
 }
