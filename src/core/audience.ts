@@ -665,6 +665,14 @@ function citedSequenceNumbers(entry: EntryReadInput): readonly number[] {
       if (typeof n === 'number' && Number.isInteger(n)) seqs.add(n);
     }
   }
+  // A narrowing names the entry it narrows; its readers must be able to read it (Part 1,
+  // section 10), as the writer's check requires (M1.9).
+  if (entry.kind === 'correction') {
+    const narrows = entry.payload.narrows as { readonly entry?: unknown } | undefined;
+    if (narrows !== null && typeof narrows === 'object' && typeof narrows.entry === 'number' && Number.isInteger(narrows.entry)) {
+      seqs.add(narrows.entry);
+    }
+  }
   return [...seqs];
 }
 

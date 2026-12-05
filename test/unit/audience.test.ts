@@ -1058,6 +1058,21 @@ test('correction delivery checks every cited entry: mixed close+patent, preparer
   strictEqual(canReadEntry(corrBlind, PREPARER, { lookupEntry: lookup }), false);
   strictEqual(canReadEntry(corrBlind, ALEX, { lookupEntry: lookup }), false);
   strictEqual(canReadEntry(corrBlind, ENGINE, { lookupEntry: lookup }), true);
+
+  // A narrowing names the entry it narrows even when `cites` and `concerns` don't: its
+  // reader must be able to read that entry too (Part 1, section 10; M1.9's finding 4).
+  const narrowing = (entry: number, to: string[]): EntryDraft => ({
+    kind: 'correction',
+    writer: 'steward',
+    class: 'patent',
+    audience: presentAudience([{ who: 'veit' }]),
+    fiction: { day: '1495-09-16', minute: 618 },
+    payload: { does: 'narrow', concerns: [], speaks_of: { day: '1495-09-16' }, text: 'Fewer were there.', narrows: { entry, to } },
+  });
+  const [narrowsHidden, narrowsShared] = afterBase([narrowing(alexClose.seq, ['lienhart']), narrowing(bothPatent.seq, ['veit'])]);
+  ok(narrowsHidden && narrowsShared);
+  strictEqual(canReadEntry(narrowsHidden, BETH, { lookupEntry: lookup }), false);
+  strictEqual(canReadEntry(narrowsShared, BETH, { lookupEntry: lookup }), true);
 });
 
 test('edge cases: heart/call/whispered/aside for preparer, empty patent audience, landing narrowing', () => {
