@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.30b · Third-round escalation ([review](reviews/M1.30b-r2-sol.md)): both round 1 findings answered; one new finding from intervening adopted Part 8 §34 at `b52209c` (X19–X22 and new P8-L8 scenarios absent from the pinned coverage census). Authorise a narrowly scoped refresh and independent re-review; no design change needed. Candidate `a97de41` is unapproved; task [w], round 3.
 
 
 
@@ -17,6 +16,8 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
   > Ruling: authorized
 
 ## Closed
+
+- 5 December 2026 · sol · M1.30b · Designer's direct chat instruction **"authorized"** in response to Sol's recommendation of one narrowly scoped further correction round ([record](reviews/M1.30b-r3-designer-authorisation.md), [review](reviews/M1.30b-r2-sol.md)). Carried by sol: returned to [f] round 3, unclaimed, exact prior candidate `a97de41`. No design change or approval.
 
 - 5 December 2026 · sol · M1.ACN/M1.ACK/M1.ACR/M1.ACG · Third-round escalation resolved by designer's direct chat instruction **"authorized"** in response to the recommendation to permit focused F3 repair and another review. [Recorded authorisation](reviews/M1.ACN-ACK-ACR-ACG-designer-authorisation-r3.md); [review](reviews/M1.ACN-ACK-ACR-ACG-r2-sol.md). Returned all four to [f] round 3, unclaimed, exact prior candidate `1e0b425`. No game-rule change, no approval, no GitHub issue comment in the designer's name.
 
