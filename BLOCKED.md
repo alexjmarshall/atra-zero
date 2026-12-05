@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.ACN/M1.ACK/M1.ACR/M1.ACG · **Third-round review finding; designer authorisation needed.** F1 and F2 correction cases pass; one residual opening-target defect in the new citation fixture at `1e0b425`: crash reordering redirects a fixed sequence opening to a future unrelated patent entry; G6 and corr_ok accept it. [Joint review](https://github.com/alexjmarshall/atra-rpg/commit/39b2f172bfef426cac499a9c543481e3558f029d). Recommend authorise Claude to repair synthetic opening identity and trigger dependency, add focused fault and mutant controls, rerun exact-revision suite and return all four for one further independent review. No change to C plus erratum. All four `[w]` round 3; M1.ACNo remains downstream.
+
 
 
 ## Ruled
