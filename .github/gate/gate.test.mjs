@@ -1,443 +1,193 @@
+// Regression tests for review-gate routing (M1.RGF), on temporary real Git
+// repositories: a connected main history and a deliberately disconnected (orphan)
+// ops history, as in atra-zero. No network, no status writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateGate, readApprovals, resolveAncestry } from "./gate.mjs";
+import { evaluateGate, LEGACY_TARGETS, readApprovals } from "./gate.mjs";
 
-const GATE_CLI = fileURLToPath(new URL("./gate.mjs", import.meta.url));
+const CLI = fileURLToPath(new URL("./gate.mjs", import.meta.url));
 
-function setupFixture() {
+function fixture(fn) {
   const root = mkdtempSync(join(tmpdir(), "atra-gate-"));
-  const repo = join(root, "repo");
-  const opsDir = join(root, "ops");
-  mkdirSync(repo, { recursive: true });
-  mkdirSync(join(opsDir, "approvals"), { recursive: true });
-
-  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
-  git("init", "-b", "main");
-  git("config", "user.name", "Test");
-  git("config", "user.email", "test@example.invalid");
-
-  function writeAndCommit(relPath, content, message) {
-    const full = join(repo, relPath);
-    mkdirSync(join(full, ".."), { recursive: true });
-    writeFileSync(full, content, "utf8");
-    git("add", relPath);
-    git("commit", "-m", message);
+  const repo = join(root, "repo"), ops = join(root, "ops");
+  mkdirSync(repo); mkdirSync(join(ops, "approvals"), { recursive: true });
+  const git = (...a) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim();
+  const commit = (file, body, message) => {
+    mkdirSync(join(repo, file, ".."), { recursive: true });
+    writeFileSync(join(repo, file), body); git("add", file); git("commit", "-q", "-m", message);
     return git("rev-parse", "HEAD");
-  }
-
-  // Connected main history
-  const mainBase = writeAndCommit("README.md", "# main\n", "Initial main\n\nAgent: claude");
-  git("update-ref", "refs/remotes/origin/main", mainBase);
-
-  // Deliberately disconnected orphan ops history (mirrors real atra-zero ops branch)
-  git("checkout", "--orphan", "ops");
-  git("rm", "-rf", ".");
-  const opsBase = writeAndCommit("QUEUE.md", "# queue\n", "Initial ops\n\nAgent: claude");
-  git("update-ref", "refs/remotes/origin/ops", opsBase);
-
-  // Return to main
-  git("checkout", "main");
-
-  function addApproval(filename, { sha, agent, scope, verdict = "approve", target = null, extra = "" }) {
-    const lines = [
-      `sha: ${sha}`,
-      `agent: ${agent}`,
-      `scope: ${scope}`,
-      `verdict: ${verdict}`,
-    ];
-    if (target !== null) lines.push(`target: ${target}`);
-    if (extra) lines.push(extra);
-    writeFileSync(join(opsDir, "approvals", filename), `${lines.join("\n")}\n`, "utf8");
-  }
-
-  function writePrs(prs) {
-    const p = join(root, "prs.json");
-    writeFileSync(p, JSON.stringify(prs, null, 2), "utf8");
-    return p;
-  }
-
-  function runCli(extraArgs) {
-    const res = spawnSync(process.execPath, [GATE_CLI, "--repo", repo, "--ops", opsDir, ...extraArgs], {
-      encoding: "utf8",
-    });
-    assert.equal(res.status, 0, `gate.mjs failed: ${res.stderr}`);
-    return res.stdout
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  }
-
-  function cleanup() {
-    rmSync(root, { recursive: true, force: true });
-  }
-
-  return { root, repo, opsDir, git, mainBase, opsBase, writeAndCommit, addApproval, writePrs, runCli, cleanup };
+  };
+  const approve = (sha, agent, scope, extra = "", name = `${sha}-${agent}-${scope}.md`) =>
+    writeFileSync(join(ops, "approvals", name), `sha: ${sha}\nagent: ${agent}\nscope: ${scope}\nverdict: approve\n${extra}`);
+  const queue = [];
+  const pin = (id, sha) => { queue.push(`- [r] ${id} · review · after — · sha ${sha.slice(0, 7)} · round 0 · test`); writeFileSync(join(ops, "QUEUE.md"), queue.join("\n") + "\n"); };
+  const judge = (sha, target = "main") => evaluateGate({ repo, opsDir: ops, sha, target })[0];
+  const batch = (includeAllTargets = false) => evaluateGate({ repo, opsDir: ops, includeAllTargets });
+  const cli = (...a) => execFileSync(process.execPath, [CLI, "--repo", repo, "--ops", ops, ...a], { encoding: "utf8" })
+    .trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  try {
+    git("init", "-q", "-b", "main"); git("config", "user.name", "Test"); git("config", "user.email", "t@example.invalid");
+    const mainBase = commit("README.md", "main", "base\n\nAgent: claude");
+    git("update-ref", "refs/remotes/origin/main", mainBase);
+    git("checkout", "-q", "--orphan", "ops"); git("rm", "-q", "-rf", ".");
+    const opsBase = commit("QUEUE.md", "queue", "ops base\n\nAgent: claude");
+    git("update-ref", "refs/remotes/origin/ops", opsBase);
+    git("checkout", "-q", "-b", "fix/ops-patch");
+    const opsHead = commit("ops.yml", "patch", "ops patch\n\nAgent: gemini"); // a PR #36-shaped ops candidate
+    git("checkout", "-q", "main");
+    fn({ root, repo, ops, git, commit, approve, pin, judge, batch, cli, mainBase, opsHead });
+  } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
-test("PR #36-shaped disconnected ops commit passes only ops and fails main with no-common-ancestor", () => {
-  const fx = setupFixture();
-  try {
-    fx.git("checkout", "-b", "fix/blocker-hardening", "ops");
-    const opsSha = fx.writeAndCommit(
-      ".github/ops/blockers.mjs",
-      "export const hardened = true;\n",
-      "Harden blocker notifications\n\nAgent: sol\nRunner: sol",
-    );
-    fx.git("update-ref", "refs/remotes/origin/fix/blocker-hardening", opsSha);
+test("a disconnected ops candidate with a valid ops approval passes only ops", () => fixture(({ approve, pin, judge, opsHead }) => {
+  pin("M1.BHO", opsHead);
+  approve(opsHead, "claude", "M1.BHO", "target: ops\n");
+  const ops = judge(opsHead, "ops");
+  assert.deepEqual([ops.state, ops.context, ops.branch, ops.scope], ["success", "review-gate/ops", null, "M1.BHO"]);
+  const main = judge(opsHead, "main");
+  assert.deepEqual([main.state, main.reason, main.context], ["failure", "no-common-ancestor", "review-gate"]);
+}));
 
-    // Historical PR #36 approvals had no target: field and relied on verified PR metadata
-    fx.addApproval(`${opsSha}-claude.md`, { sha: opsSha, agent: "claude", scope: "M1.BHO" });
-    fx.addApproval(`${opsSha}-gemini.md`, { sha: opsSha, agent: "gemini", scope: "M1.BHO" });
-    const prs = [{ number: 36, headSha: opsSha, baseRef: "ops", state: "open" }];
+test("ops: self-approval, main-bound and untargeted approvals cannot pass ops", () => fixture(({ approve, pin, judge, opsHead }) => {
+  pin("M1.BHO", opsHead);
+  approve(opsHead, "gemini", "M1.BHO", "target: ops\n");
+  assert.equal(judge(opsHead, "ops").reason, "needs-independent-approval");
+  approve(opsHead, "sol", "M1.BHO"); // untargeted binds to main, never to ops
+  approve(opsHead, "claude", "M1.BHO", "target: main\n");
+  assert.equal(judge(opsHead, "ops").state, "failure");
+}));
 
-    // PR-event mode targeting ops passes with ops-specific context and no HOLD branch
-    const [opsRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: opsSha, target: "ops", prs });
-    assert.equal(opsRes.state, "success");
-    assert.equal(opsRes.target, "ops");
-    assert.equal(opsRes.context, "review-gate/ops");
-    assert.equal(opsRes.branch, null);
-    assert.equal(opsRes.scope, "M1.BHO");
+test("a connected main candidate: one valid approval passes; none, author-only, ops-bound and wrong scope fail", () => fixture(({ commit, approve, pin, judge }) => {
+  const sha = commit("README.md", "fix", "workflow fix\n\nAgent: gemini");
+  pin("M1.RGF", sha);
+  assert.equal(judge(sha).state, "pending");
+  approve(sha, "gemini", "M1.RGF"); // a workflow-only main change: the patch author is not independent
+  assert.equal(judge(sha).reason, "needs-independent-approval");
+  approve(sha, "sol", "M1.RGF", "target: ops\n");
+  approve(sha, "claude", "M1.RGO"); // a complete approval for another review task at the same head and destination
+  assert.equal(judge(sha).state, "failure");
+  approve(sha, "sol", "M1.RGF");
+  const r = judge(sha);
+  assert.deepEqual([r.state, r.context, r.branch, r.scope], ["success", "review-gate", null, "M1.RGF"]);
+}));
 
-    // Evaluating the same commit against main fails with no-common-ancestor (NOT commit-not-found)
-    const [mainRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: opsSha, target: "main" });
-    assert.equal(mainRes.state, "failure");
-    assert.equal(mainRes.reason, "no-common-ancestor");
-    assert.equal(mainRes.context, "review-gate");
-    assert.match(mainRes.description, /no common ancestor with origin\/main/i);
-    assert.doesNotMatch(mainRes.description, /commit not found/i);
+test("the expected scope comes from the queue: none or several pins fail closed", () => fixture(({ commit, approve, pin, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  approve(sha, "sol", "M1.RGF");
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  pin("M1.RGF", sha);
+  assert.equal(judge(sha).state, "success");
+  pin("M1.RGO", sha);
+  assert.equal(judge(sha).reason, "ambiguous-scope");
+}));
 
-    // Batch mode with verified PR metadata routes to ops and never triggers HOLD
-    const batch = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, prs, includeAllTargets: true });
-    assert.equal(batch.length, 1);
-    assert.equal(batch[0].state, "success");
-    assert.equal(batch[0].target, "ops");
-    assert.equal(batch[0].context, "review-gate/ops");
-    assert.equal(batch[0].branch, null);
-  } finally {
-    fx.cleanup();
-  }
-});
+test("stale or wrong revision, missing commit and unrelated history fail", () => fixture(({ commit, approve, pin, judge, git }) => {
+  const old = commit("README.md", "v1", "v1\n\nAgent: gemini");
+  pin("M1.RGF", old); approve(old, "sol", "M1.RGF");
+  const head = commit("README.md", "v2", "v2\n\nAgent: gemini");
+  assert.equal(judge(head).state, "failure"); // the approval binds the old revision, the queue pins it
+  assert.equal(judge("0".repeat(40)).reason, "commit-not-found");
+  assert.equal(judge("not-a-sha").reason, "invalid-sha");
+  git("checkout", "-q", "--orphan", "stray"); git("rm", "-q", "-rf", ".");
+  const stray = commit("x", "x", "stray\n\nAgent: gemini");
+  pin("M1.RGO", stray); approve(stray, "sol", "M1.RGO");
+  assert.equal(judge(stray).reason, "no-common-ancestor");
+  assert.equal(judge(stray, "elsewhere").reason, "unsupported-target");
+  assert.equal(judge(stray, "elsewhere").context, null);
+}));
 
-test("connected main candidate (PR #37-shaped and milestone) passes main and preserves HOLD", () => {
-  const fx = setupFixture();
-  try {
-    // PR #37-shaped main infrastructure PR (no src/ changes)
-    fx.git("checkout", "-b", "fix/ruling-reconciliation", "main");
-    const pr37Sha = fx.writeAndCommit(
-      ".github/rulings/reconcile.mjs",
-      "export const ok = true;\n",
-      "Harden ruling reconciliation\n\nAgent: sol",
-    );
-    fx.addApproval(`${pr37Sha}-claude.md`, { sha: pr37Sha, agent: "claude", scope: "M1.BHR", target: "main" });
-    fx.addApproval(`${pr37Sha}-gemini.md`, { sha: pr37Sha, agent: "gemini", scope: "M1.BHR", target: "main" });
+test("unknown or malformed attribution fails closed; recovered contributors count as authors", () => fixture(({ commit, approve, pin, judge }) => {
+  const anon = commit("README.md", "a", "no trailer");
+  pin("M1.RGF", anon); approve(anon, "sol", "M1.RGF");
+  assert.equal(judge(anon).reason, "unknown-author");
+  const rec = commit("README.md", "b", "recover\n\nAgent: claude\nRecovered-From-Runner: sol");
+  pin("M1.RGO", rec); approve(rec, "sol", "M1.RGO");
+  assert.equal(judge(rec).reason, "unknown-author"); // the unattributed commit is still in merge-base..sha
+}));
 
-    const [pr37Res] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: pr37Sha, target: "main" });
-    assert.equal(pr37Res.state, "success");
-    assert.equal(pr37Res.context, "review-gate");
-    assert.equal(pr37Res.branch, null);
-    assert.equal(pr37Res.scope, "M1.BHR");
+test("recovered contributors count as patch authors", () => fixture(({ commit, approve, pin, judge }) => {
+  const rec = commit("README.md", "b", "recover\n\nAgent: claude\nRecovered-From-Runner: sol");
+  pin("M1.RGO", rec); approve(rec, "sol", "M1.RGO");
+  assert.equal(judge(rec).reason, "needs-independent-approval");
+  approve(rec, "gemini", "M1.RGO");
+  assert.equal(judge(rec).state, "success");
+}));
 
-    // Milestone branch head with engine code by claude, approved by gemini and sol
-    fx.git("checkout", "-b", "m1-book", "main");
-    const m1Sha = fx.writeAndCommit("src/core/book.ts", "export const book = 1;\n", "Build book\n\nAgent: claude");
-    fx.git("update-ref", "refs/remotes/origin/m1-book", m1Sha);
-    fx.addApproval(`${m1Sha}-gemini-M1r1.md`, { sha: m1Sha, agent: "gemini", scope: "M1" });
-    fx.addApproval(`${m1Sha}-sol-M1r1.md`, { sha: m1Sha, agent: "sol", scope: "M1" });
+test("milestone: scope from the branch, HOLD branch only on main, task and ops-bound approvals ignored", () => fixture(({ git, commit, approve, pin, judge, batch }) => {
+  const sha = commit("src/engine.ts", "export {};", "engine\n\nAgent: claude");
+  git("update-ref", "refs/remotes/origin/m1-book", sha);
+  pin("M1.RGF", sha); // a queue pin cannot replace the milestone scope
+  approve(sha, "sol", "M1.RGF");
+  approve(sha, "gemini", "M1", "target: ops\n");
+  approve(sha, "claude", "M1");
+  assert.equal(judge(sha).state, "failure");
+  assert.equal(judge(sha, "ops").branch, null);
+  approve(sha, "sol", "M1");
+  const r = judge(sha);
+  assert.deepEqual([r.state, r.scope, r.branch, r.context], ["success", "M1", "m1-book", "review-gate"]);
+  const results = batch(true).filter((x) => x.sha === sha);
+  assert.deepEqual(results.map((x) => x.target), ["main"]); // never routed to ops, whatever else exists
+  git("update-ref", "refs/remotes/origin/m2-ui", sha);
+  assert.equal(judge(sha).reason, "ambiguous-scope");
+}));
 
-    const [m1Res] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: m1Sha, target: "main" });
-    assert.equal(m1Res.state, "success");
-    assert.equal(m1Res.context, "review-gate");
-    assert.equal(m1Res.branch, "m1-book");
-    assert.equal(m1Res.scope, "M1");
+test("batch: main-only by default; ops results only in review-gate/ops, never with a branch", () => fixture(({ commit, approve, pin, batch, opsHead }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha); approve(sha, "sol", "M1.RGF");
+  pin("M1.BHO", opsHead); approve(opsHead, "claude", "M1.BHO", "target: ops\n");
+  assert.deepEqual(batch().map((r) => [r.sha, r.context]), [[sha, "review-gate"]]);
+  const all = batch(true);
+  assert.equal(all.length, 2);
+  const ops = all.find((r) => r.sha === opsHead);
+  assert.deepEqual([ops.state, ops.context, ops.branch], ["success", "review-gate/ops", null]);
+  assert.ok(all.every((r) => r.context === (r.target === "main" ? "review-gate" : "review-gate/ops")));
+}));
 
-    // Connected main commit evaluated against ops fails with no-common-ancestor
-    const [wrongBase] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: pr37Sha, target: "ops" });
-    assert.equal(wrongBase.state, "failure");
-    assert.equal(wrongBase.reason, "no-common-ancestor");
-    assert.equal(wrongBase.context, "review-gate/ops");
-  } finally {
-    fx.cleanup();
-  }
-});
+test("PR metadata cannot reroute or suppress a result (a PR into ops with a main or milestone head)", () => fixture(({ root, git, commit, approve, cli }) => {
+  const sha = commit("src/engine.ts", "export {};", "engine\n\nAgent: claude");
+  git("update-ref", "refs/remotes/origin/m1-book", sha);
+  approve(sha, "sol", "M1");
+  const prs = join(root, "prs.json");
+  writeFileSync(prs, JSON.stringify([{ number: 1, head: { sha }, base: { ref: "ops" } }, { number: 2, head: { sha }, base: { ref: "m1-book" } }]));
+  const [r] = cli("--prs", prs, "--include-all-targets");
+  assert.deepEqual([r.state, r.target, r.context, r.branch], ["success", "main", "review-gate", "m1-book"]);
+  assert.deepEqual(cli("--sha", sha, "--target", "main").map((x) => x.state), ["success"]);
+}));
 
-test("one reviewer, duplicate reviewer, stale SHA, and wrong/mismatched scopes fail closed", () => {
-  const fx = setupFixture();
-  try {
-    fx.git("checkout", "-b", "feat/check", "main");
-    const parentSha = fx.writeAndCommit("src/a.ts", "export const a = 1;\n", "First\n\nAgent: claude");
-    const headSha = fx.writeAndCommit("src/a.ts", "export const a = 2;\n", "Second\n\nAgent: claude");
+test("a base change at the same head cannot rebind an approval", () => fixture(({ commit, approve, pin, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha); approve(sha, "sol", "M1.RGF");
+  assert.equal(judge(sha, "main").state, "success");
+  const asOps = judge(sha, "ops"); // the same head judged for ops, as if its PR were retargeted
+  assert.equal(asOps.state, "failure");
+  assert.equal(asOps.context, "review-gate/ops");
+}));
 
-    // Stale approvals on parentSha do not satisfy headSha
-    fx.addApproval(`${parentSha}-gemini.md`, { sha: parentSha, agent: "gemini", scope: "M1.TST", target: "main" });
-    fx.addApproval(`${parentSha}-sol.md`, { sha: parentSha, agent: "sol", scope: "M1.TST", target: "main" });
-    const [staleRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: headSha, target: "main" });
-    assert.equal(staleRes.state, "pending");
-    assert.equal(staleRes.reason, "needs-approvals");
+test("superseding an approval re-judges the candidate, overwriting its earlier success", () => fixture(({ ops, commit, approve, pin, batch }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha);
+  approve(sha, "sol", "M1.RGF", "", `${sha}.md`);
+  assert.deepEqual(batch().map((r) => [r.sha, r.state]), [[sha, "success"]]);
+  mkdirSync(join(ops, "approvals", "superseded", "M1-round1"), { recursive: true });
+  renameSync(join(ops, "approvals", `${sha}.md`), join(ops, "approvals", "superseded", "M1-round1", `${sha}.md`));
+  assert.deepEqual(batch().map((r) => [r.sha, r.context, r.state]), [[sha, "review-gate", "pending"]]);
+}));
 
-    // One reviewer fails
-    fx.addApproval(`${headSha}-sol.md`, { sha: headSha, agent: "sol", scope: "M1.TST", target: "main" });
-    const [oneRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: headSha, target: "main" });
-    assert.equal(oneRes.state, "failure");
-    assert.equal(oneRes.reason, "needs-approvals");
-
-    // Duplicate reviewer (two files by sol) still fails
-    fx.addApproval(`${headSha}-sol-r2.md`, { sha: headSha, agent: "sol", scope: "M1.TST", target: "main" });
-    const [dupRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: headSha, target: "main" });
-    assert.equal(dupRes.state, "failure");
-    assert.equal(dupRes.reason, "needs-approvals");
-
-    // Non-gated task scope (M1.1) and mismatched filename are ignored
-    fx.addApproval(`${headSha}-gemini.md`, { sha: headSha, agent: "gemini", scope: "M1.1", target: "main" });
-    fx.addApproval(`wrongprefix-gemini.md`, { sha: headSha, agent: "gemini", scope: "M1.TST", target: "main" });
-    const [nonGatedRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: headSha, target: "main" });
-    assert.equal(nonGatedRes.state, "failure");
-    assert.equal(nonGatedRes.reason, "needs-approvals");
-
-    // Second distinct reviewer in a DIFFERENT gated scope fails with scope-mismatch
-    fx.addApproval(`${headSha}-gemini-other.md`, { sha: headSha, agent: "gemini", scope: "M1.OTHER", target: "main" });
-    const [splitScopeRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: headSha, target: "main" });
-    assert.equal(splitScopeRes.state, "failure");
-    assert.equal(splitScopeRes.reason, "scope-mismatch");
-  } finally {
-    fx.cleanup();
-  }
-});
-
-test("ops-only approvals never authorize main, and main/milestone approvals never authorize ops", () => {
-  const fx = setupFixture();
-  try {
-    fx.git("checkout", "-b", "feat/ops-only-for-main", "main");
-    const mainSha = fx.writeAndCommit("docs/note.md", "hi\n", "Main commit\n\nAgent: sol");
-    fx.addApproval(`${mainSha}-claude.md`, { sha: mainSha, agent: "claude", scope: "M1.OPS", target: "ops" });
-    fx.addApproval(`${mainSha}-gemini.md`, { sha: mainSha, agent: "gemini", scope: "M1.OPS", target: "ops" });
-
-    const [mainRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: mainSha, target: "main" });
-    assert.equal(mainRes.state, "failure");
-    assert.equal(mainRes.reason, "target-mismatch");
-    assert.equal(mainRes.context, "review-gate");
-
-    // Reverse: main-targeted approvals on an ops commit never authorize ops
-    fx.git("checkout", "-b", "fix/main-only-for-ops", "ops");
-    const opsSha = fx.writeAndCommit(".github/ops/x.mjs", "export {};\n", "Ops commit\n\nAgent: sol");
-    fx.addApproval(`${opsSha}-claude.md`, { sha: opsSha, agent: "claude", scope: "M1.BHO", target: "main" });
-    fx.addApproval(`${opsSha}-gemini.md`, { sha: opsSha, agent: "gemini", scope: "M1.BHO", target: "main" });
-
-    const [opsRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: opsSha, target: "ops" });
-    assert.equal(opsRes.state, "failure");
-    assert.equal(opsRes.reason, "target-mismatch");
-    assert.equal(opsRes.context, "review-gate/ops");
-
-    // Milestone scope on ops commit fails closed
-    fx.git("checkout", "-b", "fix/milestone-on-ops", "ops");
-    const msOpsSha = fx.writeAndCommit(".github/ops/y.mjs", "export {};\n", "Ops commit 2\n\nAgent: sol");
-    fx.addApproval(`${msOpsSha}-claude.md`, { sha: msOpsSha, agent: "claude", scope: "M1" });
-    fx.addApproval(`${msOpsSha}-gemini.md`, { sha: msOpsSha, agent: "gemini", scope: "M1" });
-
-    const [msOpsRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: msOpsSha, target: "ops" });
-    assert.equal(msOpsRes.state, "failure");
-    assert.equal(msOpsRes.reason, "target-mismatch");
-  } finally {
-    fx.cleanup();
-  }
-});
-
-test("unknown/missing source authors and self-approval fail closed on both main and ops", () => {
-  const fx = setupFixture();
-  try {
-    // Main: engine commit with no Agent trailer
-    fx.git("checkout", "-b", "m1-unknown", "main");
-    const unknownMain = fx.writeAndCommit("src/core/x.ts", "export const x = 1;\n", "Unsigned engine commit");
-    fx.addApproval(`${unknownMain}-gemini.md`, { sha: unknownMain, agent: "gemini", scope: "M1" });
-    fx.addApproval(`${unknownMain}-sol.md`, { sha: unknownMain, agent: "sol", scope: "M1" });
-
-    const [uMain] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: unknownMain, target: "main" });
-    assert.equal(uMain.state, "failure");
-    assert.equal(uMain.reason, "unknown-author");
-    assert.match(uMain.description, /an engine commit names no agent/);
-
-    // Main: all approvers wrote engine code
-    fx.git("checkout", "-b", "m1-no-indep", "main");
-    fx.writeAndCommit("src/core/a.ts", "export const a = 1;\n", "By claude\n\nAgent: claude");
-    const noIndepMain = fx.writeAndCommit("src/core/b.ts", "export const b = 1;\n", "By gemini\n\nAgent: gemini");
-    fx.addApproval(`${noIndepMain}-claude.md`, { sha: noIndepMain, agent: "claude", scope: "M1" });
-    fx.addApproval(`${noIndepMain}-gemini.md`, { sha: noIndepMain, agent: "gemini", scope: "M1" });
-
-    const [niMain] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: noIndepMain, target: "main" });
-    assert.equal(niMain.state, "failure");
-    assert.equal(niMain.reason, "needs-independent-approval");
-
-    // Ops: commit with no Agent trailer fails closed
-    fx.git("checkout", "-b", "fix/ops-unsigned", "ops");
-    const unknownOps = fx.writeAndCommit(".github/ops/u.mjs", "export {};\n", "Unsigned ops commit");
-    fx.addApproval(`${unknownOps}-claude.md`, { sha: unknownOps, agent: "claude", scope: "M1.OPS", target: "ops" });
-    fx.addApproval(`${unknownOps}-gemini.md`, { sha: unknownOps, agent: "gemini", scope: "M1.OPS", target: "ops" });
-
-    const [uOps] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: unknownOps, target: "ops" });
-    assert.equal(uOps.state, "failure");
-    assert.equal(uOps.reason, "unknown-author");
-    assert.match(uOps.description, /an ops commit names no agent/);
-
-    // Ops: author approves their own patch (sol authored, sol + gemini approved) -> fails closed
-    fx.git("checkout", "-b", "fix/ops-self", "ops");
-    const selfOps = fx.writeAndCommit(".github/ops/s.mjs", "export {};\n", "By sol\n\nAgent: sol");
-    fx.addApproval(`${selfOps}-sol.md`, { sha: selfOps, agent: "sol", scope: "M1.OPS", target: "ops" });
-    fx.addApproval(`${selfOps}-gemini.md`, { sha: selfOps, agent: "gemini", scope: "M1.OPS", target: "ops" });
-
-    const [selfOpsRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: selfOps, target: "ops" });
-    assert.equal(selfOpsRes.state, "failure");
-    assert.equal(selfOpsRes.reason, "needs-independent-approval");
-  } finally {
-    fx.cleanup();
-  }
-});
-
-test("missing commit, absent target, ambiguous target, and unsupported target fail closed distinctly", () => {
-  const fx = setupFixture();
-  try {
-    const missingSha = "deadbeef".repeat(5);
-    const [missRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: missingSha, target: "main" });
-    assert.equal(missRes.state, "failure");
-    assert.equal(missRes.reason, "commit-not-found");
-    assert.match(missRes.description, /commit not found/);
-
-    // Non-repo directory causes git-error (distinct from commit-not-found and no-common-ancestor)
-    const gitErr = resolveAncestry(fx.opsDir, missingSha, "origin/main");
-    assert.equal(gitErr.ok, false);
-    assert.equal(gitErr.reason, "git-error");
-
-    // Absent target: untargeted review-task approval with no --target and no --prs
-    fx.git("checkout", "-b", "fix/untargeted", "ops");
-    const untargetedSha = fx.writeAndCommit(".github/ops/t.mjs", "export {};\n", "Ops\n\nAgent: sol");
-    fx.addApproval(`${untargetedSha}-claude.md`, { sha: untargetedSha, agent: "claude", scope: "M1.UNT" });
-    fx.addApproval(`${untargetedSha}-gemini.md`, { sha: untargetedSha, agent: "gemini", scope: "M1.UNT" });
-
-    const [absentRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: untargetedSha });
-    assert.equal(absentRes.state, "failure");
-    assert.equal(absentRes.reason, "missing-target");
-    assert.equal(absentRes.context, null);
-
-    // Ambiguous PR targets (one PR to main, one to ops for the same SHA)
-    const conflictingPrs = [
-      { number: 100, headSha: untargetedSha, baseRef: "main", state: "open" },
-      { number: 101, headSha: untargetedSha, baseRef: "ops", state: "open" },
-    ];
-    const [ambigPrRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: untargetedSha, prs: conflictingPrs });
-    assert.equal(ambigPrRes.state, "failure");
-    assert.equal(ambigPrRes.reason, "ambiguous-target");
-    assert.equal(ambigPrRes.context, null);
-
-    // Conflicting approval target fields (one main, one ops)
-    fx.git("checkout", "-b", "fix/conflict-target", "main");
-    const conflictSha = fx.writeAndCommit("docs/c.md", "c\n", "Conflict\n\nAgent: sol");
-    fx.addApproval(`${conflictSha}-claude.md`, { sha: conflictSha, agent: "claude", scope: "M1.CNF", target: "main" });
-    fx.addApproval(`${conflictSha}-gemini.md`, { sha: conflictSha, agent: "gemini", scope: "M1.CNF", target: "ops" });
-
-    const [conflictRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: conflictSha });
-    assert.equal(conflictRes.state, "failure");
-    assert.equal(conflictRes.reason, "ambiguous-target");
-    assert.equal(conflictRes.context, null);
-
-    // Unsupported --target
-    const [unsupRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: conflictSha, target: "m1-book" });
-    assert.equal(unsupRes.state, "failure");
-    assert.equal(unsupRes.reason, "unsupported-target");
-    assert.equal(unsupRes.context, null);
-
-    // Invalid target: field inside an approval file
-    fx.git("checkout", "-b", "fix/invalid-target", "main");
-    const invSha = fx.writeAndCommit("docs/i.md", "i\n", "Invalid target\n\nAgent: sol");
-    fx.addApproval(`${invSha}-claude.md`, { sha: invSha, agent: "claude", scope: "M1.INV", target: "m1-book" });
-    fx.addApproval(`${invSha}-gemini.md`, { sha: invSha, agent: "gemini", scope: "M1.INV", target: "main" });
-
-    const [invRes] = evaluateGate({ repo: fx.repo, opsDir: fx.opsDir, sha: invSha, target: "main" });
-    assert.equal(invRes.state, "failure");
-    assert.equal(invRes.reason, "invalid-target");
-  } finally {
-    fx.cleanup();
-  }
-});
-
-test("both workflow CLI paths (gate.yml and ops.yml) preserve isolation, rollout compatibility, and no ops HOLD", () => {
-  const fx = setupFixture();
-  try {
-    // 1. Milestone branch head on main (should pass review-gate and carry branch for HOLD)
-    fx.git("checkout", "-b", "m1-book", "main");
-    const msSha = fx.writeAndCommit("src/core/m.ts", "export const m = 1;\n", "Milestone\n\nAgent: claude");
-    fx.git("update-ref", "refs/remotes/origin/m1-book", msSha);
-    fx.addApproval(`${msSha}-gemini-M1r1.md`, { sha: msSha, agent: "gemini", scope: "M1" });
-    fx.addApproval(`${msSha}-sol-M1r1.md`, { sha: msSha, agent: "sol", scope: "M1" });
-
-    // 2. Ops PR head (should pass review-gate/ops and NEVER carry branch or HOLD)
-    fx.git("checkout", "-b", "fix/ops-cli", "ops");
-    const opsSha = fx.writeAndCommit(".github/ops/cli.mjs", "export {};\n", "Ops CLI\n\nAgent: sol");
-    fx.addApproval(`${opsSha}-claude.md`, { sha: opsSha, agent: "claude", scope: "M1.BHO" });
-    fx.addApproval(`${opsSha}-gemini.md`, { sha: opsSha, agent: "gemini", scope: "M1.BHO" });
-
-    // 3. Unknown-target historical approval (no PR, no target:)
-    const unknownTargetSha = "12345678".repeat(5);
-    fx.addApproval(`${unknownTargetSha}-gemini.md`, { sha: unknownTargetSha, agent: "gemini", scope: "M1.AK" });
-
-    const prsPath = fx.writePrs([{ number: 36, headSha: opsSha, baseRef: "ops", state: "open" }]);
-
-    // Path A (gate.yml): PR targeting ops
-    const gateOps = fx.runCli(["--sha", opsSha, "--target", "ops"]);
-    assert.equal(gateOps.length, 1);
-    assert.equal(gateOps[0].state, "success");
-    assert.equal(gateOps[0].context, "review-gate/ops");
-    assert.equal(gateOps[0].branch, null);
-
-    // Path A (gate.yml): PR targeting main for milestone
-    const gateMain = fx.runCli(["--sha", msSha, "--target", "main"]);
-    assert.equal(gateMain.length, 1);
-    assert.equal(gateMain[0].state, "success");
-    assert.equal(gateMain[0].context, "review-gate");
-    assert.equal(gateMain[0].branch, "m1-book");
-
-    // Path B (new ops.yml with --prs and --include-all-targets)
-    const newOpsBatch = fx.runCli(["--prs", prsPath, "--include-all-targets"]);
-    const bySha = new Map(newOpsBatch.map((r) => [r.sha, r]));
-    assert.equal(bySha.get(msSha)?.state, "success");
-    assert.equal(bySha.get(msSha)?.context, "review-gate");
-    assert.equal(bySha.get(msSha)?.branch, "m1-book");
-
-    assert.equal(bySha.get(opsSha)?.state, "success");
-    assert.equal(bySha.get(opsSha)?.target, "ops");
-    assert.equal(bySha.get(opsSha)?.context, "review-gate/ops");
-    assert.equal(bySha.get(opsSha)?.branch, null);
-
-    assert.equal(bySha.get(unknownTargetSha)?.state, "failure");
-    assert.equal(bySha.get(unknownTargetSha)?.reason, "missing-target");
-    assert.equal(bySha.get(unknownTargetSha)?.context, null);
-
-    // Path B rollout compatibility (legacy ops.yml without --include-all-targets):
-    // Emits ONLY main-targeted results so old ops.yml cannot overwrite review-gate with ops results.
-    const legacyOpsBatch = fx.runCli([]);
-    assert.equal(legacyOpsBatch.length, 1);
-    assert.equal(legacyOpsBatch[0].sha, msSha);
-    assert.equal(legacyOpsBatch[0].target, "main");
-    assert.equal(legacyOpsBatch[0].context, "review-gate");
-    assert.equal(legacyOpsBatch[0].branch, "m1-book");
-  } finally {
-    fx.cleanup();
-  }
-});
-
-test("readApprovals parses explicit target metadata and rejects invalid milestone target", () => {
-  const fx = setupFixture();
-  try {
-    const sha = "a".repeat(40);
-    fx.addApproval(`${sha}-claude.md`, { sha, agent: "claude", scope: "M1", target: "ops" });
-    const parsed = readApprovals(fx.opsDir);
-    assert.equal(parsed.length, 1);
-    assert.equal(parsed[0].target, "ops");
-    assert.equal(parsed[0].targetInvalid, true);
-  } finally {
-    fx.cleanup();
-  }
-});
+test("approval files: invalid targets, duplicates and misnamed files never count; legacy bindings are explicit", () => fixture(({ ops, approve }) => {
+  const sha = "a".repeat(40);
+  approve(sha, "sol", "M1.RGF", "target: staging\n", `${sha}-1.md`);
+  approve(sha, "sol", "M1", "target: ops\n", `${sha}-2.md`);
+  approve(sha, "sol", "M1.RGF", "agent: claude\n", `${sha}-3.md`);
+  approve(sha, "sol", "M1.RGF", "", `${"b".repeat(40)}-4.md`);
+  approve(sha, "sol", "M1.RGF", "", `${sha}-5.md`);
+  const read = readApprovals(ops).sort((x, y) => x.file.localeCompare(y.file));
+  assert.deepEqual(read.map((a) => [a.file, a.target]), [[`${sha}-1.md`, null], [`${sha}-2.md`, null], [`${sha}-5.md`, "main"]]);
+  const legacy = Object.keys(LEGACY_TARGETS)[0];
+  approve(legacy, "claude", "M1.BHO", "", `${legacy}-claude.md`);
+  assert.equal(readApprovals(ops).find((a) => a.sha === legacy).target, "ops");
+}));

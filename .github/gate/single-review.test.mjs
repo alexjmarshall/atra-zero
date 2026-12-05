@@ -17,12 +17,13 @@ function fixture(fn) {
     return git("rev-parse", "HEAD");
   };
   const approve = (sha, agent, scope, extra = "") => writeFileSync(join(ops, "approvals", `${sha}-${agent}-${scope}.md`), `sha: ${sha}\nagent: ${agent}\nscope: ${scope}\nverdict: approve\n${extra}`);
+  const pin = (id, sha) => writeFileSync(join(ops, "QUEUE.md"), `- [r] ${id} · review · after — · sha ${sha.slice(0, 7)} · round 0 · test\n`);
   const judge = sha => JSON.parse(execFileSync(process.execPath, [gate, "--repo", repo, "--ops", ops, "--sha", sha], {encoding: "utf8"}));
   try {
     git("init", "-b", "main"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.invalid");
     commit("README.md", "base", "base"); git("update-ref", "refs/remotes/origin/main", "HEAD");
     mkdirSync(join(repo, "src"));
-    fn({git, commit, approve, judge});
+    fn({git, commit, approve, judge, pin});
   } finally { rmSync(root, {recursive: true, force: true}); }
 }
 
@@ -40,8 +41,9 @@ test("milestone: one non-engine-author approval passes, no approval or wrong sco
   assert.equal(judge(next).state, "pending"); assert.equal(judge(sha).branch, null);
 }));
 
-test("main change: one non-author approval passes, self-approval and ops target do not", () => fixture(({commit,approve,judge}) => {
+test("main change: one non-author approval passes, self-approval and ops target do not", () => fixture(({commit,approve,judge,pin}) => {
   const sha = commit("README.md", "fix", "Fix\n\nAgent: sol");
+  pin("M1.RCA", sha); // the queue task under review pins this exact revision (M1.RGF)
   approve(sha, "sol", "M1.RCA"); assert.equal(judge(sha).state, "failure");
   approve(sha, "claude", "M1.RCA", "target: ops\n"); assert.equal(judge(sha).state, "failure");
   approve(sha, "claude", "M1.RCA"); assert.equal(judge(sha).state, "success"); assert.equal(judge(sha).branch, null);
