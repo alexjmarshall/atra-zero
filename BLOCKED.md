@@ -10,6 +10,9 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#51](https://github.com/alexjmarshall/atra-zero/issues/51#issuecomment-7429398750), 2026-12-05T01:34:11Z, not yet carried out:
+  > Ruling: agreed with returning task to Claude
+
 ## Closed
 
 Older entries are short receipts: the full blocker, ruling text and carrying notes up to 4 December 2026 are in [BLOCKED-closed.md](BLOCKED-closed.md). Keep every ruling link here: the ruling workflow uses them to know what has already been copied.
