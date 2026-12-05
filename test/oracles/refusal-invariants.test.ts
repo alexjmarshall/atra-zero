@@ -4,16 +4,17 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import * as ts from 'typescript';
 import { anchorSession, campaignGenesis, createCampaign, createPlayCampaign, openActive, openGeneration, restoreFromCopy, takeCheckedCopy } from '../../src/adapters/node/generations.ts';
 import { GenesisRefused } from '../../src/core/genesis.ts';
 import { ConformanceGenesis } from '../../src/conformance/genesis.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import type { StoredCommit } from '../../src/core/ports/store.ts';
-import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObligation, type RefusalObservation } from './refusal-invariants.ts';
+import { checkRefusal, checkRejectedIngress, checkPlaySourceSeparation, forcingMutations, type RefusalObligation, type RefusalObservation } from './refusal-invariants.ts';
 
 const token = 'oracle-refusal-token-01', sender = { party: 'narrator', campaign: 'p05' };
 const call = { verb: 'enter', fields: { cites: [1] } };
-const refused = { verb: 'enter', part: 'refused', fields: {}, refused: { code: 'no-warrant' } };
+const refused = { verb: 'enter', part: 'refused', fields: {}, refused: { why: 'no-warrant', stands_if: 'Cite an earlier warrant.' } };
 const obligation: RefusalObligation = { token, generation: 1, sender, operation: 'call', payload: call, reply: refused, book: { call, refusal: refused } };
 const state = { purses: { lienhart: 9 }, draft: 'I agree.', said: [], occasion: 'unbegun', moment: 600 };
 function fixture(expected: RefusalObligation): RefusalObservation {
@@ -34,12 +35,39 @@ test('P7-I12 narrator refusal: exactly call/refusal, unchanged state and idempot
   checkRefusal(fixture(obligation), obligation);
 });
 const submission: RefusalObligation = { token, generation: 1, sender: { party: 'preparer', campaign: 'p05' }, operation: 'submission',
-  payload: { items: [{ what: 'bond' }] }, reply: [{ code: 'no-warrant', path: '/items/0', remedy: 'cite an entry' }] };
+  payload: { items: [{ what: 'bond' }] }, reply: { refused: [{ code: 'no-warrant', path: '/items/0', stands_if: 'Cite an entry.' }] } };
+const relay: RefusalObligation = { ...submission, sender: { party: 'relay', campaign: 'p05', player: 'alex' }, operation: 'message',
+  payload: { text: 'malformed quotation' }, reply: { refused: [{ code: 'quotation-malformed', path: '/text', stands_if: 'Close the quotation.' }] } };
 test('P7-I12 preparer and relay refusals: durable ledger-only answer, nothing in book', () => {
   checkRefusal(fixture(submission), submission);
-  const relay = { ...submission, sender: { party: 'relay', campaign: 'p05', player: 'alex' }, operation: 'message',
-    payload: { text: 'malformed quotation' }, reply: { code: 'quotation-malformed' } };
   checkRefusal(fixture(relay), relay);
+});
+test('P7-I12 refusal gold is lawful by adopted shape; malformed gold cannot make a false positive', () => {
+  const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+  strictEqual(schemas.validate('urn:atra:zero:book:refusal', refused.refused).valid, true);
+  for (const expected of [submission, relay]) strictEqual(schemas.validate('urn:atra:zero:preparer:refusals', expected.reply as never).valid, true);
+  for (const bad of [
+    { code: 'no-warrant' }, { why: 'no-warrant' }, { why: 1, stands_if: 'Cite.' },
+    { why: 'no-warrant', stands_if: 'Cite.', rule: 1 }, { why: 'no-warrant', stands_if: 'Cite.', extra: true },
+  ]) {
+    const wrong = { ...refused, refused: bad };
+    const gold = { ...obligation, reply: wrong, book: { call, refusal: wrong } };
+    throws(() => checkRefusal(fixture(gold), gold), /book refusal shape/);
+  }
+  const withRule = { ...refused, refused: { ...refused.refused, rule: 'Part 1, section 9' } };
+  const lawful = { ...obligation, reply: withRule, book: { call, refusal: withRule } };
+  checkRefusal(fixture(lawful), lawful);
+  for (const bad of [
+    [{ code: 'no-warrant', path: '/items/0', remedy: 'Cite.' }],
+    { code: 'quotation-malformed' }, { refused: [] }, { refused: [{ code: 'no-warrant', path: '/items/0' }] },
+    { refused: [{ code: 'no warrant', path: '/items/0', stands_if: 'Cite.' }] },
+    { refused: [{ code: 'no-warrant', path: 1, stands_if: 'Cite.' }] },
+    { refused: [{ code: 'no-warrant', path: '/items/0', stands_if: 'Cite.', extra: true }] },
+    { refused: [{ code: 'no-warrant', path: '/items/0', stands_if: 'Cite.' }], extra: true },
+  ]) {
+    const gold = { ...submission, reply: bad };
+    throws(() => checkRefusal(fixture(gold), gold), /ledger refusal shape/);
+  }
 });
 test('P7-I12 broken controls: partial effect, extra speech, missing admission, wrong receipt, replay write', () => {
   const f = fixture(obligation);
@@ -59,11 +87,29 @@ test('P7-I13 nested forcing mutations and deliberately broken ingress controls',
   const variants = forcingMutations(body);
   strictEqual(variants.length, 3);
   strictEqual(Object.hasOwn(body, 'forcing'), false);
-  for (const variant of variants) {
-    ok(JSON.stringify(variant).includes('"forcing":'));
-    checkRejectedIngress({ admitted: false, before: state, after: structuredClone(state) });
-    throws(() => checkRejectedIngress({ admitted: true, before: state, after: state }), /admitted/);
-    throws(() => checkRejectedIngress({ admitted: false, before: state, after: {} }), /changed state/);
+  for (const variant of variants) ok(JSON.stringify(variant).includes('"forcing":'));
+  // Observation-checker self-test, not real-route execution.
+  checkRejectedIngress({ admitted: false, before: state, after: structuredClone(state) });
+  throws(() => checkRejectedIngress({ admitted: true, before: state, after: state }), /admitted/);
+  throws(() => checkRejectedIngress({ admitted: false, before: state, after: {} }), /changed state/);
+});
+
+test('P7-I13 M1 non-conformance source inventory excludes forcing module dependencies', () => {
+  const root = new URL('../../src/', import.meta.url);
+  const imported = (source: string): string[] => ts.preProcessFile(source, true, true).importedFiles.map(f => f.fileName);
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.ts'));
+  ok(files.length > 10);
+  checkPlaySourceSeparation(Object.fromEntries(files.map(file => [file, imported(readFileSync(new URL(file.replaceAll('\\', '/'), root), 'utf8'))])));
+  const goodImports = { 'core/use.ts': imported("import { draw } from './draw.ts';"), 'conformance/test.ts': imported("import './genesis.ts';") };
+  checkPlaySourceSeparation(goodImports);
+  for (const source of [
+    "import '../conformance/genesis.ts';",
+    "export { ConformanceGenesis } from '../conformance/genesis.ts';",
+    "const module = import('../conformance/genesis.ts');",
+  ]) {
+    const refs = imported(source);
+    ok(refs.includes('../conformance/genesis.ts'), 'the inventory detects the broken dependency');
+    throws(() => checkPlaySourceSeparation({ ...goodImports, 'core/broken.ts': refs }), /includes conformance dependency/);
   }
 });
 

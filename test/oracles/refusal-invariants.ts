@@ -40,6 +40,25 @@ export interface RefusalObservation {
   readonly afterReplay: RefusalSnapshot;
   readonly replay: unknown;
 }
+function fields(value: unknown): Fields | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Fields : undefined;
+}
+function exactStrings(value: unknown, required: readonly string[], optional: readonly string[] = []): boolean {
+  const object = fields(value);
+  return object !== undefined && required.every(k => Object.hasOwn(object, k) && typeof object[k] === 'string') &&
+    Object.keys(object).every(k => (required.includes(k) || optional.includes(k)) && typeof object[k] === 'string');
+}
+/** Part 1 book:refusal and Part 6 preparer:refusals, independently read from the adopted text. */
+function lawfulBookRefusal(value: unknown): boolean {
+  return exactStrings(value, ['why', 'stands_if'], ['rule']);
+}
+function lawfulLedgerRefusal(value: unknown): boolean {
+  const object = fields(value);
+  return object !== undefined && Object.keys(object).length === 1 && Object.hasOwn(object, 'refused') &&
+    Array.isArray(object.refused) && object.refused.length > 0 &&
+    object.refused.every(item => exactStrings(item, ['code', 'path', 'stands_if']) &&
+      /^[a-z]+(-[a-z]+)*(: [a-z]+(-[a-z]+)*)?$/.test(String(fields(item)?.code)));
+}
 function records(c: StoredCommit): Fields[] { return c.records.map(r => JSON.parse(r.text) as Fields); }
 
 export function checkRefusal(observed: RefusalObservation, expected: RefusalObligation): void {
@@ -64,7 +83,10 @@ export function checkRefusal(observed: RefusalObservation, expected: RefusalObli
       call.request === expected.token && ret.request === undefined, id, 'refusal batch identity');
     equal(call.payload, expected.book.call, id, 'wrong refused call');
     equal(ret.payload, expected.book.refusal, id, 'wrong refused return');
-    demand(expected.book.refusal.part === 'refused' && Object.hasOwn(expected.book.refusal, 'refused'), id, 'not a refusal obligation');
+    const payload = fields(ret.payload);
+    demand(payload?.part === 'refused' && lawfulBookRefusal(payload.refused) &&
+      fields(payload.fields) !== undefined && Object.keys(fields(payload.fields)!).length === 0,
+      id, 'book refusal shape (why, stands_if, optional rule and empty fields)');
   }
   const admissions = ledger.filter(x => x.kind === 'admission'), receipts = ledger.filter(x => x.kind === 'receipt');
   demand(admissions.length === 1 && receipts.length === 1, id, 'admission and receipt must be atomic');
@@ -76,6 +98,7 @@ export function checkRefusal(observed: RefusalObservation, expected: RefusalObli
   equal(admission.request, expected.payload, id, 'wrong admitted payload');
   if (expected.book === undefined) {
     demand(receipt.answer === 'refused', id, 'ledger-only refusal not a refused receipt');
+    demand(lawfulLedgerRefusal(receipt.reply), id, 'ledger refusal shape (nonempty refused list of code, path, stands_if)');
     equal(receipt.reply, expected.reply, id, 'wrong durable refusal');
     demand(receipt.batches === undefined, id, 'ledger-only refusal claims a batch');
   } else {
@@ -114,4 +137,25 @@ export function forcingMutations(payload: unknown): unknown[] {
   }
   walk(payload, []);
   return out;
+}
+
+/** Conservative source-boundary inventory for M1, before a packaged play build exists.
+ * Every non-conformance source is checked, not merely a single chosen entry point.
+ * Import specifiers are independently parsed by the test harness; final build contents
+ * and real entry-point exports must still be checked when the play release is assembled.
+ */
+export function checkPlaySourceSeparation(imports: Readonly<Record<string, readonly string[]>>): void {
+  for (const [file, specifiers] of Object.entries(imports)) {
+    if (file.replaceAll('\\', '/').startsWith('conformance/')) continue;
+    for (const specifier of specifiers) {
+      const parts = specifier.replaceAll('\\', '/').split('/');
+      const path = file.replaceAll('\\', '/').split('/').slice(0, -1);
+      for (const part of parts) {
+        if (part === '..') path.pop();
+        else if (part !== '.') path.push(part);
+      }
+      demand(!parts.includes('conformance') && path[0] !== 'conformance', 'P7-I13',
+        `play source ${file} includes conformance dependency ${specifier}`);
+    }
+  }
 }
