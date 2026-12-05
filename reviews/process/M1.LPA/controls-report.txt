@@ -1,0 +1,14 @@
+PASS clean tree passes
+PASS wrong brief link (one ../ too few) fails
+PASS wrong anchor in a brief fails
+PASS wrong anchor in RUN.md fails
+PASS dropping Not by Gemini from M1.RGO fails
+PASS rewording a RUN.md paragraph fails
+PASS dropping pin 93816a5 from M1.RGO's line fails
+PASS dropping a task's statement from its line fails
+PASS removing a brief's precedence statement fails
+PASS status replacement keeps link, markers, pins and statement; brief defers to the line
+      FAIL M1.25oa: fields {'prefer': 'sol', 'after': 'M1.ASQ, M1.22o', 'area': 'oracle-status-boundary', 'by': '—', 'lease': '—', 'sha': '346926b', 'round': '2', 'reviewed': 'sol'} -> {'prefer': 'sol', 'after': 'M1.ASQ, M1.22o', 'area': 'oracle-status-boundary', 'by': '—', 'lease': '—', 'sha': 'abcdef1', 'round': '3', 'reviewed': 'sol'}
+      FAIL gate pins differ: 107 -> 107
+      FAIL M1.25oa: text before the delimiter changed
+RESULT pass (10 controls, 0 unexpected)
