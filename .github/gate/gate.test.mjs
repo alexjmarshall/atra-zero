@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -130,8 +130,11 @@ test("milestone: scope from the branch, HOLD branch only on main, task and ops-b
   approve(sha, "sol", "M1");
   const r = judge(sha);
   assert.deepEqual([r.state, r.scope, r.branch, r.context], ["success", "M1", "m1-book", "review-gate"]);
+  // The invalid `target: ops` file has its commit re-judged for ops too, but only
+  // as a non-success in review-gate/ops, never with a branch; main keeps HOLD.
   const results = batch(true).filter((x) => x.sha === sha);
-  assert.deepEqual(results.map((x) => x.target), ["main"]); // never routed to ops, whatever else exists
+  assert.deepEqual(results.map((x) => [x.context, x.state === "success", x.branch]).sort(),
+    [["review-gate", true, "m1-book"], ["review-gate/ops", false, null]]);
   git("update-ref", "refs/remotes/origin/m2-ui", sha);
   assert.equal(judge(sha).reason, "ambiguous-scope");
 }));
@@ -190,4 +193,153 @@ test("approval files: invalid targets, duplicates and misnamed files never count
   const legacy = Object.keys(LEGACY_TARGETS)[0];
   approve(legacy, "claude", "M1.BHO", "", `${legacy}-claude.md`);
   assert.equal(readApprovals(ops).find((a) => a.sha === legacy).target, "ops");
+}));
+
+// Round 1 (Sol): malformed headers, durable invalidation, merge contributors.
+
+test("a present but malformed or repeated header never falls back to an absent one", () => fixture(({ commit, approve, pin, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha);
+  const variants = {
+    "": "success", // absent target: main
+    "target: main\n": "success",
+    "target: ops\n": "failure",
+    "target: staging\n": "failure",
+    "target: ops staging\n": "failure",
+    "target:\n": "failure",
+    "target:   \n": "failure",
+    "target: main\ntarget: ops staging\n": "failure",
+    "target: main\ntarget: main\n": "failure",
+    "scope: M1.RGF extra\n": "failure",
+    "agent:\n": "failure",
+    " Target : ops staging\n": "failure",
+  };
+  for (const [extra, expected] of Object.entries(variants)) {
+    approve(sha, "sol", "M1.RGF", extra, `${sha}-sol.md`);
+    assert.equal(judge(sha).state === "success", expected === "success", JSON.stringify(extra)); // Sol's criterion: never success
+  }
+}));
+
+test("an approval made invalid in place re-judges its commit in every context, each in its own", () => fixture(({ commit, approve, pin, batch }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha);
+  approve(sha, "sol", "M1.RGF", "target: main\n", `${sha}-sol.md`);
+  assert.deepEqual(batch(true).map((r) => [r.context, r.state]), [["review-gate", "success"]]);
+  for (const bad of ["target: staging\n", "target: ops staging\n", "target:\n"]) {
+    approve(sha, "sol", "M1.RGF", bad, `${sha}-sol.md`);
+    const all = batch(true);
+    // Pending (the file counts for nothing) or failure (an unsupported target): never success.
+    assert.deepEqual(all.map((r) => [r.context, r.state === "success"]).sort(), [["review-gate", false], ["review-gate/ops", false]], bad);
+    assert.deepEqual(batch().map((r) => [r.context, r.state === "success"]), [["review-gate", false]]);
+    assert.ok(all.every((r) => r.context === (r.target === "main" ? "review-gate" : "review-gate/ops") && r.branch === null));
+  }
+}));
+
+test("a partially invalidated commit is re-judged for the destination it lost", () => fixture(({ approve, pin, batch, opsHead }) => {
+  pin("M1.BHO", opsHead);
+  approve(opsHead, "claude", "M1.BHO", "target: ops\n", `${opsHead}-claude.md`);
+  approve(opsHead, "sol", "M1.BHO", "target: staging\n", `${opsHead}-sol.md`);
+  assert.deepEqual(batch(true).map((r) => [r.target, r.state]).sort(), [["main", "failure"], ["ops", "success"]]);
+}));
+
+test("an approval deleted from ops's history still has its commit re-judged", () => fixture(({ ops, commit, approve, pin, batch }) => {
+  const g = (...a) => execFileSync("git", a, { cwd: ops, encoding: "utf8" });
+  g("init", "-q"); g("config", "user.name", "T"); g("config", "user.email", "t@example.invalid");
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  pin("M1.RGF", sha);
+  approve(sha, "sol", "M1.RGF", "", `${sha}-sol.md`);
+  g("add", "-A"); g("commit", "-q", "-m", "approve");
+  assert.deepEqual(batch().map((r) => r.state), ["success"]);
+  unlinkSync(join(ops, "approvals", `${sha}-sol.md`));
+  g("add", "-A"); g("commit", "-q", "-m", "delete");
+  assert.deepEqual(batch().map((r) => [r.sha, r.context, r.state]), [[sha, "review-gate", "pending"]]);
+}));
+
+// A patch branch with a Gemini commit, and main moved on under Claude.
+function divergent({ git, commit, mainBase }, file = "gate.txt", conflict = true) {
+  git("checkout", "-q", "-b", "patch", mainBase);
+  commit(file, "patch", "patch\n\nAgent: gemini");
+  git("checkout", "-q", "main");
+  const mainTip = commit(conflict ? file : "other.txt", "main", "main moves\n\nAgent: claude");
+  git("update-ref", "refs/remotes/origin/main", mainTip);
+  git("checkout", "-q", "patch");
+}
+const mergeMain = (git) => { try { git("merge", "--no-ff", "--no-commit", "main"); } catch { /* conflict: resolved by the caller */ } };
+
+test("a mechanical merge does not make its merger a patch author", () => fixture((f) => {
+  const { git, approve, pin, judge } = f;
+  divergent(f, "gate.txt", false);
+  git("merge", "--no-ff", "-q", "-m", "merge main\n\nAgent: sol", "main");
+  const sha = git("rev-parse", "HEAD");
+  pin("M1.RGF", sha); approve(sha, "sol", "M1.RGF");
+  const r = judge(sha);
+  assert.equal(r.state, "success", r.description);
+}));
+
+test("a conflict resolution authored only in a merge makes its author a contributor", () => fixture((f) => {
+  const { repo, git, approve, pin, judge } = f;
+  divergent(f);
+  mergeMain(git);
+  writeFileSync(join(repo, "gate.txt"), "unique resolution authored only by sol");
+  git("add", "gate.txt"); git("commit", "-q", "-m", "merge main\n\nAgent: sol");
+  const sha = git("rev-parse", "HEAD");
+  pin("M1.RGF", sha); approve(sha, "sol", "M1.RGF");
+  assert.equal(judge(sha).reason, "needs-independent-approval");
+  approve(sha, "claude", "M1.RGF"); // claude wrote only main's side, outside merge-base..sha
+  assert.equal(judge(sha).state, "success");
+}));
+
+test("an unattributed substantive merge, or a change hidden in a clean merge, fails closed or counts", () => fixture((f) => {
+  const { repo, git, approve, pin, judge } = f;
+  divergent(f);
+  mergeMain(git);
+  writeFileSync(join(repo, "gate.txt"), "resolved");
+  git("add", "gate.txt"); git("commit", "-q", "-m", "merge main");
+  const anon = git("rev-parse", "HEAD");
+  pin("M1.RGF", anon); approve(anon, "sol", "M1.RGF");
+  assert.equal(judge(anon).reason, "unknown-author");
+}));
+
+test("an evil merge (clean, plus a change of its own) counts its author", () => fixture((f) => {
+  const { repo, git, approve, pin, judge } = f;
+  divergent(f, "gate.txt", false);
+  git("merge", "--no-ff", "--no-commit", "main");
+  writeFileSync(join(repo, "extra.txt"), "slipped in");
+  git("add", "extra.txt"); git("commit", "-q", "-m", "merge main\n\nAgent: sol");
+  const sha = git("rev-parse", "HEAD");
+  pin("M1.RGF", sha); approve(sha, "sol", "M1.RGF");
+  assert.equal(judge(sha).reason, "needs-independent-approval");
+}));
+
+test("milestone: a merge's engine-source resolution counts; a mechanical task merge does not", () => fixture(({ repo, git, commit, approve, judge, mainBase }) => {
+  git("checkout", "-q", "-b", "m1-book", mainBase);
+  commit("src/a.ts", "export const a = 0;", "a\n\nAgent: claude");
+  git("checkout", "-q", "-b", "t/x");
+  commit("src/b.ts", "export const b = 1;", "b\n\nAgent: gemini");
+  git("checkout", "-q", "m1-book");
+  git("merge", "--no-ff", "-q", "-m", "merge t/x\n\nAgent: sol", "t/x"); // mechanical
+  let head = git("rev-parse", "HEAD");
+  git("update-ref", "refs/remotes/origin/m1-book", head);
+  approve(head, "sol", "M1");
+  assert.equal(judge(head).state, "success", "a mechanical merge is not engine authorship");
+  git("checkout", "-q", "-b", "t/y", "HEAD~1");
+  commit("src/a.ts", "export const a = 2;", "y\n\nAgent: gemini");
+  git("checkout", "-q", "m1-book");
+  commit("src/a.ts", "export const a = 3;", "a3\n\nAgent: claude");
+  try { git("merge", "--no-ff", "--no-commit", "t/y"); } catch { /* conflict */ }
+  writeFileSync(join(repo, "src/a.ts"), "export const a = 23;");
+  git("add", "src/a.ts"); git("commit", "-q", "-m", "merge t/y\n\nAgent: sol");
+  head = git("rev-parse", "HEAD");
+  git("update-ref", "refs/remotes/origin/m1-book", head);
+  approve(head, "sol", "M1");
+  assert.equal(judge(head).reason, "needs-independent-approval");
+}));
+
+test("an ordinary task's approval (an ungated scope) is not put before the gate", () => fixture(({ commit, approve, batch }) => {
+  const sha = commit("README.md", "task", "task\n\nAgent: gemini");
+  approve(sha, "sol", "M1.13o");
+  approve(sha, "claude", "M1.4", "", `${sha}-claude-M1.4.md`);
+  assert.deepEqual(batch(true), []);
+  approve(sha, "sol", "M1.RGF extra", "", `${sha}-sol-bad.md`); // unreadable as ungated: re-judged
+  assert.deepEqual(batch(true).map((r) => r.target).sort(), ["main", "ops"]);
 }));

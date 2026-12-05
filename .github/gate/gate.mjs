@@ -19,8 +19,10 @@
 //
 // Independence: for a milestone, the approver wrote no engine source (src/) in
 // merge-base..sha; for any other scope, the approver wrote or contributed to no
-// commit in merge-base..sha (recovered contributors included). Unknown
-// attribution fails closed.
+// commit in merge-base..sha (recovered contributors included). A merge counts
+// when it differs from Git's automatic merge of its parents (a conflict
+// resolution, or any change of its own); a purely mechanical merge does not.
+// Unknown attribution fails closed.
 //
 //   main: status context "review-gate", ancestry against origin/main.
 //   ops:  status context "review-gate/ops", ancestry against origin/ops (a
@@ -33,9 +35,12 @@
 //   node gate.mjs --repo <clone> --ops <ops checkout> [--sha <sha> [--target main|ops]]
 //                 [--include-all-targets]
 // With --sha, judges that commit for --target (default main). Without it, judges
-// every (commit, destination) named by a current or superseded approval, so a
-// superseded approval's earlier success is overwritten; main only, unless
-// --include-all-targets (the legacy ops.yml posts every result as "review-gate").
+// every commit named by an approval file on ops, present or in its history, for
+// each destination a valid (current or superseded) approval binds it to, and for
+// every destination if any of its files is now invalid, malformed or gone; so an
+// earlier success is overwritten. Main only, unless --include-all-targets (the
+// legacy ops.yml posts every result as "review-gate").
+// A malformed or repeated header line makes an approval file count for nothing.
 // `--prs <file>` is accepted for the companion ops.yml and ignored.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -79,16 +84,20 @@ export function readApprovals(opsDir, { superseded = false } = {}) {
   const dir = superseded ? join(opsDir, "approvals", "superseded") : join(opsDir, "approvals");
   const out = [];
   for (const { name, path } of approvalFiles(dir, superseded)) {
+    // A recognised header line that is present but malformed (empty, several
+    // words) or repeated makes the whole file count for nothing: it never falls
+    // back to an absent field (M1.RGF round 1, finding 1).
     const fields = {};
-    let duplicate = false;
+    let malformed = false;
     for (const line of readFileSync(path, "utf8").split(/\r?\n/).slice(0, 12)) {
-      const m = line.match(/^(sha|agent|scope|verdict|target):\s*(\S+)\s*$/i);
+      const m = line.match(/^\s*(sha|agent|scope|verdict|target)\s*:(.*)$/i);
       if (!m) continue;
       const key = m[1].toLowerCase();
-      if (Object.hasOwn(fields, key)) duplicate = true;
-      fields[key] = m[2];
+      const value = m[2].trim();
+      if (Object.hasOwn(fields, key) || !/^\S+$/.test(value)) malformed = true;
+      fields[key] = value;
     }
-    if (duplicate) continue;
+    if (malformed) continue;
     const sha = (fields.sha ?? "").toLowerCase();
     const agent = (fields.agent ?? "").toLowerCase();
     const scope = fields.scope ?? "";
@@ -135,14 +144,41 @@ export function resolveAncestry(repo, sha, baseRef) {
   return { ok: true, base: mb.stdout };
 }
 
+// A merge is mechanical when its tree is exactly what Git's own merge of its two
+// parents produces (within the pathspec); then it only integrates changes already
+// attributed to their commits. A merge that resolves a conflict, or otherwise
+// differs from that automatic result, is a contribution like any commit. Octopus
+// merges, and anything Git cannot evaluate, count as contributions or fail closed.
+// Returns true (substantive), false (mechanical) or null (cannot tell).
+function substantiveMerge(repo, hash, parents, pathspec) {
+  if (parents.length !== 2) return true;
+  const auto = runGit(repo, ["merge-tree", "--write-tree", "--no-messages", parents[0], parents[1]]);
+  if (auto.error || (auto.status !== 0 && auto.status !== 1)) return null;
+  const tree = auto.stdout.split(/\r?\n/)[0];
+  if (!/^[0-9a-f]{40,64}$/.test(tree)) return null;
+  const diff = runGit(repo, ["diff", "--quiet", tree, hash, "--", ...pathspec]);
+  if (diff.error || (diff.status !== 0 && diff.status !== 1)) return null;
+  return diff.status === 1;
+}
+
 function authorsInRange(repo, base, sha, engineOnly) {
   const code = ["ts", "mts", "cts", "tsx", "js", "mjs", "cjs"].map((ext) => `:(glob)src/**/*.${ext}`);
-  const res = runGit(repo, ["log", "--no-merges", "--format=%H%x1f%B%x1e", `${base}..${sha}`, ...(engineOnly ? ["--", ...code] : [])]);
-  if (res.error || res.status !== 0) return null;
+  const pathspec = engineOnly ? code : [];
   const authors = new Set();
-  for (const rec of res.stdout.split("\x1e")) {
+  const commits = runGit(repo, ["log", "--no-merges", "--format=%H%x1f%B%x1e", `${base}..${sha}`, ...(pathspec.length ? ["--", ...pathspec] : [])]);
+  if (commits.error || commits.status !== 0) return null;
+  for (const rec of commits.stdout.split("\x1e")) {
     const [hash, body] = rec.trim().split("\x1f");
     if (hash) for (const a of authorsFromMessage(body ?? "")) authors.add(a);
+  }
+  const merges = runGit(repo, ["log", "--merges", "--format=%H%x1f%P%x1f%B%x1e", `${base}..${sha}`]);
+  if (merges.error || merges.status !== 0) return null;
+  for (const rec of merges.stdout.split("\x1e")) {
+    const [hash, parents, body] = rec.trim().split("\x1f");
+    if (!hash) continue;
+    const substantive = substantiveMerge(repo, hash, parents.trim().split(/\s+/), pathspec);
+    if (substantive === null) return null;
+    if (substantive) for (const a of authorsFromMessage(body ?? "")) authors.add(a);
   }
   return authors;
 }
@@ -199,16 +235,63 @@ export function judge(repo, sha, target, approvals, pins) {
     { scope, branch: target === "main" && milestone ? branch : null });
 }
 
+// Every approval file name on ops, present or in history, that begins with a
+// commit SHA, whether the file is valid, invalid, superseded or deleted. History
+// comes from the ops checkout's Git log (ops.yml checks it out in full); an ops
+// directory outside Git has only its present files. A Git failure inside a
+// repository throws, so the workflow step fails visibly.
+export function approvalInventory(opsDir) {
+  const names = approvalFiles(join(opsDir, "approvals"), true).map((f) => f.name);
+  const inside = runGit(opsDir, ["rev-parse", "--show-prefix"]);
+  if (!inside.error && inside.status === 0) {
+    const hist = runGit(opsDir, ["log", "--name-only", "--format=", "HEAD", "--", "approvals"]);
+    if (hist.error || hist.status !== 0) throw new Error(`cannot read approval history: ${hist.stderr || hist.error?.message}`);
+    names.push(...hist.stdout.split(/\r?\n/).map((p) => p.split("/").at(-1)));
+  }
+  return new Set(names.filter((n) => /^[0-9a-f]{40}/i.test(n)));
+}
+
+// True only when a file's first scope line holds one well-formed token that is
+// neither a milestone nor a review-task scope. Anything unreadable is not "plain".
+function ungatedTaskApproval(path) {
+  const line = readFileSync(path, "utf8").split(/\r?\n/).slice(0, 12).find((l) => /^\s*scope\s*:/i.test(l));
+  const value = line?.replace(/^\s*scope\s*:/i, "").trim() ?? "";
+  return /^\S+$/.test(value) && !MILESTONE_SCOPE.test(value) && !REVIEW_SCOPE.test(value);
+}
+
 export function evaluateGate({ repo = ".", opsDir = "ops", sha = null, target = null, includeAllTargets = false }) {
   const approvals = readApprovals(opsDir);
   const pins = readQueuePins(opsDir);
   if (sha) return [judge(repo, sha, (target ?? "main").toLowerCase(), approvals, pins)];
-  const candidates = new Map();
+  // A commit judged for each destination a current or superseded approval binds
+  // it to. A commit whose approvals have all become invalid, malformed or deleted
+  // is judged for every destination, so an earlier success in its own context is
+  // overwritten (round 1, finding 2); a result only ever writes its own context.
+  const targets = new Map();
+  const add = (s, ts) => { if (!targets.has(s)) targets.set(s, new Set()); for (const t of ts) targets.get(s).add(t); };
+  const valid = new Set();
   for (const a of [...approvals, ...readApprovals(opsDir, { superseded: true })]) {
-    if (a.target === null || (!includeAllTargets && a.target !== "main")) continue;
-    candidates.set(`${a.sha} ${a.target}`, [a.sha, a.target]);
+    if (a.target === null) continue;
+    valid.add(a.file.toLowerCase());
+    add(a.sha, [a.target]);
   }
-  return [...candidates.values()].map(([s, t]) => judge(repo, s, t, approvals, pins));
+  // Any file now invalid, malformed or gone puts its commit before every
+  // destination, unless it is present and plainly an ungated task's approval
+  // (scope `M1.13o` and the like), which never authorised anything here.
+  const present = new Map(approvalFiles(join(opsDir, "approvals"), true).map((f) => [f.name.toLowerCase(), f.path]));
+  for (const name of approvalInventory(opsDir)) {
+    const key = name.toLowerCase();
+    if (valid.has(key)) continue;
+    if (present.has(key) && ungatedTaskApproval(present.get(key))) continue;
+    add(key.slice(0, 40), SUPPORTED_TARGETS);
+  }
+  const results = [];
+  for (const [s, ts] of targets) {
+    for (const t of ts) {
+      if (includeAllTargets || t === "main") results.push(judge(repo, s, t, approvals, pins));
+    }
+  }
+  return results;
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
