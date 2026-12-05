@@ -23,8 +23,11 @@ export type Rec =
   | { readonly r: 'admission'; readonly token: string; readonly sender: Sender; readonly operation: string; readonly payload: string }
   | { readonly r: 'receipt'; readonly id: string; readonly token: string; readonly reply: Answer; readonly names: readonly string[] }
   /** A book entry, or a ledger record, by its identity; `token` when the request owns it (section 5, *A request owns
-   * its batches by its token*); `refs` for the identities it names (a copy's session receipt, a run's grant). */
-  | { readonly r: 'entry' | 'ledger'; readonly id: string; readonly kind: string; readonly token?: string; readonly refs?: Readonly<Record<string, string>> };
+   * its batches by its token*); `refs` for the identities it names (a copy's session receipt, a run's grant).
+   * `batch`, on an entry, is the identity of its batch's first entry, as the envelope's `batch` gives it (Part 1,
+   * section 2); absent on a batch's first entry. The token is on the first entry alone (Part 8, section 5), so a
+   * batch's later entries belong to the request whose token its first entry carries. */
+  | { readonly r: 'entry' | 'ledger'; readonly id: string; readonly kind: string; readonly token?: string; readonly batch?: string; readonly refs?: Readonly<Record<string, string>> };
 
 export type Status = 'token-foreign' | 'token-mismatch' | 'engine-fault';
 
@@ -126,13 +129,21 @@ export function auditRequests(trace: readonly Event[], expected: readonly Expect
     if (x.receiptWith && !owned.some((i) => i.at === rc.at && (i.rec as { kind: string }).kind === x.receiptWith)) {
       bad.push(`${x.token}'s receipt is not in the commit of its ${x.receiptWith}`);
     }
-    // Its own commits hold no batch it doesn't own: a refusal's none at all (section 5; section 33).
-    for (const at of new Set([ad, rc.at])) {
-      if (at === undefined) continue;
+    // Its own commits hold no batch it doesn't own: a refusal's none at all (section 5; section 33). Its own
+    // commits are its admission's, its receipt's and every commit holding a batch it owns: a commit keeps one
+    // batch (section 12's S2: "its number, its batch and its records"), so a batch it owns leaves no room in
+    // that commit for another request's or nobody's. Ownership is the batch's: its first entry's token.
+    const mine = new Set<number>([ad, rc.at].filter((at): at is number => at !== undefined));
+    for (const i of owned) if (i.rec.r === 'entry') mine.add(i.at);
+    for (const at of mine) {
       const ev = trace[at] as Extract<Event, { e: 'commit' }>;
+      const heads = new Map<string, string | undefined>();
+      for (const r of ev.records) if (r.r === 'entry' && r.batch === undefined) heads.set(r.id, r.token);
       for (const r of ev.records) {
-        if (r.r === 'entry' && r.token !== x.token) bad.push(`${x.token}'s commit holds an entry it doesn't own (${r.id})`);
-        if (x.reply.answer === 'refused' && r.r === 'entry') bad.push(`${x.token}'s refusal commit holds a batch (${r.id})`);
+        if (r.r !== 'entry') continue;
+        if (r.batch !== undefined && !heads.has(r.batch)) bad.push(`${x.token}'s commit holds ${r.id} of a batch whose first entry ${r.batch} isn't in it`);
+        else if (heads.get(r.batch ?? r.id) !== x.token) bad.push(`${x.token}'s commit holds an entry it doesn't own (${r.id})`);
+        if (x.reply.answer === 'refused') bad.push(`${x.token}'s refusal commit holds a batch (${r.id})`);
       }
     }
     // It names exactly its own batches; an answer that refers to a step already taken (*replayed*, *found*,

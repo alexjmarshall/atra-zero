@@ -90,3 +90,45 @@ for (const [name, mutate] of mutants) {
     ok(audit(broken).length > 0, name);
   });
 }
+
+// claude-a's round 2 finding: the token is on a batch's first entry alone (Part 8, section 5; Part 1, section 2), so
+// a request's own multi-entry batch is lawful, its later entries carrying their batch's first entry, not a token.
+const memoryOf = (batch: string): Rec => ({ r: 'entry', id: 'entry1-memory', kind: 'memory', batch });
+
+test("a request's own batch of several entries passes: its later entries belong to its first entry's token", () => {
+  const b = baseline();
+  deepStrictEqual(audit({ trace: withRecords(b.trace, 5, (r) => [...r.slice(0, 2), memoryOf('entry1'), ...r.slice(2)]), outbox: b.outbox }), []);
+});
+
+const batchMutants: readonly [string, (t: Event[]) => Event[]][] = [
+  ['a later entry naming a first entry its commit lacks', (t) => withRecords(t, 5, (r) => [...r, memoryOf('entry9')])],
+  ['a foreign-token batch, first entry and later one, beside the request\'s', (t) => withRecords(t, 5, (r) => [...r, { r: 'entry', id: 'foreign', kind: 'said', token: 'unexpected-token' }, { r: 'entry', id: 'foreign-memory', kind: 'memory', batch: 'foreign' }])],
+  ['an unowned batch, first entry and later one, beside the request\'s', (t) => withRecords(t, 5, (r) => [...r, { r: 'entry', id: 'unowned', kind: 'said' }, { r: 'entry', id: 'unowned-memory', kind: 'memory', batch: 'unowned' }])],
+  ['a later entry of the request\'s batch in its refusal\'s commit', (t) => withRecords(t, 1, (r) => [...r, memoryOf('entry1')])],
+];
+
+for (const [name, mutate] of batchMutants) {
+  test(`the audit refuses a batch mutant: ${name}`, () => {
+    const b = baseline();
+    ok(audit({ trace: mutate(b.trace), outbox: b.outbox }).length > 0, name);
+  });
+}
+
+// claude-a's round 2 note N1: a commit keeps one batch (Part 8, section 12, S2), so a `next`'s stage commit, neither
+// its admission's nor its receipt's, holds no batch of anyone else's either.
+test("a next's stage commit holds no other batch beside the stage", () => {
+  const tok = 'tok-next-request-001';
+  const wrote: Answer = { answer: 'wrote', body: 'next:run,turn,end' };
+  const x: Expected = { token: tok, sender: 'steward', operation: 'next', payload: '{}', reply: wrote, owned: ['run', 'turn', 'end'], receiptWith: 'end', deliverable: true };
+  const t = (mid: Rec[]): Event[] => [
+    { e: 'send', from: 'steward', token: tok, operation: 'next', payload: '{}' },
+    { e: 'commit', records: [{ r: 'admission', token: tok, sender: 'steward', operation: 'next', payload: '{}' }, { r: 'entry', id: 'b1', kind: 'run', token: tok }] },
+    { e: 'commit', records: [{ r: 'entry', id: 'b2', kind: 'turn', token: tok }, ...mid] },
+    { e: 'commit', records: [{ r: 'entry', id: 'b3', kind: 'end', token: tok }, { r: 'receipt', id: 'rc', token: tok, reply: wrote, names: ['b1', 'b2', 'b3'] }] },
+    { e: 'reply', to: 'steward', token: tok, receiptId: 'rc', reply: wrote },
+    { e: 'final', token: tok, state: 'taken', receiptId: 'rc', receipt: wrote },
+  ];
+  deepStrictEqual(auditRequests(t([]), [x]), []);
+  deepStrictEqual(auditRequests(t([{ r: 'entry', id: 'b2-more', kind: 'turn-line', batch: 'b2' }]), [x]), []);
+  ok(auditRequests(t([{ r: 'entry', id: 'zz', kind: 'said' }]), [x]).some((p) => p.includes("doesn't own (zz)")));
+});
