@@ -217,3 +217,67 @@ test('P8-L7: atomicity refuses a split receipt and a torn finding, and accepts t
   };
   throws(() => atomicity([steps[0]!], timerSplit), /without its receipt/);
 });
+
+// Round 1's finding: the store's history folded token by token and reconciled with the expected replies and ends.
+// Each record list is one durable commit: W a wait opened, F a finding, S a settlement, R a receipt, E a `next`'s end.
+const W = (token: string): DurableRecord => ({ r: 'wait', token });
+const F = (occasion: string): DurableRecord => ({ r: 'finding', occasion });
+const S = (token: string, outcome: 'found' | 'waiting'): DurableRecord => ({ r: 'settled', token, outcome });
+const R = (token: string, outcome: 'found' | 'waiting'): DurableRecord => ({ r: 'receipt', token, outcome });
+const E = (token: string, refers: 'found' | 'waiting'): DurableRecord => ({ r: 'end', token, refers });
+
+test('P8-L7: the history refuses a missing or duplicated receipt, a missing wait, and a `next` ending wrongly, early or never', () => {
+  const glance: Step[] = [{ at: 0, do: 'wait', token: 'g', occasion: 'o', kind: 'glance' }, { at: 30, do: 'finding', occasion: 'o' }];
+  const foundG = {
+    deadlines: { g: 90 }, settlements: [{ token: 'g', by: 'finding', outcome: 'found', clock: 30 }] as Settlement[],
+    findings: { o: { committed: true, settled: 1, clock: 30 } }, ends: {}, replies: { g: 'found' as const },
+  };
+  const settle = [F('o'), S('g', 'found'), R('g', 'found')];
+  atomicity(glance, { ...foundG, commits: [[W('g')], settle] });
+  throws(() => atomicity(glance, { ...foundG, commits: [settle] }), /without a wait opened before/);
+  throws(() => atomicity(glance, { ...foundG, commits: [[W('g')], [...settle, R('g', 'found')]] }), /2 durable receipts/);
+  throws(() => atomicity(glance, { ...foundG, commits: [[W('g')], settle, [R('g', 'found')]] }), /2 durable receipts/);
+  throws(() => atomicity(glance, { ...foundG, commits: [[W('g')], settle, [R('x', 'found')]] }), /no step scheduled/);
+  throws(() => atomicity(glance, { ...foundG, commits: [[W('g')], [W('g')], settle] }), /opened twice/);
+
+  const ask: Step[] = [...glance, { at: 40, do: 'wait', token: 'a', occasion: 'o', kind: 'ask' }];
+  const replayed = { ...foundG, replies: { g: 'found' as const, a: 'found' as const } };
+  atomicity(ask, { ...replayed, commits: [[W('g')], settle, [R('a', 'found')]] });
+  throws(() => atomicity(ask, { ...replayed, commits: [[W('g')], settle] }), /reply found is not its durable receipt/);
+  throws(() => atomicity(ask, { ...replayed, commits: [[W('g')], [R('a', 'found')], settle] }), /not by its occasion's finding replayed/);
+  throws(() => atomicity(ask, { ...replayed, commits: [[W('g')], settle, [W('a')]] }), /after its occasion's finding was durable/);
+
+  const next: Step[] = [{ at: 0, do: 'wait', token: 'n', occasion: 's', kind: 'next', rest: 5 }, { at: 131, do: 'finding', occasion: 's' }];
+  const waitingN = {
+    deadlines: { n: 90 }, settlements: [{ token: 'n', by: 'timer', outcome: 'waiting', clock: 130 }] as Settlement[],
+    findings: { s: { committed: true, settled: 0, clock: 135 } }, ends: { n: { refers: 'waiting' as const, clock: 135 } }, replies: { n: 'waiting' as const },
+  };
+  atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [F('s')]] });
+  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [F('s')]] }), /never ended/);
+  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [E('n', 'waiting'), R('n', 'waiting')], [S('n', 'waiting')], [F('s')]] }), /no later than its settlement/);
+  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [E('n', 'found'), R('n', 'found')], [F('s')]] }), /refers found, its wait settled waiting/);
+  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [F('s')], [E('n', 'waiting'), R('n', 'waiting')]] }), /after its occasion's late finding/);
+  throws(() => atomicity(next, { ...waitingN, commits: [[W('n')], [S('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [F('s')]] }), /ended twice/);
+  throws(() => atomicity(next, { ...waitingN, commits: [[S('n', 'waiting')], [E('n', 'waiting'), R('n', 'waiting')], [F('s')]] }), /without a wait opened before/);
+  throws(() => atomicity(next, { ...waitingN, settlements: [], commits: [[E('n', 'waiting'), R('n', 'waiting')], [F('s')]] }), /without its wait/);
+});
+
+test('P8-L7: the history refuses Sol\'s round 1 traces against the cases\' own expectations', () => {
+  const named = (prefix: string) => {
+    const c = cases.find((k) => k.name.startsWith(prefix));
+    if (c === undefined) throw new Error(`no case ${prefix}`);
+    return c;
+  };
+  const next = named('a `next` waiting at a search');
+  const down120 = named('down 120');
+  const killed = named('the finding committed, the engine killed');
+  const play = (c: typeof next, commits: DurableRecord[][]) => () => atomicity(c.steps, { ...c.expect, commits });
+  play(next, [[W('next-1')], [S('next-1', 'waiting')], [E('next-1', 'waiting'), R('next-1', 'waiting')], [F('search-1')]])();
+  throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [F('search-1')]]));
+  throws(play(next, [[W('next-1')], [E('next-1', 'waiting'), R('next-1', 'waiting')], [S('next-1', 'waiting')], [F('search-1')]]));
+  throws(play(next, [[W('next-1')], [S('next-1', 'waiting')], [E('next-1', 'found'), R('next-1', 'found')], [F('search-1')]]));
+  play(down120, [[W('glance-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [F('exam-1')], [R('ask-1', 'found')]])();
+  throws(play(down120, [[W('glance-1')], [S('glance-1', 'waiting'), R('glance-1', 'waiting')], [F('exam-1')]]));
+  play(killed, [[W('glance-1')], [F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')]])();
+  throws(play(killed, [[W('glance-1')], [F('exam-1'), S('glance-1', 'found'), R('glance-1', 'found')], [R('glance-1', 'found')]]));
+});

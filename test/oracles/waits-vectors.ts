@@ -367,6 +367,108 @@ export function atomicity(steps: readonly Step[], out: Outcome): void {
     const n = out.commits.filter((c) => c.some((r) => r.r === 'finding' && r.occasion === occ)).length;
     if (n !== 1) throw new Error(`occasion ${occ}: ${n} durable findings`);
   }
+  history(steps, out);
+}
+
+/**
+ * The store's history, folded token by token over the commits in order (section 5, *Waits*; section 8; section 9,
+ * step 2), and reconciled with the case's expected replies and ends, so neither a reply nor an end can be reported
+ * apart from what the store holds. Every token is a scheduled one. A token that waits opens its wait once, before
+ * any finding of its occasion is durable, and its wait settles once, after it opened: found only in its own
+ * occasion's finding commit, which settles every wait then open on that occasion. A glance or `ask` whose occasion's
+ * finding is already durable opens no wait: its receipt alone, found, is the finding replayed. Each answered token
+ * has exactly one receipt, giving the reply expected. A `next` ends once, with its receipt, strictly after its
+ * settlement, referring as that settlement does and as expected; settled waiting, it ends before the late finding
+ * of its occasion is committed (section 8).
+ */
+function history(steps: readonly Step[], out: Outcome): void {
+  const scheduled = new Map<string, { occasion: string; kind: 'glance' | 'ask' | 'next' }>();
+  for (const s of steps) if (s.do === 'wait') scheduled.set(s.token, { occasion: s.occasion, kind: s.kind });
+  const opened = new Map<string, number>();
+  const settledAt = new Map<string, { at: number; outcome: 'found' | 'waiting' }>();
+  const receiptsOf = new Map<string, { at: number; outcome: 'found' | 'waiting' }[]>();
+  const endOf = new Map<string, { at: number; refers: 'found' | 'waiting' }>();
+  const findingAt = new Map<string, number>();
+  for (const [i, commit] of out.commits.entries()) {
+    const where = `commit ${i}: ${JSON.stringify(commit)}`;
+    const token = (t: string): { occasion: string; kind: 'glance' | 'ask' | 'next' } => {
+      const known = scheduled.get(t);
+      if (known === undefined) throw new Error(`a record for ${t}, which no step scheduled, ${where}`);
+      return known;
+    };
+    const finding = commit.find((r) => r.r === 'finding');
+    const occ = finding?.r === 'finding' ? finding.occasion : undefined;
+    for (const r of commit) {
+      if (r.r === 'wait') {
+        const { occasion } = token(r.token);
+        if (opened.has(r.token)) throw new Error(`${r.token}'s wait opened twice, ${where}`);
+        if (findingAt.has(occasion)) throw new Error(`${r.token}'s wait opened after its occasion's finding was durable, ${where}`);
+        opened.set(r.token, i);
+      } else if (r.r === 'settled') {
+        const { occasion } = token(r.token);
+        if (!opened.has(r.token) || opened.get(r.token)! >= i) throw new Error(`${r.token} settled without a wait opened before, ${where}`);
+        if (settledAt.has(r.token)) throw new Error(`${r.token}'s wait settled twice, ${where}`);
+        if (r.outcome === 'found' && occ !== occasion) throw new Error(`${r.token} settled found by another occasion's finding, ${where}`);
+        settledAt.set(r.token, { at: i, outcome: r.outcome });
+      } else if (r.r === 'receipt') {
+        token(r.token);
+        receiptsOf.set(r.token, [...(receiptsOf.get(r.token) ?? []), { at: i, outcome: r.outcome }]);
+      } else if (r.r === 'end') {
+        const { kind } = token(r.token);
+        if (kind !== 'next') throw new Error(`an end for ${r.token}, not a \`next\`, ${where}`);
+        if (endOf.has(r.token)) throw new Error(`${r.token} ended twice, ${where}`);
+        endOf.set(r.token, { at: i, refers: r.refers });
+      }
+    }
+    if (occ !== undefined) {
+      for (const [t, { occasion }] of scheduled) {
+        if (occasion !== occ || !opened.has(t)) continue;
+        if (opened.get(t)! < i && !settledAt.has(t)) throw new Error(`${occ}'s finding leaves ${t}'s open wait unsettled, ${where}`);
+      }
+      findingAt.set(occ, i);
+    }
+  }
+  for (const [t, { occasion, kind }] of scheduled) {
+    const receipts = receiptsOf.get(t) ?? [];
+    if (receipts.length > 1) throw new Error(`${t} has ${receipts.length} durable receipts`);
+    const receipt = receipts[0];
+    if (!opened.has(t)) {
+      if (kind === 'next') {
+        if (receipt !== undefined || endOf.has(t)) throw new Error(`${t} ended or answered without its wait`);
+        continue;
+      }
+      if (receipt === undefined) continue;
+      const f = findingAt.get(occasion);
+      if (receipt.outcome !== 'found' || f === undefined || f >= receipt.at) throw new Error(`${t} answered without a wait and not by its occasion's finding replayed`);
+      continue;
+    }
+    const s = settledAt.get(t);
+    if (kind !== 'next') {
+      if (receipt !== undefined && (s === undefined || receipt.at !== s.at)) throw new Error(`${t}'s receipt apart from its settlement`);
+      continue;
+    }
+    const end = endOf.get(t);
+    const expected = out.ends[t];
+    if (s === undefined) {
+      if (end !== undefined || receipt !== undefined || expected !== undefined) throw new Error(`${t} ended or answered with its wait unsettled`);
+      continue;
+    }
+    if (end === undefined) {
+      if (expected !== undefined || receipt !== undefined) throw new Error(`${t} settled ${s.outcome} but never ended in the store`);
+      continue;
+    }
+    if (end.at <= s.at) throw new Error(`${t} ended no later than its settlement`);
+    if (end.refers !== s.outcome) throw new Error(`${t}'s end refers ${end.refers}, its wait settled ${s.outcome}`);
+    if (expected === undefined || expected.refers !== end.refers) throw new Error(`${t}'s durable end (${end.refers}) is not the reported one (${expected?.refers ?? 'none'})`);
+    if (receipt === undefined || receipt.at !== end.at || receipt.outcome !== end.refers) throw new Error(`${t}'s receipt is not with its end`);
+    const late = findingAt.get(occasion);
+    if (s.outcome === 'waiting' && late !== undefined && late > s.at && late < end.at) throw new Error(`${t}, settled waiting, ended after its occasion's late finding`);
+  }
+  for (const t of scheduled.keys()) {
+    const reply = out.replies[t];
+    const receipt = receiptsOf.get(t)?.[0];
+    if (reply !== undefined && reply !== 'none' && receipt?.outcome !== reply) throw new Error(`${t}'s reply ${reply} is not its durable receipt's (${receipt?.outcome ?? 'none'})`);
+  }
 }
 
 /** Runs every case on the waits under test; throws on the first that differs. */
