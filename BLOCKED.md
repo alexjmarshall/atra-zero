@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.RGF · **Rule on the remaining stale-status finding after the third review of PR #47.** At `ca90ca8`, the historical inventory remembers names, not previously authorised destinations. Committed in-place changes to a valid other target or an ordinary-task scope can suppress the old main result, leaving stale success. [Round 2 review and real-Git reproduction](reviews/M1.RGF-r2-sol.md). Recommend returning the task to Claude for a narrowly focused historical (SHA, destination) inventory/invalidation correction and exact-revision independent review; retain all other protections. Alternatively rule explicitly how to handle this remaining risk. PR #48 remains downstream. No approval has been issued.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
