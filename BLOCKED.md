@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.14 · Third findings round: [M1.14-r2-F1](reviews/M1.14-r2-sol.md) at `904ec5d9e2d1654970c12ff7f4c4312ab6093a1b`. The previous correction works, but normal expiry of an earlier timer while its arm confirms stops a later-deadline write despite a valid replacement arm, and the due timer is not served. Recommend authorise focused round 3 correction: distinguish the deadline requested by the write from the earlier timer selected for arming; continue to a confirmed replacement for a still-future deadline, then serve the due timer in writer order. Preserve the prior fail-closed, hand-in and early-wake controls. No spec change needed.
 
 
 
@@ -13,10 +12,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#74](https://github.com/alexjmarshall/atra-zero/issues/74#issuecomment-7444768986), 2026-12-05T20:22:56Z, not yet carried out: carrying: sol, lease 2026-12-05T21:13Z
-  > Ruling: authorized
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · sol · M1.14 · [ruling #74](https://github.com/alexjmarshall/atra-zero/issues/74#issuecomment-7444768986) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.14 to [f], round 3, unclaimed, for focused correction of M1.14-r2-F1 and independent review. No specification change or approval.
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.17 · [ruling #73](https://github.com/alexjmarshall/atra-zero/issues/73#issuecomment-7443011384) · full text in [the archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.17 to [f], round 4, unclaimed, at `4f4edd3` for focused correction of both round 3 findings and independent review. Neither Claude runner may review. No specification change or approval.
