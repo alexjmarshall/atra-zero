@@ -3,6 +3,7 @@
 import { deepStrictEqual } from 'node:assert';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
+import { checkBook, type BookObligations } from '../oracles/book-invariants.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
@@ -12,6 +13,8 @@ export interface Scenario {
   readonly parties?: { readonly [name: string]: Party };
   /** A new store at the scenario's beginning. */
   readonly store?: () => Store;
+  /** Independent schedule-derived book contract; shim self-tests use no real book. */
+  readonly bookObligations?: (schedule: Schedule) => BookObligations;
 }
 
 export interface Outcome {
@@ -32,10 +35,14 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
   const { commit } = await store.head();
+  const committed = commit === 0 ? [] : await store.commits(1, commit);
+  if (scenario.bookObligations !== undefined) {
+    checkBook(await store.genesis(), committed, scenario.bookObligations(schedule));
+  }
   return {
     events: harness.events,
     recorded: harness.recorded,
-    store: commit === 0 ? [] : await store.commits(1, commit),
+    store: committed,
     devices: harness.devices,
     alive: harness.alive,
   };
