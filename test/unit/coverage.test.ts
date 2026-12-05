@@ -28,7 +28,8 @@ test('the manifest has a row for every check in the pinned index, lists every fa
   strictEqual(p8l2.includes('damage-receipt-names-batch-without-token'), true);
   strictEqual(p8l2.includes('damage-batch-token-missing-from-receipt'), true);
   strictEqual(p8l2.includes('restore-installation-b22'), true);
-  strictEqual(p8l2.includes('damage-glance-receipt-missing-or-late') && p8l2.includes('damage-waiting-receipt-wrong-step'), true);
+  strictEqual(p8l2.includes('damage-waiting-receipt-wrong-step'), true);
+  strictEqual(p8l2.includes('damage-glance-receipt-missing-or-late'), false, 'the four glance-receipt stores are separate members');
   strictEqual(index.find((c) => c.id === 'P8-L3')?.members?.includes('malformed-message-refused-and-corrected'), true);
   const part9Count = index
     .filter((c) => c.kind === 'family' && c.id.startsWith('P9-T'))
@@ -60,6 +61,17 @@ test('leaving out a refusal code of P7-RF or P6-T2, a Part 8 fork or matrix obli
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L13', 'opening-priority-order'), realFiles), ['P8-L13: missing member opening-priority-order']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-waiting-receipt-wrong-step'), realFiles), ['P8-L2: missing member damage-waiting-receipt-wrong-step']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L3', 'malformed-message-refused-and-corrected'), realFiles), ['P8-L3: missing member malformed-message-refused-and-corrected']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-glance-deadline-receipt-missing'), realFiles), ['P8-L2: missing member damage-glance-deadline-receipt-missing']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-glance-deadline-receipt-later-commit'), realFiles), ['P8-L2: missing member damage-glance-deadline-receipt-later-commit']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-glance-finding-receipt-missing'), realFiles), ['P8-L2: missing member damage-glance-finding-receipt-missing']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-glance-finding-receipt-later-commit'), realFiles), ['P8-L2: missing member damage-glance-finding-receipt-later-commit']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L3', 'table-killed-after-reply-before-final'), realFiles), ['P8-L3: missing member table-killed-after-reply-before-final']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L4', 'session-opening-fresh-item'), realFiles), ['P8-L4: missing member session-opening-fresh-item']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L6', 'preparer-exit-mid-run'), realFiles), ['P8-L6: missing member preparer-exit-mid-run']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L6', 'preparer-lost-to-deadline'), realFiles), ['P8-L6: missing member preparer-lost-to-deadline']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'kill-before-release-record'), realFiles), ['P8-L8: missing member kill-before-release-record']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L8', 'cursor-past-frontier'), realFiles), ['P8-L8: missing member cursor-past-frontier']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L11', 'token-mismatch-other-words'), realFiles), ['P8-L11: missing member token-mismatch-other-words']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'm1-scenarios-recovery-boundaries'), realFiles), ['P8-M: missing member m1-scenarios-recovery-boundaries']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'X1'), realFiles), ['P8-M: missing member X1']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-M', 'B12'), realFiles), ['P8-M: missing member B12']);

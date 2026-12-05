@@ -170,6 +170,8 @@ export function loadCoverage(): { commit: string; index: IndexedCheck[]; rows: R
 /**
  * Required members for Part 8's named case families, from Part 8 §§16, 28, 29 and 30.
  * Kept apart from `coverage/manifest.json` so omitting any fork or schedule fails the check.
+ * A §16 scenario with its own expected result is its own member. Where one member still spans several
+ * kill points or forks with one expected result, its manifest `needs` names every §16 scenario its test must show.
  */
 const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   'P8-L2': [
@@ -183,7 +185,10 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'damage-run-ended-without-start',
     'damage-release-used-twice',
     'damage-fifth-refusal-split',
-    'damage-glance-receipt-missing-or-late',
+    'damage-glance-deadline-receipt-missing',
+    'damage-glance-deadline-receipt-later-commit',
+    'damage-glance-finding-receipt-missing',
+    'damage-glance-finding-receipt-later-commit',
     'damage-waiting-receipt-wrong-step',
     'damage-generation-not-increasing',
     'restore-table-events-and-outbox',
@@ -198,6 +203,7 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   ],
   'P8-L3': [
     'ordered-messages-table-kills',
+    'table-killed-after-reply-before-final',
     'relay-killed-holding-item',
     'engine-killed-around-first-message',
     'racing-resends',
@@ -212,6 +218,7 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'release-outbox-and-crash',
     'notice-acknowledgement-outbox',
     'notice-acknowledged-twice',
+    'session-opening-fresh-item',
   ],
   'P8-L6': [
     'pass-fail-crash-fail',
@@ -223,7 +230,10 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'five-refusals-atomic-failure',
     'accepted-submission-reply-lost',
     'late-submission-from-interrupted-run',
-    'preparer-exit-and-connection-loss',
+    'preparer-exit-mid-run',
+    'preparer-connection-lost-and-restored',
+    'preparer-request-sent-again',
+    'preparer-lost-to-deadline',
     'second-failure-empty-pass-atomic',
     'search-a34-boundaries',
   ],
@@ -234,8 +244,11 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'offline-narrowing-withheld',
     'online-narrowing-kept',
     'same-book-two-release-histories',
-    'kill-around-release-record',
-    'replay-and-bad-cursors',
+    'kill-before-release-record',
+    'kill-after-release-record',
+    'replay-from-earlier-cursor',
+    'cursor-past-frontier',
+    'cursor-naming-other-readers-event',
     'correction-between-pages',
     'whisper-narrowed',
     'tap-handoff-between-batches',
@@ -260,7 +273,8 @@ const PART8_CASE_FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   'P8-L11': [
     'glance-waiting-reply-lost',
     'choose-reply-lost-scene-changed',
-    'token-foreign-and-mismatch',
+    'token-foreign-other-table',
+    'token-mismatch-other-words',
     'early-resend-before-commit',
     'preparer-refusal-reply-lost',
     'next-stage-write-failed-recovered',

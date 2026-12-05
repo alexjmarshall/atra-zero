@@ -307,10 +307,13 @@
       "damage-run-ended-without-start": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
       "damage-release-used-twice": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
       "damage-fifth-refusal-split": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
-      "damage-glance-receipt-missing-or-late": {"milestone":"M1","needs":["M1's opening tests for a glance settled by its deadline or its finding with its receipt missing or in a later commit (M1.18oc)"],"status":"waiting","tests":[]},
+      "damage-glance-deadline-receipt-missing": {"milestone":"M1","needs":["M1's opening tests: a glance settled by its deadline with its receipt missing, refused book-damaged (M1.18oc)"],"status":"waiting","tests":[]},
+      "damage-glance-deadline-receipt-later-commit": {"milestone":"M1","needs":["M1's opening tests: a glance settled by its deadline with its receipt in a later commit, refused book-damaged (M1.18oc)"],"status":"waiting","tests":[]},
+      "damage-glance-finding-receipt-missing": {"milestone":"M1","needs":["M1's opening tests: a glance settled by its finding with its receipt missing, refused book-damaged (M1.18oc)"],"status":"waiting","tests":[]},
+      "damage-glance-finding-receipt-later-commit": {"milestone":"M1","needs":["M1's opening tests: a glance settled by its finding with its receipt in a later commit, refused book-damaged (M1.18oc)"],"status":"waiting","tests":[]},
       "damage-waiting-receipt-wrong-step": {"milestone":"M1","needs":["M1's opening tests for a waiting receipt naming another step than its wait's (M1.18oc)"],"status":"waiting","tests":[]},
       "damage-generation-not-increasing": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]},
-      "restore-table-events-and-outbox": {"milestone":"M2","needs":["streams and catch-up (M2)"],"status":"waiting","tests":[]},
+      "restore-table-events-and-outbox": {"milestone":"M2","needs":["streams and catch-up (M2): Lienhart's table holding events past the copy's end, a queued and a pending message the copy never admitted, and one shown taken whose admission came after the copy"],"status":"waiting","tests":[]},
       "restore-open-wait": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
       "restore-same-copy-twice": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
       "restore-old-generation-submission": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
@@ -321,9 +324,10 @@
       "copy-interrupted": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L3", "mechanism": {"due":"M1","tests":[]}, "members": {
-      "ordered-messages-table-kills": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
+      "ordered-messages-table-kills": {"milestone":"M1","needs":["M1's outbox and request tests: Lienhart's two messages, the second submitted while the first is in flight, the table killed after each is durable, before and after each is sent (M1.10o)"],"status":"waiting","tests":[]},
+      "table-killed-after-reply-before-final": {"milestone":"M1","needs":["M1's outbox and request tests: the table killed after a reply, before its final state is durable (M1.10o)"],"status":"waiting","tests":[]},
       "relay-killed-holding-item": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
-      "engine-killed-around-first-message": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
+      "engine-killed-around-first-message": {"milestone":"M1","needs":["M1's outbox and request tests: the engine killed before the first message is durable, and after it, before its reply (M1.10o)"],"status":"waiting","tests":[]},
       "racing-resends": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
       "same-words-new-item": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
       "mixed-operations-same-words": {"milestone":"M1","needs":["M1's outbox and request tests (M1.10o)"],"status":"waiting","tests":[]},
@@ -331,11 +335,12 @@
       "malformed-message-refused-and-corrected": {"milestone":"M1","needs":["M1's outbox and request tests for a malformed message's atomic refusal, its resend and the queued message behind it (M1.10o, ruling #29)"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L4", "mechanism": {"due":"M1","tests":[]}, "members": {
-      "correction-outbox": {"milestone":"M1","needs":["M1's outbox and correction tests (M1.10o, M1.13)"],"status":"waiting","tests":[]},
-      "session-opening-outbox": {"milestone":"M1","needs":["M1's outbox and session tests (M1.10o, M1.19)"],"status":"waiting","tests":[]},
-      "release-outbox-and-crash": {"milestone":"M1","needs":["M1's steward and occasion tests (M1.15o, M1.16)"],"status":"waiting","tests":[]},
-      "notice-acknowledgement-outbox": {"milestone":"M1","needs":["M1's steward and occasion tests (M1.15o, M1.16)"],"status":"waiting","tests":[]},
-      "notice-acknowledged-twice": {"milestone":"M1","needs":["M1's steward and opening tests: two acknowledgements of one notice, their resends, and the same after a restart (M1.15o, M1.18o)"],"status":"waiting","tests":[]}
+      "correction-outbox": {"milestone":"M1","needs":["M1's outbox and correction tests: a correction entering Gerbott's missed bond, the client killed at each of P8-L3's points and the reply lost (M1.10o, M1.13)"],"status":"waiting","tests":[]},
+      "session-opening-outbox": {"milestone":"M1","needs":["M1's outbox and session tests: a session's opening, the client killed at each of P8-L3's points and the reply lost (M1.10o, M1.19)"],"status":"waiting","tests":[]},
+      "release-outbox-and-crash": {"milestone":"M1","needs":["M1's steward and occasion tests: a release of an exhausted search and a second release while the first is unused, the client killed at each of P8-L3's points and the reply lost; the engine killed after the release is granted and before a run uses it (M1.15o, M1.16)"],"status":"waiting","tests":[]},
+      "notice-acknowledgement-outbox": {"milestone":"M1","needs":["M1's steward and occasion tests: an acknowledgement of a notice, the client killed at each of P8-L3's points and the reply lost (M1.15o, M1.16)"],"status":"waiting","tests":[]},
+      "notice-acknowledged-twice": {"milestone":"M1","needs":["M1's steward and opening tests: two acknowledgements of one notice, their resends, and the same after a restart (M1.15o, M1.18o)"],"status":"waiting","tests":[]},
+      "session-opening-fresh-item": {"milestone":"M1","needs":["M1's outbox and session tests: after P8-L4's faults, a session's opening with a fresh item opens a second session (M1.10o, M1.19)"],"status":"waiting","tests":[]}
     }},
     {"id":"P8-L5","mechanism":{"due":"M1","tests":[]},"run":{"milestone":"M4","needs":["P05's kit, registered"],"status":"waiting","tests":[]}},
     {"id": "P8-L6", "mechanism": {"due":"M1","tests":[]}, "members": {
@@ -343,12 +348,15 @@
       "pass-fail-crash-succeed": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
       "pass-death-confirmed-run-1": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
       "answer-interrupted-twice": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
-      "finding-exhausted-release-and-rerun": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
-      "finding-cutoff-preserved": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
+      "finding-exhausted-release-and-rerun": {"milestone":"M1","needs":["M1's preparer occasion tests: a finding with both runs failed, reopened, the steward's release, run 3 interrupted after its start and run again on that release with a second release asked meanwhile, then run 3 failing and a fresh release (M1.15o)"],"status":"waiting","tests":[]},
+      "finding-cutoff-preserved": {"milestone":"M1","needs":["M1's preparer occasion tests: a finding owed while unrelated play advances before its first run starts, and again across its rerun (M1.15o)"],"status":"waiting","tests":[]},
       "five-refusals-atomic-failure": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
       "accepted-submission-reply-lost": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
       "late-submission-from-interrupted-run": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
-      "preparer-exit-and-connection-loss": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
+      "preparer-exit-mid-run": {"milestone":"M1","needs":["M1's preparer occasion tests: the preparer's process exiting mid-run, the engine killed before and after committing the failure; failed, preparer died, once committed, interrupted if the engine stopped first (M1.15o)"],"status":"waiting","tests":[]},
+      "preparer-connection-lost-and-restored": {"milestone":"M1","needs":["M1's preparer occasion tests: the preparer's connection lost and restored within its deadline; the run goes on (M1.15o)"],"status":"waiting","tests":[]},
+      "preparer-request-sent-again": {"milestone":"M1","needs":["M1's preparer occasion tests: the preparer's request lost and sent again; the run goes on (M1.15o)"],"status":"waiting","tests":[]},
+      "preparer-lost-to-deadline": {"milestone":"M1","needs":["M1's preparer occasion tests: the preparer lost to the deadline; failed, timed out (M1.15o)"],"status":"waiting","tests":[]},
       "second-failure-empty-pass-atomic": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
       "search-a34-boundaries": {"milestone":"M3","needs":["searches and A34's waiting/finding commits (M3)"],"status":"waiting","tests":[]}
     }},
@@ -359,9 +367,12 @@
       "two-shown-parts-one-batch": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
       "offline-narrowing-withheld": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
       "online-narrowing-kept": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
-      "same-book-two-release-histories": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
-      "kill-around-release-record": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
-      "replay-and-bad-cursors": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
+      "same-book-two-release-histories": {"milestone":"M2","needs":["streams, releases and catch-up (M2): the post released to Dorle before the correction, and withheld from a later post's release after it, that page lost and her table starting again from the start"],"status":"waiting","tests":[]},
+      "kill-before-release-record": {"milestone":"M2","needs":["streams, releases and catch-up (M2): the engine killed just before a release record, a correction committed between; the correction withholds it"],"status":"waiting","tests":[]},
+      "kill-after-release-record": {"milestone":"M2","needs":["streams, releases and catch-up (M2): the engine killed just after a release record, a correction committed between; it stays released"],"status":"waiting","tests":[]},
+      "replay-from-earlier-cursor": {"milestone":"M2","needs":["streams, releases and catch-up (M2): replay from an earlier cursor gives the same events"],"status":"waiting","tests":[]},
+      "cursor-past-frontier": {"milestone":"M2","needs":["streams, releases and catch-up (M2): a cursor past the reader's frontier, refused cursor-invalid"],"status":"waiting","tests":[]},
+      "cursor-naming-other-readers-event": {"milestone":"M2","needs":["streams, releases and catch-up (M2): a cursor naming another reader's event, refused cursor-invalid"],"status":"waiting","tests":[]},
       "correction-between-pages": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
       "whisper-narrowed": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]},
       "tap-handoff-between-batches": {"milestone":"M3","needs":["the fight episode and taps (M3)","streams and hand-offs (M2)"],"status":"waiting","tests":[]},
@@ -369,11 +380,11 @@
       "page-split-during-catchup": {"milestone":"M2","needs":["streams, releases and catch-up (M2)"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L9", "mechanism": {"due":"M1","tests":[]}, "members": {
-      "registration-write-failed": {"milestone":"M3","needs":["the preparer's registration (M3)"],"status":"waiting","tests":[]},
+      "registration-write-failed": {"milestone":"M3","needs":["the preparer's registration (M3): its write failed at each item and each draw, then retried corrected, or restarted and retried"],"status":"waiting","tests":[]},
       "finding-write-failed": {"milestone":"M3","needs":["the preparer's findings (M3)"],"status":"waiting","tests":[]},
       "next-stage-write-failed": {"milestone":"M3","needs":["next and the scheduler (M3)"],"status":"waiting","tests":[]},
-      "registration-and-next-kills": {"milestone":"M3","needs":["registration and next (M3)"],"status":"waiting","tests":[]},
-      "commit-reply-lost-and-killed": {"milestone":"M1","needs":["M1's request and crash tests (M1.10o, M1.25o)"],"status":"waiting","tests":[]},
+      "registration-and-next-kills": {"milestone":"M3","needs":["registration and next (M3): killed at each registration and long-next commit boundary"],"status":"waiting","tests":[]},
+      "commit-reply-lost-and-killed": {"milestone":"M1","needs":["M1's request and crash tests: a commit's reply lost, and the process killed before it (M1.10o, M1.25o)"],"status":"waiting","tests":[]},
       "committed-book-reopened": {"milestone":"M1","needs":["M1's opening tests (M1.18o)"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L10", "mechanism": {"due":"M1","tests":[]}, "members": {
@@ -384,9 +395,10 @@
       "owed-tap-step": {"milestone":"M3","needs":["the fight episode and taps (M3)","the recovery seed (M2)"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L11", "mechanism": {"due":"M1","tests":[]}, "members": {
-      "glance-waiting-reply-lost": {"milestone":"M1","needs":["M1's request, receipt and occasion tests (M1.10o, M1.15o)"],"status":"waiting","tests":[]},
+      "glance-waiting-reply-lost": {"milestone":"M1","needs":["M1's request, receipt and occasion tests: a glance's wait ended waiting, the reply lost, the finding landing a second later, the token resent; the same with the engine killed before the reply (M1.10o, M1.15o)"],"status":"waiting","tests":[]},
       "choose-reply-lost-scene-changed": {"milestone":"M2","needs":["the narrator's choose tool (M2)"],"status":"waiting","tests":[]},
-      "token-foreign-and-mismatch": {"milestone":"M1","needs":["M1's request and receipt tests (M1.10o)"],"status":"waiting","tests":[]},
+      "token-foreign-other-table": {"milestone":"M1","needs":["M1's request and receipt tests: Lienhart's token from Barbara's table, open and answered, before and after an engine restart; token-foreign, naming nothing of his request, and no receipt (M1.10o)"],"status":"waiting","tests":[]},
+      "token-mismatch-other-words": {"milestone":"M1","needs":["M1's request and receipt tests: Lienhart's token from his table with other words, open and answered, before and after an engine restart; token-mismatch, naming nothing of his request, and no receipt (M1.10o)"],"status":"waiting","tests":[]},
       "early-resend-before-commit": {"milestone":"M1","needs":["M1's request and receipt tests (M1.10o)"],"status":"waiting","tests":[]},
       "preparer-refusal-reply-lost": {"milestone":"M1","needs":["M1's preparer occasion tests (M1.15o)"],"status":"waiting","tests":[]},
       "next-stage-write-failed-recovered": {"milestone":"M1","needs":["M1's opening and crash tests (M1.18o, M1.25o)"],"status":"waiting","tests":[]}
