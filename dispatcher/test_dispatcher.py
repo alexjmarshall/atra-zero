@@ -209,6 +209,17 @@ class Leases(Base):
         self.assertTrue(t.live_claim(NOW + dt.timedelta(seconds=20)))
         self.assertFalse(t.live_claim(NOW + dt.timedelta(seconds=40)))
 
+    def test_lease_without_colons_is_read(self):
+        for stamp in ("2026-12-04T1200Z", "2026-12-04T12:00Z", "2026-12-04T120030Z", "2026-12-04T12:00:30Z"):
+            t = d.parse_queue(line(" ", "M1.1", "build", by="claude-a", lease=stamp))[0]
+            self.assertTrue(t.live_claim(NOW - dt.timedelta(minutes=1)), stamp)
+            self.assertFalse(t.live_claim(NOW + dt.timedelta(minutes=1)), stamp)
+        self.assertEqual(d.parse_stamp("2026-12-04T120030Z"), NOW + dt.timedelta(seconds=30))
+
+    def test_unreadable_lease_is_no_lease(self):
+        for stamp in ("2026-12-04T2560Z", "2026-12-04T12Z", "—"):
+            self.assertIsNone(d.parse_stamp(stamp), stamp)
+
     def test_ruling_with_expired_carrier_is_pending_again(self):
         ruled = ("# Blockers\n\n## Open\n\n## Ruled\n\n- Ruling on [#9](u), 2026-12-04, not yet carried out:\n"
                  "  > Ruling: do A.\n  carrying: sol, lease 2026-12-04T11:00Z\n\n## Closed\n")

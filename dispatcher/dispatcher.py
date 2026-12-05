@@ -186,15 +186,20 @@ def snapshot(cfg: dict) -> Snapshot:
 
 # ================================================================ the queue
 
-STAMP = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d)(?::(\d\d))?Z")
+# A UTC time, with or without colons: 2026-12-05T05:09Z, 2026-12-05T0509Z, ...T05:09:30Z, ...T050930Z.
+# Runs have written both forms; an unread lease made a live claim look run out (designer, 5 December 2026).
+STAMP = re.compile(r"(\d{4}-\d\d-\d\d)T(\d\d):?(\d\d)(?::?(\d\d))?Z")
 
 
 def parse_stamp(text: str) -> dt.datetime | None:
     m = STAMP.search(text or "")
     if not m:
         return None
-    base = dt.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M").replace(tzinfo=UTC)
-    return base + dt.timedelta(seconds=int(m.group(2) or 0))
+    try:
+        base = dt.datetime.strptime(f"{m.group(1)}T{m.group(2)}:{m.group(3)}", "%Y-%m-%dT%H:%M").replace(tzinfo=UTC)
+    except ValueError:  # an impossible time such as T2560Z is no lease
+        return None
+    return base + dt.timedelta(seconds=int(m.group(4) or 0))
 
 
 @dataclass
