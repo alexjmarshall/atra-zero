@@ -985,6 +985,89 @@ test('a blind amendment voiding a bond changes no model projection, while a read
   }
 });
 
+test('a blind amendment voiding a bond with no prior state leaves that state absent for model readers (Part 1 §10; B10; M1.11-r2-F1)', () => {
+  const stateless = (events: Json) =>
+    prepared(
+      'bond',
+      {
+        id: 1,
+        bound: ['lienhart'],
+        to: ['house-zeller'],
+        what: { deed: 'deliver ink' },
+        term: 'on-demand',
+        rung: 'word',
+        origin: 1,
+        events,
+      },
+      { known_to: ['lienhart'] },
+    );
+  const night: EntryDraft = {
+    kind: 'world',
+    writer: 'engine',
+    class: 'blind',
+    audience: { none: true },
+    fiction: DAY,
+    key: ['z1', 'night', '1495-09-16'],
+    payload: { what: 'night', fields: {} },
+  };
+  const blindAmend: EntryDraft = {
+    kind: 'correction',
+    writer: 'steward',
+    class: 'blind',
+    audience: { none: true },
+    fiction: DAY,
+    key: ['z1', 'amend', '1'],
+    payload: {
+      does: 'amend',
+      concerns: [1, 2],
+      speaks_of: DAY,
+      text: 'The bond was never struck; the night shows it.',
+      voids: [{ record: '1', why: 'Never struck.' }],
+    },
+  };
+  const readableAmend = voidCorrection([1], [{ record: '1', why: 'Never struck.' }]);
+
+  // An empty event list and a breach alone both leave a schema-valid bond with no computed state;
+  // a struck bond is the control with a prior state.
+  for (const [label, events, prior] of [
+    ['no events', [], undefined],
+    ['a breach alone', [{ seq: 1, what: 'breached' }], undefined],
+    ['struck', [{ seq: 1, what: 'struck' }], 'binding'],
+  ] as const) {
+    const blindBook = buildBook([[stateless(events as unknown as Json)], [night], [blindAmend]]);
+    const readableBook = buildBook([[stateless(events as unknown as Json)], [night], [readableAmend]]);
+    const before = buildRecordsView(blindBook, { schemas, asOf: 2 }).bonds['1']!;
+    strictEqual(before.record.state, prior, label);
+    const blindView = buildRecordsView(blindBook, { schemas });
+    const readableView = buildRecordsView(readableBook, { schemas });
+
+    for (const view of [blindView, readableView]) {
+      // The engine's reckoning withdraws the bond either way, keeping its events.
+      strictEqual(view.bonds['1']!.record.state, 'ended', label);
+      deepStrictEqual(view.bonds['1']!.record.events, events);
+      strictEqual((recordForReader(view.bonds['1']!, { role: 'engine' }, schemas) as Record<string, unknown>).state, 'ended');
+    }
+    strictEqual(blindView.bonds['1']!.voided?.stateBefore, prior, label);
+
+    for (const reader of [{ role: 'narrator' }, { role: 'preparer' }] as const) {
+      const blindReadable = correctionReader(blindBook, reader);
+      strictEqual(blindReadable(3), false);
+      const projectedBefore = recordForReader(before, reader, schemas);
+      const projectedAfter = recordForReader(blindView.bonds['1']!, reader, schemas, { canReadCorrection: blindReadable });
+      deepStrictEqual(projectedAfter, projectedBefore, `${label}, ${reader.role}: the blind amendment changes nothing`);
+      strictEqual(Object.hasOwn(projectedAfter as object, 'state'), prior !== undefined, `${label}, ${reader.role}`);
+      deepStrictEqual((projectedAfter as Record<string, unknown>).events, events);
+      // Without any readership judgement the same holds (fail closed).
+      deepStrictEqual(recordForReader(blindView.bonds['1']!, reader, schemas), projectedBefore);
+
+      const readable = correctionReader(readableBook, reader);
+      strictEqual(readable(3), true);
+      const projectedReadable = recordForReader(readableView.bonds['1']!, reader, schemas, { canReadCorrection: readable });
+      strictEqual((projectedReadable as Record<string, unknown>).state, 'ended', `${label}, ${reader.role}`);
+    }
+  }
+});
+
 test('computeBondState: lifting a stay restores a stayed bond but never revives a commuted, substituted or assigned bond', () => {
   // Ordinary stay and lift restores binding.
   strictEqual(

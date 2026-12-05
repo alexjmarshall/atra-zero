@@ -49,7 +49,8 @@ const SEQUENCE_KIND_SET = new Set<string>(SEQUENCE_RECORD_KINDS);
  * A correction that withdrew a record from the reckoning going forward (Part 1, section 10).
  * `seq` is the correction's own entry: who may see the withdrawal is who may read that
  * correction (Part 1, sections 10 and 17, B10). For a bond, `stateBefore` keeps the state it
- * read as just before the correction, which a reader who can't read the correction still sees.
+ * read as just before the correction, which a reader who can't read the correction still sees;
+ * its absence on a voided bond means the bond had no state then, and such a reader sees none.
  */
 export interface VoidMarker {
   readonly seq: number;
@@ -752,8 +753,10 @@ function recordAsVoidedFor(
   const voided = entry.voided;
   if (voided === undefined || reader.role === 'engine') return entry.record;
   if (canReadCorrection !== undefined && canReadCorrection(voided.seq)) return entry.record;
-  if (entry.kind === 'bond' && voided.stateBefore !== undefined) {
-    return { ...entry.record, state: voided.stateBefore };
+  if (entry.kind === 'bond') {
+    // The correction set `state` to ended; restore what it read before, including no state at all.
+    const { state: _ended, ...rest } = entry.record;
+    return voided.stateBefore !== undefined ? { ...rest, state: voided.stateBefore } : rest;
   }
   return entry.record;
 }
