@@ -151,6 +151,66 @@ describe('R, part 4: parties, transport and a second fault (Part 8, sections 6, 
     }
   });
 
+  it('judges the device order on its own: final before the next send, reconciliation before each send, sent and admitted as composed (M1.23od-r0-F1)', () => {
+    const clean = partiesReference(outbox);
+    const has = (r: string[], what: string) => ok(r.some((x) => x.startsWith(what)), `${what} in ${JSON.stringify(r)}`);
+    const bnd = (r: PRun, token: string, moment: string) => r.party.find((b) => b.token === token && b.moment === moment)!;
+    const req = (r: PRun, token: string) => r.trace.find((m) => m.what === 'request' && m.token === token)!;
+    // R keeps the rule: each item's final boundary, its receipt durable on the device, comes before the next item is sent.
+    ok(bnd(clean, 'l-1', 'final').ev < req(clean, 'l-2').ev && bnd(clean, 'l-1', 'final').item!.receipt!.token === 'l-1');
+    // Early send with the ledger and the final box unchanged: l-1's final boundary moved after l-2's.
+    const late = (r: PRun): PRun => ({ ...r, party: r.party.map((b) => (b === bnd(r, 'l-1', 'final') ? { ...b, ev: bnd(r, 'l-2', 'final').ev + 0.5 } : b)) });
+    has(judgeParties(clean, late(clean)), 'section 6: lienhart\'s l-2 sent before l-1 was final');
+    deepStrictEqual(compareParties(clean, late(clean)), ['party']);
+    // The same with a second fault between those boundaries: Lienhart killed with l-1 answered, then the engine killed
+    // as his reconciliation arrives. The lawful run holds G; the early send in it does not.
+    const answered = bnd(clean, 'l-1', 'answered');
+    const once = partiesReference(outbox, [{ kind: 'party killed', boundary: answered.n }]);
+    const q = once.trace.find((m) => m.what === 'question' && m.token === 'l-1' && m.ev > bnd(once, 'l-1', 'answered').ev)!;
+    const twice = partiesReference(outbox, [{ kind: 'party killed', boundary: answered.n }, { kind: 'engine killed', message: q.n, moment: 'arrive' }]);
+    strictEqual(twice.fired, 2);
+    deepStrictEqual(judgeParties(clean, twice), []);
+    ok(bnd(twice, 'l-1', 'final').ev < req(twice, 'l-2').ev);
+    has(judgeParties(clean, late(twice)), 'section 6: lienhart\'s l-2 sent before l-1 was final');
+    // A send with no reconciliation first.
+    const unasked: PRun = { ...clean, trace: clean.trace.filter((m) => !(m.token === 'l-2' && (m.what === 'question' || m.content === 'unknown'))) };
+    has(judgeParties(clean, unasked), 'section 6: lienhart\'s l-2 sent without its reconciliation');
+    // A request sent otherwise than composed, and an item admitted otherwise than composed.
+    const altered: PRun = { ...clean, trace: clean.trace.map((m) => (m === req(clean, 'b-1') ? { ...m, content: '{"operation":"message","payload":"I flee."}' } : m)) };
+    has(judgeParties(clean, altered), 'section 6: barbara\'s b-1 sent otherwise than composed');
+    const reworded: PRun = { ...clean, outboxes: { ...clean.outboxes, barbara: clean.outboxes.barbara!.map((i) => (i.seq === 1 ? { ...i, payload: 'I flee.' } : i)) } };
+    has(judgeParties(clean, reworded), 'G4: barbara\'s item 1 admitted otherwise than composed');
+    // An answer taken with none delivered; a reply sent before its receipt was durable (P8-I1).
+    const undelivered: PRun = { ...clean, trace: clean.trace.map((m) => (m.token === 'b-1' && m.way === 'out' && m.what === 'reply' ? { ...m, delivered: false } : m)) };
+    has(judgeParties(clean, undelivered), 'section 6: barbara took b-1\'s answer without one delivered');
+    const b1 = clean.store.findIndex((c) => c.entries.some((e) => e.token === 'b-1'));
+    const early: PRun = { ...clean, commits: clean.commits.map((c) => (c.n === clean.store[b1]!.n ? { ...c, ev: clean.trace.find((m) => m.token === 'b-1' && m.what === 'reply')!.ev + 0.5 } : c)) };
+    has(judgeParties(clean, early), 'P8-I1: b-1\'s answer sent before its receipt was durable');
+  });
+
+  it('keeps the durable prefix across a second fault, and phase 1 writes exactly one opening record (M1.23od-r0-F2)', () => {
+    const clean = partiesReference(outbox);
+    const has = (r: string[], what: string) => ok(r.some((x) => x.startsWith(what)), `${what} in ${JSON.stringify(r)}`);
+    // Killed after b-1 is durable, then killed again as phase 1's opening is reported: G holds.
+    const run = partiesReference(outbox, [{ kind: 'killed', commit: 3, moment: 'before' }, { kind: 'killed', commit: 4, moment: 'in the store', present: false }]);
+    deepStrictEqual(run.engineFaults.map((f) => [f.atFault.length, f.afterPhase1?.length]), [[2, undefined], [2, 3]]);
+    deepStrictEqual(judgeParties(clean, run), []);
+    // Sol's history: the second fault's store lost b-1's commit, and a resend rebuilt the same final store.
+    const [o, b] = [run.store[0]!, run.store[1]!];
+    const opening2 = { n: 2, entries: [], records: [{ kind: 'opening' as const, life: 2 }] };
+    const truncated: PRun = { ...run, engineFaults: [{ atFault: [o, b] }, { atFault: [o], afterPhase1: [o, opening2] }] };
+    has(judgeParties(clean, truncated), 'G1: fault 2 found durable history lost or changed');
+    // A cut phase 1 that wrote more than its opening before the next fault.
+    const more: PRun = { ...run, engineFaults: [{ atFault: [o, b] }, { atFault: [o, b, run.store[1]!, run.store[2]!], afterPhase1: [o, b, run.store[1]!, run.store[2]!, run.store[2]!] }] };
+    has(judgeParties(clean, more), 'G1: fault 2 cut phase 1 after fault 1, which wrote more than its opening');
+    // An empty administrative commit is no opening.
+    const empty: PRun = { ...run, engineFaults: [run.engineFaults[0]!, { ...run.engineFaults[1]!, afterPhase1: [o, b, { n: 3, entries: [], records: [] }] }] };
+    has(judgeParties(clean, empty), 'G1: phase 1 after fault 2 wrote other than one opening commit');
+    // The final store must keep the last phase 1's history.
+    const lost: PRun = { ...run, store: run.store.filter((c) => c !== b) };
+    has(judgeParties(clean, lost), 'G1: the final store lost or changed durable history');
+  });
+
   it('has teeth: broken parties and damaged runs fail G', () => {
     const clean = partiesReference(outbox);
     const sent = clean.party.find((b) => b.token === 'l-1' && b.moment === 'sent')!;
