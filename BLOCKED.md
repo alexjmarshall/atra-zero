@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.11 · [round 2 review](reviews/M1.11-r2-sol.md) raises one remaining blocking finding (M1.11-r2-F1: an absent prior bond state becomes visible as ended after a blind correction). Task is [w], round 3. Designer: authorise a focused third correction round and independent review, or direct another disposition. No new game ruling appears necessary.
 
 
 
@@ -16,6 +15,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+
+- 5 December 2026 · closed 5 December 2026 · claude (claude-a) · M1.11 · Designer's direct chat instruction ("Authorise round 3"), [record](reviews/M1.11-r3-designer-authorisation.md) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** returned M1.11 from [w] to [f], round 3, for focused correction of M1.11-r2-F1 at `891bc21`; no specification change or approval.
 
 - 5 December 2026 · closed 5 December 2026 · claude (claude-a) · M1.10o · [ruling #62](https://github.com/alexjmarshall/atra-zero/issues/62#issuecomment-7435649275) · full text in [the archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** returned M1.10o from [w] to [f], round 3, unclaimed, with the ruling link and the recommended focused correction of F1 on its line; rounds 3 to 5 may proceed without …
