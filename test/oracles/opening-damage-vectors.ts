@@ -11,10 +11,15 @@
 // the chain, its batch and the receipt naming that batch, all at one commit), the specification doesn't say
 // which the notice names first, so each check that does fail there is accepted, and no other. This settles
 // nothing: it only refuses a check that cannot have failed, or a record that is not the first to fail.
+//
+// Every store holds a real play genesis record (M1.28o's fixtures, test/support/play-genesis.ts) as its line 0
+// in the campaign format (Part 11, G4), and M1.4o's logs, which chain entry 1 to a stand-in, are rechained onto
+// it, every link that held still holding and every broken link left broken. M1.18ob adds the genesis forks.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import canonicalize from 'canonicalize';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { playGenesis } from '../support/play-genesis.ts';
 
 export interface Entry { readonly seq: number; readonly batch: number; readonly prev: string; readonly request?: string; readonly [field: string]: unknown }
 export interface LedgerRecord { readonly kind: string; readonly position: { readonly commit: number; readonly at: number; readonly n: number }; readonly [field: string]: unknown }
@@ -24,12 +29,20 @@ interface LedgerCase { readonly name: string; readonly commits: readonly Commit[
 export type Check = 'genesis' | 'schema' | 'chain' | 'gap' | 'batch' | 'ledger' | 'generation' | 'anchor';
 
 /**
- * A store, as the store presents it to an opening: its whole commits, in order, its generation (the latest
- * *generation* record's, or 1), and, for each commit, the store's report identity of it, naming the log
- * instance and the offset it was found at (section 9, step 1; S3). These stores present no discarded tail and
- * no restore journal: the journal's checks, the installed prefix and restores are M1.18ob's.
+ * A store, as the store presents it to an opening: its genesis record (RFC 8785 text, its line 0), its whole
+ * commits, in order, its generation (the latest *generation* record's, or 1), and the store's report identity
+ * of its genesis record and of each commit, naming the log instance and the offset it was found at (section 9,
+ * step 1; S3). These stores present no discarded tail and no restore journal: the journal's checks, the
+ * installed prefix and restores are M1.18od's and M1.18oe's.
  */
-export interface Store { readonly campaign: string; readonly generation: number; readonly commits: readonly Commit[]; readonly reports: readonly string[] }
+export interface Store {
+  readonly campaign: string;
+  readonly generation: number;
+  readonly genesis: string;
+  readonly genesisReport: string;
+  readonly commits: readonly Commit[];
+  readonly reports: readonly string[];
+}
 
 export interface Notice { readonly campaign: string; readonly generation: number; readonly kind: string; readonly cause: unknown; readonly failed?: string; readonly [field: string]: unknown }
 
@@ -41,8 +54,10 @@ export interface Notice { readonly campaign: string; readonly generation: number
 export interface StoreHandle {
   readonly campaign: string;
   readonly generation: number;
+  /** The store's genesis record, its line 0 in the campaign format, as RFC 8785 text. */
+  genesis(): string;
   read(): Commit[];
-  /** The store's report identity of its commit numbered `commit`. */
+  /** The store's report identity of its commit numbered `commit`; of its genesis record for 0. */
   report(commit: number): string;
   commit(commit: Commit): Promise<void>;
 }
@@ -58,10 +73,12 @@ export interface Fork {
   readonly fork: string;
   readonly name: string;
   readonly store: Store;
-  /** The first failing record: the commit the notice's report must name, found independently of any opening. */
+  /** The first failing record: the commit the notice's report must name (0, the genesis record), found independently of any opening. */
   readonly commit: number;
   /** The checks that fail at that record: the notice names one of them. */
   readonly failed: readonly Check[];
+  /** Where the specification doesn't say which of two records fails first, the other record and its checks, accepted as well. */
+  readonly or?: readonly { readonly commit: number; readonly failed: readonly Check[] }[];
 }
 
 const read = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -70,24 +87,55 @@ export const schemas = new SchemaSet(read('../../schemas/spec.json') as SchemaBu
 export const text = (value: unknown): string => canonicalize(value) ?? '';
 export const sha = (value: unknown): string => createHash('sha256').update(text(value), 'utf8').digest('hex');
 
+/** The genesis record every store holds: a play record's two secrets (M1.28o's fixtures), nobody's. */
+export const genesis = playGenesis('p05-opening');
+
+/** The stand-in M1.4o's logs chain entry 1 to (make_ledger.py), which is no genesis record a play build admits. */
+const standIn = sha({ campaign: ledger.campaign, generation: 1 });
+
+/**
+ * A log rechained onto a genesis record: entry 1's link to the stand-in becomes its link to the record, and
+ * each later link that held in the log is recomputed over its rechained predecessor; a link that did not hold
+ * is left as it was, so it still does not.
+ */
+export function rechain(commits: readonly Commit[], record: string = genesis): Commit[] {
+  let was = standIn;
+  let now = sha(JSON.parse(record));
+  return commits.map((c) => ({
+    ...c,
+    entries: c.entries.map((e) => {
+      const out: Entry = { ...e, prev: e.prev === was ? now : e.prev };
+      was = sha(e);
+      now = sha(out);
+      return out;
+    }),
+  }));
+}
+
 const log = (name: string): LedgerCase => {
   const found = ledger.cases.find((c) => c.name === name);
   if (!found) throw new Error(`no ledger log "${name}"`);
-  return found;
+  return { ...found, commits: rechain(found.commits) };
 };
 
-/** Each commit's report identity: the log instance and the byte offset at which the commit begins in it. */
-const reportsOf = (commits: readonly Commit[]): string[] => {
-  let offset = 0;
+/** The campaign format's line 0 (Part 11, G4). */
+const line0 = (record: string): string => text({ genesis: JSON.parse(record) });
+
+/** Each commit's report identity: the log instance and the byte offset at which its line begins, after line 0. */
+const reportsOf = (record: string, commits: readonly Commit[]): string[] => {
+  let offset = Buffer.byteLength(line0(record), 'utf8') + 1;
   return commits.map((c) => {
     const report = `${ledger.campaign}-log-1@${offset}`;
     offset += Buffer.byteLength(text(c), 'utf8') + 1;
     return report;
   });
 };
-const store = (commits: readonly Commit[]): Store => {
+const store = (commits: readonly Commit[], record: string = genesis): Store => {
   const installed = commits.flatMap((c) => c.records).filter((r) => r.kind === 'generation').at(-1);
-  return { campaign: ledger.campaign, generation: installed ? Number(installed['generation']) : 1, commits, reports: reportsOf(commits) };
+  return {
+    campaign: ledger.campaign, generation: installed ? Number(installed['generation']) : 1,
+    genesis: record, genesisReport: `${ledger.campaign}-log-1@0`, commits, reports: reportsOf(record, commits),
+  };
 };
 
 /**
@@ -197,7 +245,28 @@ const shortBatch = (): Fork => {
   };
 };
 
+/**
+ * The genesis record changed (M1.18ob), on a lawful book whose entry 1 is chained to the record as it was.
+ * A secret's digit changed leaves a record of the right form that entry 1 no longer links to: the
+ * specification doesn't say whether the record or entry 1's link fails first, so either is accepted, each
+ * with its own check. A secret removed leaves a record no play build admits (Part 4, section 7; Part 7,
+ * section 5), failing at line 0 before anything after it.
+ */
+const genesisChanged = (): Fork[] => {
+  const name = 'a message admitted and answered with its batch';
+  const c = log(name);
+  const holder = c.commits.find((commit) => commit.entries.some((e) => e.seq === 1))!;
+  const record = JSON.parse(genesis) as { seed: string; confessional_key: string };
+  const changed = text({ ...record, seed: (record.seed[0] === '0' ? '1' : '0') + record.seed.slice(1) });
+  const { confessional_key: _gone, ...short } = record;
+  return [
+    { fork: 'the genesis record changed', name: 'the genesis record\'s seed changed by one digit', store: store(c.commits, changed), commit: 0, failed: ['genesis'], or: [{ commit: holder.commit, failed: ['chain'] }] },
+    { fork: 'the genesis record changed', name: 'the genesis record\'s confessional key removed', store: store(c.commits, text(short)), commit: 0, failed: ['genesis'] },
+  ];
+};
+
 export const forks: readonly Fork[] = [
+  ...genesisChanged(),
   changedByte(),
   removed(),
   gap(),
@@ -217,10 +286,8 @@ export const forks: readonly Fork[] = [
   ledgerFork('a generation not greater than the one before', 'a generation installed twice', 'generation-order'),
 ];
 
-/** P8-L2's damage forks that wait for part 2 of M1.18o (M1.18ob), with what each needs. */
-export const later: readonly { readonly fork: string; readonly needs: string }[] = [
-  { fork: 'the genesis record changed', needs: 'a genesis record with the book (M1.3, M1.28o\'s fixtures)' },
-];
+/** P8-L2's damage forks that wait for later work, with what each needs: none now; the restores are M1.18od's and M1.18oe's. */
+export const later: readonly { readonly fork: string; readonly needs: string }[] = [];
 
 const same = (a: unknown, b: unknown): boolean => text(a) === text(b);
 
@@ -232,12 +299,13 @@ class Kept {
   constructor(store: Store) { this.store = store; this.#commits = store.commits.map(text); }
   get texts(): readonly string[] { return [...this.#commits]; }
   handle(): StoreHandle {
-    const { campaign, generation, reports } = this.store;
+    const { campaign, generation, reports, genesis: record, genesisReport } = this.store;
     return {
       campaign, generation,
+      genesis: () => record,
       read: () => this.#commits.map((c) => JSON.parse(c) as Commit),
       report: (commit) => {
-        const r = reports[commit - 1];
+        const r = commit === 0 ? genesisReport : reports[commit - 1];
         if (r === undefined) throw new Error(`the store holds no commit ${commit}`);
         return r;
       },
@@ -282,10 +350,11 @@ export async function openingDamageChecks(opening: OpeningUnderTest): Promise<st
     if (kept.writes.length !== 1 || after.length !== before.length + 1) { problems.push(`${name}: opening a whole store made ${kept.writes.length} writes, not its one opening commit`); continue; }
     for (const p of openingProblems(s, JSON.parse(kept.writes[0]!) as Commit)) problems.push(`${name}: ${p}`);
   }
-  for (const { name, store: s, commit, failed } of forks) {
+  for (const { name, store: s, commit, failed, or = [] } of forks) {
     const kept = new Kept(s);
     const bound = opening(kept.handle());
-    const report = s.reports[commit - 1]!;
+    const reportOf = (n: number): string => (n === 0 ? s.genesisReport : s.reports[n - 1]!);
+    const accepted = [{ commit, failed }, ...or].map((a) => ({ report: reportOf(a.commit), failed: a.failed as readonly string[] }));
     for (const i of [1, 2]) {
       const where = `${name}, attempt ${i}`;
       const before = kept.texts;
@@ -303,8 +372,9 @@ export async function openingDamageChecks(opening: OpeningUnderTest): Promise<st
       const notice = damaged[0]!;
       if (!schemas.validate('urn:atra:zero:crash:notice', notice).valid) problems.push(`${where}: the notice breaks its schema`);
       if (notice.campaign !== s.campaign || notice.generation !== s.generation) problems.push(`${where}: the notice names another campaign or generation`);
-      if (!(failed as readonly string[]).includes(String(notice.failed))) problems.push(`${where}: names ${String(notice.failed)} failed, not ${failed.join(' or ')}`);
-      if (!same(notice.cause, { report })) problems.push(`${where}: the notice names ${text(notice.cause)}, not the store's report ${report} of commit ${commit}, the first failing record`);
+      const pair = accepted.find((a) => same(notice.cause, { report: a.report }));
+      if (!pair) problems.push(`${where}: the notice names ${text(notice.cause)}, not the store's report ${accepted.map((a) => a.report).join(' or ')} of ${commit === 0 ? 'its genesis record' : `commit ${commit}`}, the first failing record`);
+      else if (!pair.failed.includes(String(notice.failed))) problems.push(`${where}: names ${String(notice.failed)} failed, not ${pair.failed.join(' or ')}`);
     }
   }
   return problems;
