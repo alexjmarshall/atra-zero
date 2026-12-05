@@ -407,3 +407,24 @@ test("a committed ordinary task approval adds nothing, and never erased a gated 
   save("task approval");
   assert.deepEqual(batch(true), []);
 }));
+
+// Round 3 (Sol): identical approval bytes under a wrong, then a corrected, file name.
+for (const ending of ["deleted", "renamed back to the wrong name", "superseded"]) {
+  test(`a corrected file name, later ${ending}, still re-judges the approved commit`, () => fixture(({ ops, commit, pin, judge, batch, opsHead }) => {
+    const save = trackOps(ops);
+    const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+    pin("M1.RGF", sha); pin("M1.BHO", opsHead);
+    const body = `sha: ${sha}\nagent: sol\nscope: M1.RGF\nverdict: approve\ntarget: main\n`;
+    const wrong = join(ops, "approvals", `${opsHead}-sol.md`), right = join(ops, "approvals", `${sha}-sol.md`);
+    writeFileSync(wrong, body); save("approve under the wrong name");
+    renameSync(wrong, right); save("correct the name");
+    assert.ok(batch(true).some((r) => r.sha === sha && r.context === "review-gate" && r.state === "success"));
+    if (ending === "deleted") unlinkSync(right);
+    else if (ending === "superseded") { mkdirSync(join(ops, "approvals", "superseded", "M1-round1"), { recursive: true }); renameSync(right, join(ops, "approvals", "superseded", "M1-round1", `${sha}-sol.md`)); }
+    else renameSync(right, wrong);
+    save(ending);
+    assert.notEqual(judge(sha).state, "success");
+    assert.ok(mainNonSuccess(batch(true), sha), "all targets");
+    assert.ok(mainNonSuccess(batch(), sha), "default main-only batch");
+  }));
+}

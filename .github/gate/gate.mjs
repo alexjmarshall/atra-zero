@@ -253,12 +253,19 @@ export function historicalBindings(opsDir) {
   const fail = (what, r) => { throw new Error(`cannot read approval history (${what}): ${r.stderr || r.error?.message || `exit ${r.status}`}`); };
   const log = runGit(opsDir, ["log", "--raw", "--no-abbrev", "--no-renames", "--format=", "HEAD", "--", "approvals"]);
   if (log.error || log.status !== 0) fail("log", log);
-  const blobs = new Map(); // blob id -> file name
+  // blob id -> every file name it ever stood under. Validity depends on the name
+  // (it must begin with the approved SHA), so identical bytes under a wrong and a
+  // corrected name are parsed against both (M1.RGF round 3, Sol's correction).
+  const blobs = new Map();
   for (const line of log.stdout.split(/\r?\n/)) {
     const m = line.match(/^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*\t(.+)$/);
     if (!m) continue;
     const name = m[3].split("/").at(-1);
-    for (const blob of [m[1], m[2]]) if (!/^0+$/.test(blob)) blobs.set(blob, name);
+    for (const blob of [m[1], m[2]]) {
+      if (/^0+$/.test(blob)) continue;
+      if (!blobs.has(blob)) blobs.set(blob, new Set());
+      blobs.get(blob).add(name);
+    }
   }
   if (!blobs.size) return [];
   const cat = spawnSync("git", ["-C", opsDir, "cat-file", "--batch"], { input: [...blobs.keys()].join("\n") + "\n", maxBuffer: 1 << 28 });
@@ -273,8 +280,10 @@ export function historicalBindings(opsDir) {
     if (type !== "blob") fail("cat-file", { stderr: `unexpected object ${oid} ${type}` });
     const text = buf.subarray(eol + 1, eol + 1 + Number(size)).toString("utf8");
     at = eol + 1 + Number(size) + 1;
-    const a = parseApproval(blobs.get(oid), text);
-    if (a.kind === "gated" && a.target !== null) out.push({ sha: a.sha, target: a.target });
+    for (const name of blobs.get(oid)) {
+      const a = parseApproval(name, text);
+      if (a.kind === "gated" && a.target !== null) out.push({ sha: a.sha, target: a.target });
+    }
   }
   return out;
 }
