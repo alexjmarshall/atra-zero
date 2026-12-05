@@ -1,0 +1,17 @@
+queue: 103 tasks compared, 54 compacted, 101 gate pins, QUEUE-M0.md unchanged
+RUN.md: 63 paragraphs, each found unchanged in order after reversing 11 declared edits and 8 additions
+links: every relative link in RUN.md, procedures/ and QUEUE.md checked
+NOTE M1.9: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.9: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.11: legacy marker 'not by Gemini' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.11: legacy marker 'not by Gemini' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.13o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.4o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.15o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.18o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.18o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.30b: legacy marker 'not by Gemini' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.27o: legacy marker 'not by claude' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.ASQ: legacy marker 'Approved by' (not machine-read; kept verbatim; for the reviewer)
+NOTE M1.RCD: legacy marker 'not by Claude' (not machine-read; kept verbatim; for the reviewer)
+RESULT pass (0 failures, 13 notes)
