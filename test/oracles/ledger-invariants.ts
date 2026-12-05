@@ -38,7 +38,9 @@ const position = (p: Position): string => canon([p.commit, p.n]);
 const compare = (a: EventId, b: EventId): number => a.at - b.at || a.n - b.n;
 const numeric = (a: readonly number[]): number[] => [...a].sort((x,y)=>x-y);
 export class LedgerFailure extends InvariantFailure {
-  constructor(readonly commit: number, readonly rule: string) { super('P8-I5', rule + ' at commit ' + commit); }
+  readonly commit: number;
+  readonly rule: string;
+  constructor(commit: number, rule: string) { super('P8-I5', rule + ' at commit ' + commit); this.commit=commit; this.rule=rule; }
 }
 export function decodeLedger(commits: readonly StoredCommit[]): LedgerCommit[] {
   return commits.map(c => ({ commit: c.commit, entries: c.entries.map(e => JSON.parse(e.text) as LedgerEntry),
