@@ -15,7 +15,7 @@ const base = { class: 'patent', audience, fiction: day,
 const shown: BookEntry = { ...base, seq: 1, batch: 1, kind: 'shown', writer: 'narrator',
   payload: { text: 'A sack stands by the door.' } };
 const clarify = (seq: number, cited: readonly number[]): BookEntry => ({ ...base,
-  seq, batch: seq, kind: 'correction', writer: 'steward', request: 'corr-' + seq, cites: cited,
+  seq, batch: seq, kind: 'correction', writer: 'steward', request: 'steward-correction-' + seq, cites: cited,
   payload: { does: 'clarify', concerns: [...cited], speaks_of: day, text: 'A correction.' } });
 const direct = clarify(2, [1]);
 const nested = clarify(3, [2]);
