@@ -906,4 +906,4 @@ export function compareWaits(expected: WRun, actual: WRun): string[] {
 
 
 // R part 3: preparer occasions, releases, notices and the writer hold.
-export * from './request-occasions-reference.js';
+export * from './request-occasions-reference.ts';

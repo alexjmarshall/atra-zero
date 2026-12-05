@@ -106,7 +106,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     return c;
   }
   function opening() {
-    life++;
+    life=(all().filter((r): r is Extract<OccasionRecord,{kind:'opening'}>=>r.kind==='opening').at(-1)?.life??0)+1;
     commit([{kind:'opening',life}, ...active().map(s => ({kind:'run end' as const, run:s.run,outcome:'interrupted' as const}))]);
     if (atFault) afterPhase1 = store.slice();
     up = true;
@@ -204,7 +204,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   type Work={id:string;since:number;rank:number;pos:number;act:()=>void};
   function work(): Work[] {
     const out:Work[]=[];
-    const add=(id:string,rank:number,pos:number,act:()=>void)=>{if(!eligibility.has(id))eligibility.set(id,now);out.push({id,since:eligibility.get(id)!,rank,pos,act})};
+    const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true)=>{if(!eligibility.has(id))eligibility.set(id,now);if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
     const h=held();
     if(h&&!source(h.key))return [{id:'next-source',since:now,rank:0,pos:0,act:()=>commit([{kind:'source',key:h.key,occasion:h.occasion,cutoff:seq+1},...(h.occasion==='finding'?[{kind:'wait' as const,key:h.key,deadline:now+90}]:[])],[{kind:'source',key:h.key}])}];
     if(h&&(closed(h.key)||all().some(r=>r.kind==='settled'&&r.key===h.key)))return [{id:'next-end',since:now,rank:0,pos:0,act:()=>commit([{kind:'next end',key:h.key}],[{kind:'end',key:h.key}])}];
@@ -213,13 +213,17 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       const n=failures(s.key)+1;
       if(n>2&&(s.occasion!=='finding'||!grant(s.key,n)))continue;
       const id='start:'+s.key+':'+n;
-      if(allowed(s.key))add(id,0,s.cutoff,()=>start(s.key));
+      add(id,0,s.cutoff,()=>start(s.key),allowed(s.key));
     }
     for(const c of store)for(const [idx,r] of c.records.entries()){
-      if(r.kind==='start'&&active().some(s=>same(s.run,r.run))&&r.deadline<=now&&allowed(r.run.key))
-        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'));
-      if(r.kind==='wait'&&r.deadline<=now&&!all().some(x=>x.kind==='settled'&&x.key===r.key)&&allowed(r.key))
-        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]));
+      if(r.kind==='start'&&active().some(s=>same(s.run,r.run))&&r.deadline<=now)
+        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key));
+      if(r.kind==='wait'&&r.deadline<=now&&!all().some(x=>x.kind==='settled'&&x.key===r.key))
+        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key));
+    }
+    for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n)){
+      const due=notices.get(c.n)??c.at+60;
+      if(due<=now)add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r));
     }
     for(const q of queue){
       const i=q.input;
@@ -232,10 +236,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   }
   function resends(){
     for(const s of active())if((requests.get(runName(s.run))??Infinity)<=now)sendRun(s);
-    for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n)){
-      const due=notices.get(c.n)??c.at+60;
-      if(due<=now)sendNotice(c,r);
-    }
+
   }
   for(now=0;now<=schedule.until;now++){
     try{
@@ -269,4 +270,188 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
 /** Exact R comparison in this projection. No production engine output is used as an expectation. */
 export function compareOccasions(expected: OccasionHistory, actual: OccasionHistory): string[]{
   return [ ...(json(expected.store)===json(actual.store)?[]:['store']), ...(json(expected.trace)===json(actual.trace)?[]:['trace']), ...(json(expected.supervisor)===json(actual.supervisor)?[]:['supervisor']) ];
+}
+
+
+/** G3 and the applicable G1/G2/G4 checks, separately derived by inspecting the
+ * durable histories. In particular, interruption is never a completed failure,
+ * a run number's grant is consumed by that number rather than by its life,
+ * and an acknowledged notice is not a release. The judge never calls R.
+ * The comparison to the clean history is restricted to occasions whose races
+ * are not reopened by the fault. It does not compare shifted positions as if
+ * they were stable identities across independent histories.
+ */
+export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, schedule: OccasionSchedule): string[] {
+  const errors: string[] = [];
+  const fail = (m: string) => errors.push(m);
+  const states = new Map<string, { cutoff: number; kind: OccasionKind; failures: number; closed: boolean; running?: Started; grant?: { n:number; commit:number; used:boolean } }>();
+  const ended = new Set<string>(), seen = new Set<string>();
+  const admissions = new Map<string,Admission>(), receipts = new Map<string,Receipt>();
+  const raised = new Map<number,Notice>(), acked = new Set<number>();
+  const refused = new Map<string,Set<number>>();
+  let holding: string|undefined;
+  let currentLife=0;
+  if(actual.atFault){
+    if(json(actual.store.slice(0,actual.atFault.length))!==json(actual.atFault))fail('G1/G3: durable prefix changed');
+    if(actual.afterPhase1){
+      const extra=actual.afterPhase1.slice(actual.atFault.length);
+      if(json(actual.afterPhase1.slice(0,actual.atFault.length))!==json(actual.atFault)||extra.length!==1||extra[0]?.entries.length!==0
+        ||extra[0]?.records.filter(r=>r.kind==='opening').length!==1
+        ||extra[0]?.records.some(r=>r.kind!=='opening'&&!(r.kind==='run end'&&r.outcome==='interrupted')))fail('G1: opening changed more than its administrative records');
+    }
+  }
+  for(const c of actual.store){
+    const priorHolding=holding;
+    const opening=c.records.find(r=>r.kind==='opening');
+    if(opening){
+      if(opening.life!==currentLife+1)fail('G1: opening life not successive');
+      currentLife=opening.life;
+      for(const state of states.values())if(state.running&&!c.records.some(r=>r.kind==='run end'&&r.outcome==='interrupted'&&same(r.run,state.running!.run)))
+        fail('G3: opening failed to interrupt running attempt');
+    }
+    for(const r of c.records){
+      if(r.kind==='head'){if(holding)fail('G4: overlapping nexts');holding=r.key;}
+      if(r.kind==='next end'){if(holding!==r.key)fail('G4: next end not owed');holding=undefined;}
+      if(r.kind==='source'){
+        if(states.has(r.key)||!c.entries.some(e=>e.kind==='source'&&e.key===r.key&&e.seq===r.cutoff))fail('G3: wrong or duplicate source');
+        states.set(r.key,{cutoff:r.cutoff,kind:r.occasion,failures:0,closed:false});
+      }
+      if(r.kind==='start'){
+        const s=states.get(r.run.key), id=runName(r.run);
+        if(!s){fail('G3: run without a source');continue;}
+        if(s.closed||s.running||seen.has(id)||r.run.life!==currentLife||r.run.generation!==1||r.run.number!==s.failures+1)fail('G3: illegal start/attempt number');
+        if(r.cutoff!==s.cutoff||r.deadline!==c.at+300)fail('G3: changed cutoff or deadline');
+        if(r.run.number>=3){
+          if(s.kind!=='finding'||!s.grant||s.grant.n!==r.run.number||s.grant.commit!==r.grant)fail('G3: unauthorised run number');
+          else{
+            const uses=c.records.filter(u=>u.kind==='use'&&u.grant===s.grant!.commit&&same(u.run,r.run));
+            if(uses.length!==(s.grant.used?0:1))fail('G3: release used incorrectly');
+            s.grant.used=true;
+          }
+        }else if(r.grant!==undefined)fail('G3: gratuitous release grant');
+        if(priorHolding&&priorHolding!==r.run.key)fail('G3: unrelated run under next hold');
+        seen.add(id);s.running=r;
+      }
+      if(r.kind==='admission'){
+        if(admissions.has(r.token))fail('G4: repeated admission');
+        admissions.set(r.token,r);
+        if(r.run){
+          const s=states.get(r.run.key);
+          if(!s?.running||!same(s.running.run,r.run))fail('G3: late or foreign-run submission admitted');
+          const expected='sub-'+createHash('sha256').update('atra-zero:submission').update('\0').update(JSON.stringify([r.run.generation,r.run.key,r.run.number,r.run.life,r.ordinal])).digest('hex').slice(0,60);
+          if(r.token!==expected)fail('G3: invalid submission token');
+          if(priorHolding&&priorHolding!==r.run.key)fail('G3: unrelated submission under next hold');
+          if(!schedule.inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate})===r.payload))fail('G3: admission not the scheduled candidate');
+        }
+        if(!c.records.some(x=>x.kind==='receipt'&&x.token===r.token))fail('G2: admission not answered atomically');
+      }
+      if(r.kind==='receipt'){
+        if(receipts.has(r.token)||!admissions.has(r.token))fail('G2/G4: duplicate or unadmitted receipt');
+        receipts.set(r.token,r);
+        const a=admissions.get(r.token);
+        if(a?.run){
+          const submitted=schedule.inputs.find(i=>i.do==='submit'&&same(i.run,a.run!)&&i.ordinal===a.ordinal&&i.at<=c.at);
+          if(submitted?.do==='submit'&&(r.answer!==(submitted.verdict==='accept'?'accepted':'refused')||(submitted.verdict==='accept'&&r.content!==submitted.candidate)))fail('G3: reply differs from scripted decision');
+          if(r.answer==='refused'){
+            const id=runName(a.run), ordinals=refused.get(id)??new Set<number>();ordinals.add(a.ordinal!);refused.set(id,ordinals);
+            if(ordinals.size===5&&!c.records.some(x=>x.kind==='run end'&&same(x.run,a.run!)&&x.outcome==='failed'&&x.why==='submissions refused'))fail('G3: fifth refusal not atomic with failure');
+          }
+          if(r.answer==='accepted'&&!c.records.some(x=>x.kind==='run end'&&same(x.run,a.run!)&&x.outcome==='committed'))fail('G3: accepted submission without committed end');
+        }
+      }
+      if(r.kind==='grant'){
+        const s=states.get(r.key);
+        if(!s||s.kind!=='finding'||s.closed||s.running||s.failures<2||r.number!==s.failures+1||s.grant)fail('G3: release when not exhausted');
+        else s.grant={n:r.number,commit:c.n,used:false};
+        if(!c.records.some(x=>x.kind==='receipt'&&x.token===r.token&&x.answer==='release granted'))fail('G3: grant without receipt');
+      }
+      if(r.kind==='use'){
+        if(!c.records.some(x=>x.kind==='start'&&same(x.run,r.run)&&x.grant===r.grant))fail('G3: release use not atomic with start');
+      }
+      if(r.kind==='run end'){
+        const s=states.get(r.run.key), id=runName(r.run);
+        if(!s?.running||!same(s.running.run,r.run)||ended.has(id)){fail('G3: end without matching live attempt');continue;}
+        const start=s.running;
+        s.running=undefined;ended.add(id);
+        if(priorHolding&&priorHolding!==r.run.key&&r.outcome!=='interrupted')fail('G3: unrelated attempt ended under hold');
+        if(r.outcome==='interrupted'){
+          if(!opening||r.why!==undefined)fail('G3: interruption not administrative');
+          if(c.records.some(x=>x.kind==='close'&&x.key===r.run.key))fail('G3: interruption closed occasion');
+          continue;
+        }
+        s.grant=undefined;
+        if(r.outcome==='failed'){
+          s.failures++;
+          if(r.why==='timed out'){
+            if(c.at<start.deadline)fail('G3: early timeout');
+          }else if(r.why==='submissions refused'){
+            if(refused.get(id)?.size!==5)fail('G3: failure not earned by five distinct refusals');
+          }else if(r.why==='preparer died'){
+            const confirmed=schedule.inputs.find(i=>i.do==='died'&&same(i.run,r.run)&&i.at<=c.at);
+            if(!confirmed)fail('G3: death not confirmed');
+            else if(confirmed.at>=start.deadline)fail('G3: death took precedence over due timeout');
+          }else fail('G3: unexplained failure');
+          if(s.failures>=2){
+            const isFinding=s.kind==='finding';
+            if(!c.records.some(x=>x.kind==='notice'&&x.key===r.run.key&&x.failures===s.failures&&x.notice===(isFinding?'preparer-exhausted':'committed-empty')))fail('G3: missing atomic notice');
+            if(!isFinding&&(!c.records.some(x=>x.kind==='close'&&x.key===r.run.key&&x.disposition==='empty')||!c.entries.some(x=>x.kind==='empty'&&x.key===r.run.key)))fail('G3: second failure not atomic with empty close');
+            if(isFinding&&c.records.some(x=>x.kind==='close'&&x.key===r.run.key))fail('G3: exhausted finding closed');
+          }
+        }else{
+          const accepted=c.records.find(x=>x.kind==='admission'&&x.run&&same(x.run,r.run)&&c.records.some(y=>y.kind==='receipt'&&y.token===x.token&&y.answer==='accepted'));
+          const acceptedReceipt=accepted&&c.records.find(x=>x.kind==='receipt'&&x.token===accepted.token);
+          if(!acceptedReceipt||acceptedReceipt.kind!=='receipt'||!c.entries.some(x=>x.kind==='prepared'&&x.key===r.run.key&&x.content===acceptedReceipt.content)
+            ||!c.records.some(x=>x.kind==='close'&&x.key===r.run.key&&x.disposition==='prepared'))fail('G3: committed attempt without atomic accepted candidate and close');
+        }
+      }
+      if(r.kind==='close'){
+        const s=states.get(r.key);
+        if(!s||s.closed||s.running||!c.records.some(x=>x.kind==='run end'&&x.run.key===r.key&&(r.disposition==='prepared'?x.outcome==='committed':x.outcome==='failed'&&s.failures===2)))fail('G3: unjustified close');
+        else s.closed=true;
+      }
+      if(r.kind==='notice'){
+        if(!c.records.some(x=>x.kind==='run end'&&x.run.key===r.key&&x.outcome==='failed')||r.failures!==states.get(r.key)?.failures||r.failures<2)fail('G3: notice without matching failure');
+        raised.set(c.n,r);
+      }
+      if(r.kind==='ack'){
+        if(!raised.has(r.notice)||!c.records.some(x=>x.kind==='receipt'&&x.token===r.token&&x.answer==='acknowledged'))fail('G3: acknowledgement without notice/receipt');
+        if(c.records.some(x=>x.kind==='grant'||x.kind==='start'||x.kind==='close'))fail('G3: acknowledgement changes occasion');
+        acked.add(r.notice);
+      }
+    }
+    if(priorHolding&&c.entries.some(e=>e.kind==='play'||e.key!==priorHolding))fail('G3: unrelated world write under next hold');
+  }
+  for(const msg of actual.trace){
+    if(msg.what==='notice'){
+      const id=Number(msg.id), n=raised.get(id), c=actual.store.find(x=>x.n===id);
+      if(!n||msg.to!=='steward'||msg.content!==json(n)||!c||msg.at<c.at)fail('G3: notice sent to wrong party, prematurely or with changed identity/content');
+      if(actual.store.some(x=>x.at<msg.at&&x.records.some(r=>r.kind==='ack'&&r.notice===id)))fail('G3: acknowledged notice resent');
+    }else if(msg.what==='reply'){
+      const a=admissions.get(msg.id), r=receipts.get(msg.id);
+      const c=actual.store.find(x=>x.records.some(y=>y.kind==='receipt'&&y.token===msg.id));
+      if(!a||!r||!c||c.at>msg.at||msg.to!==a.sender||msg.content!==render(r))fail('G2: reply not rendered from durable receipt');
+    }else if(msg.what==='run request'){
+      const c=actual.store.find(x=>x.records.some(r=>r.kind==='start'&&runName(r.run)===msg.id));
+      const r=c?.records.find((x):x is Started=>x.kind==='start'&&runName(x.run)===msg.id);
+      if(!r||!c||c.at>msg.at||msg.to!=='preparer'||msg.content!==json({run:r.run,cutoff:r.cutoff,deadline:r.deadline}))fail('G3: run request not from durable start');
+      if(actual.store.some(x=>x.at<msg.at&&x.records.some(y=>y.kind==='run end'&&runName(y.run)===msg.id)))fail('G3: ended run resent');
+    }
+  }
+  // If an occasion was already closed before the fault, or has neither a run
+  // nor a delivery across it, there is no reopened attempt race for it.
+  // Compare only the logical outcomes (not the shifted positions or lives).
+  const [from,to]=actual.down??[Infinity,Infinity];
+  const prefix=actual.atFault??[];
+  const disposition=(history:OccasionHistory,key:string)=>history.store.flatMap(c=>c.records.filter(r=>r.kind==='run end'&&r.run.key===key&&r.outcome!=='interrupted').map(r=>r.kind==='run end'?[r.run.number,r.outcome,r.why]:[]));
+  if(actual.atFault)for(const key of states.keys()){
+    const pre=prefix.flatMap(c=>c.records);
+    const closedBefore=pre.some(r=>r.kind==='close'&&r.key===key);
+    const openBefore=pre.some(r=>r.kind==='source'&&r.key===key)&&!closedBefore;
+    const inputDuring=schedule.inputs.some(i=>i.at>=from&&i.at<=to&&((i.do==='source'||i.do==='next'||i.do==='release')?i.key===key:(i.do==='submit'||i.do==='died')&&i.run.key===key));
+    // Explicit scripted life identities may differ on an opening even if the
+    // source was not yet present: that is a delivery race for this slice.
+    const futureRunInput=schedule.inputs.some(i=>i.at>=from&&(i.do==='submit'||i.do==='died')&&i.run.key===key);
+    if((closedBefore||(!openBefore&&!inputDuring&&!futureRunInput))&&json(disposition(clean,key))!==json(disposition(actual,key)))fail('G3: completed outcomes changed without reopened race');
+  }
+  return errors;
 }
