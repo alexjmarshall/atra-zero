@@ -26,6 +26,10 @@ interface Faults {
   readonly releaseAlways?: boolean;
   /** An interrupted run of an authorised number needing a new release. */
   readonly rerunNeedsRelease?: boolean;
+  /** A release's exact resend judged afresh, as if its token were new. */
+  readonly releaseResendJudged?: boolean;
+  /** A granted release's exact resend, after its number failed, granting the next number. */
+  readonly releaseResendRegrants?: boolean;
   /** A later run's cutoff moved to where play has reached. */
   readonly cutoffMoves?: boolean;
   /** The first run's cutoff taken from where play has reached, not from the batch that made the occasion owed. */
@@ -152,6 +156,11 @@ function reference(f: Faults = {}): OccasionsUnderTest {
           return;
         }
         case 'release': {
+          // An exact resend gets its stored reply and changes nothing (section 5); only a fresh token is judged.
+          if (replies[token!] !== undefined) {
+            const regrant = f.releaseResendRegrants && exhausted && replies[token!] === 'release granted';
+            if (!f.releaseResendJudged && !regrant) return;
+          }
           if (exhausted || (f.releaseAlways && kind === 'finding')) {
             commit(() => { replies[token!] = 'release granted'; authorised = { token: token!, number: failures + 1 }; exhausted = false; });
             start(s.at);
@@ -178,7 +187,7 @@ function reference(f: Faults = {}): OccasionsUnderTest {
 }
 
 test('P8-L6: the reference meets every case', async () => {
-  strictEqual(cases.length, 20);
+  strictEqual(cases.length, 21);
   await check(reference());
 });
 
@@ -193,6 +202,8 @@ const broken: Readonly<Record<string, Faults>> = {
   'lost connectivity taken as a death': { disconnectFails: true },
   'a release granted when not exhausted': { releaseAlways: true },
   'an interrupted authorised run needing a new release': { rerunNeedsRelease: true },
+  'a release\'s exact resend judged afresh': { releaseResendJudged: true },
+  'a granted release\'s resend granting the next number': { releaseResendRegrants: true },
   'a later run\'s cutoff moved by play': { cutoffMoves: true },
   'the first run\'s cutoff taken from play': { firstCutoffFromPlay: true },
   'a lost request taken as a failed attempt': { lostFails: true },

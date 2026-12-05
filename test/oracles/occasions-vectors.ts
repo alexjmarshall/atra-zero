@@ -137,6 +137,22 @@ export const cases: readonly Case[] = [
     expect: { ...none, runs: [run(1, 1, 'running')], state: 'running', replies: { 'rel-a': 'release-pending' } },
   },
   {
+    name: 'releases resent exactly, granted and refused, while authorised, after the number fails and after a restart: each gets its stored reply and authorises nothing',
+    rule: 'section 5, an exact resend gets its stored reply; section 7, a fresh release for the next number',
+    steps: [
+      finding, { at: 650, do: 'release', token: 'rel-a' }, { at: 700, do: 'release', token: 'rel-b' }, { at: 750, do: 'release', token: 'rel-a' },
+      { at: 1000, do: 'release', token: 'rel-a' }, { at: 1010, do: 'release', token: 'rel-b' }, { at: 1020, do: 'kill' }, { at: 1030, do: 'open' },
+      { at: 1040, do: 'release', token: 'rel-a' }, { at: 1050, do: 'release', token: 'rel-b' }, { at: 1100, do: 'release', token: 'rel-c' },
+    ],
+    expect: {
+      runs: [run(1, 1, 'failed', 'timed out'), run(2, 1, 'failed', 'timed out'), run(3, 1, 'failed', 'timed out', 100, 'rel-a'), run(4, 2, 'running', undefined, 100, 'rel-c')],
+      state: 'running',
+      notices: [{ kind: 'preparer-exhausted', n: 2 }, { kind: 'preparer-exhausted', n: 3 }],
+      replies: { 'rel-a': 'release granted', 'rel-b': 'release-pending', 'rel-c': 'release granted' },
+      acknowledgements: 0,
+    },
+  },
+  {
     name: 'five submissions refused, one resent; the engine killed at the store call of the fifth\'s commit',
     rule: 'P8-L6; section 7, refusals counted by distinct ordinal; the fifth and the failure both absent; X17',
     steps: [answer, refuse(10, 1), refuse(15, 1), refuse(20, 2), refuse(30, 3), refuse(40, 4), { at: 49, do: 'die-at-commit' }, refuse(50, 5), { at: 60, do: 'open' }],
