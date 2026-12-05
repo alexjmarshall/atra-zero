@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · sol · M1.18of · Third correction round requires designer ruling: [round 2 review](reviews/M1.18of-r2-sol.md), exact `c19e7514434c807505f7a73f391bfe249032dfa8`. F1: preserve inherited batch 1 in glance receipt; F2: reject unrelated fictional entries in coherent restored-store/trace observations. Recommend focused correction of both and independent exact-revision review; no specification change.
 
 
 
@@ -14,10 +13,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#75](https://github.com/alexjmarshall/atra-zero/issues/75#issuecomment-7446268463), 2026-12-05T22:02:22Z, not yet carried out:
-  > Ruling: authorized
 
 ## Closed
+- 5 December 2026 · closed 5 December 2026 · sol · M1.18of · [ruling #75](https://github.com/alexjmarshall/atra-zero/issues/75#issuecomment-7446268463) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** returned M1.18of from [w] to [f], round 3, unclaimed, at `c19e751` for focused correction of both round 2 findings and independent exact-revision review. No specification change or approval.
+
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.14 · [ruling #74](https://github.com/alexjmarshall/atra-zero/issues/74#issuecomment-7444768986) · full text in [the archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.14 to [f], round 3, unclaimed, for focused correction of M1.14-r2-F1 and independent review. No specification change or approval.
