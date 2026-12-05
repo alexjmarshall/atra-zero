@@ -86,6 +86,7 @@ for x, y in zip(la, lb):
         fails.append(f"{tid}: text before the delimiter changed")
     if not C.settled(m.group(1), x.partition(" · **")[0]) or tid in C.SKIP:
         fails.append(f"{tid}: a live line was changed (only done, parked and unclaimed not-started lines are compacted)")
+        continue
     link = f"[reviews/tasks/{tid}.md](reviews/tasks/{tid}.md)"
     if y.count(link) != 1:
         fails.append(f"{tid}: the line does not link its brief exactly once as {link}")
