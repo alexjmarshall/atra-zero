@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentFromMessage } from "./agent.mjs";
+import { agentFromMessage, authorsFromMessage } from "./agent.mjs";
 
 test("shared parser preserves milestone gate attribution semantics", () => {
   const cases = [
@@ -46,5 +46,21 @@ test("task CI exempts inherited history but checks every new non-merge commit", 
     assert.equal(result.stderr.split("::error::").length - 1, 1, result.stderr);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("recovered contributors count as authors without replacing the committer", () => {
+  assert.deepEqual([...authorsFromMessage("Agent: gemini\nRunner: gemini\nRecovered-From-Runner: claude-b\nRecovered-From-Runner: sol")],
+    ["gemini", "claude", "sol"]);
+  assert.deepEqual([...authorsFromMessage("Agent: claude\nRunner: claude-a\nRecovered-From-Runner: claude-b")], ["claude"]);
+  assert.deepEqual([...authorsFromMessage("Agent: gemini\nRecovered-From-Runner: bogus")], ["gemini", "unknown"]);
+  assert.deepEqual([...authorsFromMessage("Recovered-From-Runner: sol")], ["unknown", "sol"]);
+  assert.deepEqual([...authorsFromMessage("Agent: sol\nRecovered-From-Runner:\nRunner: sol")], ["sol", "unknown"]);
+});
+
+
+test("malformed recovery provenance keys fail closed", () => {
+  for (const key of [" Recovered-From-Runner", "Recovered-From-Runners", "Recovered_From_Runner", "Recovered From Runner"]) {
+    assert.deepEqual([...authorsFromMessage("Agent: gemini\n" + key + ": sol")], ["gemini", "unknown"], key);
   }
 });

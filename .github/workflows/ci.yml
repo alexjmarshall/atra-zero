@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: '26'
       - name: Attribution regression tests
-        run: node --test .github/gate/agent.test.mjs
+        run: node --test .github/gate/agent.test.mjs .github/gate/single-review.test.mjs
       - name: Check attribution of every new task commit
         if: github.event_name == 'push' && startsWith(github.ref_name, 't/')
         run: |
