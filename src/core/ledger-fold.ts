@@ -409,6 +409,12 @@ export class LedgerFold {
     // its first batch and its admission's commit; a refusal terminal; an end only after its
     // own accepted head, in a later commit; its last batch with its receipt (Part 4,
     // section 4; Part 8, sections 5 and 31; rulings #42 and #45).
+    // A stage with no token on its batch belongs to no `next` either: the token goes on the first
+    // entry of every batch a request writes, a `next`'s later stages included (Part 1, the
+    // envelope's `request`; Part 8, section 5).
+    if (batch !== undefined && batch.request === undefined && batch.kinds.some((k) => NEXT_STAGES.has(k))) {
+      bad("a next's stage owned by no next", batch.first);
+    }
     if (next !== undefined) {
       const { token, isNext, first, kinds } = next;
       const heads = kinds.filter((k) => k === 'next head' || k === 'next refused').length;

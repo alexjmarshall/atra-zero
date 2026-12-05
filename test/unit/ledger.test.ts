@@ -547,6 +547,31 @@ test("a next's stages refused where its contract doesn't put them", () => {
   }
 });
 
+test("a next's stage in a batch carrying no token is owned by no next (Sol's round 1 finding)", () => {
+  // A tokenless head, a tokenless refused head, and a tokenless end, each after a lawful opening
+  // and, for the end, after the next's own accepted head: none bypasses the ownership check.
+  const stray: readonly (readonly [string, () => Log, number, readonly object[]])[] = [
+    ['head', () => new Log().take(() => [opening(1)]), 1, [head]],
+    ['refused head', () => new Log().take(() => [opening(1)]), 2, refusedHead],
+    ['end', () => new Log().take(() => [opening(1)]), 1, [end]],
+    ['end after its own accepted head', headed, 1, [end]],
+    ['head behind another entry', () => new Log().take(() => [opening(1)]), 2, [{ kind: 'said' }, head]],
+  ];
+  for (const [name, before, entries, shapes] of stray) {
+    const log = before();
+    const faults = log.fold.check(log.next(() => [], entries, undefined, shapes));
+    ok(
+      faults.some((f) => f.rule === "a next's stage owned by no next"),
+      `${name}: got ${JSON.stringify(faults)}`,
+    );
+  }
+  // The engine's own tokenless batches that are no next's stage stay lawful, and so does a
+  // next's end carrying its token after its accepted head.
+  new Log().take(() => [opening(1)]).take(() => [], 1, undefined, [{ kind: 'said' }]);
+  new Log().take(() => [opening(1)]).take(() => [], 2, undefined, [{ kind: 'call', payload: { verb: 'ask' } }, { kind: 'return', payload: { verb: 'ask', part: 'block' } }]);
+  headed().take((seq) => [receipt(NEXT, seq, 'wrote', { batches: [1, seq] })], 1, NEXT, [end]);
+});
+
 test('a notice may be acknowledged more than once, each by its own request (ruling #22)', () => {
   const log = twice().take(acknowledges({ commit: 6, at: 1, n: 1 }));
   log.take(acknowledges({ commit: 6, at: 1, n: 1 }, ASK));
