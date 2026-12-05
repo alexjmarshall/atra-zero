@@ -297,3 +297,55 @@ test('M1.10-r0-F4: an exact resend of an open submission meets its gate after th
   deepStrictEqual(await desk.request(msg(token)), answer);
   strictEqual((await store.head()).commit, 1);
 });
+
+const soon = <T>(p: Promise<T>) => Promise.race([p, new Promise<'pending'>((r) => setTimeout(() => r('pending'), 50))]);
+const records = async (store: MemoryStore) => (await store.commits(1, (await store.head()).commit)).flatMap((c) => c.records.map((r) => JSON.parse(r.text).kind));
+
+test('M1.10-r1-F1: a handler that throws at once, before returning its promise, gives its waiters the fault; a later resume settles it', async () => {
+  let first = true;
+  const sync: OperationHandler = {
+    serve(ctx) {
+      if (first) { first = false; throw new Error('a known failure'); }
+      return ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN }).then(() => undefined);
+    },
+    render,
+  };
+  const { store, desk } = await leftOpen('pppppppppppppppp', sync);
+  const head = await store.head();
+  deepStrictEqual(await soon(desk.resume('pppppppppppppppp')), { kind: 'status', status: 'engine-fault' });
+  strictEqual(desk.failures.length, 1);
+  deepStrictEqual(await store.head(), head);
+  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  deepStrictEqual(await soon(desk.resume('pppppppppppppppp')), reply);
+  deepStrictEqual(await desk.request(msg('pppppppppppppppp')), reply);
+  deepStrictEqual(await records(store), ['admission', 'receipt']);
+});
+
+test('M1.10-r1-F1: a handler that resumes its own token before its first await starts no second worker', async () => {
+  let calls = 0;
+  let nested: Promise<unknown> | undefined;
+  let release!: () => void;
+  const hold = new Promise<void>((r) => (release = r));
+  let desk!: RequestDesk;
+  const reentrant: OperationHandler = {
+    async serve(ctx) {
+      calls++;
+      if (calls === 1) nested = desk.resume('qqqqqqqqqqqqqqqq');
+      await hold;
+      await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
+    },
+    render,
+  };
+  const left = await leftOpen('qqqqqqqqqqqqqqqq', reentrant);
+  desk = left.desk;
+  const outer = desk.resume('qqqqqqqqqqqqqqqq');
+  await new Promise((r) => setTimeout(r, 10));
+  strictEqual(calls, 1);
+  release();
+  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  deepStrictEqual(await outer, reply);
+  deepStrictEqual(await nested, reply);
+  strictEqual(calls, 1);
+  strictEqual((await left.store.head()).commit, 2);
+  deepStrictEqual(await records(left.store), ['admission', 'receipt']);
+});

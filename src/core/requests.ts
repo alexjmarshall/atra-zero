@@ -284,9 +284,15 @@ export class RequestDesk {
     if (claim.receipt !== undefined || claim.working !== undefined) return;
     if (this.#operations.get(claim.request.operation) === undefined) return;
     delete claim.fault;
-    const working = this.#work(claim).finally(() => {
-      if (claim.working === working) delete claim.working;
-    });
+    // The reservation is made before any operation code runs (M1.10-r1-F1): the worker starts
+    // on a later microtask, so a handler that throws at once, or resumes its own token before
+    // its first await, finds the claim already served, and every waiter bound to the deferred
+    // the worker's outcome settles.
+    const working: Promise<void> = Promise.resolve()
+      .then(() => this.#work(claim))
+      .finally(() => {
+        if (claim.working === working) delete claim.working;
+      });
     claim.working = working;
   }
 
