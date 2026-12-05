@@ -3,7 +3,7 @@
 import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
 import { test } from 'node:test';
 import { holdFor, type Item } from '../../src/core/order.ts';
-import { WriterLoop } from '../../src/core/loop.ts';
+import { LoopStopped, WriterLoop } from '../../src/core/loop.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
 import { ArmRefused, FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { check, type Step, type WriterOrderUnderTest } from '../oracles/writer-order-vectors.ts';
@@ -257,4 +257,147 @@ test('a hold lets through only its dependencies, and what it held is taken in or
   h.loop.setHold(undefined);
   await settle();
   deepStrictEqual(h.served, ['answer', 'pass']);
+});
+
+/**
+ * Wake-ups whose confirmations the test releases by hand, in the order asked: one wake-up, which an
+ * arm replaces only once it is confirmed (as a Durable Object's alarm is set when `setAlarm` returns).
+ */
+class DeferredWakeUps implements WakeUps {
+  /** The one wake-up set, as confirmed. */
+  set: number | null = null;
+  readonly asked: number[] = [];
+  readonly #unconfirmed: { at: number; confirm: () => void; refuse: (e: Error) => void }[] = [];
+  #listener: (() => void) | null = null;
+  arm(at: number): Promise<void> {
+    this.asked.push(at);
+    return new Promise((resolve, reject) => {
+      this.#unconfirmed.push({
+        at,
+        confirm: () => {
+          this.set = at;
+          resolve();
+        },
+        refuse: reject,
+      });
+    });
+  }
+  disarm(): Promise<void> {
+    this.set = null;
+    return Promise.resolve();
+  }
+  onWake(listener: () => void): void {
+    this.#listener = listener;
+  }
+  get unconfirmed(): number {
+    return this.#unconfirmed.length;
+  }
+  confirm(): void {
+    this.#unconfirmed.shift()!.confirm();
+  }
+  refuse(): void {
+    const arm = this.#unconfirmed.shift()!;
+    arm.refuse(new ArmRefused(arm.at));
+  }
+  fire(): void {
+    this.set = null;
+    this.#listener?.();
+  }
+}
+
+/**
+ * M1.14-r0-F1's case: a timer at 40 is armed for and then settled, a timer at 100 is added, and the idle
+ * loop starts re-arming to 100; before that is confirmed, a delivery is taken and its serve asks for a
+ * wake-up by 50. `armBy(50)` must not trust the confirmed 40, which the re-arm is replacing.
+ */
+function racing() {
+  const clock = new FakeClock(0);
+  const wakeUps = new DeferredWakeUps();
+  const stops: unknown[] = [];
+  let armedBy: Promise<void> | undefined;
+  const loop = new WriterLoop<Labelled>({
+    clock,
+    wakeUps,
+    serve: async () => {
+      armedBy = loop.armBy(50);
+      await armedBy;
+      // The commit recording the wait at 50 is made, durable, and its timer handed over.
+      loop.add(timer('wait-2', 50, 3));
+    },
+    onStop: (r) => stops.push(r),
+  });
+  return { clock, wakeUps, loop, stops, armedBy: () => armedBy };
+}
+
+async function startRace(r: ReturnType<typeof racing>): Promise<{ resolved: () => boolean; rejected: () => unknown }> {
+  r.loop.add(timer('wait-1', 40, 1));
+  await settle();
+  r.wakeUps.confirm();
+  await settle();
+  equal(r.wakeUps.set, 40);
+  r.loop.remove((i) => i.label === 'wait-1');
+  r.loop.add(timer('run-1', 100, 2));
+  await settle();
+  deepStrictEqual(r.wakeUps.asked, [40, 100]);
+  r.loop.add(delivery('finding', 0, 1));
+  await settle();
+  let resolved = false;
+  let rejected: unknown;
+  r.armedBy()!.then(
+    () => (resolved = true),
+    (e: unknown) => (rejected = e),
+  );
+  await settle();
+  return { resolved: () => resolved, rejected: () => rejected };
+}
+
+test('M1.14-r0-F1: armBy waits out a re-arm in flight, and resolves only with a wake-up no later than its deadline set', async () => {
+  const r = racing();
+  const s = await startRace(r);
+  // The re-arm to 100 is unconfirmed: the confirmed 40 is about to be replaced, so armBy can't rely on it.
+  equal(s.resolved(), false);
+  r.wakeUps.confirm();
+  await settle();
+  equal(r.wakeUps.set, 100);
+  equal(s.resolved(), false);
+  // Only now does armBy arm, for 50, the earlier of its deadline and the timer held at 100.
+  deepStrictEqual(r.wakeUps.asked, [40, 100, 50]);
+  r.wakeUps.confirm();
+  await settle();
+  equal(s.resolved(), true);
+  equal(r.wakeUps.set, 50);
+  // The serve is durable and its timer added: the wake-up already covers it, and no arm was asked twice (N3).
+  equal(r.wakeUps.unconfirmed, 0);
+  deepStrictEqual(r.wakeUps.asked, [40, 100, 50]);
+  equal(r.stops.length, 0);
+});
+
+test('M1.14-r0-F1: a re-arm refused while armBy waits stops the loop, and armBy rejects without arming', async () => {
+  const r = racing();
+  const s = await startRace(r);
+  r.wakeUps.refuse();
+  await settle();
+  equal(r.stops.length, 1);
+  ok(r.stops[0] instanceof ArmRefused);
+  ok(s.rejected() instanceof LoopStopped);
+  equal(s.resolved(), false);
+  deepStrictEqual(r.wakeUps.asked, [40, 100]);
+});
+
+test('a wake-up that fires while an arm is unconfirmed leaves the wake-up unknown, so armBy arms again', async () => {
+  const clock = new FakeClock(0);
+  const wakeUps = new DeferredWakeUps();
+  const loop = new WriterLoop<Labelled>({ clock, wakeUps, serve: async () => undefined });
+  const first = loop.armBy(30);
+  await settle();
+  wakeUps.fire();
+  wakeUps.confirm();
+  await first;
+  // The confirmed 30 may be the wake-up that fired, now spent.
+  const second = loop.armBy(30);
+  await settle();
+  deepStrictEqual(wakeUps.asked, [30, 30]);
+  wakeUps.confirm();
+  await second;
+  equal(wakeUps.set, 30);
 });
