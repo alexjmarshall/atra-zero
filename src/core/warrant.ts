@@ -160,10 +160,15 @@ function whyNot(row: WarrantRow, act: WarrantAct, seq: number, n: number, book: 
     case 'engine': {
       if ((cited.kind === 'return' || cited.kind === 'world') && cited.writer === 'engine') {
         if (cited.kind === 'return') {
-          const { verb, part } = cited.payload as { verb?: unknown; part?: unknown };
+          const { verb, part, fields } = cited.payload as { verb?: unknown; part?: unknown; fields?: { readonly follows?: unknown } };
           if (part === 'refused') return `${n} is a refusal`;
           const notAct = makesNoAct(verb, part);
           if (notAct !== undefined) return `${n} is ${notAct}, which makes no act`;
+          // A prevented due step draws nothing (Part 2, section 7); it writes an act only
+          // where its if_prevented set something going, on whomever that falls.
+          if (verb === 'choose' && part === 'prevented' && !(Array.isArray(fields?.follows) && fields.follows.length > 0)) {
+            return `${n} is a due step prevented with nothing set going, which makes no act`;
+          }
         } else if (cited.payload.what === 'due' && (cited.payload.fields as { readonly ran?: unknown } | undefined)?.ran !== 'drawn by code') {
           return `${n} is a due step still waiting for the narrator's ruling, which has written nothing`;
         }

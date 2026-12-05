@@ -64,7 +64,9 @@ const B = book([said(1, 'alex'), said(2, 'bea'), chosen(3, 'veit'), chosen(4, 'g
   engineReturn(18, 'choose', 'prevented', { person: 'veit', entry: 5, branch: 'settled' }),
   engineReturn(19, 'choose', 'prevented', { person: 'gerbott', entry: 11, branch: 'settled', follows: ['a wrong laid'] }),
   engineReturn(21, 'any', 'need', { asks: 'x' }), engineReturn(22, 'any', 'cue', { player: 'alex', of: 'a cue', says: 'x' }),
-  waiting(23, 11)]);
+  waiting(23, 11),
+  // M1.9b round 1: his prevented step with an empty follows (schema-valid, like an absent one).
+  engineReturn(24, 'choose', 'prevented', { person: 'veit', entry: 5, branch: 'settled', follows: [] })]);
 
 test('the row follows the person: a player character, anyone else, or the engine itself', () => {
   strictEqual(warrantRow({ on: 'lienhart' }, B), 'player');
@@ -148,4 +150,23 @@ test('an act the engine lays itself stands on the return or world entry that wro
   // A message, a refusal, a post, a prepared entry; an ask's weather or a need, even named.
   for (const n of [1, 8, 9, 5]) ok(warrantRefusal({ on: 'veit', byEngine: true, madeBy: n }, 30, [n], B) !== undefined, `cites ${n}`);
   for (const n of [13, 21]) ok(warrantRefusal({ on: 'veit', byEngine: true, madeBy: n }, 30, [n], B) !== undefined, `cites ${n}`);
+});
+
+test('M1.9b-r1-F1: a prevented due step with nothing set going writes no act the engine lays itself', () => {
+  // Absent or empty follows: refused, even named by the route as the act's maker.
+  for (const n of [18, 24]) {
+    const r = warrantRefusal({ on: 'veit', byEngine: true, madeBy: n }, 30, [n], B);
+    ok(r !== undefined, `cites ${n}`);
+    deepStrictEqual(r.reasons, [`${n} is a due step prevented with nothing set going, which makes no act`]);
+  }
+  // The other row refuses the empty array as it does the absent one.
+  ok(warrantRefusal({ on: 'veit' }, 30, [24], B) !== undefined);
+  // A genuine effect set going stands as the named maker, on the prevented step's own person or
+  // on whomever else the engine lays it.
+  strictEqual(warrantRefusal({ on: 'veit', byEngine: true, madeBy: 17 }, 30, [17], B), undefined);
+  strictEqual(warrantRefusal({ on: 'veit', byEngine: true, madeBy: 19 }, 30, [19], B), undefined);
+  strictEqual(warrantRefusal({ on: 'lienhart', byEngine: true, madeBy: 19 }, 30, [19], B), undefined);
+  // Still only as the named maker, and only when earlier than the act.
+  ok(warrantRefusal({ on: 'veit', byEngine: true, madeBy: 7 }, 30, [17], B) !== undefined);
+  ok(warrantRefusal({ on: 'veit', byEngine: true, madeBy: 17 }, 17, [17], B) !== undefined);
 });
