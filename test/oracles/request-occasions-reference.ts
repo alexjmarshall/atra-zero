@@ -47,7 +47,7 @@ export interface OccasionMessage {
 export interface OccasionHistory {
   readonly store: readonly OccasionCommit[]; readonly trace: readonly OccasionMessage[];
   readonly atFault?: readonly OccasionCommit[]; readonly afterPhase1?: readonly OccasionCommit[];
-  readonly down?: readonly [number, number]; readonly supervisor: readonly { at: number; event: 'died' | 'disconnect' | 'connect'; run?: RunId }[];
+  readonly down?: readonly [number, number]; readonly unreportedCommit?: number; readonly supervisor: readonly { at: number; event: 'died' | 'disconnect' | 'connect'; run?: RunId }[];
 }
 const same = (a: RunId, b: RunId) => a.generation === b.generation && a.key === b.key && a.number === b.number && a.life === b.life;
 export const submissionToken = (r: RunId, ordinal: number): string => 'sub-' + createHash('sha256')
@@ -69,6 +69,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   const supervisor: { at: number; event: 'died' | 'disconnect' | 'connect'; run?: RunId }[] = [];
   let now = 0, life = 0, calls = 0, seq = 0, fired = false, up = true, reopenAt = 0, connected = true;
   let atFault: OccasionCommit[] | undefined, afterPhase1: OccasionCommit[] | undefined, down: [number, number] | undefined;
+  let unreportedCommit:number|undefined;
   let queue: { input: OccasionInput; eligible: number; order: number }[] = [];
   let order = 0;
   const requests = new Map<string, number>();
@@ -99,7 +100,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     const c = { n: store.length + 1, at: now, records, entries: entries.map((e,i) => ({...e, seq: seq+i+1})) };
     calls++;
     if (!fired && fault && 'call' in fault && calls === fault.call) {
-      if (fault.present && !fault.failed) { store.push(c); seq += entries.length; }
+      if (fault.present && !fault.failed) { store.push(c); seq += entries.length; unreportedCommit=c.n; }
       halt(fault.down);
     }
     store.push(c); seq += entries.length;
@@ -245,7 +246,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       if(!fired&&fault&&'at'in fault&&now===fault.at)halt(fault.down);
       if(!up&&now>=reopenAt)opening();
       if(life===0&&up)opening();
-    }catch(e){if(!(e instanceof Stopped))throw e;}
+    }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt)opening();}
     for(const i of schedule.inputs.filter(x=>x.at===now)){
       if(i.do==='connect'||i.do==='disconnect'){
         connected=i.do==='connect';supervisor.push({at:now,event:i.do});continue;
@@ -258,15 +259,14 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       queue.push({input:i,eligible:up?now:reopenAt,order:++order});
     }
     try{
-      // A failed write/zero downtime reopens at the next tick, the first subsequent
-      // writer opportunity in this integral-clock schedule.
+      // A known failed write reopens before any further writer item, even at the same instant.
       if(up){
         for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);}
         resends();
       }
-    }catch(e){if(!(e instanceof Stopped))throw e;}
+    }catch(e){if(!(e instanceof Stopped))throw e;if(!up&&now>=reopenAt){opening();for(let w=work()[0];w;w=work()[0]){w.act();eligibility.delete(w.id);}resends();}}
   }
-  return {store,trace,supervisor,...(atFault?{atFault}:{}),...(afterPhase1?{afterPhase1}:{}),...(down?{down}:{})};
+  return {store,trace,supervisor,...(unreportedCommit===undefined?{}:{unreportedCommit}),...(atFault?{atFault}:{}),...(afterPhase1?{afterPhase1}:{}),...(down?{down}:{})};
 }
 
 /** Exact R comparison in this projection. No production engine output is used as an expectation. */
@@ -421,7 +421,21 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
         acked.add(r.notice);
       }
     }
-    if(priorHolding&&c.entries.some(e=>e.kind==='play'||(e.key!==priorHolding&&states.get(e.key)?.parent!==priorHolding)))fail('G3: unrelated world write under next hold');
+    if(priorHolding&&c.entries.some(e=>e.kind==='play'||(e.key!==priorHolding&&states.get(e.key)?.parent!==priorHolding&&!(e.kind==='source'&&c.entries.some(p=>p.kind==='prepared'&&p.key===priorHolding)))))fail('G3: unrelated world write under next hold');
+  }
+  // Immediate sends are owed by each reported start or raised notice, not merely
+  // checked if a trace happens to contain one. A physically durable, unreported
+  // faulting commit cannot send until recovery; interrupted starts never send.
+  for(const c of actual.store)for(const r of c.records){
+    if(c.n===actual.unreportedCommit)continue;
+    if(r.kind==='start'&&!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===c.at&&m.after>=c.n))fail('G3: missing initial run request');
+    if(r.kind==='notice'&&!actual.trace.some(m=>m.what==='notice'&&m.id===String(c.n)&&m.at===c.at&&m.after>=c.n))fail('G3: missing initial notice');
+    if(r.kind==='start'){
+      const end=actual.store.find(x=>x.records.some(y=>y.kind==='run end'&&same(y.run,r.run)));
+      const stopped=actual.down&&actual.atFault?.some(x=>x.n===c.n)&&(!end||end.n>actual.atFault.length)?actual.down[0]:Infinity;
+      const until=Math.min(end?.at??schedule.until+1,stopped,schedule.until+1);
+      for(let at=c.at+30;at<until;at+=30)if(!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===at))fail('G3: missing thirty-second run resend');
+    }
   }
   for(const msg of actual.trace){
     if(msg.what==='notice'){
@@ -432,6 +446,14 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
       const a=admissions.get(msg.id), r=receipts.get(msg.id);
       const c=actual.store.find(x=>x.records.some(y=>y.kind==='receipt'&&y.token===msg.id));
       if(!a||!r||!c||c.at>msg.at||msg.after<c.n||msg.to!==a.sender||msg.content!==render(r))fail('G2: reply not rendered from durable receipt');
+    }else if(msg.what==='status'){
+      if(!['attempt-closed','token-foreign','token-mismatch','engine-fault'].includes(msg.content))fail('G2: non-transport status');
+      if(msg.content==='attempt-closed'){
+        const before=actual.store.slice(0,msg.after).flatMap(c=>c.records);
+        const input=schedule.inputs.find(i=>i.do==='submit'&&submissionToken(i.run,i.ordinal)===msg.id&&i.at<=msg.at);
+        if(!input||input.do!=='submit'||msg.to!=='preparer'||before.some(r=>r.kind==='receipt'&&r.token===msg.id)
+          ||(before.some(r=>r.kind==='start'&&same(r.run,input.run))&&!before.some(r=>r.kind==='run end'&&same(r.run,input.run))))fail('G3: attempt-closed for live or already answered submission');
+      }
     }else if(msg.what==='run request'){
       const c=actual.store.find(x=>x.records.some(r=>r.kind==='start'&&runName(r.run)===msg.id));
       const r=c?.records.find((x):x is Started=>x.kind==='start'&&runName(x.run)===msg.id);

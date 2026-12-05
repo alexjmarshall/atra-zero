@@ -73,6 +73,9 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
     const death= h.store.find(c=>c.records.some(r=>r.kind==='run end'&&r.why==='preparer died'))!;
     const killed=checked(s,{call:death.n,present:false,down:5});
     equal(ends(killed)[0]?.outcome,'interrupted');
+    const durable=checked(s,{call:death.n,present:true,down:5});
+    equal(ends(durable)[0]?.why,'preparer died');
+    equal(ends(durable).filter(e=>e.why==='preparer died').length,1);
   });
   it('exhaustion and the grant survive interruption; second release refused; fresh grant for number four',()=>{
     const s=schedule([source(finding,'finding'),release(650,'grant-a'),release(660,'no-b'),release(710,'no-c'),release(1020,'grant-d'),release(1030,'grant-a')],1040);
@@ -91,7 +94,9 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
     const s=schedule([source(finding,'finding'),{do:'steward-connect',at:620},{do:'ack',at:680,notice:6,token:'ack-a'},
       {do:'ack',at:690,notice:6,token:'ack-b'},{do:'ack',at:700,notice:6,token:'ack-a'},{do:'steward-connect',at:710}],800);
     const h=checked(s);
-    deepStrictEqual(h.trace.filter(m=>m.what==='notice').map(m=>[m.at,m.id,m.to]),[[600,'6','steward'],[620,'6','steward']]);
+    deepStrictEqual(h.trace.filter(m=>m.what==='notice').map(m=>[m.at,m.id,m.to]),[[600,'6','steward'],[620,'6','steward'],[680,'6','steward']]);
+    // The resend timer and the first acknowledgement are eligible together at 680:
+    // the timer is first (Part 8 §8); the acknowledgement stops all later resends.
     equal(recs(h).filter(r=>r.kind==='ack').length,2);equal(starts(h).length,2);equal(recs(h).filter(r=>r.kind==='grant').length,0);
     deepStrictEqual(status(h,'ack-a'),['acknowledged','acknowledged']);
   });
@@ -139,6 +144,8 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
       mutate(r=>r.kind==='notice'?undefined:r),
       {...clean,trace:clean.trace.map(m=>m.what==='notice'?{...m,to:'preparer' as const}:m)},
       {...clean,trace:clean.trace.map(m=>m.what==='run request'?{...m,after:0}:m)},
+      {...clean,trace:clean.trace.filter(m=>m.what!=='notice')},
+      {...clean,trace:clean.trace.filter(m=>m.what!=='run request'||m.at!==30)},
     ];
     for(const m of mutants){ok(G(clean,m,s).length>0);ok(compare(clean,m).length>0);}
     const interrupted=checked(schedule([source(answer,'answer')],50),{at:10,down:10});
