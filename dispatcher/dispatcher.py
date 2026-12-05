@@ -486,6 +486,21 @@ def candidates(cfg: dict, snap: Snapshot, rs: list, now: dt.datetime) -> dict:
                     continue
                 work = "merge"
                 reason = f"{t.id} approved at {t.word('sha')}; verify approval and merge it"
+            elif t.state == "a" and t.kind in ("review", "process") and not t.is_milestone_review:
+                # A gated PR is still merged only by the designer. The wake is to
+                # reconcile its verified merge, not to perform it; no merge capability is needed.
+                if t.reviewed == r.name:
+                    continue
+                ids = authors(t) or set()
+                author_models = {model_of(i) for i in ids if i != "unknown"}
+                if author_models:
+                    if r.model not in author_models:
+                        continue
+                elif t.prefer and t.prefer != r.model:
+                    continue
+                work = "merge"
+                reason = (f"{t.id}: designer merges; verify the approved PR has merged and required checks passed, "
+                          "then record [x]; otherwise end the run without merging")
             elif t.state == "f" or (t.state == "a" and t.kind == "amend"):
                 if t.reviewed == r.name:
                     continue  # the reviewer does not answer their own findings

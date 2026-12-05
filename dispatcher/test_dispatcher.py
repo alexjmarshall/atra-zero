@@ -214,14 +214,28 @@ class Handoffs(Base):
 
     def test_special_merge_authority_is_unchanged(self):
         self.w.queue(line("a", "M1.AH", "amend", prefer="claude", reviewed="gemini"),
-                     line("a", "M1.P", "review", prefer="claude"),
+                     line("a", "M1.P", "review", prefer="claude", reviewed="gemini"),
+                     line("a", "M1.P2", "process", prefer="sol", reviewed="claude-a"),
                      line("a", "M1.R1a", "review", reviewer="sol"))
         cfg = self.w.cfg()
-        cfg["models"]["sol"]["merge_capable"] = True
         c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
-        self.assertEqual([(x.task.id, x.work) for x in c["claude-a"]], [("M1.AH", "merge")])
-        self.assertEqual(c["sol"], [])
+        self.assertEqual([(x.task.id, x.work) for x in c["claude-a"]],
+                         [("M1.AH", "merge"), ("M1.P", "merge")])
+        self.assertEqual([(x.task.id, x.work) for x in c["sol"]], [("M1.P2", "merge")])
         self.assertEqual(c["gemini"], [])
+        for candidate in (c["claude-a"][1], c["sol"][0]):
+            self.assertIn("designer merges", candidate.reason)
+            self.assertIn("otherwise end the run without merging", candidate.reason)
+
+    def test_gated_pr_reconciliation_uses_author_model_before_preference(self):
+        self.w.task_branch("M1.P", "Agent: gemini\nRunner: gemini")
+        self.w.queue(line("a", "M1.P", "review", prefer="claude", reviewed="sol"))
+        cfg = self.w.cfg()
+        cfg["models"]["gemini"]["merge_capable"] = False
+        c = d.candidates(cfg, self.w.snap(cfg), d.runners(cfg), NOW)
+        self.assertEqual([(x.task.id, x.work) for x in c["gemini"]], [("M1.P", "merge")])
+        self.assertEqual(c["claude-a"], [])
+        self.assertEqual(c["sol"], [])
 
     def test_sol_is_never_woken_to_build(self):
         self.w.queue(line(" ", "M1.1", "build", prefer="claude"), line(" ", "M1.0", "build", prefer="sol"))
