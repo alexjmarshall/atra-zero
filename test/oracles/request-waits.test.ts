@@ -219,11 +219,123 @@ describe('R, part 2: faults at store and time boundaries (P8-L7), judged by G', 
     const forged = { ...run, store: run.store.map((c) => ({ ...c, records: c.records.filter((x) => !(x.kind === 'settled' && x.token === 'g2')) })) };
     const breaches = judgeWaits(clean, forged, s);
     ok(breaches.some((x) => x.startsWith('G2: g2')));
-    ok(breaches.some((x) => x === "waits: g2 left open by its finding's commit"));
+    ok(breaches.some((x) => x === "waits: g2 left open, or settled otherwise than found, by its finding's commit"));
     // Where the fault reopened a race (a wait open across it), a batch it can't reach is still the clean run's.
     const reopened = waitsReference(s, { at: 20, kind: 'killed at', down: 120 });
     deepStrictEqual(judgeWaits(clean, reopened, s), []);
     const lost = { ...reopened, store: reopened.store.map((c) => ({ ...c, entries: c.entries.filter((e) => e.kind !== 'found') })) };
     ok(judgeWaits(clean, lost, s).includes('G5: a batch or an admission beyond the race the fault reopened'));
+  });
+});
+
+describe('R and G, round 1 (Sol\'s round 0 review of M1.23ob)', () => {
+  type Rec = WRun['store'][number]['records'][number];
+  const stat = (at: number, token: string, sender = 'narrator'): TimedInput => ({ at, do: 'status', sender, token });
+  const delivered = (r: WRun) => r.trace.filter((s) => s.delivered);
+
+  it('F1: a slow store call is not in the store, and nothing of it leaves, until it is reported', () => {
+    const s = sc('slow status', [ask(0, 'g1'), find(89, 'sub-1', 'well', 5), stat(90, 'g1')]);
+    const run = waitsReference(s);
+    const st = run.trace.filter((x) => x.what === 'status');
+    deepStrictEqual(st.map((x) => x.at), [94]);
+    strictEqual(replyAt(run, 'g1'), 94);
+    strictEqual(run.store.find((c) => c.entries.some((e) => e.kind === 'found'))!.at, 94);
+    deepStrictEqual(judgeWaits(run, run, s), []);
+  });
+
+  it('F1: killed during the call, the finding is durable-unreported or absent; no reply while down; G holds', () => {
+    const s = sc('slow killed', [ask(0, 'g1'), find(89, 'sub-1', 'well', 5), stat(90, 'g1')]);
+    const clean = waitsReference(s);
+    for (const present of [true, false]) {
+      const run = waitsReference(s, { at: 90, kind: 'killed at', down: 30, present });
+      strictEqual(run.atFault!.some((c) => c.entries.some((e) => e.kind === 'found')), present, `present ${present}`);
+      ok(!delivered(run).some((x) => x.at > 90 && x.at < 120), `present ${present}: nothing sent while down`);
+      strictEqual(run.store.flatMap((c) => c.entries).filter((e) => e.kind === 'found').length, 1);
+      deepStrictEqual(judgeWaits(clean, run, s), [], `present ${present}`);
+    }
+    // A `next`'s end can't be in the prefix before its finding is reported.
+    const n = sc('slow next', [{ at: 0, do: 'next', token: 'n1', sender: 'narrator', occasion: 'road' }, find(50, 'sub-1', 'road', 5)]);
+    const cleanNext = waitsReference(n);
+    for (const present of [true, false]) {
+      const run = waitsReference(n, { at: 52, kind: 'killed at', down: 30, present });
+      ok(!run.atFault!.some((c) => c.entries.some((e) => e.kind === 'end')));
+      deepStrictEqual(judgeWaits(cleanNext, run, n), [], `next, present ${present}`);
+    }
+  });
+
+  it('F1: G holds at every store boundary and every instant of a slow call, whichever way it falls', () => {
+    const s = sc('slow matrix', [ask(0, 'g1'), say(40, 'b1', 7), find(89, 'sub-1', 'well', 5), stat(90, 'g1'), ask(100, 'g2')]);
+    const clean = waitsReference(s);
+    const faults: TimedFault[] = [...waitsFaults(s)];
+    for (let at = 40; at <= 96; at += 1) for (const present of [true, false]) faults.push({ at, kind: 'killed at', down: 30, present });
+    for (const f of faults) deepStrictEqual(judgeWaits(clean, waitsReference(s, f), s), [], JSON.stringify(f));
+  });
+
+  it('F2: a queued or in-flight claim keeps its own identity: another sender is foreign, another payload a mismatch', () => {
+    const s = sc('intruder', [say(0, 'b0', 20), ask(1, 'g1'), ask(2, 'g1', 'well', 'intruder'), ask(3, 'g1', 'spring'), say(30, 'b0'), { at: 31, do: 'say', token: 'b0', sender: 'intruder' }, ask(200, 'g1', 'well', 'intruder')]);
+    const run = waitsReference(s);
+    const to = (who: string) => run.trace.filter((x) => x.to === who).map((x) => [x.at, x.token, x.what, x.content.split(' ')[0]]);
+    deepStrictEqual(to('intruder'), [[2, 'g1', 'status', 'token-foreign'], [31, 'b0', 'status', 'token-foreign'], [200, 'g1', 'status', 'token-foreign']]);
+    deepStrictEqual(run.trace.filter((x) => x.at === 3).map((x) => [x.to, x.content]), [['narrator', 'token-mismatch']]);
+    strictEqual(recs(run).filter((x) => x.kind === 'admission' && x.token === 'g1').length, 1);
+    deepStrictEqual(judgeWaits(run, run, s), []);
+    // The judge refuses a lawful receipt's reply sent to anyone but its sender.
+    const leaked = { ...run, trace: run.trace.map((x) => (x.token === 'g1' && x.what === 'reply' ? { ...x, to: 'intruder' } : x)) };
+    ok(judgeWaits(run, leaked, s).some((x) => x.startsWith("G2: g1's answer sent to intruder")));
+  });
+
+  it('F3: a timer settling a wait before its deadline, while its finding still wins, is refused; the lawful recovery is not', () => {
+    const s = sc('race', [ask(0, 'g1'), find(50, 'sub-1')]);
+    const clean = waitsReference(s);
+    const run = waitsReference(s, { at: 10, kind: 'killed at', down: 30 });
+    deepStrictEqual(judgeWaits(clean, run, s), []);
+    strictEqual(answerOf(run, 'g1'), 'found');
+    const i = run.store.findIndex((c) => c.entries.some((e) => e.kind === 'found'));
+    const step = (recs(run).find((x) => x.kind === 'wait' && x.token === 'g1') as { step: number }).step;
+    const mine = (x: Rec) => (x.kind === 'settled' || x.kind === 'receipt') && x.token === 'g1';
+    const early = { n: 0, at: 40, entries: [], records: [{ kind: 'settled', token: 'g1', how: 'waiting' }, { kind: 'receipt', token: 'g1', answer: 'waiting', batches: [1], refers: [step], reply: 'waiting' }] } as WRun['store'][number];
+    const store = [...run.store.slice(0, i), early, ...run.store.slice(i).map((c) => ({ ...c, records: c.records.filter((x) => !mine(x)) }))];
+    const rc = early.records[1] as Extract<Rec, { kind: 'receipt' }>;
+    const mutated = { ...run, store, trace: run.trace.map((x) => (x.token === 'g1' && x.what === 'reply' ? { ...x, at: 40, content: renderW(rc) } : x)) };
+    const breaches = judgeWaits(clean, mutated, s);
+    ok(breaches.includes('waits: g1 settled waiting at 40, before its deadline 90'), breaches.join('; '));
+  });
+
+  it('F3, F4: a next\'s end or receipt referring to anything but what settled its wait is refused', () => {
+    const s = sc('next refers', [{ at: 0, do: 'next', token: 'n1', sender: 'narrator', occasion: 'road' }, find(50, 'sub-1', 'road')]);
+    const run = waitsReference(s);
+    deepStrictEqual(judgeWaits(run, run, s), []);
+    const wrong = { ...run, store: run.store.map((c) => ({ ...c, entries: c.entries.map((e) => (e.kind === 'end' ? { ...e, refers: 1 } : e)) })) };
+    ok(judgeWaits(run, wrong, s).includes("next: n1's end or receipt doesn't refer to what settled its wait"));
+  });
+
+  it('F4: a found receipt must refer to exactly the finding that settled it: empty, foreign and wrong are refused', () => {
+    const s = sc('refers', [ask(0, 'g1'), ask(0, 'g2', 'spring'), find(50, 'sub-2', 'spring'), find(60, 'sub-1')]);
+    const run = waitsReference(s);
+    deepStrictEqual(judgeWaits(run, run, s), []);
+    const spring = run.store.flatMap((c) => c.entries).find((e) => e.kind === 'found' && e.occasion === 'spring')!.seq;
+    for (const refers of [[], [spring], [1]]) {
+      const store = run.store.map((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 'g1' ? { ...x, refers } : x)) }));
+      const rc = store.flatMap((c) => c.records).find((x) => x.kind === 'receipt' && x.token === 'g1') as Extract<Rec, { kind: 'receipt' }>;
+      const mutated = { ...run, store, trace: run.trace.map((x) => (x.token === 'g1' && x.what === 'reply' ? { ...x, content: renderW(rc) } : x)) };
+      ok(judgeWaits(run, mutated, s).includes("ruling #27: g1's found receipt doesn't refer to exactly the finding that settled it"), JSON.stringify(refers));
+    }
+    // A settlement of the wrong outcome in the finding's commit.
+    const flipped = { ...run, store: run.store.map((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'settled' && x.token === 'g1' ? { ...x, how: 'waiting' as const } : x)) })) };
+    ok(judgeWaits(run, flipped, s).some((x) => x.startsWith('waits: g1')));
+  });
+});
+
+describe('G5 round 1: unrelated play (Sol\'s round 0 review, F3)', () => {
+  it('unrelated play admitted out of the clean run\'s order is refused; the lawful recovery is not', () => {
+    const s = sc('unrelated', [ask(0, 'g1'), say(10, 'b1'), say(11, 'b2'), find(50, 'sub-1')]);
+    const clean = waitsReference(s);
+    const run = waitsReference(s, { at: 5, kind: 'killed at', down: 30 });
+    deepStrictEqual(judgeWaits(clean, run, s), []);
+    const swap = (c: WRun['store'][number]) => ({
+      ...c,
+      records: c.records.map((x) => (x.kind === 'admission' && x.token === 'b1' ? { ...x, token: 'b2' } : x.kind === 'admission' && x.token === 'b2' ? { ...x, token: 'b1' } : x)),
+    });
+    ok(judgeWaits(clean, { ...run, store: run.store.map(swap) }, s).includes('G5: unrelated play admitted in another order than the clean run'));
   });
 });

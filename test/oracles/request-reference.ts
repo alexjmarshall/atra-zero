@@ -342,7 +342,8 @@ export interface TimedSchedule { readonly name: string; readonly inputs: readonl
 export type TimedFault =
   | { readonly commit: number; readonly kind: 'killed'; readonly moment: 'before' | 'in the store' | 'reported'; readonly present?: boolean; readonly down?: number }
   | { readonly commit: number; readonly kind: 'write failed' }
-  | { readonly at: number; readonly kind: 'killed at'; readonly down?: number };
+  /** Killed at an instant; `present` says whether a store call then outstanding is durable (unreported) or absent. */
+  | { readonly at: number; readonly kind: 'killed at'; readonly down?: number; readonly present?: boolean };
 
 export interface WEntry { readonly seq: number; readonly kind: 'waiting' | 'found' | 'said' | 'head' | 'end'; readonly token: string; readonly occasion?: string; readonly refers?: number }
 export type WRecord =
@@ -351,7 +352,8 @@ export type WRecord =
   | { readonly kind: 'settled'; readonly token: string; readonly how: 'found' | 'waiting' }
   | { readonly kind: 'receipt'; readonly token: string; readonly answer: 'wrote' | 'found' | 'waiting' | 'replayed'; readonly batches: readonly number[]; readonly refers: readonly number[]; readonly reply: string }
   | { readonly kind: 'opening'; readonly life: number };
-export interface WCommit { readonly n: number; readonly entries: readonly WEntry[]; readonly records: readonly WRecord[] }
+/** A commit, with `at`, the instant its store call completed (was durable and reported, or durable at the fault). */
+export interface WCommit { readonly n: number; readonly at: number; readonly entries: readonly WEntry[]; readonly records: readonly WRecord[] }
 export interface WSent { readonly at: number; readonly to: string; readonly token: string; readonly what: 'reply' | 'status'; readonly content: string; readonly delivered: boolean }
 export interface WRun {
   readonly store: readonly WCommit[];
@@ -376,6 +378,7 @@ interface Item { readonly kind: 'timer' | 'delivery'; readonly eligibleAt: numbe
 const opOf = (r: Req): WaitOp => (r.do === 'ask' ? 'ask' : r.do === 'next' ? 'next' : r.do === 'say' ? 'message' : 'submission');
 const senderOf = (r: Req): string => (r.do === 'find' ? 'preparer' : r.sender);
 const payloadOf = (r: Req): string => (r.do === 'say' ? r.token : r.occasion);
+const digestOf = (r: Req): string => createHash('sha256').update(canon({ operation: opOf(r), payload: payloadOf(r) })).digest('hex');
 export const renderW = (rc: Rc): string => canon({ answer: rc.answer, batches: rc.batches, refers: rc.refers, reply: rc.reply });
 
 /** Plays a timed schedule with at most one fault, and gives the store, the trace and the store at the fault. */
@@ -395,6 +398,10 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
   const answered = new Set<string>();
   const sentBy = new Map<string, Req>();
   let inFlight: Req | undefined;
+  let now = 0;
+  /** A store call begun and not yet reported (a slow store): it is not in the store, and nothing of it leaves the
+   * engine, until it completes; what depends on it waits for its completion (M1.23ob-r0-F1). */
+  let pending: { readonly c: WCommit; readonly at: number; readonly after: (at: number) => void; readonly req: Req | undefined } | undefined;
 
   const records = () => store.flatMap((c) => c.records);
   const entries = () => store.flatMap((c) => c.entries);
@@ -423,10 +430,10 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
   }
 
   /** One store call. Nothing about it leaves the engine before it returns. */
-  function commit(es: readonly Omit<WEntry, 'seq'>[], recs: readonly WRecord[]): WCommit {
+  function commit(es: readonly Omit<WEntry, 'seq'>[], recs: readonly WRecord[], defer = false): WCommit {
     calls += 1;
     const seq0 = lastSeq();
-    const c: WCommit = { n: (store.at(-1)?.n ?? 0) + 1, entries: es.map((e, i) => ({ ...e, seq: seq0 + i + 1 }) as WEntry), records: recs };
+    const c: WCommit = { n: (store.at(-1)?.n ?? 0) + 1, at: now, entries: es.map((e, i) => ({ ...e, seq: seq0 + i + 1 }) as WEntry), records: recs };
     if (fault && !fired && 'commit' in fault && fault.commit === calls) {
       fired = true;
       if (fault.kind === 'write failed') { atFault = store.slice(); throw new WriteFailed(); }
@@ -434,8 +441,25 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
       atFault = store.slice();
       throw new Killed();
     }
-    store.push(c);
+    if (!defer) store.push(c);
     return c;
+  }
+  /** A store call taking `latency` seconds: begun now, durable and reported at `t + latency`, when `after` runs. */
+  function commitThen(es: readonly Omit<WEntry, 'seq'>[], recs: readonly WRecord[], latency: number, t: number, after: (at: number) => void) {
+    if (latency <= 0) {
+      commit(es, recs);
+      after(t);
+      return;
+    }
+    pending = { c: commit(es, recs, true), at: t + latency, after, req: inFlight };
+  }
+  function complete(t: number) {
+    const p = pending!;
+    pending = undefined;
+    now = t;
+    store.push({ ...p.c, at: t });
+    inFlight = p.req;
+    p.after(t);
   }
 
   function glanceReceipt(w: Wt, how: 'found' | 'waiting', finding: number): Rc {
@@ -496,19 +520,24 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
     } else {
       const rq = item.req!;
       inFlight = rq;
-      const adm: Adm = { kind: 'admission', token: rq.token, sender: senderOf(rq), operation: opOf(rq), digest: createHash('sha256').update(canon({ operation: opOf(rq), payload: payloadOf(rq) })).digest('hex'), payload: payloadOf(rq) };
+      const adm: Adm = { kind: 'admission', token: rq.token, sender: senderOf(rq), operation: opOf(rq), digest: digestOf(rq), payload: payloadOf(rq) };
       if (rq.do === 'say') {
         latency = rq.latency ?? 0;
         const rc: Rc = { kind: 'receipt', token: rq.token, answer: 'wrote', batches: [lastSeq() + 1], refers: [], reply: 'said' };
-        commit([{ kind: 'said', token: rq.token }], [adm, rc]);
-        answer(rc, t + latency);
+        commitThen([{ kind: 'said', token: rq.token }], [adm, rc], latency, t, (at) => { answer(rc, at); after(at); });
+        busyUntil = t + latency;
+        return;
       } else if (rq.do === 'find') {
         latency = rq.latency ?? 0;
         const seq = lastSeq() + 1;
         const rc: Rc = { kind: 'receipt', token: rq.token, answer: 'wrote', batches: [seq], refers: [], reply: 'accepted' };
         const recs = [adm, rc, ...settle(rq.occasion, 'found', seq)];
-        commit([{ kind: 'found', token: rq.token, occasion: rq.occasion }], recs);
-        for (const r of recs) if (r.kind === 'receipt') answer(r, t + latency);
+        commitThen([{ kind: 'found', token: rq.token, occasion: rq.occasion }], recs, latency, t, (at) => {
+          for (const r of recs) if (r.kind === 'receipt') answer(r, at);
+          after(at);
+        });
+        busyUntil = t + latency;
+        return;
       } else if (rq.do === 'ask') {
         const f = findingOf(rq.occasion), step = stepOf(rq.occasion);
         if (f) {
@@ -521,9 +550,13 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
         commit([{ kind: 'head', token: rq.token }], [adm]);
       }
     }
-    brokenReceipts(t + latency);
-    goOn(t + latency);
+    after(t);
     busyUntil = t + latency;
+  }
+  /** What follows a commit once it is reported: `receipt-apart`'s late receipts, then the `next` in progress. */
+  function after(at: number) {
+    brokenReceipts(at);
+    goOn(at);
   }
 
   function candidates(): Item[] {
@@ -552,9 +585,15 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
     const sender = senderOf(input);
     const lost = 'lose' in input && input.lose === 'reply';
     const ad = admission(input.token);
-    const claimed = ad ?? (queue.some((i) => i.req?.token === input.token) ? { sender } : undefined);
+    // The claim is the identity first claimed, durable or not yet (queued, or in a store call not yet reported):
+    // its sender, operation and digest, never the incoming request's (M1.23ob-r0-F2).
+    const queued = queue.find((i) => i.req?.token === input.token)?.req ?? (pending?.req?.token === input.token ? pending.req : undefined);
+    const identity = (r: Req) => ({ sender: senderOf(r), operation: opOf(r), digest: digestOf(r) });
+    const claimed = ad ?? (queued ? identity(queued) : undefined);
     if (claimed) {
       if (claimed.sender !== sender) return send(sender, input.token, 'status', 'token-foreign', lost, t);
+      const mine = identity(input);
+      if (claimed.operation !== mine.operation || claimed.digest !== mine.digest) return send(sender, input.token, 'status', 'token-mismatch', lost, t);
       const rc = receipt(input.token);
       if (rc) return send(sender, input.token, 'reply', renderW(rc), lost, t);
       joins.set(input.token, [...(joins.get(input.token) ?? []), { to: sender, lost }]);
@@ -572,6 +611,8 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
     joins = new Map();
     held = [];
     timers.clear();
+    pending = undefined;
+    inFlight = undefined;
     busyUntil = 0;
   }
   /** Each party resends every request it holds no reply for, as first composed, in the order first sent. */
@@ -606,8 +647,16 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault, brok
   const last = Math.max(schedule.until, ...schedule.inputs.map((i) => i.at));
   guard(() => listen(0), 0);
   for (let t = 0; t <= last + 1000; t += 1) {
-    if (fault && !fired && 'at' in fault && fault.at === t) { fired = true; atFault = store.slice(); goDown(t, fault.down ?? 30); }
+    now = t;
+    if (fault && !fired && 'at' in fault && fault.at === t) {
+      fired = true;
+      // A store call outstanding at the kill is durable but unreported, or absent: nothing of it was published.
+      if (pending && fault.present) store.push({ ...pending.c, at: t });
+      atFault = store.slice();
+      goDown(t, fault.down ?? 30);
+    }
     if (upAt !== undefined && t >= upAt) guard(() => listen(t), t);
+    if (pending && t >= pending.at && upAt === undefined) guard(() => complete(t), t);
     for (const i of schedule.inputs.filter((x) => x.at === t)) {
       if (i.do === 'clock') offset += i.by;
       else if (upAt !== undefined) buffered.push(i);
@@ -667,6 +716,15 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
     if (r.kind === 'settled' && !recs.some((x) => canon(x) === canon(r))) out.push(`G2: ${r.token}'s settlement changed`);
   }
   const replies = new Map<string, string>();
+  const commitOf = (t: string) => faulted.store.find((c) => c.records.some((r) => r.kind === 'receipt' && r.token === t));
+  const [downFrom, downTo] = faulted.down ?? [0, -1];
+  for (const s of faulted.trace.filter((x) => x.delivered && (x.what === 'reply' || x.content.startsWith('answered')))) {
+    // Only to its own sender, and only once its receipt's commit was reported, never while the engine was down (M1.23ob-r0-F1, F2).
+    if (s.to !== adm(s.token)?.sender) out.push(`G2: ${s.token}'s answer sent to ${s.to}, not its sender`);
+    const c = commitOf(s.token);
+    if (!c || s.at < c.at) out.push(`G2: ${s.token} answered at ${s.at}, before its receipt's commit was reported`);
+    if (s.at > downFrom && s.at < downTo) out.push(`G2: ${s.token} answered at ${s.at}, while the engine was down`);
+  }
   for (const s of faulted.trace.filter((x) => x.what === 'reply')) {
     const r = rc(s.token);
     if (!r || renderW(r) !== s.content) out.push(`G2: a reply to ${s.token} not rendered from its receipt`);
@@ -690,23 +748,35 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
     const opened = where((x) => x.kind === 'wait' && x.token === t);
     const settledAt = where((x) => x.kind === 'settled' && x.token === t);
     if (s && settledAt < opened) out.push(`waits: ${t} settled before it opened`);
-    if (s?.how === 'found' && !faulted.store[settledAt]!.entries.some((e) => e.kind === 'found' && e.occasion === w.occasion)) out.push(`waits: ${t} settled found outside its finding's commit`);
+    const finding = s?.how === 'found' ? faulted.store[settledAt]!.entries.find((e) => e.kind === 'found' && e.occasion === w.occasion) : undefined;
+    if (s?.how === 'found' && !finding) out.push(`waits: ${t} settled found outside its finding's commit`);
+    if (s?.how === 'waiting') {
+      // A timer settles only a wait whose deadline is due by the operational clock when its commit is taken, and only
+      // while no finding of its occasion is durable: a finding settles its waits in its own commit (M1.23ob-r0-F3).
+      const c = faulted.store[settledAt]!;
+      if (c.at + offsetAt(schedule, c.at) < w.deadline) out.push(`waits: ${t} settled waiting at ${c.at}, before its deadline ${w.deadline}`);
+      if (faulted.store.slice(0, settledAt).some((x) => x.entries.some((e) => e.kind === 'found' && e.occasion === w.occasion))) out.push(`waits: ${t} settled waiting after its occasion's finding`);
+    }
+    // What a settlement refers to: the finding that settled it, in its commit, or its own wait's step (M1.23ob-r0-F4).
+    const settledTo = s === undefined ? undefined : s.how === 'found' ? finding?.seq : w.step;
     if (adm(t)?.operation === 'ask' && r) {
       if (where((x) => x.kind === 'receipt' && x.token === t) !== settledAt) out.push(`ruling #27: ${t}'s settlement and receipt in different commits`);
       if (r.answer !== s?.how) out.push(`ruling #27: ${t}'s receipt answers otherwise than its settlement`);
       if (r.answer === 'waiting' && canon(r.refers) !== canon([w.step])) out.push(`ruling #27: ${t}'s waiting receipt refers to another step`);
-      if (r.answer === 'found' && !r.refers.every((q) => all.find((e) => e.seq === q)?.kind === 'found')) out.push(`ruling #27: ${t}'s found receipt refers beyond its finding`);
+      if (r.answer === 'found' && canon(r.refers) !== canon(settledTo === undefined ? [] : [settledTo])) out.push(`ruling #27: ${t}'s found receipt doesn't refer to exactly the finding that settled it`);
     }
     if (adm(t)?.operation === 'next' && r) {
       const at = where((x) => x.kind === 'receipt' && x.token === t);
-      if (!(at > settledAt) || !faulted.store[at]!.entries.some((e) => e.kind === 'end' && e.token === t)) out.push(`next: ${t}'s receipt not with its end, after its settlement`);
+      const end = faulted.store[at]?.entries.find((e) => e.kind === 'end' && e.token === t);
+      if (!(at > settledAt) || !end) out.push(`next: ${t}'s receipt not with its end, after its settlement`);
+      else if (settledTo === undefined || end.refers !== settledTo || canon(r.refers) !== canon([settledTo])) out.push(`next: ${t}'s end or receipt doesn't refer to what settled its wait`);
     }
   }
   // A finding's commit settles every wait open on its occasion.
   for (const [i, c] of faulted.store.entries()) for (const f of c.entries.filter((e) => e.kind === 'found')) {
     const before = faulted.store.slice(0, i).flatMap((x) => x.records);
     for (const w of before.filter((x): x is Wt => x.kind === 'wait' && x.occasion === f.occasion))
-      if (!before.some((x) => x.kind === 'settled' && x.token === w.token) && !c.records.some((x) => x.kind === 'settled' && x.token === w.token)) out.push(`waits: ${w.token} left open by its finding's commit`);
+      if (!before.some((x) => x.kind === 'settled' && x.token === w.token) && !c.records.some((x) => x.kind === 'settled' && x.token === w.token && x.how === 'found')) out.push(`waits: ${w.token} left open, or settled otherwise than found, by its finding's commit`);
   }
   for (const t of new Set(clean.trace.filter((s) => s.what === 'reply').map((s) => s.token)))
     if (!faulted.trace.some((s) => s.token === t && s.what === 'reply' && s.delivered)) out.push(`G4: ${t} never answered`);
@@ -724,7 +794,16 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
   const writes = (r: WRun) => canon(r.store.flatMap((c) => c.entries).map((e) => `${e.kind}:${e.token}:${e.occasion ?? ''}`).sort());
   const admitted = (r: WRun) => canon(r.store.flatMap((c) => c.records).filter((x): x is Adm => x.kind === 'admission').map((x) => canon(x)).sort());
   if (faulted.atFault && open && (writes(faulted) !== writes(clean) || admitted(faulted) !== admitted(clean))) out.push('G5: a batch or an admission beyond the race the fault reopened');
+  // Unrelated play is no part of any race: players' messages are admitted in the clean run's order, whatever the fault
+  // (a party resends in the order it first sent, and what arrived while the engine was down follows) (M1.23ob-r0-F3).
+  const messages = (r: WRun) => r.store.flatMap((c) => c.records).filter((x): x is Adm => x.kind === 'admission' && x.operation === 'message').map((x) => x.token);
+  if (canon(messages(faulted)) !== canon(messages(clean))) out.push('G5: unrelated play admitted in another order than the clean run');
   return out;
+}
+
+/** The operational clock's offset at instant `t`: every step at or before it. */
+function offsetAt(schedule: TimedSchedule, t: number): number {
+  return schedule.inputs.reduce((sum, i) => (i.do === 'clock' && i.at <= t ? sum + i.by : sum), 0);
 }
 
 /** R's comparison over timed runs: the store, and the trace as messages with their content, in order. */
