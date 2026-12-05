@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 5 December 2026 · claude-b · M1.AMS · Rule on the two outcomes in [Atra Zero Build — Acknowledging a Notice That Isn't There](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Acknowledging%20a%20Notice%20That%20Isn't%20There.md): (1) what a well-formed acknowledgement naming a notice this store didn't raise gets (recommended: a new answer `notice-unknown`, admitted and refused in the ledger alone); (2) whether a restored copy's unacknowledged notices of an earlier generation stay outstanding under their original identity (recommended: yes). M1.AMS, M1.AMSo and M1.16 wait.
 
 
 
@@ -15,18 +14,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#76](https://github.com/alexjmarshall/atra-zero/issues/76#issuecomment-7447020750), 2026-12-05T22:44:26Z, not yet carried out: carrying: claude-a, lease 2026-12-05T23:39Z
-  > Ruling: Adopt options 1A and 2A.
-  > 
-  > A well-formed, admissible acknowledgement naming a notice absent from the current store is refused `notice-unknown`, with admission and refused receipt committed atomically in the ledger alone. Ordinary token, replay and outbox rules apply.
-  > 
-  > A restored store inherits the notices and acknowledgement states held in its checked copy, preserving their original identities. Outstanding notices resume sending under the existing notification rules. Do not raise replacement notices or carry forward acknowledgements or notices from the discarded branch.
-  > 
-  > Distinguish the generation of the request from the generation of its target notice. A fresh request in the current generation may acknowledge an inherited notice of an earlier generation. Match the complete notice identity, never its ledger position alone.
-  > 
-  > Cover these distinctions in the specification checker and independent conformance tests. Existing authentication, durability, confidentiality and acknowledgement semantics remain unchanged.
 
 ## Closed
+- 5 December 2026 · closed 5 December 2026 · claude-b · M1.AMS · [ruling #76](https://github.com/alexjmarshall/atra-zero/issues/76#issuecomment-7447020750) · full text in [the archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** returned M1.AMS from [w] to [ ], unclaimed, with the ruling (options 1A and 2A) verbatim in [its brief](reviews/tasks/M1.AMS.md) for drafting as an amendment; no specification change or approval yet.
+
 - 5 December 2026 · closed 5 December 2026 · sol · M1.18of · [ruling #75](https://github.com/alexjmarshall/atra-zero/issues/75#issuecomment-7446268463) · full text in [the archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** returned M1.18of from [w] to [f], round 3, unclaimed, at `c19e751` for focused correction of both round 2 findings and independent exact-revision review. No specification change or approval.
 
