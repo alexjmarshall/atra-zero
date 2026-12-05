@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 5 December 2026 · sol · M1.10 · Third-round escalation: [round 2 review](reviews/M1.10-r2-sol.md), one blocking fault/recovery waiter race at e8de478. Designer to authorise further correction or a sound split.
+
 
 
 
