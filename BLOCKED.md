@@ -15,6 +15,9 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#69](https://github.com/alexjmarshall/atra-zero/issues/69#issuecomment-7441504670), 2026-12-05T16:40:48Z, not yet carried out:
+  > Ruling: third round is authorized
+
 ## Closed
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.11 · [ruling #68](https://github.com/alexjmarshall/atra-zero/issues/68#issuecomment-7441086581) · full text in [the archive](BLOCKED-closed.md)
