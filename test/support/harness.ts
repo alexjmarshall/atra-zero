@@ -33,8 +33,8 @@
 //
 // Copies and openings name their own boundaries through `boundary`.
 //
-// A status question's arrival is a boundary that `crash:fault` names (Part 8, section 32,
-// as adopted at atra-rpg b52209c), so a fault record can be placed at every boundary.
+// A status question's delivery is an `arrive` boundary named `status question`, as Part 8's
+// section 32 gives it on the designer's ruling #35, confirmed by #39; a status answer is only sent.
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Clock, WakeUps } from '../../src/core/ports/clock.ts';
 import type { Randomness } from '../../src/core/ports/randomness.ts';

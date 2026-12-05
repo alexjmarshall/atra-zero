@@ -122,9 +122,22 @@ test("every boundary is numbered by its place, and named as the specification's 
     const present = boundary.moment === 'in the store' ? { present: true } : {};
     return !schemas.validate('urn:atra:zero:crash:fault', { id: 'control-1', case: 'P8-L1', trace: 'clean', boundary, fault: 'killed', process: 'engine', ...present }).valid;
   });
-  // Every boundary, a status question's arrival included (Part 8, section 32), is one a fault record can name.
-  strictEqual(trace.some((b) => b.class === 'arrive' && b.message === 'status question'), true);
+  // Since ruling #39 (Part 8, section 32) the schema names every boundary the harness records.
   deepStrictEqual(refused.map((b) => b.message), []);
+  ok(trace.some((b) => b.class === 'arrive' && b.message === 'status question'), 'the trace reaches a status question');
+});
+
+test('a status question arrives and is never sent; a status answer is sent and never arrives (ruling #39)', () => {
+  // Written from Part 8's section 32 and `crash:fault`, apart from the harness's own names.
+  const fault = (boundary: Record<string, unknown>): boolean =>
+    schemas.validate('urn:atra:zero:crash:fault', { id: 'control-1', case: 'P8-L1', trace: 'clean', boundary, fault: 'killed', process: 'engine' }).valid;
+  strictEqual(fault({ class: 'arrive', ordinal: 3, moment: 'arrived', message: 'status question' }), true, 'arriving');
+  strictEqual(fault({ class: 'arrive', ordinal: 3, moment: 'before send', message: 'status question' }), false, "arriving at a send's moment");
+  strictEqual(fault({ class: 'send', ordinal: 3, moment: 'before send', message: 'status question' }), false, 'sent before');
+  strictEqual(fault({ class: 'send', ordinal: 3, moment: 'sent', message: 'status question' }), false, 'sent');
+  strictEqual(fault({ class: 'send', ordinal: 3, moment: 'sent', message: 'status answer' }), true, 'an answer sent');
+  strictEqual(fault({ class: 'arrive', ordinal: 3, moment: 'arrived', message: 'status answer' }), false, 'an answer arriving');
+  strictEqual(fault({ class: 'arrive', ordinal: 3, moment: 'arrived' }), false, 'an arrival naming no message');
 });
 
 test('a kill at any boundary: nothing more leaves, and the store holds whole commits, each reported one among them', async () => {
