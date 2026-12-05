@@ -8,7 +8,7 @@
 // opening the engine rebuilds the loop from it (section 9, phase 2), putting the open
 // `next`'s hold in place before anything is taken. A failed or unknowable serve stops
 // the loop for good: section 9 sends the engine back to phase 1, which builds a new one.
-import type { Clock, WakeUps } from './ports/clock.ts';
+import { WakeUpLost, type Clock, type WakeUps } from './ports/clock.ts';
 import { takeNext, type Hold, type Item } from './order.ts';
 
 /** Serves the item taken: writes its commit, and resolves once the store reports it durable. */
@@ -20,6 +20,19 @@ export interface LoopOptions<T extends Item> {
   readonly serve: Serve<T>;
   /** Called once if a serve rejects: the loop has stopped and takes nothing more. */
   readonly onStop?: (reason: unknown) => void;
+}
+
+/**
+ * A wake-up for a deadline the clock has already reached fired while its arm was unconfirmed: no
+ * wake-up can be left set for it, so the commit it was to cover must not be made.
+ */
+export class ArmSpent extends Error {
+  readonly at: number;
+  constructor(at: number) {
+    super(`the wake-up for ${at} fired before it was confirmed, and its deadline has been reached`);
+    this.name = 'ArmSpent';
+    this.at = at;
+  }
 }
 
 /** A loop that has stopped after a serve failed; nothing more is taken. */
@@ -49,8 +62,13 @@ export class WriterLoop<T extends Item> {
   #chain: Promise<void> = Promise.resolve();
   /** Arms requested and not yet confirmed or refused. */
   #pending = 0;
-  /** The time the last requested arm sets, while any is pending. */
+  /**
+   * The time the last requested arm sets, while any is pending; `null` once a wake-up has fired
+   * since it was asked, since that wake-up may spend it as soon as it is set.
+   */
   #requested: number | null = null;
+  /** Deadlines `armBy` has been asked for during the serve in flight, whose timers may not be added yet. */
+  #promised: number[] = [];
   /** Wake-ups fired so far, to tell whether one fired while an arm was unconfirmed. */
   #wakes = 0;
   #arrivals = 0;
@@ -62,10 +80,14 @@ export class WriterLoop<T extends Item> {
     this.#serve = options.serve;
     this.#onStop = options.onStop;
     this.#wakeUps.onWake(() => {
-      // A wake-up is spent once it fires; read the clock and take what is due.
+      // A wake-up is spent once it fires, even one whose arm is still unconfirmed: none is known to
+      // be set now. Read the clock and take what is due; while a serve is in flight, set the wake-up
+      // again at once for what it must still cover (an early wake-up sets itself again).
       this.#armed = null;
+      this.#requested = null;
       this.#wakes++;
-      this.#pump();
+      if (this.#busy) this.#rearm(this.#clock.now());
+      else this.#pump();
     });
   }
 
@@ -114,14 +136,18 @@ export class WriterLoop<T extends Item> {
   /**
    * Makes sure a wake-up is set no later than `at`, and resolves once it is confirmed (Part 11,
    * section 7): a serve that records a timer calls this before its commit, and makes the commit only
-   * after it resolves. A rejection means the commit must not be made.
+   * after it resolves (or uses `armFor`, which also checks the wake-up is still set at the hand-in).
+   * A rejection means the commit must not be made.
    *
-   * It never trusts a wake-up while another arm is unconfirmed, since that arm replaces it: it waits
-   * for every arm in flight, then looks again. While a serve is in flight the loop starts no re-arm
-   * of its own, so the wake-up confirmed here stays set until the timer it covers has been added.
-   * If the loop stops meanwhile (a re-arm refused), it rejects with `LoopStopped`.
+   * It never trusts a wake-up while another arm is unconfirmed, since that arm replaces it, nor one
+   * confirmed after a wake-up fired, since the wake-up fired may have been that one, spent: it waits
+   * for every arm in flight, then looks again, and arms again until a confirmation stands. Until the
+   * serve in flight ends, the loop's own re-arms never move the wake-up later than `at`. If the loop
+   * stops meanwhile (a re-arm refused) it rejects with `LoopStopped`; if its own wake-up fired before
+   * it was confirmed and the clock has already reached it, with `ArmSpent`.
    */
   async armBy(at: number): Promise<void> {
+    if (this.#busy) this.#promised.push(at);
     for (;;) {
       if (this.#isStopped) throw new LoopStopped('the loop has stopped', { cause: this.#stopped });
       if (this.#pending > 0) {
@@ -130,11 +156,33 @@ export class WriterLoop<T extends Item> {
       }
       if (this.#armed !== null && this.#armed <= at) return;
       // Never later than a timer already held and not yet due, which this arm replaces.
-      const earliest = this.#earliestTimer(this.#clock.now());
-      await this.#arm(earliest === undefined ? at : Math.min(at, earliest));
-      // Confirmed, and nothing queued since to replace it. (If a wake-up fired meanwhile it may have
-      // been this one; the loop then serves what is due, and a later `armBy` arms afresh.)
-      if (this.#pending === 0) return;
+      const needed = this.#needed(this.#clock.now());
+      const target = needed === undefined ? at : Math.min(at, needed);
+      const wakes = this.#wakes;
+      await this.#arm(target);
+      if (this.#wakes !== wakes && this.#armed === null && this.#clock.now() >= target) throw new ArmSpent(target);
+    }
+  }
+
+  /** Whether a confirmed wake-up no later than `at` is set now, with no arm in flight to replace it. */
+  covers(at: number): boolean {
+    return !this.#isStopped && this.#pending === 0 && this.#armed !== null && this.#armed <= at;
+  }
+
+  /**
+   * Arms by `at` as `armBy` does, then calls `handIn` with `covers`, for the writer to call at the
+   * hand-in itself (`WriteOrder.covered`). A write refused there with `WakeUpLost`, because a wake-up
+   * fired between the confirmation and the hand-in, wrote nothing: arm again and write again.
+   * Resolves to what `handIn` resolves to.
+   */
+  async armFor<R>(at: number, handIn: (covered: (deadline: number) => boolean) => Promise<R>): Promise<R> {
+    for (;;) {
+      await this.armBy(at);
+      try {
+        return await handIn((deadline) => this.covers(deadline));
+      } catch (error) {
+        if (!(error instanceof WakeUpLost)) throw error;
+      }
     }
   }
 
@@ -160,27 +208,38 @@ export class WriterLoop<T extends Item> {
     void this.#serve(item).then(
       () => {
         this.#busy = false;
+        this.#promised = [];
         this.#pump();
       },
       (reason: unknown) => {
         this.#busy = false;
+        this.#promised = [];
         this.#stop(reason);
       },
     );
   }
 
-  /** Arms for the earliest timer not yet due; the wake-up is a nudge, and the clock decides. */
+  /**
+   * Arms for the earliest timer not yet due, and while a serve is in flight for the earliest deadline
+   * it has been promised; the wake-up is a nudge, and the clock decides.
+   */
   #rearm(now: number): void {
-    const earliest = this.#earliestTimer(now);
-    if (earliest === undefined) return;
-    if ((this.#pending > 0 ? this.#requested : this.#armed) === earliest) return;
-    // A timer already durable can't be left without a wake-up (Part 11, section 7).
-    this.#arm(earliest).catch((error: unknown) => this.#stop(error));
+    if (this.#isStopped) return;
+    const needed = this.#needed(now);
+    if (needed === undefined) return;
+    if ((this.#pending > 0 ? this.#requested : this.#armed) === needed) return;
+    // A timer already durable, or a deadline promised, can't be left without a wake-up (Part 11, section 7).
+    this.#arm(needed).catch((error: unknown) => this.#stop(error));
   }
 
-  #earliestTimer(now: number): number | undefined {
+  /** The earliest time not yet reached that a wake-up must cover: a timer held, or a deadline promised. */
+  #needed(now: number): number | undefined {
     let earliest: number | undefined;
-    for (const i of this.#items) if (i.kind === 'timer' && i.at > now && (earliest === undefined || i.at < earliest)) earliest = i.at;
+    const consider = (at: number): void => {
+      if (at > now && (earliest === undefined || at < earliest)) earliest = at;
+    };
+    for (const i of this.#items) if (i.kind === 'timer') consider(i.at);
+    if (this.#busy) for (const at of this.#promised) consider(at);
     return earliest;
   }
 

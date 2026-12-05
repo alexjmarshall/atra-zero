@@ -15,7 +15,7 @@
 // (A72): the writer stops for good, and its owner must stop the engine.
 import { buildBatch, emptyBook, type ChainHead, type EntryDraft } from './book.ts';
 import type { Secrets } from './draw.ts';
-import type { Clock } from './ports/clock.ts';
+import { WakeUpLost, type Clock } from './ports/clock.ts';
 import { sha256, toHex, utf8 } from './hash.ts';
 import { buildRecords, type Position, type RecordDraft, type Receipt } from './ledger.ts';
 import { WriteFailed, type Store, type StoredCommit, type StoredEntry, type StoredRecord } from './ports/store.ts';
@@ -34,6 +34,12 @@ export interface WriteOrder {
   readonly receipt?: ReceiptOrder;
   /** A wait this commit opens (Part 8, section 5): its deadline is stamped as the commit is handed to the store. */
   readonly wait?: WaitOrder;
+  /**
+   * With a wait: called with its deadline at the hand-in, in the same synchronous step as the store's
+   * call, and true only if a confirmed wake-up no later than it is set then (`WriterLoop.covers`).
+   * False refuses the write with `WakeUpLost`, writing nothing (Part 11, section 7).
+   */
+  readonly covered?: (deadline: number) => boolean;
   /** The waits this commit settles, each with a glance's receipt where it carries one, in this order. */
   readonly settles?: readonly SettleOrder[];
   /** Real time, UTC, in RFC 3339, for the batch's `written`. */
@@ -245,6 +251,7 @@ export class BookWriter {
     } catch (error) {
       return Promise.reject(error);
     }
+    if (order.covered !== undefined) taken = { ...taken, covered: order.covered };
     const run = this.#queue.then(() => this.#write(taken));
     this.#queue = run.catch(() => undefined);
     return run;
@@ -311,6 +318,7 @@ export class BookWriter {
     const records = buildRecords(commit, batch.head.seq, recordDrafts, this.#schemas);
     const plan: StoredCommit = Object.freeze({ commit, row: commitRow(commit, batch.entries, records), entries: batch.entries, records });
 
+    if (order.wait !== undefined && order.covered !== undefined && !order.covered(handed! + WAIT_MS)) throw new WakeUpLost(handed! + WAIT_MS);
     let reported;
     try {
       reported = await this.#store.commit(plan);

@@ -11,7 +11,7 @@ import { conformanceSecrets } from '../../src/core/draw.ts';
 import { requestDigest, type Operation, type RecordDraft } from '../../src/core/ledger.ts';
 import { WriterLoop } from '../../src/core/loop.ts';
 import { holdFor, type Hold, type Item } from '../../src/core/order.ts';
-import type { WakeUps } from '../../src/core/ports/clock.ts';
+import { WakeUpLost, type WakeUps } from '../../src/core/ports/clock.ts';
 import type { CommitPlan, Head, Store } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
@@ -199,14 +199,12 @@ function bound(): WaitsUnderTest {
             answered(w);
             return;
           }
-          await e.loop.armBy(clock.now() + WAIT_MS);
-          const w = await write(e, { records: [admission(t, 'call')], wait: { token: t, occasion: job.occasion, step: waitStep.get(job.occasion)! }, written: WRITTEN });
+          const w = await e.loop.armFor(clock.now() + WAIT_MS, (covered) => write(e, { covered, records: [admission(t, 'call')], wait: { token: t, occasion: job.occasion, step: waitStep.get(job.occasion)! }, written: WRITTEN }));
           e.loop.add(...e.waits.timers().filter((x) => x.wait === t).map(timerWork));
           void w;
           return;
         }
-        await e.loop.armBy(clock.now() + WAIT_MS);
-        const w = await write(e, { entries: [world(`waiting on ${job.occasion}`)], request: t, records: [admission(t, job.kind === 'next' ? 'next' : 'call')], wait: { token: t, occasion: job.occasion }, written: WRITTEN });
+        const w = await e.loop.armFor(clock.now() + WAIT_MS, (covered) => write(e, { covered, entries: [world(`waiting on ${job.occasion}`)], request: t, records: [admission(t, job.kind === 'next' ? 'next' : 'call')], wait: { token: t, occasion: job.occasion }, written: WRITTEN }));
         requestBatches.set(t, [w.entries[0]!.seq]);
         waitStep.set(job.occasion, w.head.seq);
         if (job.kind === 'next') nexts.set(job.token, { occasion: job.occasion, rest: job.rest });
@@ -373,6 +371,22 @@ test('a wait\'s deadline is stamped by the writer as its commit is handed to the
   equal(opened.deadline, new Date(5_000 + WAIT_MS).toISOString());
   equal(opened.step, w.head.seq);
   equal(w.handed, 5_000);
+});
+
+test('a commit opening a wait is refused at its hand-in, writing nothing, when no wake-up covers its deadline then', async () => {
+  const clock = new FakeClock(5_000);
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets, clock });
+  const t = 'glance-token-0001';
+  const asked: number[] = [];
+  const order = { entries: [world('waiting')], request: t, records: [admission(t, 'call')], wait: { token: t, occasion: 'exam-1' }, written: WRITTEN };
+  await writer.write({ ...order, covered: (d) => (asked.push(d), false) }).then(
+    () => { throw new Error('accepted'); }, (e: unknown) => ok(e instanceof WakeUpLost));
+  deepStrictEqual(asked, [5_000 + WAIT_MS]);
+  equal((await store.head()).seq, 0);
+  // Nothing was written, so the writer goes on from where it was.
+  const w = await writer.write({ ...order, covered: () => true });
+  equal(w.head.seq, 1);
 });
 
 test('the writer refuses a wait without a clock, a found settlement without its finding, and a wait settled twice in one commit', async () => {

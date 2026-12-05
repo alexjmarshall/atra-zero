@@ -3,8 +3,8 @@
 import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
 import { test } from 'node:test';
 import { holdFor, type Item } from '../../src/core/order.ts';
-import { LoopStopped, WriterLoop } from '../../src/core/loop.ts';
-import type { WakeUps } from '../../src/core/ports/clock.ts';
+import { ArmSpent, LoopStopped, WriterLoop } from '../../src/core/loop.ts';
+import { WakeUpLost, type WakeUps } from '../../src/core/ports/clock.ts';
 import { ArmRefused, FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { check, type Step, type WriterOrderUnderTest } from '../oracles/writer-order-vectors.ts';
 
@@ -295,6 +295,14 @@ class DeferredWakeUps implements WakeUps {
   confirm(): void {
     this.#unconfirmed.shift()!.confirm();
   }
+  /** Confirms the next arm after its wake-up was set and has already fired, early: confirmed, and spent. */
+  confirmEarly(): void {
+    const arm = this.#unconfirmed.shift()!;
+    this.set = arm.at;
+    this.fire();
+    arm.confirm();
+    this.set = null;
+  }
   refuse(): void {
     const arm = this.#unconfirmed.shift()!;
     arm.refuse(new ArmRefused(arm.at));
@@ -384,20 +392,145 @@ test('M1.14-r0-F1: a re-arm refused while armBy waits stops the loop, and armBy 
   deepStrictEqual(r.wakeUps.asked, [40, 100]);
 });
 
-test('a wake-up that fires while an arm is unconfirmed leaves the wake-up unknown, so armBy arms again', async () => {
+test('a wake-up that fires while an arm is unconfirmed leaves the wake-up unknown, so armBy arms again before resolving', async () => {
   const clock = new FakeClock(0);
   const wakeUps = new DeferredWakeUps();
   const loop = new WriterLoop<Labelled>({ clock, wakeUps, serve: async () => undefined });
-  const first = loop.armBy(30);
+  let resolved = false;
+  void loop.armBy(30).then(() => (resolved = true));
   await settle();
   wakeUps.fire();
   wakeUps.confirm();
-  await first;
-  // The confirmed 30 may be the wake-up that fired, now spent.
-  const second = loop.armBy(30);
   await settle();
+  // The confirmed 30 may be the wake-up that fired, now spent.
+  equal(resolved, false);
   deepStrictEqual(wakeUps.asked, [30, 30]);
   wakeUps.confirm();
-  await second;
+  await settle();
+  equal(resolved, true);
   equal(wakeUps.set, 30);
+  ok(loop.covers(30));
+});
+
+/** A loop at clock 0 whose one delivery's serve asks for a wake-up by 50, then records the wake-up set at its commit. */
+function promising(arm: (loop: WriterLoop<Labelled>, wakeUps: DeferredWakeUps) => Promise<unknown>) {
+  const clock = new FakeClock(0);
+  const wakeUps = new DeferredWakeUps();
+  const stops: unknown[] = [];
+  const commits: (number | null)[] = [];
+  let outcome: unknown = 'pending';
+  const loop: WriterLoop<Labelled> = new WriterLoop<Labelled>({
+    clock,
+    wakeUps,
+    serve: async () => {
+      try {
+        await arm(loop, wakeUps);
+        outcome = 'armed';
+      } catch (error) {
+        outcome = error;
+        throw error;
+      }
+    },
+    onStop: (r) => stops.push(r),
+  });
+  return { clock, wakeUps, loop, stops, commits, outcome: () => outcome };
+}
+
+test('M1.14-r1-F1: a serve\'s wake-up spent early while unconfirmed is set again before armBy resolves, so the commit is covered', async () => {
+  const p = promising(async (loop, wakeUps) => {
+    await loop.armBy(50);
+    p.commits.push(wakeUps.set);
+    loop.add(timer('wait-1', 50, 1));
+  });
+  p.loop.add(delivery('glance', 0, 1));
+  await settle();
+  deepStrictEqual(p.wakeUps.asked, [50]);
+  p.wakeUps.confirmEarly();
+  await settle();
+  // The wake-up fired during the confirmation: it is asked again at once, and armBy waits for it.
+  equal(p.outcome(), 'pending');
+  deepStrictEqual(p.commits, []);
+  deepStrictEqual(p.wakeUps.asked, [50, 50]);
+  p.wakeUps.confirm();
+  await settle();
+  equal(p.outcome(), 'armed');
+  deepStrictEqual(p.commits, [50]);
+  equal(p.wakeUps.unconfirmed, 0);
+  deepStrictEqual(p.wakeUps.asked, [50, 50]);
+});
+
+test('M1.14-r1-F1: when the wake-up set again for a serve is refused, the loop stops and the commit is not made', async () => {
+  const p = promising(async (loop, wakeUps) => {
+    await loop.armBy(50);
+    p.commits.push(wakeUps.set);
+  });
+  p.loop.add(delivery('glance', 0, 1));
+  await settle();
+  p.wakeUps.confirmEarly();
+  await settle();
+  p.wakeUps.refuse();
+  await settle();
+  ok(p.stops[0] instanceof ArmRefused);
+  ok(p.outcome() instanceof LoopStopped);
+  deepStrictEqual(p.commits, []);
+});
+
+test('M1.14-r1-F1: an idle loop whose wake-up for a durable timer is spent early while unconfirmed sets it again by itself', async () => {
+  const clock = new FakeClock(0);
+  const wakeUps = new DeferredWakeUps();
+  const served: string[] = [];
+  const loop = new WriterLoop<Labelled>({ clock, wakeUps, serve: async (i) => void served.push(i.label) });
+  loop.add(timer('wait-1', 50, 1));
+  await settle();
+  wakeUps.confirmEarly();
+  await settle();
+  deepStrictEqual(wakeUps.asked, [50, 50]);
+  wakeUps.confirm();
+  await settle();
+  equal(wakeUps.set, 50);
+  equal(wakeUps.unconfirmed, 0);
+  deepStrictEqual(served, []);
+  clock.set(50);
+  wakeUps.fire();
+  await settle();
+  deepStrictEqual(served, ['wait-1']);
+});
+
+test('M1.14-r1-F1: a wake-up spent before its confirmation for a deadline already reached fails closed with ArmSpent', async () => {
+  const p = promising(async (loop) => {
+    await loop.armBy(0);
+  });
+  p.loop.add(delivery('glance', 0, 1));
+  await settle();
+  p.wakeUps.confirmEarly();
+  await settle();
+  ok(p.outcome() instanceof ArmSpent);
+  ok(p.stops[0] instanceof ArmSpent);
+  deepStrictEqual(p.wakeUps.asked, [0]);
+});
+
+test('M1.14-r1-F1: armFor checks the wake-up at the hand-in, and a wake-up spent between confirmation and hand-in sends it back to arm', async () => {
+  let attempts = 0;
+  const p = promising(async (loop, wakeUps) => {
+    await loop.armFor(50, async (covered) => {
+      attempts++;
+      await Promise.resolve();
+      if (attempts === 1) wakeUps.fire(); // after armBy resolved, before the store's call
+      if (!covered(50 + 10)) throw new WakeUpLost(60);
+      p.commits.push(wakeUps.set);
+    });
+  });
+  p.loop.add(delivery('glance', 0, 1));
+  await settle();
+  p.wakeUps.confirm();
+  await settle();
+  equal(attempts, 1);
+  deepStrictEqual(p.commits, []);
+  // The wake-up spent mid-serve was asked again at once; armFor waits for it and hands in again.
+  deepStrictEqual(p.wakeUps.asked, [50, 50]);
+  p.wakeUps.confirm();
+  await settle();
+  equal(attempts, 2);
+  deepStrictEqual(p.commits, [50]);
+  equal(p.outcome(), 'armed');
 });
