@@ -196,6 +196,88 @@ describe('R, part 5: a second fault in the waits\' recovery (Part 8, sections 12
     has(judgeWaits(waitsReference(after), { ...r2, store: s2, trace: t2 }, after), "G7: b2's records differ from the clean run, with no race to permit it");
   });
 
+  it('the transport holds an input only until it is handed over: a second kill after a held status question arrives, or after its answer, never replays it (M1.23oe-r1-F1)', () => {
+    const arrivals = (r: WRun) => r.boundaries!.filter((x) => x.what === 'arrival').map((x) => `${x.t} ${x.token}`);
+    const sent = (r: WRun) => r.trace.map((x) => `${x.at} ${x.what} ${x.token} ${x.what === 'status' ? x.content.split(' ')[0] : JSON.parse(x.content).reply}`);
+    // Sol's counterexample: one status question, about a token nobody sent, held while the engine is down.
+    const lone = sc('status buffered', [{ at: 20, do: 'status', sender: 'narrator', token: 'missing' }], 100);
+    const f: TimedFault = { at: 10, kind: 'killed at', down: 30 };
+    const once = waitsReference(lone, f);
+    deepStrictEqual([arrivals(once), sent(once)], [['40 missing'], ['40 status missing unknown']]);
+    const answered = once.boundaries!.find((x) => x.what === 'send')!;
+    const g: TimedFault = { boundary: answered.i, kind: 'killed after', down: 30 };
+    ok(recoveryWaitsFaults(lone, f).some((x) => canonOf(x) === canonOf(g)), 'the generator kills just after the answer');
+    const run = waitsReference(lone, [f, g]);
+    fellAsAimed('after the status answer', once, run, g);
+    deepStrictEqual([arrivals(run), sent(run), run.faults!.map((x) => x.down)], [['40 missing'], ['40 status missing unknown'], [[10, 40], [40, 70]]]);
+    deepStrictEqual(run.store.flatMap((c) => c.records).filter((r) => r.kind === 'opening').map((r) => (r as { life: number }).life), [1, 2, 3], 'the third opening, at 70, is administrative alone');
+    // Two held inputs: b0's sender asks after b0, already answered, and then says b1. Killed after the question arrives,
+    // it is never answered and never asked again; killed after its answer, it was answered once. Either way b1, still
+    // owed, arrives at the next reopening, once.
+    const two = sc('status and a message held', [say(0, 'b0'), { at: 20, do: 'status', sender: 'barbara', token: 'b0' }, say(25, 'b1')], 100);
+    const o2 = waitsReference(two, f);
+    deepStrictEqual([arrivals(o2), sent(o2)], [['0 b0', '40 b0', '40 b1'], ['0 reply b0 said', '40 status b0 answered', '40 reply b1 said']]);
+    const q = o2.boundaries!.find((x) => x.what === 'arrival' && x.token === 'b0' && x.t === 40)!;
+    const a = o2.boundaries!.find((x) => x.what === 'send' && x.token === 'b0' && x.t === 40)!;
+    const cases: [string, number, string[], string[]][] = [
+      ['after the question arrives', q.i, ['0 b0', '40 b0', '70 b1'], ['0 reply b0 said', '70 reply b1 said']],
+      ['after its answer', a.i, ['0 b0', '40 b0', '70 b1'], ['0 reply b0 said', '40 status b0 answered', '70 reply b1 said']],
+    ];
+    for (const [name, b, arr, out] of cases) {
+      const h: TimedFault = { boundary: b, kind: 'killed after', down: 30 };
+      ok(recoveryWaitsFaults(two, f).some((x) => canonOf(x) === canonOf(h)), `the generator kills ${name}`);
+      const r = waitsReference(two, [f, h]);
+      fellAsAimed(name, o2, r, h);
+      deepStrictEqual([arrivals(r), sent(r)], [arr, out], name);
+      deepStrictEqual(judgeWaits(waitsReference(two), r, two), [], name);
+    }
+    // A held request handed over and unanswered at the kill comes again only as its party's resend, once.
+    const h: TimedFault = { boundary: o2.boundaries!.find((x) => x.what === 'arrival' && x.token === 'b1')!.i, kind: 'killed after', down: 30 };
+    const r = waitsReference(two, [f, h]);
+    fellAsAimed('after b1 arrives', o2, r, h);
+    deepStrictEqual([arrivals(r), sent(r)], [['0 b0', '40 b0', '40 b1', '70 b1'], ['0 reply b0 said', '40 status b0 answered', '70 reply b1 said']]);
+    deepStrictEqual(judgeWaits(waitsReference(two), r, two), []);
+  });
+
+  it('G7 derives a raced token\'s fields from the history: a reply that disagrees with its settlement, a `next`\'s end reply, a deadline not read from the clock (M1.23oe-r1-F2)', () => {
+    const clean = waitsReference(two);
+    const run = waitsReference(two, [f1, f2]);
+    const rerender = (r: WRun, tok: string, change: (x: Extract<WRecord, { kind: 'receipt' }>) => Extract<WRecord, { kind: 'receipt' }>): WRun => {
+      const store = r.store.map((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === tok ? change(x) : x)) }));
+      const rc = store.flatMap((c) => c.records).find((x) => x.kind === 'receipt' && x.token === tok) as Extract<WRecord, { kind: 'receipt' }>;
+      return { ...r, store, trace: r.trace.map((x) => (x.token === tok && x.what === 'reply' ? { ...x, content: renderW(rc) } : x)) };
+    };
+    // Sol's counterexample: g1 settled *waiting* at the third opening; its receipt's reply changed to *found* and its
+    // delivered reply rendered from that receipt. Receipt and reply agree with each other, not with the settlement.
+    const g1 = run.store.flatMap((c) => c.records).find((x) => x.kind === 'receipt' && x.token === 'g1') as Extract<WRecord, { kind: 'receipt' }>;
+    deepStrictEqual([g1.answer, g1.reply], ['waiting', 'waiting']);
+    has(judgeWaits(clean, rerender(run, 'g1', (x) => ({ ...x, reply: 'found' })), two), "G7: g1's glance receipt or its reply doesn't say the way its wait was settled");
+    // A raced `next`: its wait, open across both faults, ends *waiting* at the third opening; its end reply changed to
+    // *ended found*, with its delivered reply to match, is refused, though its refers and batches are untouched.
+    const road = sc('next across two downs', [{ at: 0, do: 'next', token: 'n1', sender: 'narrator', occasion: 'road' }, find(100, 'sub-1', 'road')]);
+    const nr = waitsReference(road, [f1, f2]);
+    deepStrictEqual(judgeWaits(waitsReference(road), nr, road), []);
+    const n1 = nr.store.flatMap((c) => c.records).find((x) => x.kind === 'receipt' && x.token === 'n1') as Extract<WRecord, { kind: 'receipt' }>;
+    deepStrictEqual([n1.answer, n1.reply], ['wrote', 'ended waiting']);
+    has(judgeWaits(waitsReference(road), rerender(nr, 'n1', (x) => ({ ...x, reply: 'ended found' })), road), "G7: n1's receipt or its reply doesn't say the way its wait ended");
+    has(judgeWaits(waitsReference(road), rerender(nr, 'n1', (x) => ({ ...x, answer: 'found' })), road), "G7: n1's receipt or its reply doesn't say the way its wait ended");
+    // A wait opened after the second fault: g3 asks the spring while the engine is down, so its wait opens at the third
+    // opening, 170, deadline 260, and its timer settles it *waiting* at 260. Its deadline corrupted to 200, with its
+    // timer's commit and reply moved to 200 to match, agrees with itself and with the waits' rules, not with the clock.
+    const spring = sc('a wait opened after two downs', [...two.inputs, ask(100, 'g3', 'spring')]);
+    const sr = waitsReference(spring, [f1, f2]);
+    deepStrictEqual(judgeWaits(waitsReference(spring), sr, spring), []);
+    const w3 = sr.store.find((c) => c.records.some((x) => x.kind === 'wait' && x.token === 'g3'))!;
+    const s3 = sr.store.find((c) => c.records.some((x) => x.kind === 'settled' && x.token === 'g3'))!;
+    deepStrictEqual([w3.at, (w3.records.find((x) => x.kind === 'wait') as { deadline: number }).deadline, s3.at], [170, 260, 260]);
+    const early: WRun = {
+      ...sr,
+      store: sr.store.map((c) => (c === s3 ? { ...c, at: 200 } : c === w3 ? { ...c, records: c.records.map((x) => (x.kind === 'wait' && x.token === 'g3' ? { ...x, deadline: 200 } : x)) } : c)),
+      trace: sr.trace.map((x) => (x.token === 'g3' ? { ...x, at: 200 } : x)),
+    };
+    deepStrictEqual(judgeWaits(waitsReference(spring), early, spring), ["G7: g3's deadline 200 is not the clock at its commit, 170, plus 90"]);
+  });
+
   for (const s of schedules) {
     it(`after each single fault of ${s.name}, every boundary of its recovery faulted once keeps G, G1 at each fault`, () => {
       const clean = waitsReference(s);

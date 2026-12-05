@@ -698,8 +698,11 @@ export function waitsReference(schedule: TimedSchedule, fault?: TimedFault | rea
     for (const w of openWaits()) if (clock(t) >= w.deadline) { timers.set(w.token, t); mark('deadline', t, w.token); }
     goOn(t);
     resendAll(t);
-    for (const i of buffered) arrive(i, t);
-    buffered = [];
+    // The transport hands each held input over at its own boundary, and holds it no longer once handed over: a kill
+    // after one has arrived (and perhaps been answered) leaves only those not yet handed over to be delivered at the
+    // next reopening. A status question handed over is gone; a request handed over and unanswered comes again only as
+    // its party's resend (M1.23oe-r1-F1).
+    while (buffered.length > 0) arrive(buffered.shift()!, t);
   }
   function guard(f: () => void, t: number) {
     inFlight = undefined;
@@ -1121,6 +1124,36 @@ export function judgeWaits(clean: WRun, faulted: WRun, schedule: TimedSchedule):
       if (op === 'submission' && (r.answer !== 'wrote' || r.refers.length !== 0 || r.reply !== 'accepted')) out.push(`G7: ${r.token}'s finding's receipt is not its own`);
     }
     for (const e of c.entries) if (e.refers !== undefined && sF(e.refers).startsWith('missing')) out.push(`G7: ${e.token}'s ${e.kind} names an entry that does not exist`);
+  }
+  // A race decides only which way a wait ends and when things are written, never what follows from that: every field of
+  // a glance's or a `next`'s records is derived from the faulted history itself, raced or not (M1.23oe-r1-F2). A wait
+  // is on its own request's occasion; its deadline is the operational clock when its commit is handed to the store, plus
+  // ninety seconds (section 5); its step is a *waiting* entry of its occasion, durable by its commit, and its own when its
+  // commit writes one. A glance writes a *waiting* batch exactly when no step of its occasion is durable before it; a
+  // `next`'s wait comes with its own batch at the search's end. A glance's receipt answers as its settlement does and its
+  // reply says the same; a replayed glance opens no wait; a `next`'s receipt is *wrote*, its reply the way its wait
+  // ended. Entries carry their own request's occasion. None of this is read from R's run.
+  for (const [i, c] of faulted.store.entries()) {
+    for (const w of c.records) if (w.kind === 'wait') {
+      const a = adm(w.token);
+      if (!a || w.occasion !== a.payload) out.push(`G7: ${w.token}'s wait is not on its request's occasion`);
+      if (w.deadline !== c.at + offsetAt(schedule, c.at) + 90) out.push(`G7: ${w.token}'s deadline ${w.deadline} is not the clock at its commit, ${c.at + offsetAt(schedule, c.at)}, plus 90`);
+      const upTo = faulted.store.slice(0, i + 1).flatMap((x) => x.entries);
+      const own = c.entries.find((e) => e.kind === 'waiting' && e.token === w.token);
+      const earlier = faulted.store.slice(0, i).flatMap((x) => x.entries).some((e) => e.kind === 'waiting' && e.occasion === w.occasion);
+      if (!upTo.some((e) => e.kind === 'waiting' && e.occasion === w.occasion && e.seq === w.step) || (own && own.seq !== w.step)) out.push(`G7: ${w.token}'s wait records a step that is not a waiting entry of its occasion, its own where it wrote one`);
+      if (a?.operation === 'ask' && !!own === earlier) out.push(`G7: ${w.token}'s glance ${own ? 'wrote a waiting batch with a step already durable' : 'wrote no waiting batch with no step durable'}`);
+      if (a?.operation === 'next' && !own) out.push(`G7: ${w.token}'s wait opened without its own batch at the search's end`);
+    }
+    for (const e of c.entries) if (e.occasion !== undefined && adm(e.token) && e.occasion !== adm(e.token)!.payload) out.push(`G7: ${e.token}'s ${e.kind} is not on its request's occasion`);
+    for (const r of c.records) if (r.kind === 'receipt') {
+      const op = adm(r.token)?.operation;
+      const w = recs.find((x): x is Wt => x.kind === 'wait' && x.token === r.token);
+      const s = recs.find((x): x is St => x.kind === 'settled' && x.token === r.token);
+      if (op === 'ask' && r.answer === 'replayed' && w) out.push(`G7: ${r.token}'s replayed glance opened a wait`);
+      if (op === 'ask' && r.answer !== 'replayed' && (!w || !s || r.answer !== s.how || r.reply !== s.how)) out.push(`G7: ${r.token}'s glance receipt or its reply doesn't say the way its wait was settled`);
+      if (op === 'next' && (r.answer !== 'wrote' || !s || r.reply !== `ended ${s.how}`)) out.push(`G7: ${r.token}'s receipt or its reply doesn't say the way its wait ended`);
+    }
   }
   // Unrelated play is no part of any race: players' messages are admitted in the clean run's order, whatever the fault
   // (a party resends in the order it first sent, and what arrived while the engine was down follows) (M1.23ob-r0-F3).
