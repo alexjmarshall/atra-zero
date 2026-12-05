@@ -1,0 +1,176 @@
+// P8-L7's waits, run against a small reference written from Part 8, sections 5 and 8, and against broken copies
+// of it, each of which some case must catch. The engine's writer (M1.14) binds to `check` in its own tests.
+import { strictEqual, rejects } from 'node:assert/strict';
+import { test } from 'node:test';
+import { cases, check, type Outcome, type Settlement, type Step, type WaitsUnderTest } from './waits-vectors.ts';
+
+/** Ways to get it wrong. The reference sets none. */
+interface Faults {
+  /** A wait's deadline taken afresh from the opening. */
+  readonly deadlineFromOpening?: boolean;
+  /** A wait's deadline taken from its batch's `written` (X9). */
+  readonly deadlineFromWritten?: boolean;
+  /** Timers run on real time, ignoring a stepped clock. */
+  readonly wallClock?: boolean;
+  /** Deliveries taken before timers, whenever each became eligible. */
+  readonly deliveriesFirst?: boolean;
+  /** A due timer settles its wait even while that wait's finding is being committed. */
+  readonly overtakesBegun?: boolean;
+  /** Timers due together ordered by token rather than position. */
+  readonly timersByToken?: boolean;
+  /** A finding settles only the first wait on its occasion. */
+  readonly settlesOne?: boolean;
+  /** The glance's receipt kept in memory until its reply is sent. */
+  readonly receiptInMemory?: boolean;
+  /** A fresh ask after the finding opens a wait rather than replaying it. */
+  readonly askAlwaysWaits?: boolean;
+  /** A finding takes its eligibility from when it was first offered, not delivered. */
+  readonly offeredIsDelivered?: boolean;
+  /** A `next` whose wait was settled waiting still takes the finding that arrives before it ends. */
+  readonly nextTakesLateFinding?: boolean;
+}
+
+interface Wait { readonly token: string; readonly occasion: string; readonly deadline: number; readonly position: number; readonly rest?: number; settled: boolean }
+interface Item { readonly eligible: number; readonly rank: number; readonly order: number; readonly occasion?: string; readonly lasts: number; readonly token?: string }
+
+function reference(f: Faults = {}): WaitsUnderTest {
+  return async (steps: readonly Step[]): Promise<Outcome> => {
+    const waits: Wait[] = [];
+    const deadlines: Record<string, number> = {};
+    const settlements: Settlement[] = [];
+    const findings: Record<string, { committed: boolean; settled: number; clock: number }> = {};
+    const ends: Record<string, { refers: 'found' | 'waiting'; clock: number }> = {};
+    let t = -Infinity;
+    const replies: Record<string, 'found' | 'waiting' | 'none'> = {};
+    const volatile: Record<string, 'found' | 'waiting'> = {};
+    let offset = 0;
+    let up = true;
+    let deliveries: Item[] = [];
+    let handed = 0;
+    let position = 0;
+    let findingLasts = 0;
+    let inflight: { readonly durable: number; readonly apply: () => void; readonly occasion?: string } | undefined;
+    const clock = (t: number): number => t + offset;
+    const realOf = (c: number): number => (f.wallClock ? c : c - offset);
+
+    const settle = (w: Wait, s: Settlement): void => {
+      w.settled = true;
+      settlements.push(s);
+      if (w.rest !== undefined) {
+        // The `next` goes on; its remaining stages hold the writer, and it ends referring to how its search ended.
+        const end = t + w.rest;
+        inflight = {
+          durable: end,
+          apply: () => {
+            let refers = s.outcome;
+            const late = deliveries.find((d) => d.occasion === w.occasion);
+            if (f.nextTakesLateFinding && refers === 'waiting' && late !== undefined) {
+              deliveries = deliveries.filter((d) => d !== late);
+              findings[w.occasion] = { committed: true, settled: 1, clock: clock(t) };
+              refers = 'found';
+            }
+            ends[w.token] = { refers, clock: clock(end) };
+            replies[w.token] = refers;
+          },
+        };
+        return;
+      }
+      if (f.receiptInMemory && s.by === 'finding') volatile[w.token] = s.outcome;
+      else replies[w.token] = s.outcome;
+    };
+    const timers = (): Item[] =>
+      waits.filter((w) => !w.settled).map((w) => ({ eligible: realOf(w.deadline), rank: 1, order: f.timersByToken ? w.token.charCodeAt(w.token.length - 1) : w.position, lasts: 0, token: w.token }));
+    const eligible = (): Item[] => [...timers(), ...deliveries];
+    const first = (items: Item[]): Item | undefined =>
+      [...items].sort((a, b) =>
+        f.deliveriesFirst ? b.rank - a.rank || a.eligible - b.eligible || a.order - b.order : a.eligible - b.eligible || a.rank - b.rank || a.order - b.order)[0];
+
+    const begin = (item: Item, t: number): void => {
+      const c = clock(t);
+      if (item.rank === 1) {
+        const w = waits.find((x) => x.token === item.token)!;
+        inflight = { durable: t, apply: () => { if (!w.settled) settle(w, { token: w.token, by: 'timer', outcome: 'waiting', clock: c }); } };
+      } else {
+        deliveries = deliveries.filter((d) => d !== item);
+        const occasion = item.occasion;
+        inflight = {
+          durable: t + item.lasts,
+          occasion,
+          apply: () => {
+            if (occasion === undefined) return;
+            const open = waits.filter((w) => w.occasion === occasion && !w.settled);
+            const taken = f.settlesOne ? open.slice(0, 1) : open;
+            for (const w of taken) settle(w, { token: w.token, by: 'finding', outcome: 'found', clock: c });
+            findings[occasion] = { committed: true, settled: taken.length, clock: c };
+          },
+        };
+      }
+    };
+
+    const act = (s: Step): void => {
+      if (s.do === 'kill') { up = false; inflight = undefined; deliveries = []; for (const k of Object.keys(volatile)) delete volatile[k]; return; }
+      if (s.do === 'open') { up = true; offset += s.step ?? 0; if (f.deadlineFromOpening) for (const [i, w] of waits.entries()) if (!w.settled) { waits[i] = { ...w, deadline: clock(s.at) + 90 }; deadlines[w.token] = clock(s.at) + 90; } return; }
+      if (s.do === 'slow-findings') { findingLasts = s.lasts; return; }
+      if (s.do === 'resend') return;
+      if (!up) return;
+      if (s.do === 'wait') {
+        if (findings[s.occasion]?.committed && !f.askAlwaysWaits) { replies[s.token] = 'found'; return; }
+        const deadline = (f.deadlineFromWritten && 'written' in s && s.written !== undefined ? s.written : clock(s.at)) + 90;
+        waits.push({ token: s.token, occasion: s.occasion, deadline, position: ++position, settled: false, ...(s.kind === 'next' ? { rest: s.rest } : {}) });
+        deadlines[s.token] = deadline;
+        return;
+      }
+      const at = f.offeredIsDelivered && s.do === 'finding' && s.offered !== undefined ? s.offered : s.at;
+      deliveries.push(s.do === 'finding'
+        ? { eligible: at, rank: 2, order: ++handed, occasion: s.occasion, lasts: findingLasts }
+        : { eligible: at, rank: 2, order: ++handed, lasts: s.lasts });
+    };
+
+    const queue = [...steps];
+    for (;;) {
+      if (up && inflight === undefined) {
+        const next = first(eligible().filter((i) => i.eligible <= t));
+        if (next !== undefined) { begin(next, t); continue; }
+      }
+      const candidates = [queue[0]?.at ?? Infinity, inflight?.durable ?? Infinity];
+      if (up && inflight === undefined) candidates.push(...eligible().map((i) => i.eligible).filter((e) => e > t));
+      if (f.overtakesBegun && inflight?.occasion !== undefined) {
+        const due = timers().filter((i) => i.eligible > t && i.eligible < inflight!.durable).sort((a, b) => a.eligible - b.eligible)[0];
+        if (due !== undefined) { const w = waits.find((x) => x.token === due.token)!; t = due.eligible; settle(w, { token: w.token, by: 'timer', outcome: 'waiting', clock: clock(t) }); continue; }
+      }
+      const next = Math.min(...candidates);
+      if (next === Infinity) break;
+      t = Math.max(t, next);
+      if (inflight !== undefined && inflight.durable <= t) { const done = inflight; inflight = undefined; done.apply(); continue; }
+      if (queue[0] !== undefined && queue[0].at <= t) { act(queue.shift()!); continue; }
+    }
+    for (const w of waits) replies[w.token] ??= volatile[w.token] ?? 'none';
+    for (const s of steps) if (s.do === 'wait') replies[s.token] ??= 'none';
+    return { deadlines, settlements, findings, ends, replies };
+  };
+}
+
+test('P8-L7: the reference meets every case', async () => {
+  strictEqual(cases.length, 13);
+  await check(reference());
+});
+
+const broken: Readonly<Record<string, Faults>> = {
+  'a deadline taken afresh at opening': { deadlineFromOpening: true },
+  'a deadline taken from `written` (X9)': { deadlineFromWritten: true },
+  'timers on real time, the clock stepped back ignored': { wallClock: true },
+  'deliveries before due timers': { deliveriesFirst: true },
+  'a begun finding overtaken by its timer': { overtakesBegun: true },
+  'simultaneous timers by token, not position': { timersByToken: true },
+  'a finding settling one wait of its occasion': { settlesOne: true },
+  'a glance\'s receipt kept in memory': { receiptInMemory: true },
+  'a fresh ask waiting after the finding': { askAlwaysWaits: true },
+  'a finding eligible from when it was offered': { offeredIsDelivered: true },
+  'a `next` taking the late finding after its wait settled waiting': { nextTakesLateFinding: true },
+};
+
+for (const [name, faults] of Object.entries(broken)) {
+  test(`P8-L7: a broken writer is caught: ${name}`, async () => {
+    await rejects(check(reference(faults)));
+  });
+}
