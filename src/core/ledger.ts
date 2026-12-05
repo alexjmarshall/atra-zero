@@ -5,6 +5,7 @@ import { canonicalBytes, canonicalJson, type Json } from './canonical.ts';
 import { canonicalDigest, concatBytes, sha256, toHex, utf8 } from './hash.ts';
 import type { StoredRecord } from './ports/store.ts';
 import type { SchemaError, SchemaSet } from './schema.ts';
+import { readJson, StrictJsonError } from './strict-json.ts';
 
 export const RECORD_SCHEMA = 'urn:atra:zero:crash:record';
 
@@ -219,8 +220,16 @@ export function buildRecords(commit: number, at: number, drafts: readonly Record
   return Object.freeze(
     drafts.map((draft, n) => {
       const text = canonicalJson({ ...draft, position: { commit, at, n } });
-      // The text is what will be stored, so the text is what is checked.
-      const verdict = schemas.validate(RECORD_SCHEMA, JSON.parse(text));
+      // The text is what will be stored, so the text is what is checked, by the strict
+      // reader the fold uses (Part 11, section 7): an unsafe integer is refused here.
+      let value: Json;
+      try {
+        value = readJson(text);
+      } catch (e) {
+        if (!(e instanceof StrictJsonError)) throw e;
+        throw new RecordRefused(n, draft.kind, [{ instanceLocation: '#', keywordLocation: '', error: `not strict JSON: ${e.message}` }]);
+      }
+      const verdict = schemas.validate(RECORD_SCHEMA, value);
       if (!verdict.valid) throw new RecordRefused(n, draft.kind, verdict.errors);
       return Object.freeze({ text });
     }),

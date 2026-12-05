@@ -185,10 +185,14 @@ test('a glance waits, its finding is committed, and the waiting request is answe
   strictEqual(occasions.get(FIND)?.running, undefined);
 });
 
-test('a wait settled by its timer is answered waiting, with or after its settlement', () => {
-  const answer: Writes = () => [receipt(GLANCE, 1, 'waiting', { batches: [1], refers: [1] })];
-  waiting().take((s, p) => [settles(GLANCE), ...answer(s, p)]);
-  waiting().take(() => [settles(GLANCE)]).take(answer);
+const timedOut: Writes = () => [settles(GLANCE), receipt(GLANCE, 1, 'waiting', { batches: [1], refers: [1] })];
+
+test("a glance settled by its timer is answered waiting in the settlement's commit, never apart from it", () => {
+  waiting().take(timedOut);
+  const log = waiting();
+  deepStrictEqual(log.fold.check(log.next(() => [settles(GLANCE)])).map((f) => f.rule), ["a glance's settlement without its receipt in its commit"]);
+  const late = log.next(() => [receipt(GLANCE, 1, 'waiting', { batches: [1], refers: [1] })]);
+  ok(log.fold.check(late).some((f) => f.rule === 'a receipt not answering as its wait was settled'));
 });
 
 test('a failure counts for ever, an interruption never', () => {
@@ -329,11 +333,22 @@ const unlawful: readonly (readonly [Rule, () => Log, Writes, number?, string?])[
   ['a receipt not answering as its wait was settled', waiting, () => [settles(GLANCE), receipt(GLANCE, 1, 'found', { batches: [1], refers: [1] })]],
   ['a receipt not answering as its wait was settled', waiting, () => [receipt(GLANCE, 1, 'wrote', { batches: [1] })]],
 
+  // Sol's round 0 finding 2: the answer follows the admitted operation and the durable wait.
+  [
+    "a glance's answer given to a request that is no glance",
+    () => waiting().take(() => [admission(ASK, 'next'), waits(ASK)], 1, ASK),
+    () => [settles(ASK), receipt(ASK, 2, 'waiting', { batches: [2], refers: [1] })],
+  ],
+  ['a receipt not answering as its wait was settled', waiting, () => [settles(GLANCE), receipt(GLANCE, 1, 'wrote', { batches: [1] })]],
+  ["a waiting receipt not referring to its wait's step", () => waiting().take(() => [], 1), () => [settles(GLANCE), receipt(GLANCE, 2, 'waiting', { batches: [1], refers: [2] })]],
+  ["a found receipt not referring to its finding's entries", () => running(FIND), (seq, p) => [...without(finds(run(FIND)), 5)(seq, p), receipt(GLANCE, seq, 'found', { batches: [1], refers: [1] })], 1, submissionToken(run(FIND), 1)],
+  ["a glance's settlement without its receipt in its commit", waiting, () => [settles(GLANCE)]],
+
   ['a wait opened with no admission', waiting, () => [waits(ASK)]],
   ['a wait opened twice for one token', waiting, () => [waits(GLANCE)]],
   ['a wait opened for an answered request', answered, () => [waits(SESSION)]],
   ['a wait opened on a closed occasion', () => running(FIND).take(finds(run(FIND)), 1, submissionToken(run(FIND), 1)), () => [admission(ASK, 'call'), waits(ASK)]],
-  ["a wait settled that wasn't open", () => waiting().take(() => [settles(GLANCE)]), () => [settles(GLANCE)]],
+  ["a wait settled that wasn't open", () => waiting().take(timedOut), () => [settles(GLANCE)]],
   ["a wait settled found outside its finding's commit", waiting, () => [settles(GLANCE, 1)]],
   ['a finding leaving a wait on its occasion open', () => running(FIND), without(finds(run(FIND)), 4, 5), 1, submissionToken(run(FIND), 1)],
 
@@ -373,6 +388,18 @@ const unlawful: readonly (readonly [Rule, () => Log, Writes, number?, string?])[
   ["a steward's record without its request's receipt in its commit", twice, (s, p) => [...without(grant, 2)(s, p), receipt(GRANT, 1, 'refused', refusal)]],
   ['a notice not naming the record that raised it', waiting, () => [raises({ commit: 1, at: 0, n: 0 }, 'copy-failed', { concerns: { entry: 1 } })]],
   ['a notice raised without its cause', waiting, (_, p) => [exhausted(p(0), 2)]],
+  // Sol's round 0 finding 3: the pass's second failure is never a finding exhausted.
+  [
+    'a notice raised without its cause',
+    () => failedOnce(PASS).take(() => [starts(run(PASS, 2))]),
+    (seq, p) => [
+      fails(run(PASS, 2)),
+      closes(PASS, 'empty', seq),
+      raises(p(2), 'committed-empty', { concerns: { entry: seq } }),
+      raises(p(3), 'preparer-exhausted', { concerns: { key: PASS, n: 2 } }),
+    ],
+    1,
+  ],
   ['a notice acknowledged that was never raised', waiting, acknowledges({ commit: 1, at: 0, n: 0 })],
   ['a notice acknowledged twice', () => twice().take(acknowledges({ commit: 6, at: 1, n: 1 })), acknowledges({ commit: 6, at: 1, n: 1 }, ASK)],
 
@@ -412,7 +439,7 @@ test('each rule refuses a commit that breaks it, and the commit changes nothing'
 
 test('a malformed commit is refused before anything in it is read as a record', () => {
   const log = waiting();
-  const good = log.next(() => [settles(GLANCE)], 2);
+  const good = log.next(() => [settles(GLANCE), receipt(GLANCE, 3, 'waiting', { batches: [1], refers: [1] })], 2);
   const [first, second] = good.entries as [{ seq: number; text: string }, { seq: number; text: string }];
   const record = JSON.parse(good.records[0]?.text ?? '') as Record<string, unknown>;
   const cases: readonly (readonly [Rule, Partial<StoredCommit>])[] = [
@@ -438,4 +465,45 @@ test('a malformed commit is refused before anything in it is read as a record', 
     );
   }
   deepStrictEqual(log.fold.take(good), []);
+});
+
+test("a fresh submission from the old generation's run is refused after a restore (Sol's round 0 finding 1)", () => {
+  const old = run(FIND);
+  const log = running(FIND)
+    .take(session, 1, SESSION)
+    .take(() => [{ kind: 'copy', generation: 1, copy: HEX, session: 2, holds: { commit: 4, at: 2, n: 1 } }])
+    .take(restored);
+  // The copy still holds the old run running until the opening interrupts it.
+  ok(log.fold.state.occasions.get(FIND)?.running !== undefined);
+  const token = submissionToken(old, 1);
+  const stale = log.next(() => [
+    admission(token, 'submission', { from: { run: { ...old }, ordinal: 1 } }, { generation: 2 }),
+    receipt(token, 2, 'refused', { ...refusal, generation: 2 }),
+  ]);
+  ok(log.fold.check(stale).some((f) => f.rule === 'a submission admitted for a run not running'));
+});
+
+test("a release commit's record order changes nothing in its frontier (Sol's round 0 finding 4)", () => {
+  const first = releases('start', 1, { through: { at: 1, n: 1 }, withheld: [{ at: 1, n: 0 }] });
+  const second = releases(1, 2, { from: { at: 1, n: 1 }, through: { at: 2, n: 1 }, withheld: [{ at: 2, n: 0 }] });
+  const key = frontierKey({ party: 'table', player: 'dorle' }, 'book');
+  const states = [
+    [first, second],
+    [second, first],
+  ].map((drafts) => answered().take(() => drafts).fold.state.frontiers.get(key));
+  deepStrictEqual(states[0], states[1]);
+  deepStrictEqual(states[0]?.withheld, [
+    { at: 1, n: 0 },
+    { at: 2, n: 0 },
+  ]);
+});
+
+test("the builder refuses what its fold won't read: the first unsafe integer (Sol's round 0 finding 5)", () => {
+  throws(
+    () => buildRecords(7, 40, [opening(Number.MAX_SAFE_INTEGER + 1)], schemas),
+    (e) => e instanceof RecordRefused && e.index === 0,
+  );
+  const fold = new LedgerFold(schemas);
+  const safe = buildRecords(1, 0, [opening(Number.MAX_SAFE_INTEGER)], schemas);
+  deepStrictEqual(fold.take({ commit: 1, row: { text: '{}' }, entries: [], records: safe }), []);
 });

@@ -61,6 +61,10 @@ export type Rule =
   | 'a receipt naming an entry not yet written'
   | 'a receipt not naming exactly the records its request wrote'
   | 'a receipt not answering as its wait was settled'
+  | "a glance's answer given to a request that is no glance"
+  | "a waiting receipt not referring to its wait's step"
+  | "a found receipt not referring to its finding's entries"
+  | "a glance's settlement without its receipt in its commit"
   | "a fifth refusal without its run's failure in its commit"
   // Waits
   | 'a wait opened with no admission'
@@ -349,8 +353,12 @@ export class LedgerFold {
         bad("a request whose from isn't its sender's", a.token);
         continue;
       }
+      // A fresh submission must come from a run of this generation and life, opened: a
+      // restored copy may still hold the old run running until the opening interrupts it,
+      // and that run is fenced (sections 5 and 10).
       const running = this.#occasions.get(s.run.key)?.running;
-      if (running === undefined || !sameRun(running.run, s.run)) bad('a submission admitted for a run not running', a.token);
+      const current = opened && s.run.generation === generation && s.run.life === life;
+      if (running === undefined || !sameRun(running.run, s.run) || !current) bad('a submission admitted for a run not running', a.token);
       if (a.token !== submissionToken(s.run, s.ordinal)) bad("a submission whose token isn't its run's and ordinal's", a.token);
       const answer = receiptHere(a.token)?.answer;
       const accepted = answer === 'wrote' && ends.some((e) => e.outcome === 'committed' && sameRun(e.run, s.run));
@@ -382,11 +390,22 @@ export class LedgerFold {
       if (r.answer === 'operational' && !(same((r.records ?? []).map(positionKey), wrote) && (r.reply as { done?: string }).done === done)) {
         bad('a receipt not naming exactly the records its request wrote', r.token);
       }
-      // A glance is answered as its wait ended; a `next` that waited is answered once it has.
-      const waits = request?.wait !== undefined || opens.some((w) => w.token === r.token);
-      const settled = (request?.wait?.settled ?? settles.find((w) => w.token === r.token))?.settled;
-      const glance = r.answer === 'found' || r.answer === 'waiting';
-      if (glance ? settled !== r.answer : waits && settled === undefined) bad('a receipt not answering as its wait was settled', r.token);
+      // A glance is answered as its wait ended, in the commit that settles it; a `next`
+      // that waited is answered once it has, and never with a glance's answer (section 5).
+      const waitOpened = request?.wait?.opened ?? opens.find((w) => w.token === r.token);
+      const settlement = settles.find((w) => w.token === r.token);
+      const settled = (request?.wait?.settled ?? settlement)?.settled;
+      const glance = waitOpened !== undefined && admission.operation !== 'next';
+      const answersGlance = r.answer === 'found' || r.answer === 'waiting';
+      if (answersGlance && !glance) bad("a glance's answer given to a request that is no glance", r.token);
+      if (glance ? settlement === undefined || settled !== r.answer : waitOpened !== undefined && settled === undefined) {
+        bad('a receipt not answering as its wait was settled', r.token);
+      }
+      if (r.answer === 'waiting' && !(waitOpened !== undefined && same(r.refers ?? [], [waitOpened.step]))) bad("a waiting receipt not referring to its wait's step", r.token);
+      if (r.answer === 'found') {
+        const finding = batch === undefined ? [] : Array.from({ length: batch.last - batch.first + 1 }, (_, i) => batch.first + i);
+        if (settlement?.finding === undefined || !same(r.refers ?? [], finding)) bad("a found receipt not referring to its finding's entries", r.token);
+      }
     }
 
     // Waits.
@@ -401,6 +420,9 @@ export class LedgerFold {
     for (const w of repeats(settles, (x) => x.token)) bad("a wait settled that wasn't open", w.token);
     for (const w of settles) {
       const wait = this.#requests.get(w.token)?.wait;
+      if (wait !== undefined && this.#requests.get(w.token)?.admission.operation !== 'next' && receiptHere(w.token) === undefined) {
+        bad("a glance's settlement without its receipt in its commit", w.token);
+      }
       if (wait === undefined || wait.settled !== undefined) bad("a wait settled that wasn't open", w.token);
       else if (w.finding !== undefined) {
         const found = closeHere(wait.opened.occasion, 'committed') !== undefined && batch !== undefined && w.finding >= batch.first && w.finding <= batch.last;
@@ -497,8 +519,16 @@ export class LedgerFold {
       switch (kind) {
         case 'tail-dropped':
           return tails.some((t) => t.report === report && t.bytes === bytes);
-        case 'preparer-exhausted':
-          return ends.some((e) => e.outcome === 'failed' && e.run.key === concerns?.key && e.run.n === concerns.n);
+        case 'preparer-exhausted': {
+          // Only a finding is exhausted, by its second failure or a later one; the pass's
+          // second failure closes it empty instead (sections 7 and 9).
+          const occasion = this.#occasions.get(concerns?.key ?? '');
+          return (
+            occasion?.kind === 'a finding' &&
+            occasion.failures + 1 >= 2 &&
+            ends.some((e) => e.outcome === 'failed' && e.run.key === concerns?.key && e.run.n === concerns.n && e.run.n === occasion.failures + 1)
+          );
+        }
         case 'committed-empty':
           return closes.some((c) => c.outcome === 'empty');
         case 'copy-failed':
@@ -587,7 +617,11 @@ export class LedgerFold {
       this.#batches.add(batch.first);
       if (batch.request !== undefined) request(batch.request, { batches: [...this.#requests.get(batch.request)!.batches, batch.first] });
     }
-    for (const r of records) {
+    // Releases of one stream follow each other by their frontiers, as #check judged them,
+    // whatever their order in the commit (section 28).
+    const releasedInOrder = records.filter((r): r is OfKind<'released'> => r.kind === 'released').sort((a, b) => order(a.through, b.through));
+    const inOrder = [...records.filter((r) => r.kind !== 'released'), ...releasedInOrder];
+    for (const r of inOrder) {
       switch (r.kind) {
         case 'admission':
           break;
