@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -774,6 +775,43 @@ class CheckpointClaims(Base):
                 ids = d.task_authors(cfg, task, "m1-book")
                 self.assertTrue(set(d.MODELS).issubset(ids), ids)
                 self.assertTrue(all(d.wrote(ids, runner) for runner in d.runners(cfg)))
+
+    def test_remember_claim_fetch_stops_at_its_deadline(self):
+        import socket
+        cfg = self.w.cfg()
+        self.w.queue(line(" ", "M1.1", "oracle"))
+        job = {"runner": "sol", "ops": self.w.snap(cfg).sha, "token": "abcdef012345"}
+        self.w.queue(line(" ", "M1.1", "oracle", by="sol", lease="2026-12-04T12:50Z"))
+
+        # A remote that accepts the connection and never answers: git waits in its
+        # git-remote-http child, which a plain subprocess timeout leaves running.
+        origin = self.w.origin.as_posix()
+        server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(server.close)
+        sh(self.w.clone, "git", "remote", "set-url", "origin",
+           f"http://127.0.0.1:{server.getsockname()[1]}/stalled.git")
+        server.settimeout(20)
+        accepted = []
+
+        def stall():
+            try:
+                accepted.append(server.accept()[0])
+                time.sleep(20)  # bounds the test itself if the deadline is not kept
+            except OSError:
+                pass
+            finally:
+                for connection in accepted:
+                    connection.close()
+        threading.Thread(target=stall, daemon=True).start()
+        start = time.monotonic()
+        self.assertFalse(d.remember_claim(cfg, job, "chat", NOW, deadline=start + 4))
+        self.assertLess(time.monotonic() - start, 9)
+        self.assertTrue(accepted, "git must actually have reached the stalled remote")
+
+        # The same call, with a working remote, still finds the claim by itself.
+        sh(self.w.clone, "git", "remote", "set-url", "origin", origin)
+        self.assertTrue(d.remember_claim(cfg, job, "chat", NOW))
+        self.assertIn("M1.1", d.interrupted_records(cfg, "sol"))
 
     def test_checkpoint_claim_read_obeys_pass_deadline(self):
         from unittest.mock import patch

@@ -1383,20 +1383,23 @@ def conversation_for(cfg: dict, c: Candidate) -> str | None:
 
 
 def remember_claim(cfg: dict, job: dict, conversation: str, started: dt.datetime,
-                   snap: Snapshot | None = None) -> bool:
+                   snap: Snapshot | None = None, *, deadline: float | None = None) -> bool:
     """Promote a provisional conversation to a recoverable *claim*, not a completed
     task association. Compare with the pinned pre-dispatch queue. A wake alone is
-    not proof of what the model claimed. Never alter leases or the remote queue."""
+    not proof of what the model claimed. Never alter leases or the remote queue.
+    This runs in the wrapper's monitoring loop, so its Git calls must really stop
+    at their deadline, helper processes included, or the run's own limit slips."""
     if not all(k in job for k in ("runner", "ops", "token")) or not conversation:
         return False
+    limit = time.monotonic() + 15
+    if deadline is not None:
+        limit = min(limit, deadline)
     try:
         if snap is None:
-            subprocess.run(["git", "-C", cfg["dispatcher_clone"], "fetch", "--quiet", "--prune",
-                            "origin", "+refs/heads/*:refs/remotes/origin/*"], check=True,
-                           capture_output=True, timeout=15)
-            snap = snapshot(cfg)
-        old = {t.id: t for t in parse_queue(git(snap.repo, "show", f"{job['ops']}:QUEUE.md"))}
-    except (OpsUnreadable, subprocess.SubprocessError, OSError):
+            snap = recovery_snapshot(cfg, limit)
+        previous = recovery.git(snap.repo, limit, "show", f"{job['ops']}:QUEUE.md").decode("utf-8")
+        old = {t.id: t for t in parse_queue(previous)}
+    except (OSError, ValueError, recovery.RecoveryError):
         return False
     runner = job["runner"]
     claims = [t for t in parse_queue(snap.queue)
@@ -2059,7 +2062,7 @@ def run(cfg: dict, runner_name: str, token: str) -> int:
                 code = proc.wait(timeout=1)
             except subprocess.TimeoutExpired:
                 if found and not claim_recorded and time.monotonic() >= next_claim_probe:
-                    claim_recorded = remember_claim(cfg, job, found, started)
+                    claim_recorded = remember_claim(cfg, job, found, started, deadline=deadline)
                     next_claim_probe = time.monotonic() + 30
                 if checkpoint_enabled(cfg, r) and time.monotonic() >= next_checkpoint and deadline - time.monotonic() > 30:
                     checkpoint_pass(cfg, r, job, started, found)
