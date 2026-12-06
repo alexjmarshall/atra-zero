@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "c01d49c48c8c6338d13281cdf99209fb01a75b15",
+    "commit": "1582726cf977395df21e71aefeefd28b20769525",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -33,7 +33,7 @@
       },
       {
         "path": "zero/spec/08 The Crash Matrix.md",
-        "schemas": 27
+        "schemas": 26
       },
       {
         "path": "zero/spec/09 Defects Not to Carry Over.md",
@@ -2832,7 +2832,8 @@
           ]
         },
         "receipt": {
-          "description": "Once taken or refused: what settled it. A taken item keeps its acknowledgement, never the ledger's receipt (section 5), but a tap alone, whose settlement if it ran its step is M3's and which never keeps the ledger's receipt, and a release or acknowledgement, which keeps its receipt for now (section 41)."
+          "$ref": "urn:atra:zero:crash:record",
+          "description": "Once taken or refused: the receipt that settled it."
         }
       },
       "allOf": [
@@ -2850,7 +2851,19 @@
           "then": {
             "required": [
               "receipt"
-            ]
+            ],
+            "properties": {
+              "receipt": {
+                "properties": {
+                  "kind": {
+                    "const": "receipt"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
           },
           "else": {
             "properties": {
@@ -2869,83 +2882,12 @@
           "then": {
             "properties": {
               "receipt": {
-                "$ref": "urn:atra:zero:crash:record",
                 "properties": {
-                  "kind": {
-                    "const": "receipt"
-                  },
                   "answer": {
                     "const": "refused"
                   }
-                },
-                "required": [
-                  "answer"
-                ]
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "state": {
-                "const": "taken"
-              },
-              "operation": {
-                "enum": [
-                  "aside",
-                  "session",
-                  "correction",
-                  "close"
-                ]
-              }
-            },
-            "required": [
-              "state",
-              "operation"
-            ]
-          },
-          "then": {
-            "properties": {
-              "receipt": {
-                "$ref": "urn:atra:zero:crash:reply:wrote"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "state": {
-                "const": "taken"
-              },
-              "operation": {
-                "const": "message"
-              },
-              "payload": {
-                "not": {
-                  "required": [
-                    "text",
-                    "declares"
-                  ],
-                  "properties": {
-                    "text": {
-                      "const": ""
-                    }
-                  }
                 }
               }
-            },
-            "required": [
-              "state",
-              "operation"
-            ]
-          },
-          "then": {
-            "properties": {
-              "receipt": {
-                "$ref": "urn:atra:zero:crash:reply:wrote"
-              }
             }
           }
         },
@@ -2954,88 +2896,20 @@
             "properties": {
               "state": {
                 "const": "taken"
-              },
-              "operation": {
-                "const": "message"
-              },
-              "payload": {
-                "required": [
-                  "text",
-                  "declares"
-                ],
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "receipt": {
                 "properties": {
-                  "text": {
-                    "const": ""
-                  }
-                }
-              }
-            },
-            "required": [
-              "state",
-              "operation",
-              "payload"
-            ]
-          },
-          "then": {
-            "properties": {
-              "receipt": {
-                "type": "object",
-                "not": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "kind"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "position"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "as_of"
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "state": {
-                "const": "taken"
-              },
-              "operation": {
-                "enum": [
-                  "release",
-                  "acknowledgement"
-                ]
-              }
-            },
-            "required": [
-              "state",
-              "operation"
-            ]
-          },
-          "then": {
-            "properties": {
-              "receipt": {
-                "$ref": "urn:atra:zero:crash:record",
-                "properties": {
-                  "kind": {
-                    "const": "receipt"
-                  },
                   "answer": {
-                    "const": "operational"
+                    "enum": [
+                      "wrote",
+                      "operational"
+                    ]
                   }
-                },
-                "required": [
-                  "answer"
-                ]
+                }
               }
             }
           }
@@ -4391,42 +4265,6 @@
           }
         }
       ],
-      "additionalProperties": false
-    },
-    "urn:atra:zero:crash:reply:wrote": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "$id": "urn:atra:zero:crash:reply:wrote",
-      "title": "A written request's acknowledgement, as its sender is sent it and keeps it",
-      "description": "Derived from the request's receipt alone: never the receipt itself, never its position, as_of or any other field of the ledger.",
-      "type": "object",
-      "required": [
-        "token",
-        "generation",
-        "answer",
-        "batches"
-      ],
-      "properties": {
-        "token": {
-          "$ref": "urn:atra:zero:crash:token"
-        },
-        "generation": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Its admission's generation, as its receipt names it."
-        },
-        "answer": {
-          "const": "wrote"
-        },
-        "batches": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "description": "Its permitted batches, in the receipt's order: the first entry of each batch the request wrote that its sender may read by class as written; empty if he may read none."
-        }
-      },
       "additionalProperties": false
     },
     "urn:atra:zero:crash:request:acknowledgement": {

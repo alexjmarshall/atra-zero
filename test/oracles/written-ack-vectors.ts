@@ -22,6 +22,19 @@
 // receipt, the store at that commit and the bytes they actually sent, constructed from their own
 // fixture, never copied from the expectations here.
 
+import { readFileSync } from 'node:fs';
+import type { SchemaBundle } from '../../src/core/schema.ts';
+
+/** The schemas M1.AMW changed, from the real checker export at c01d49c (written-ack-schemas.json),
+ * laid over the shared bundle, whose other schemas are unchanged at c01d49c. The shared
+ * schemas/spec.json moves to c01d49c with the engine's outbox; until then the oracle uses this. */
+export const ADOPTED = 'c01d49c48c8c6338d13281cdf99209fb01a75b15';
+export const pinned = JSON.parse(readFileSync(new URL('./written-ack-schemas.json', import.meta.url), 'utf8')) as
+  { source: { repository: string; commit: string; export_sha256: string; base: string; note: string }; schemas: Record<string, unknown> };
+export const shared = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
+export const adoptedBundle: SchemaBundle = shared.source.commit === ADOPTED ? shared
+  : { ...shared, source: { ...shared.source, commit: ADOPTED }, schemas: { ...shared.schemas, ...pinned.schemas } as SchemaBundle['schemas'] };
+
 export type EntryClass = 'patent' | 'close' | 'sealed' | 'blind';
 
 /** A book entry as written: its class, its written audience (characters), its owner for a

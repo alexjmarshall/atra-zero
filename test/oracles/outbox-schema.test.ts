@@ -3,13 +3,14 @@
 // the specification's section 29, not read from the schema or the engine, and both are
 // held to it.
 import { deepStrictEqual, ok, strictEqual } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkOperation } from '../../src/core/outbox.ts';
 import type { Party, Sender } from '../../src/core/ports/transport.ts';
-import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { SchemaSet } from '../../src/core/schema.ts';
+import { adoptedBundle } from './written-ack-vectors.ts';
 
-const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
+// M1.AMWo: held to the outbox item as adopted at c01d49c (M1.AMW), whatever the shared pin.
+const bundle = adoptedBundle;
 const schemas = new SchemaSet(bundle);
 
 const SENDERS: Readonly<Record<Party, Sender>> = {

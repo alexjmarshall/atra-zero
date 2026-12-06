@@ -2,21 +2,30 @@
 // hand-written inputs and deliberately broken derivations; they say nothing about an engine.
 // M1.12 and M1.13b bind it to their actual receipts, stores and sent bytes.
 import { deepStrictEqual, ok, strictEqual } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { SchemaSet } from '../../src/core/schema.ts';
 import {
-  acknowledge, auditAnswers, auditBytes, auditDisplay, broken, canonical, cases, expectedDisplay, later, LEDGER_FIELDS,
+  acknowledge, ADOPTED, adoptedBundle, pinned, shared, auditAnswers, auditBytes, auditDisplay, broken, canonical, cases, expectedDisplay, later, LEDGER_FIELDS,
   type Acknowledgement, type DeviceTrace,
 } from './written-ack-vectors.ts';
 
-const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
-const schemas = new SchemaSet(bundle);
+const schemas = new SchemaSet(adoptedBundle);
 const WROTE = 'urn:atra:zero:crash:reply:wrote';
 
 test('the oracle is pinned to the adoption of M1.AMW', () => {
-  strictEqual(bundle.source.commit, 'c01d49c48c8c6338d13281cdf99209fb01a75b15');
-  ok(bundle.schemas[WROTE], 'crash:reply:wrote is in the bundle');
+  strictEqual(pinned.source.commit, ADOPTED);
+  strictEqual(adoptedBundle.source.commit, ADOPTED);
+  deepStrictEqual(Object.keys(pinned.schemas).sort(), ['urn:atra:zero:crash:outbox-item', WROTE]);
+  ok(adoptedBundle.schemas[WROTE], 'crash:reply:wrote is in the bundle');
+  if (shared.source.commit === ADOPTED) {
+    // Once the shared bundle moves, the pinned schemas must be exactly its own.
+    for (const [id, schema] of Object.entries(pinned.schemas)) deepStrictEqual(shared.schemas[id], schema, id);
+  } else {
+    // Until then the shared bundle is the base the pinned schemas were taken against.
+    strictEqual(shared.source.commit, pinned.source.base);
+    strictEqual(shared.schemas[WROTE], undefined);
+    ok(JSON.stringify(shared.schemas['urn:atra:zero:crash:outbox-item']) !== JSON.stringify(pinned.schemas['urn:atra:zero:crash:outbox-item']));
+  }
 });
 
 test('each derivation equals its handwritten acknowledgement, and is a valid crash:reply:wrote', () => {
