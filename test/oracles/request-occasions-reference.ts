@@ -670,16 +670,37 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
       for(let at=c.at+30;at<until;at+=30)if(!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===at))fail('G3: missing thirty-second run resend');
     }
   }
-  // Nothing leaves the engine for a commit it was never told is durable (section 3): a message drawn from a commit a
-  // fault caught present but unreported is lawful only once a later opening has read it back, never before, at the
-  // fault's instant or otherwise, on any fault (M1.23of-r0-F2). A committed-only store is no evidence of a report.
+  // Nothing leaves the engine for a commit it was never told is durable (section 3), and nothing leaves it between a
+  // fault and the report of its next opening's commit, phase 1 (sections 8, 12 and 13) (M1.23of-r0-F2, r1-F1). A stored
+  // record is no evidence of a report: a commit a fault caught present but unreported was never reported, an opening
+  // among them. Where the history carries its boundaries, a message is placed by its own send boundary (the trace's
+  // k-th message is the k-th send) and a commit's report by its stored boundary (the reported commits, in order), so
+  // the order at one instant, zero downtime included, is the boundaries', not the timestamps'. Without them, by instant.
+  const sendsB=(actual.boundaries??[]).filter(b=>b.what==='send');
+  const storedB=(actual.boundaries??[]).filter(b=>b.what==='stored');
+  const reported=actual.store.filter(c=>!unreported.has(c.n));
+  const byBoundary=actual.boundaries!==undefined&&sendsB.length===actual.trace.length&&storedB.length===reported.length;
+  const reportB=new Map<number,number>(byBoundary?reported.map((c,j)=>[c.n,storedB[j]!.i]):[]);
+  /** Was commit `c` reported before the `k`th message was sent? */
+  const reportedBefore=(c:OccasionCommit,k:number,msg:OccasionMessage)=>!unreported.has(c.n)&&(byBoundary?reportB.get(c.n)!<sendsB[k]!.i:c.at<=msg.at);
+  const openings=actual.store.filter(c=>c.records.some(r=>r.kind==='opening'));
   const source=(msg:OccasionMessage)=>msg.what==='notice'?Number(msg.id)
     :msg.what==='reply'?actual.store.find(x=>x.records.some(y=>y.kind==='receipt'&&y.token===msg.id))?.n
     :msg.what==='run request'?actual.store.find(x=>x.records.some(y=>y.kind==='start'&&runName(y.run)===msg.id))?.n:undefined;
-  for(const msg of actual.trace){
+  actual.trace.forEach((msg,k)=>{
+    // The store a message claims to follow was durable when it was sent.
+    if(msg.after>actual.store.length||actual.store.some(c=>c.n<=msg.after&&c.at>msg.at))fail(`G2: ${msg.what} ${msg.id} at ${msg.at} claims commits not yet durable`);
+    // Between a fault and its next reported opening, only a survived write's engine-fault answer goes.
+    if(msg.content!=='engine-fault')fs.forEach((f,i)=>{
+      const open=openings.find(o=>o.n>f.atFault.length&&!unreported.has(o.n));
+      const after=byBoundary?sendsB[k]!.i>f.at.b:msg.at>f.down[0];
+      if(after&&!(open&&reportedBefore(open,k,msg)))fail(`G2: ${msg.what} ${msg.id} sent after fault ${i+1}, before its opening was reported`);
+    });
     const from=source(msg);
-    if(from!==undefined&&unreported.has(from)&&!actual.store.some(x=>x.n>from&&x.n<=msg.after&&x.records.some(r=>r.kind==='opening')))
+    if(from!==undefined&&unreported.has(from)&&!openings.some(o=>o.n>from&&o.n<=msg.after&&reportedBefore(o,k,msg)))
       fail(`G2: ${msg.what} ${msg.id} sent from commit ${from} before it was reported`);
+  });
+  for(const msg of actual.trace){
     if(msg.what==='notice'){
       const id=Number(msg.id), n=raised.get(id), c=actual.store.find(x=>x.n===id);
       if(!n||msg.to!=='steward'||msg.content!==json(n)||!c||msg.at<c.at||msg.after<c.n)fail('G3: notice sent to wrong party, prematurely or with changed identity/content');

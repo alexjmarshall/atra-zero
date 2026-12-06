@@ -190,6 +190,50 @@ describe('R, part 6: a second fault in the occasions\' recovery (Part 8, section
     has(G(sc, forged(two, 'run request', JSON.stringify([1, st.run.key, st.run.number, st.run.life]), JSON.stringify({ run: st.run, cutoff: st.cutoff, deadline: st.deadline }), restart.n, restart.at), scripted), `G2: run request`);
   });
 
+  it('with two faults, a notice caught unreported and then its opening caught unreported, G refuses a send of it at either fault, before the second opening is reported, or claiming a store not yet durable, and accepts the replay after the reported opening, zero downtime included (M1.23of-r1-F1)', () => {
+    const clean = R(twice);
+    const nc = clean.store.find((c) => c.records.some((r) => r.kind === 'notice'))!;
+    const notice = JSON.stringify(nc.records.find((r) => r.kind === 'notice'));
+    /** `h` with a message sent just after boundary `q`, as the engine would record it: its send boundary there, the
+     * boundaries after it renumbered, and faults after it moved on one; `beforeFault` puts it before the fault at `q`. */
+    const insert = (h: OccasionHistory, at: number, after: number, q: number, beforeFault = -1): OccasionHistory => {
+      const bs = h.boundaries!;
+      const k = bs.filter((b) => b.what === 'send' && b.i <= q).length;
+      const msg = { at, to: 'steward' as const, what: 'notice' as const, id: String(nc.n), content: notice, delivered: true, after };
+      return {
+        ...h,
+        trace: [...h.trace.slice(0, k), msg, ...h.trace.slice(k)],
+        boundaries: [...bs.slice(0, q), { i: q + 1, t: at, what: 'send' as const, id: String(nc.n) }, ...bs.slice(q).map((b) => ({ ...b, i: b.i + 1 }))],
+        faults: h.faults!.map((f, j) => (f.at.b > q || j === beforeFault ? { ...f, at: { ...f.at, b: f.at.b + 1 } } : f)),
+      };
+    };
+    for (const down of [30, 0]) {
+      const f1: OccasionFault = { call: nc.n, present: true, down };
+      const f2: OccasionFault = { call: nc.n + 1, present: true, down };
+      const two = R(twice, [f1, f2]);
+      const [a, b] = two.faults!;
+      deepStrictEqual([a!.unreportedCommit, b!.unreportedCommit, occasionsFired(two)], [nc.n, nc.n + 1, 2], `${down}: both unreported`);
+      ok(two.store[nc.n]!.records.some((r) => r.kind === 'opening'), `${down}: the second fault caught the opening`);
+      const opened = two.store.find((c) => c.n > nc.n + 1 && c.records.some((r) => r.kind === 'opening'))!;
+      // Lawful: the notice is sent again once the third opening is reported.
+      ok(two.trace.some((m) => m.what === 'notice' && m.id === String(nc.n) && m.after >= opened.n), `${down}: replayed`);
+      deepStrictEqual(G(clean, two, twice), [], `${down}: lawful`);
+      const refuses = (h: OccasionHistory, label: string) => ok(G(clean, h, twice).some((e) => e.startsWith('G2')), `${down}: ${label}: ${JSON.stringify(G(clean, h, twice))}`);
+      // At the first fault, just after it.
+      refuses(insert(two, a!.down[0], nc.n, a!.at.b), 'sent just after the first fault');
+      // At the first fault's reopening, after its unreported opening and before the second fault.
+      refuses(insert(two, b!.down[0], nc.n + 1, b!.at.b, 1), 'sent after the unreported opening, before the second fault');
+      // Just after the second fault, before the third opening is reported.
+      refuses(insert(two, b!.down[0], nc.n + 1, b!.at.b), 'sent just after the second fault');
+      // At the first fault's instant, claiming the opening not yet written.
+      refuses(insert(two, a!.down[0], nc.n + 1, a!.at.b, 0), 'claiming a store not yet durable');
+      // A reported send after the reported opening is lawful when placed after its report.
+      const reportedN = two.store.filter((c) => c.n !== nc.n && c.n !== nc.n + 1).map((c) => c.n);
+      const q = two.boundaries!.filter((x) => x.what === 'stored')[reportedN.indexOf(opened.n)]!.i;
+      deepStrictEqual(G(clean, insert(two, opened.at, opened.n, q), twice), [], `${down}: a replay just after the reported opening`);
+    }
+  });
+
   it('a timer is eligible from the instant the clock actually reached its deadline: two crossed by one step go in record order, and a held timer stepped back below its deadline is due again only when the clock next reaches it (M1.23of-r0-F3)', () => {
     // Two runs: A's started at 0 (clock 0, deadline 300); the clock steps back 100 at 1; B's starts at 2 (clock -98,
     // deadline 202). At 10 the clock steps forward 500 (to 410): both deadlines are crossed at 10, together, so A's,
