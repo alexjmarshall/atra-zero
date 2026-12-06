@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "9c1459f635e4a6ec0639382cff593f088829ec15",
+    "commit": "de4deffa6c1fc1de0a358b578b32cd5bbacd9e30",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -33,7 +33,7 @@
       },
       {
         "path": "zero/spec/08 The Crash Matrix.md",
-        "schemas": 23
+        "schemas": 24
       },
       {
         "path": "zero/spec/09 Defects Not to Carry Over.md",
@@ -4281,6 +4281,282 @@
         }
       },
       "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:correction": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:correction",
+      "title": "The steward's correction, as his client submits it",
+      "type": "object",
+      "required": [
+        "does",
+        "concerns",
+        "speaks_of",
+        "text"
+      ],
+      "properties": {
+        "does": {
+          "enum": [
+            "clarify",
+            "amend",
+            "fault",
+            "narrow"
+          ],
+          "description": "A release's correction is the engine's (B15); the close is its own operation."
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 1,
+          "description": "Every entry it cites: those it concerns, its narrowing's entry, and every entry its facts cite."
+        },
+        "speaks_of": {
+          "$ref": "urn:atra:zero:book:fiction-time",
+          "description": "The entry's fiction time."
+        },
+        "text": {
+          "type": "string",
+          "x-prose": true
+        },
+        "narrows": {
+          "type": "object",
+          "required": [
+            "entry",
+            "to"
+          ],
+          "properties": {
+            "entry": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:atra:zero:book:handle"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "remedy": {
+          "enum": [
+            "resealed",
+            "new-occasion",
+            "stands"
+          ]
+        },
+        "writes": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:atra:zero:interface:enter:call",
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "speech"
+                  ]
+                },
+                {
+                  "required": [
+                    "accepts"
+                  ]
+                },
+                {
+                  "required": [
+                    "declines"
+                  ]
+                },
+                {
+                  "required": [
+                    "carries"
+                  ]
+                },
+                {
+                  "required": [
+                    "releases"
+                  ]
+                },
+                {
+                  "required": [
+                    "new"
+                  ]
+                },
+                {
+                  "required": [
+                    "continues"
+                  ]
+                }
+              ]
+            }
+          },
+          "minItems": 1,
+          "description": "Typed facts only: none of the fields of the narrator's turn."
+        },
+        "voids": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "record",
+              "why"
+            ],
+            "properties": {
+              "record": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string",
+                "x-prose": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "clarify"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "narrows"
+                  ]
+                },
+                {
+                  "required": [
+                    "remedy"
+                  ]
+                },
+                {
+                  "required": [
+                    "writes"
+                  ]
+                },
+                {
+                  "required": [
+                    "voids"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "amend"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "writes"
+                ]
+              },
+              {
+                "required": [
+                  "voids"
+                ]
+              }
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "narrows"
+                  ]
+                },
+                {
+                  "required": [
+                    "remedy"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "fault"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "remedy"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "narrows"
+                  ]
+                },
+                {
+                  "required": [
+                    "writes"
+                  ]
+                },
+                {
+                  "required": [
+                    "voids"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "narrow"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "narrows"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "remedy"
+                  ]
+                },
+                {
+                  "required": [
+                    "writes"
+                  ]
+                },
+                {
+                  "required": [
+                    "voids"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "urn:atra:zero:crash:request:message": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -15,8 +15,9 @@ const valid = (sid: string, instance: unknown): boolean => schemas.validate(sid,
 
 test('the vectors are pinned to the adopted amendment', () => {
   // b52209c adopted the release amendment; 9c1459f (M1.AMP) only adds the request
-  // payloads of a message, an aside and a session, and leaves every schema here as it was.
-  strictEqual(bundle.source.commit, '9c1459f635e4a6ec0639382cff593f088829ec15');
+  // payloads of a message, an aside and a session, and de4deff (M1.AMC, M1.AMQ) only the
+  // correction request's; every schema here is as it was.
+  strictEqual(bundle.source.commit, 'de4deffa6c1fc1de0a358b578b32cd5bbacd9e30');
 });
 
 test('each lawful vector folds to its handwritten projection', () => {
