@@ -441,3 +441,33 @@ test("a task moved to a milestone archive keeps its pin; other files don't count
   writeFileSync(join(ops, "QUEUE-M10.md"), ""); writeFileSync(join(ops, "QUEUE-M2.md"), "");
   assert.deepEqual(queueFiles(ops), ["QUEUE.md", "QUEUE-M1.md", "QUEUE-M2.md", "QUEUE-M10.md"]);
 }));
+
+test("archive pins follow the dispatcher: only [x] lines, and the active queue wins (QA-F1)", () => fixture(({ ops, commit, approve, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  const p7 = sha.slice(0, 7);
+  const files = (queue, archive) => {
+    writeFileSync(join(ops, "QUEUE.md"), queue.map((l) => l + "\n").join(""));
+    writeFileSync(join(ops, "QUEUE-M1.md"), archive.map((l) => l + "\n").join(""));
+  };
+  approve(sha, "claude", "M1.MH");
+  // 1. A live-state line misfiled in an archive supplies no scope.
+  files([], [`- [r] M1.MH · review · after — · sha ${p7} · round 0 · misfiled`]);
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  // 2. A stale archived duplicate of a task the queue pins elsewhere supplies no scope.
+  files([`- [r] M1.MH · review · after — · sha 1234567 · round 1 · current`],
+        [`- [x] M1.MH · review · after — · sha ${p7} · round 0 · stale`]);
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  // 2b. Nor when the active line carries no pin at all.
+  files([`- [ ] M1.MH · review · after — · sha — · round 0 · reopened`],
+        [`- [x] M1.MH · review · after — · sha ${p7} · round 0 · stale`]);
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  assert.deepEqual(readQueuePins(ops), []);
+  // 3. A misfiled archive line cannot make a legitimate pin ambiguous.
+  files([`- [r] M1.MH · review · after — · sha ${p7} · round 0 · live`],
+        [`- [r] M1.RS · review · after — · sha ${p7} · round 0 · misfiled`]);
+  assert.equal(judge(sha).state, "success");
+  assert.deepEqual(readQueuePins(ops).map((p) => p.id), ["M1.MH"]);
+  // A merged task present only in the archive keeps its pin.
+  files([], [`- [x] M1.MH · review · after — · sha ${p7} · round 1 · merged`]);
+  assert.equal(judge(sha).state, "success");
+}));
