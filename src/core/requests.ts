@@ -376,7 +376,45 @@ export class RequestDesk {
   }
 }
 
-/** The canonical text of a reply held whole in a receipt (where it can't be rendered from immutable entries). */
+/**
+ * A player's or the steward's answer, as its sender is sent it and keeps it: its
+ * acknowledgement (Part 8, section 5; sections 41 and 42), derived from the receipt alone
+ * and never the receipt. Its token, its admission's generation, its answer and:
+ * - *wrote* (`crash:reply:wrote`): its permitted batches, those of the receipt's batches
+ *   whose first entry `permitted` says its sender may read, judged at the receipt's commit
+ *   (the caller's, since it needs the book as it stood then), in the receipt's order;
+ * - *refused* (`crash:reply:refused`): its refusals, exactly as the writer gave them;
+ * - *operational* (`crash:reply:operational`): `done`, its reply's *granted* or *acknowledged*.
+ * Never the receipt's position, `as_of`, kind, records or whole reply. Canonical text, so the
+ * same bytes on the first answer, every resend, a status question and after a restore.
+ */
+export function acknowledgement(receipt: Receipt, permitted?: (batch: number) => boolean): string {
+  const head = { token: receipt.token, generation: receipt.generation, answer: receipt.answer };
+  switch (receipt.answer) {
+    case 'wrote': {
+      if (permitted === undefined) throw new RangeError(`a written acknowledgement for ${receipt.token} needs its permitted batches`);
+      return canonicalJson({ ...head, batches: (receipt.batches ?? []).filter((b) => permitted(b)) });
+    }
+    case 'refused': {
+      const refused = (receipt.reply as { readonly refused?: Json } | undefined)?.refused;
+      if (!Array.isArray(refused) || refused.length === 0) throw new RangeError(`the refused receipt for ${receipt.token} holds no refusals`);
+      return canonicalJson({ ...head, refused });
+    }
+    case 'operational': {
+      const done = (receipt.reply as { readonly done?: Json } | undefined)?.done;
+      if (done !== 'granted' && done !== 'acknowledged') throw new RangeError(`the operational receipt for ${receipt.token} holds no result`);
+      return canonicalJson({ ...head, done });
+    }
+    default:
+      throw new RangeError(`a ${receipt.answer} answer has no acknowledgement here (its step's return, M3)`);
+  }
+}
+
+/**
+ * The canonical text of a reply held whole in a receipt (where it can't be rendered from
+ * immutable entries): the preparer's refusals list (Part 6, section 13), which carries no
+ * field of the ledger. A player's or the steward's answer is its `acknowledgement` instead.
+ */
 export function heldReply(receipt: Receipt): string {
   if (receipt.reply === undefined) throw new RangeError(`the receipt for ${receipt.token} holds no reply`);
   return canonicalJson(receipt.reply);

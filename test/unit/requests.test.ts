@@ -1,6 +1,6 @@
 // M1.10: requests, admissions and receipts (Part 8, section 5). Each commit the desk
 // writes is also run through the ledger fold, so the tests check it against P8-I5 too.
-import { deepStrictEqual, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -9,7 +9,7 @@ import { conformanceSecrets } from '../../src/core/draw.ts';
 import type { Receipt } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
-import { heldReply, RequestDesk, RequestUnserved, type OperationHandler } from '../../src/core/requests.ts';
+import { acknowledgement, heldReply, RequestDesk, RequestUnserved, type OperationHandler } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
@@ -24,7 +24,9 @@ const said = (text: string): EntryDraft => ({
   kind: 'said', writer: 'relay', class: { close: 'alex' }, audience: { present: [{ who: 'lienhart' }] },
   fiction: { day: '1495-09-16', minute: 600 }, payload: { player: 'alex', character: 'lienhart', text },
 });
-const render = (r: Receipt): string => canonicalJson({ answer: r.answer, batches: r.batches ?? [] });
+// The sender's answer is its acknowledgement (Part 8, section 5): the shared renderer, every batch permitted here.
+const render = (r: Receipt): string => acknowledgement(r, () => true);
+const wrote = (token: string, batches: number[], generation = 1): string => canonicalJson({ token, generation, answer: 'wrote', batches });
 
 /** A message that writes its said entry and is answered by its own receipt (B1). */
 function messages(calls: string[] = [], hold?: Promise<void>): OperationHandler {
@@ -56,7 +58,7 @@ const msg = (token: string, text = 'I look up.', sender = alex, generation = 1) 
 test('a fresh request is admitted with its first commit and answered by its receipt, naming its batch', async () => {
   const { store, fold, desk } = await setup(messages());
   const answer = await desk.request(msg('aaaaaaaaaaaaaaaa'));
-  deepStrictEqual(answer, { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1] }) });
+  deepStrictEqual(answer, { kind: 'reply', body: wrote('aaaaaaaaaaaaaaaa', [1]) });
   const [c] = await store.commits(1, 1);
   strictEqual(c!.records.length, 2);
   const r = fold.state.requests.get('aaaaaaaaaaaaaaaa')!;
@@ -116,7 +118,7 @@ test('a write that fails before admission leaves nothing: engine-fault, then unk
   deepStrictEqual(await desk.request(msg('ffffffffffffffff')), { kind: 'status', status: 'engine-fault' });
   deepStrictEqual(await desk.status({ sender: alex, generation: 1, token: 'ffffffffffffffff' }), { kind: 'token', state: 'unknown' });
   await writer.reopen();
-  deepStrictEqual(await desk.request(msg('ffffffffffffffff')), { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1] }) });
+  deepStrictEqual(await desk.request(msg('ffffffffffffffff')), { kind: 'reply', body: wrote('ffffffffffffffff', [1]) });
 });
 
 test('a request of several commits: admission on the first, the token on every batch, one receipt naming all', async () => {
@@ -128,7 +130,7 @@ test('a request of several commits: admission on the first, the token on every b
     render,
   };
   const { store, fold, desk } = await setup(stepper);
-  deepStrictEqual(await desk.request(msg('gggggggggggggggg')), { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) });
+  deepStrictEqual(await desk.request(msg('gggggggggggggggg')), { kind: 'reply', body: wrote('gggggggggggggggg', [1, 2]) });
   const commits = await store.commits(1, 2);
   deepStrictEqual(commits.map((c) => c.records.map((r) => JSON.parse(r.text).kind)), [['admission'], ['receipt']]);
   deepStrictEqual(fold.state.requests.get('gggggggggggggggg')!.receipt?.batches, [1, 2]);
@@ -139,12 +141,15 @@ test('a refusal in the ledger alone: admission and refused receipt in one commit
     async serve(ctx) {
       await ctx.write({ settle: { answer: 'refused', reply: { refused: [{ code: 'quotation-malformed', path: '/text', stands_if: 'A closing mark for the quotation opened with “.' }] } }, written: WRITTEN });
     },
-    render: heldReply,
+    render,
   };
-  const { store, desk } = await setup(refusing);
+  const { store, fold, desk } = await setup(refusing);
   const answer = await desk.request(msg('hhhhhhhhhhhhhhhh', 'I say "hello.'));
   deepStrictEqual(desk.failures, []);
-  deepStrictEqual(answer, { kind: 'reply', body: canonicalJson({ refused: [{ code: 'quotation-malformed', path: '/text', stands_if: 'A closing mark for the quotation opened with “.' }] }) });
+  const refused = [{ code: 'quotation-malformed', path: '/text', stands_if: 'A closing mark for the quotation opened with “.' }];
+  deepStrictEqual(answer, { kind: 'reply', body: canonicalJson({ token: 'hhhhhhhhhhhhhhhh', generation: 1, answer: 'refused', refused }) });
+  // The preparer's own refusals list is still the receipt's reply, held whole.
+  strictEqual(heldReply(fold.state.requests.get('hhhhhhhhhhhhhhhh')!.receipt!), canonicalJson({ refused }));
   const [c] = await store.commits(1, 1);
   strictEqual(c!.entries.length, 0);
   deepStrictEqual(await desk.request(msg('hhhhhhhhhhhhhhhh', 'I say "hello.')), answer);
@@ -184,7 +189,7 @@ test('a desk seeded from the fold answers a resend from the stored receipt, and 
   const desk = new RequestDesk({ writer, generation: () => 1, operations: new Map([['message', half]]) });
   desk.seed(fold.state);
   strictEqual(fold.state.requests.get('kkkkkkkkkkkkkkkk')?.receipt, undefined);
-  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  const reply = { kind: 'reply', body: wrote('kkkkkkkkkkkkkkkk', [1, 2]) };
   deepStrictEqual(await desk.resume('kkkkkkkkkkkkkkkk'), reply);
   deepStrictEqual(await desk.request(msg('kkkkkkkkkkkkkkkk')), reply);
   deepStrictEqual(await desk.status({ sender: alex, generation: 1, token: 'kkkkkkkkkkkkkkkk' }), reply);
@@ -248,7 +253,7 @@ test('M1.10-r0-F2: one worker serves a resumed claim, however often it is resume
   await new Promise((r) => setTimeout(r, 10));
   const d = desk.resume('mmmmmmmmmmmmmmmm');
   release();
-  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  const reply = { kind: 'reply', body: wrote('mmmmmmmmmmmmmmmm', [1, 2]) };
   for (const p of [a, b, c, d]) deepStrictEqual(await p, reply);
   deepStrictEqual(await desk.resume('mmmmmmmmmmmmmmmm'), reply);
   deepStrictEqual(calls, ['mmmmmmmmmmmmmmmm']);
@@ -270,7 +275,7 @@ test('M1.10-r0-F3: after a known failure leaves a claim open, a recovery worker 
   // Open in the store, with no worker: a resend gets the fault, a status question says open.
   deepStrictEqual(await desk.request(msg(token)), { kind: 'status', status: 'engine-fault' });
   deepStrictEqual(await desk.status({ sender: alex, generation: 1, token }), { kind: 'token', state: 'open' });
-  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  const reply = { kind: 'reply', body: wrote('nnnnnnnnnnnnnnnn', [1, 2]) };
   deepStrictEqual(await desk.resume(token), reply);
   deepStrictEqual(await desk.request(msg(token)), reply);
   deepStrictEqual(await desk.status({ sender: alex, generation: 1, token }), reply);
@@ -315,7 +320,7 @@ test('M1.10-r1-F1: a handler that throws at once, before returning its promise, 
   deepStrictEqual(await soon(desk.resume('pppppppppppppppp')), { kind: 'status', status: 'engine-fault' });
   strictEqual(desk.failures.length, 1);
   deepStrictEqual(await store.head(), head);
-  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  const reply = { kind: 'reply', body: wrote('pppppppppppppppp', [1, 2]) };
   deepStrictEqual(await soon(desk.resume('pppppppppppppppp')), reply);
   deepStrictEqual(await desk.request(msg('pppppppppppppppp')), reply);
   deepStrictEqual(await records(store), ['admission', 'receipt']);
@@ -342,7 +347,7 @@ test('M1.10-r1-F1: a handler that resumes its own token before its first await s
   await new Promise((r) => setTimeout(r, 10));
   strictEqual(calls, 1);
   release();
-  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  const reply = { kind: 'reply', body: wrote('qqqqqqqqqqqqqqqq', [1, 2]) };
   deepStrictEqual(await outer, reply);
   deepStrictEqual(await nested, reply);
   strictEqual(calls, 1);
@@ -378,7 +383,7 @@ for (const before of ['at-once', 'after-await'] as const) {
     let settled: unknown = 'pending';
     void second.then((a) => (settled = a));
     await drain();
-    const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+    const reply = { kind: 'reply', body: wrote(token, [1, 2]) };
     deepStrictEqual(settled, reply, 'the recovery resume is served without a further resume');
     strictEqual(calls.n, 2);
     strictEqual(desk.failures.length, 1);
@@ -403,7 +408,7 @@ for (const before of ['at-once', 'after-await'] as const) {
     deepStrictEqual(resend, fault);
     deepStrictEqual(asked, { kind: 'token', state: 'open' });
     strictEqual(calls.n, 1, 'neither starts a worker');
-    const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+    const reply = { kind: 'reply', body: wrote(token, [1, 2]) };
     deepStrictEqual(await desk.resume(token), reply);
     strictEqual(calls.n, 2);
     deepStrictEqual(await records(store), ['admission', 'receipt']);
@@ -416,8 +421,31 @@ test('M1.10-r2-F1: resumes racing a recovery after a fault still share one worke
   const { store, desk } = await leftOpen(token, failsOnce('after-await', calls));
   deepStrictEqual(await desk.resume(token), { kind: 'status', status: 'engine-fault' });
   const [a, b, c] = [desk.resume(token), desk.resume(token), desk.request(msg(token))];
-  const reply = { kind: 'reply', body: canonicalJson({ answer: 'wrote', batches: [1, 2] }) };
+  const reply = { kind: 'reply', body: wrote('vvvvvvvvvvvvvvvv', [1, 2]) };
   for (const p of [a, b, c]) deepStrictEqual(await p, reply);
   strictEqual(calls.n, 2);
   deepStrictEqual(await records(store), ['admission', 'receipt']);
+});
+
+test('an answer is sent as its acknowledgement, never as its receipt (Part 8, sections 5, 41 and 42)', () => {
+  const position = { commit: 4, at: 7, n: 2 };
+  const base = { position, kind: 'receipt', token: 'kkkkkkkkkkkkkkkk', generation: 3, as_of: 4 } as const;
+  const head = { token: 'kkkkkkkkkkkkkkkk', generation: 3 };
+  const refusals = [{ code: 'bad-option', path: '/tap', stands_if: 'It is among his answers.' }];
+  const wrote: Receipt = { ...base, answer: 'wrote', batches: [5, 6, 7] };
+  const cases: [string, string, unknown][] = [
+    ['urn:atra:zero:crash:reply:wrote', acknowledgement(wrote, (b) => b !== 6), { ...head, answer: 'wrote', batches: [5, 7] }],
+    ['urn:atra:zero:crash:reply:wrote', acknowledgement({ ...base, answer: 'wrote' }, () => true), { ...head, answer: 'wrote', batches: [] }],
+    ['urn:atra:zero:crash:reply:refused', acknowledgement({ ...base, answer: 'refused', reply: { refused: refusals } }), { ...head, answer: 'refused', refused: refusals }],
+    ['urn:atra:zero:crash:reply:operational', acknowledgement({ ...base, answer: 'operational', records: [position], reply: { done: 'granted' } }), { ...head, answer: 'operational', done: 'granted' }],
+    ['urn:atra:zero:crash:reply:operational', acknowledgement({ ...base, answer: 'operational', reply: { done: 'acknowledged' } }), { ...head, answer: 'operational', done: 'acknowledged' }],
+  ];
+  for (const [id, text, want] of cases) {
+    strictEqual(text, canonicalJson(want as Parameters<typeof canonicalJson>[0]), 'canonical, and only these fields');
+    strictEqual(schemas.validate(id, JSON.parse(text)).valid, true, id);
+  }
+  throws(() => acknowledgement(wrote), /permitted batches/);
+  throws(() => acknowledgement({ ...base, answer: 'refused', reply: { refused: [] } }), /no refusals/);
+  throws(() => acknowledgement({ ...base, answer: 'operational', reply: {} }), /no result/);
+  throws(() => acknowledgement({ ...base, answer: 'waiting' }), /M3/);
 });
