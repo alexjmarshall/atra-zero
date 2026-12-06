@@ -647,3 +647,22 @@ test('evidence clears only on its own stream and generation; an applied and a wi
   await outbox.send();
   deepStrictEqual([outbox.shown(1, empty), outbox.items[1]!.state, next.seq], ['pending', 'taken', 2]);
 });
+
+test('after a restore, what was cleared before counts only once the restored store is known to hold the item', async () => {
+  const engine = new Engine();
+  const outbox = await open(new Device(), engine);
+  await outbox.submit('message', pay);
+  await outbox.send();
+  const batch = (outbox.items[0]!.receipt!.batches as number[])[0]!;
+  const projection = new DeviceProjection();
+  projection.event('book', 1, batch);
+  strictEqual(outbox.shown(1, projection), 'cleared');
+  // Restored to generation 2, but the status question meets a fault: not yet known held.
+  engine.generation = 2;
+  engine.status = { kind: 'status', status: 'engine-fault' };
+  strictEqual(await outbox.connected(2), 'engine-fault');
+  strictEqual(outbox.shown(1, projection), 'pending', 'not cleared on the old generation alone');
+  engine.status = null;
+  strictEqual(await outbox.connected(2), 'idle');
+  strictEqual(outbox.shown(1, projection), 'cleared', 'held: what the device applied stands');
+});
