@@ -3,6 +3,7 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
+- 6 December 2026 · sol · M1.23of · third review: G accepts a send before its own normally reported start at the same instant after two faults. [Review](reviews/M1.23of-r2-sol.md). Designer: authorise narrow correction and re-review, or rule another disposition.
 
 
 
