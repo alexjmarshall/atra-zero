@@ -19,7 +19,7 @@ PASS live line M1.30b is word for word, its current status first
 PASS M1.18ob's line states its split to M1.18od and M1.18oe
 PASS status replacement keeps link, markers, pins and statement; the brief defers to the line
       FAIL M1.7: state ' ' -> 'r'
-      FAIL M1.7: fields {'prefer': 'claude', 'after': 'M1.1, M1.4', 'area': 'core-writer', 'by': '—', 'lease': '—', 'sha': '—', 'round': '0'} -> {'prefer': 'claude', 'after': 'M1.1, M1.4', 'area': 'core-writer', 'by': '—', 'lease': '—', 'sha': 'abcdef1', 'round': '0'}
+      FAIL M1.7: fields {'prefer': 'claude', 'after': 'M1.1, M1.4', 'area': 'core-writer', 'by': 'â€”', 'lease': 'â€”', 'sha': 'â€”', 'round': '0'} -> {'prefer': 'claude', 'after': 'M1.1, M1.4', 'area': 'core-writer', 'by': 'â€”', 'lease': 'â€”', 'sha': 'abcdef1', 'round': '0'}
       FAIL gate pins differ: 108 -> 109
       FAIL M1.7: text before the delimiter changed
 RESULT pass (20 controls, 0 unexpected)
