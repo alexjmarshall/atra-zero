@@ -253,17 +253,27 @@ test('a malformed fact is a refusal at its own path, not an exception (M1.13b-r0
 });
 
 test('a refused member name or malformed fact settles B20 durably; the resend is the same, the next correction is judged', async () => {
-  for (const [payload, path] of [
-    [{ ...clarify([1]), 'a"b': 1 }, '/a"b'],
-    [{ ...clarify([1]), '/': 1 }, '/~1'],
-    [{ ...clarify([1]), does: 'amend', writes: [3] }, '/writes/0'],
-  ] as const) {
+  const { does: _does, ...noKind } = clarify([1]);
+  const fact = { shape: 'a bond', cites: [1], fields: { bearer: 'gerbott', to: ['lienhart'], rung: 'word', what: 'Pay the debt.' } };
+  const cases: readonly (readonly [Record<string, unknown>, readonly string[]])[] = [
+    [{ ...clarify([1]), 'a"b': 1 }, ['/a"b']],
+    [{ ...clarify([1]), '/': 1 }, ['/~1']],
+    [{ ...clarify([1]), does: 'amend', writes: [3] }, ['/writes/0']],
+    // Part 8 §5 as adopted at atra-rpg 8379b3d (M1.AMY): alternatives of presence, a missing discriminator, a value union.
+    [{ ...clarify([1]), does: 'amend' }, ['/voids', '/writes']],
+    [{}, ['/concerns', '/does', '/speaks_of', '/text']],
+    [{ ...noKind, remedy: 'stands', writes: [fact], narrows: { entry: 1, to: ['lienhart'] } }, ['/does']],
+    [{ ...noKind, narrows: { entry: 0 }, remedy: 'unheard' }, ['/does', '/narrows/entry', '/narrows/to', '/remedy']],
+    [{ ...clarify([1]), does: 'amend', writes: [{ ...fact, shape: 'a dealing', fields: { sides: [{ who: 'gerbott', owes_later: { deed: 'Pay.', by: { day: 'x', event: 'y' } } }, { who: 'lienhart' }] } }] },
+      ['/writes/0/fields/sides/0/owes_later/by']],
+  ];
+  for (const [payload, paths] of cases) {
     const s = await vectorBook();
     const before = (await s.store.head()).commit;
     const req = send(payload);
     const answer = await s.desk.request(req);
     const r = receiptOf(s.fold, req.token);
-    deepStrictEqual(refused(r).map((f) => [f.code, f.path]), [['request-invalid', path]]);
+    deepStrictEqual(refused(r).map((f) => [f.code, f.path]), paths.map((p) => ['request-invalid', p]));
     const [commit] = await s.store.commits(before + 1, before + 1);
     deepStrictEqual([commit!.entries.length, commit!.records.length], [0, 2]);
     deepStrictEqual(answer, { kind: 'reply', body: canonical(deriveSenderAck(r as unknown as LedgerReceipt)) });
