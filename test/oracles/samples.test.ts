@@ -1,4 +1,4 @@
-// M0.6's validator (SchemaSet over schemas/spec.json) checked against all 1045
+// M0.6's validator (SchemaSet over schemas/spec.json) checked against all 1089
 // samples exported from atra-rpg's check_spec.py by export_samples.py (Part 11,
 // section 7; P7a). Both the schemas and every sample's accept/refuse verdict must
 // match Python's jsonschema (the version source.json records) identically.
@@ -15,11 +15,11 @@ test('the exported checker samples are pinned to the same specification commit a
   strictEqual(sampleSource.repository, 'alexjmarshall/atra-rpg');
   strictEqual(/^[0-9a-f]{40}$/.test(sampleSource.commit), true);
   strictEqual(sampleSource.commit, bundle.source.commit);
-  strictEqual(sampleSource.counts.schemas, 222);
-  strictEqual(sampleSource.counts.samples, 1045);
-  strictEqual(sampleSource.counts.valid, 514);
-  strictEqual(sampleSource.counts.invalid, 531);
-  strictEqual(sampleSource.counts.schemasCovered, 198);
+  strictEqual(sampleSource.counts.schemas, 223);
+  strictEqual(sampleSource.counts.samples, 1089);
+  strictEqual(sampleSource.counts.valid, 537);
+  strictEqual(sampleSource.counts.invalid, 552);
+  strictEqual(sampleSource.counts.schemasCovered, 199);
 });
 
 test('the exported schemas match schemas/spec.json schema-for-schema, with no stubs', () => {
@@ -31,7 +31,7 @@ test('the exported schemas match schemas/spec.json schema-for-schema, with no st
   }
 });
 
-test('M0.6 SchemaSet accepts and refuses all 1045 checker samples identically to Python jsonschema (M0.6o)', () => {
+test('M0.6 SchemaSet accepts and refuses all 1089 checker samples identically to Python jsonschema (M0.6o)', () => {
   checkSchemaSamples(spec);
 });
 

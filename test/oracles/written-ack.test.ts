@@ -1,0 +1,142 @@
+// M1.AMWo: self-tests of the written-acknowledgement oracle. These exercise the oracle on
+// hand-written inputs and deliberately broken derivations; they say nothing about an engine.
+// M1.12 and M1.13b bind it to their actual receipts, stores and sent bytes.
+import { deepStrictEqual, ok, strictEqual } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import {
+  acknowledge, auditAnswers, auditBytes, auditDisplay, broken, canonical, cases, expectedDisplay, later, LEDGER_FIELDS,
+  type Acknowledgement, type DeviceTrace,
+} from './written-ack-vectors.ts';
+
+const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
+const schemas = new SchemaSet(bundle);
+const WROTE = 'urn:atra:zero:crash:reply:wrote';
+
+test('the oracle is pinned to the adoption of M1.AMW', () => {
+  strictEqual(bundle.source.commit, 'c01d49c48c8c6338d13281cdf99209fb01a75b15');
+  ok(bundle.schemas[WROTE], 'crash:reply:wrote is in the bundle');
+});
+
+test('each derivation equals its handwritten acknowledgement, and is a valid crash:reply:wrote', () => {
+  for (const c of cases) {
+    deepStrictEqual(acknowledge(c.receipt, c.history, c.reader), c.expected, `${c.id}: ${c.why}`);
+    strictEqual(schemas.validate(WROTE, c.expected).valid, true, c.id);
+  }
+  ok(cases.some((c) => c.expected.batches.length === 0) && cases.some((c) => c.expected.batches.length > 0));
+});
+
+test('the bytes are canonical and depend on nothing of the ledger but token, generation and batches', () => {
+  for (const c of cases) {
+    const moved = { ...c.receipt, position: { commit: c.receipt.position.commit + 40, at: c.receipt.as_of + 90, n: 3 }, as_of: c.receipt.as_of + 90 };
+    strictEqual(canonical(acknowledge(moved, c.history, c.reader)), canonical(c.expected), `${c.id}: position and as_of change nothing`);
+    const bytes = canonical(c.expected);
+    deepStrictEqual(auditBytes(c.id, bytes, c.expected), []);
+    strictEqual(bytes, `{"answer":"wrote","batches":${JSON.stringify(c.expected.batches)},"generation":${c.expected.generation},"token":${JSON.stringify(c.expected.token)}}`);
+  }
+});
+
+test('each deliberately broken derivation is refused by at least one vector', () => {
+  for (const [name, derive] of Object.entries(broken)) {
+    const caught = cases.filter((c) => canonical(derive(c.receipt, c.history, c.reader, c.id)) !== canonical(c.expected));
+    ok(caught.length > 0, `${name} passes every vector`);
+  }
+  // The later views really do differ: a current-view engine would be caught there.
+  for (const id of Object.keys(later)) {
+    const c = cases.find((x) => x.id === id)!;
+    ok(canonical(broken['the current view']!(c.receipt, c.history, c.reader, id)) !== canonical(c.expected), id);
+  }
+});
+
+const c0 = cases.find((c) => c.id === 'correction-mixed-batches')!;
+const good = canonical(c0.expected);
+
+test('the byte audit refuses disclosure, reordering and every non-canonical form', () => {
+  const ack = c0.expected as Acknowledgement & Record<string, unknown>;
+  const mutants: Record<string, string> = {
+    'ledger position': canonical({ ...ack, position: c0.receipt.position }),
+    'as_of': canonical({ ...ack, as_of: c0.receipt.as_of }),
+    'kind': canonical({ ...ack, kind: 'receipt' }),
+    'every owned batch': canonical({ ...ack, batches: c0.receipt.batches }),
+    'a permitted batch missing': canonical({ ...ack, batches: [23] }),
+    'reordered batches': canonical({ ...ack, batches: [25, 23] }),
+    'wrong generation': canonical({ ...ack, generation: 2 }),
+    'wrong token': canonical({ ...ack, token: 'steward-p05-00000099' }),
+    'pretty printed': JSON.stringify(ack, null, 1),
+    'key order': JSON.stringify({ token: ack.token, generation: ack.generation, answer: ack.answer, batches: ack.batches }),
+    'trailing space': good + ' ',
+  };
+  for (const [name, bytes] of Object.entries(mutants)) ok(auditBytes(name, bytes, c0.expected).length > 0, name);
+  for (const f of LEDGER_FIELDS) ok(auditBytes(f, canonical({ ...ack, [f]: 1 }), c0.expected).some((m) => m.includes(f)), f);
+  // A schema check alone would not see the extra batch: the oracle must.
+  strictEqual(schemas.validate(WROTE, JSON.parse(mutants['every owned batch']!)).valid, true);
+});
+
+test('the first answer, every resend and every status answer carry the same bytes', () => {
+  deepStrictEqual(auditAnswers('ok', { first: good, resends: [good, good], status: [good] }, c0.expected), []);
+  const other = canonical({ ...c0.expected, batches: [23] });
+  ok(auditAnswers('resend', { first: good, resends: [other], status: [good] }, c0.expected).some((m) => m.includes('resend 1')));
+  ok(auditAnswers('status', { first: good, resends: [good], status: [other] }, c0.expected).some((m) => m.includes('status answer 1')));
+  ok(auditAnswers('none', { first: good, resends: [], status: [] }, c0.expected).length === 2);
+  const s = cases.find((c) => c.id === 'session-second-generation')!;
+  const sb = canonical(s.expected);
+  deepStrictEqual(auditAnswers('session', { first: sb, resends: [sb], status: [sb], anchor: { durableAt: 26, answeredAfter: 26 } }, s.expected, true), []);
+  ok(auditAnswers('early', { first: sb, resends: [sb], status: [sb], anchor: { durableAt: 27, answeredAfter: 26 } }, s.expected, true).some((m) => m.includes('anchor')));
+  ok(auditAnswers('unobserved', { first: sb, resends: [sb], status: [sb] }, s.expected, true).some((m) => m.includes('anchor')));
+});
+
+const kept = c0.expected; // names batches 23 and 25
+
+test('the device clears an item only on its events or a completed catch-up', () => {
+  const traces: readonly (Omit<DeviceTrace, 'shown' | 'initially'> & { readonly owed: readonly ('pending' | 'cleared')[] })[] = [
+    { kept, steps: [{ kind: 'event', batch: 23 }, { kind: 'event', batch: 25 }], owed: ['pending', 'cleared'] },
+    { kept, steps: [{ kind: 'event', batch: 23 }, { kind: 'page', catchUp: 1, watermark: 30, last: true }], owed: ['pending', 'cleared'] },
+    { kept, steps: [{ kind: 'page', catchUp: 1, watermark: 24, last: true }, { kind: 'page', catchUp: 2, watermark: 25, last: true }], owed: ['pending', 'cleared'] },
+    // An unfinished catch-up proves nothing: killed after its first page, then caught up again.
+    { kept, steps: [{ kind: 'page', catchUp: 1, watermark: 30, last: false }, { kind: 'killed' }, { kind: 'page', catchUp: 2, watermark: 30, last: false }, { kind: 'page', catchUp: 2, watermark: 30, last: true }], owed: ['pending', 'pending', 'pending', 'cleared'] },
+    // A lost page breaks its catch-up even if its last page arrives.
+    { kept, steps: [{ kind: 'page', catchUp: 1, watermark: 30, last: false }, { kind: 'lost', catchUp: 1 }, { kind: 'page', catchUp: 1, watermark: 30, last: true }], owed: ['pending', 'pending', 'pending'] },
+    // Withheld at first release: no event ever comes; a completed catch-up clears it alike.
+    { kept: { ...kept, batches: [23] }, steps: [{ kind: 'page', catchUp: 1, watermark: 23, last: true }], owed: ['cleared'] },
+  ];
+  for (const [i, t] of traces.entries()) {
+    const want = expectedDisplay(t);
+    strictEqual(want.initially, 'pending', `trace ${i}`);
+    deepStrictEqual(want.shown, t.owed, `trace ${i}`);
+    deepStrictEqual(auditDisplay(`trace ${i}`, { ...t, initially: 'pending', shown: t.owed }), []);
+  }
+  // An acknowledgement naming no batch is settled at once.
+  deepStrictEqual(expectedDisplay({ kept: { ...kept, batches: [] }, steps: [] }), { initially: 'cleared', shown: [] });
+  ok(auditDisplay('held', { kept: { ...kept, batches: [] }, steps: [], initially: 'pending', shown: [] }).length > 0);
+});
+
+test('the display audit refuses an item cleared early or kept pending too long', () => {
+  const unfinished: DeviceTrace = { kept, initially: 'pending', steps: [{ kind: 'page', catchUp: 1, watermark: 30, last: false }, { kind: 'killed' }], shown: ['cleared', 'cleared'] };
+  ok(auditDisplay('unfinished', unfinished).length > 0);
+  const partial: DeviceTrace = { kept, initially: 'pending', steps: [{ kind: 'event', batch: 23 }], shown: ['cleared'] };
+  ok(auditDisplay('partial', partial).length > 0);
+  const short: DeviceTrace = { kept, initially: 'pending', steps: [{ kind: 'page', catchUp: 1, watermark: 24, last: true }], shown: ['cleared'] };
+  ok(auditDisplay('watermark short of 25', short).length > 0);
+  const stuck: DeviceTrace = { kept, initially: 'pending', steps: [{ kind: 'page', catchUp: 1, watermark: 25, last: true }], shown: ['pending'] };
+  ok(auditDisplay('stuck', stuck).length > 0);
+  ok(auditDisplay('missing', { ...stuck, shown: [] }).length > 0);
+});
+
+test('a restore that discards the batch returns the item; one whose copy holds it catches up in the restored generation', () => {
+  const discard = expectedDisplay({ kept, steps: [{ kind: 'page', catchUp: 1, watermark: 30, last: false }, { kind: 'restore', holds: false }, { kind: 'page', catchUp: 2, watermark: 30, last: true }] });
+  deepStrictEqual(discard.shown, ['pending', 'returned', 'returned']);
+  const holds = expectedDisplay({ kept, steps: [{ kind: 'page', catchUp: 1, watermark: 30, last: false }, { kind: 'restore', holds: true }, { kind: 'page', catchUp: 1, watermark: 30, last: true }, { kind: 'page', catchUp: 2, watermark: 30, last: true }] });
+  deepStrictEqual(holds.shown, ['pending', 'pending', 'pending', 'cleared'], 'a catch-up begun before the restore proves nothing after it');
+  ok(auditDisplay('kept after discard', { kept, initially: 'pending', steps: [{ kind: 'restore', holds: false }], shown: ['pending'] }).length > 0);
+  ok(auditDisplay('returned though held', { kept, initially: 'pending', steps: [{ kind: 'restore', holds: true }], shown: ['returned'] }).length > 0);
+  // Its bytes are the same after a restore whose copy holds the receipt.
+  deepStrictEqual(auditAnswers('restored', { first: good, resends: [good], status: [good], afterRestore: [good] }, c0.expected), []);
+  ok(auditAnswers('rederived', { first: good, resends: [good], status: [good], afterRestore: [canonical({ ...c0.expected, batches: [23] })] }, c0.expected).some((m) => m.includes('restore')));
+});
+
+test('the acknowledgement reaches its own sender and nobody else', () => {
+  deepStrictEqual(auditAnswers('own', { first: good, resends: [good], status: [good], sender: 'steward', reached: ['steward', 'steward'] }, c0.expected), []);
+  for (const other of ['relay:veit', 'narrator', 'relay:lienhart'])
+    ok(auditAnswers(other, { first: good, resends: [good], status: [good], sender: 'steward', reached: ['steward', other] }, c0.expected).some((m) => m.includes('another party')), other);
+});
