@@ -679,10 +679,18 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
   const sendsB=(actual.boundaries??[]).filter(b=>b.what==='send');
   const storedB=(actual.boundaries??[]).filter(b=>b.what==='stored');
   const reported=actual.store.filter(c=>!unreported.has(c.n));
-  const byBoundary=actual.boundaries!==undefined&&sendsB.length===actual.trace.length&&storedB.length===reported.length;
-  const reportB=new Map<number,number>(byBoundary?reported.map((c,j)=>[c.n,storedB[j]!.i]):[]);
+  // Boundary evidence that doesn't account for every send and every reported commit is refused, never read as
+  // instants instead (M1.23of-r2-F1).
+  const byBoundary=actual.boundaries!==undefined;
+  if(byBoundary&&(sendsB.length!==actual.trace.length||storedB.length!==reported.length))
+    fail(`G2: boundaries inconsistent with the history: ${sendsB.length} sends for ${actual.trace.length} messages, ${storedB.length} stored for ${reported.length} reported commits`);
+  const reportB=new Map<number,number>(byBoundary?reported.map((c,j)=>[c.n,storedB[j]?.i??Infinity]):[]);
   /** Was commit `c` reported before the `k`th message was sent? */
-  const reportedBefore=(c:OccasionCommit,k:number,msg:OccasionMessage)=>!unreported.has(c.n)&&(byBoundary?reportB.get(c.n)!<sendsB[k]!.i:c.at<=msg.at);
+  const reportedBefore=(c:OccasionCommit,k:number,msg:OccasionMessage)=>!unreported.has(c.n)&&(byBoundary?(reportB.get(c.n)??Infinity)<(sendsB[k]?.i??-Infinity):c.at<=msg.at);
+  /** Was commit `c` known durable when the `k`th message was sent: reported before it, or, caught unreported by a fault,
+   * read back by a later opening reported before it, within the store the message claims (section 3; sections 8, 12, 13)? */
+  const knownBefore=(c:OccasionCommit,k:number,msg:OccasionMessage)=>reportedBefore(c,k,msg)
+    ||(unreported.has(c.n)&&openings.some(o=>o.n>c.n&&o.n<=msg.after&&reportedBefore(o,k,msg)));
   const openings=actual.store.filter(c=>c.records.some(r=>r.kind==='opening'));
   const source=(msg:OccasionMessage)=>msg.what==='notice'?Number(msg.id)
     :msg.what==='reply'?actual.store.find(x=>x.records.some(y=>y.kind==='receipt'&&y.token===msg.id))?.n
@@ -696,9 +704,12 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
       const after=byBoundary?sendsB[k]!.i>f.at.b:msg.at>f.down[0];
       if(after&&!(open&&reportedBefore(open,k,msg)))fail(`G2: ${msg.what} ${msg.id} sent after fault ${i+1}, before its opening was reported`);
     });
-    const from=source(msg);
-    if(from!==undefined&&unreported.has(from)&&!openings.some(o=>o.n>from&&o.n<=msg.after&&reportedBefore(o,k,msg)))
-      fail(`G2: ${msg.what} ${msg.id} sent from commit ${from} before it was reported`);
+    // Its source, reported or caught unreported, was known durable before it was sent, by the boundaries where the
+    // history has them; and so was every commit of the store it claims to follow (M1.23of-r2-F1).
+    const from=source(msg), fromC=from===undefined?undefined:actual.store.find(c=>c.n===from);
+    if(fromC&&!knownBefore(fromC,k,msg))fail(`G2: ${msg.what} ${msg.id} sent from commit ${from} before it was reported`);
+    const unknown=actual.store.filter(c=>c.n<=msg.after&&!knownBefore(c,k,msg)).map(c=>c.n);
+    if(unknown.length>0)fail(`G2: ${msg.what} ${msg.id} claims commits ${unknown.join(",")} not reported before it was sent`);
   });
   for(const msg of actual.trace){
     if(msg.what==='notice'){

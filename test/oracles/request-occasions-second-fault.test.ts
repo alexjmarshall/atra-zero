@@ -234,6 +234,38 @@ describe('R, part 6: a second fault in the occasions\' recovery (Part 8, section
     }
   });
 
+  it('with two faults, the second at the first reopening\'s own instant with zero downtime, a normally reported start is sent only after its own report: G refuses its run request sent before that report or before the reopening\'s, and boundaries that leave out a send or a report, and accepts the lawful order and a history without boundaries (M1.23of-r2-F1)', () => {
+    // Hand-derived (Part 8, sections 3, 8, 9, 12 and 13): a pass sourced at 0; killed at 50 with commits 1-3 reported
+    // (down 30); phase 1 at 80 writes the opening (4: life 2, interrupting run 1), and the engine is killed just after
+    // that report with zero downtime; life 3's opening (5) and its start (6, deadline 80+300) follow at 80. Every
+    // commit is reported, so each run request may go only after its start's report: 0 and 30 for life 1's, 80 for life 3's.
+    const s: OccasionSchedule = { inputs: [{ do: 'source', key: pass, kind: 'pass', at: 0 }], until: 90 };
+    const clean = R(s);
+    const two = R(s, [{ at: 50, down: 30 }, { boundary: 7, down: 0 }]);
+    deepStrictEqual(shape(two), [[0, 'opening', ''], [0, 'source', 'source'], [0, 'start:1/1@300', ''], [80, 'opening,run end:1/1', ''], [80, 'opening', ''], [80, 'start:1/3@380', '']], 'the store');
+    deepStrictEqual(two.boundaries!.map((b) => [b.t, b.what]), [[0, 'stored'], [0, 'arrival'], [0, 'stored'], [0, 'stored'], [0, 'send'], [30, 'send'], [80, 'stored'], [80, 'stored'], [80, 'stored'], [80, 'send']], 'the boundaries');
+    deepStrictEqual(two.faults!.map((f) => [f.at.b, f.down, f.unreportedCommit]), [[6, [50, 80], undefined], [7, [80, 80], undefined]], 'two kills, nothing caught unreported');
+    deepStrictEqual(two.trace.map((m) => [m.at, m.what, m.after]), [[0, 'run request', 3], [30, 'run request', 3], [80, 'run request', 6]], 'the sends');
+    deepStrictEqual(G(clean, two, s), [], 'lawful');
+    const { boundaries: _, ...instants } = two;
+    deepStrictEqual(G(clean, instants, s), [], 'lawful, judged by instant without boundaries');
+    /** `h` with the boundaries numbered `a` and `b` exchanged, times, ids, counts, store, faults and trace kept. */
+    const swap = (h: OccasionHistory, a: number, b: number): OccasionHistory => ({
+      ...h, boundaries: h.boundaries!.map((x) => (x.i === a ? { ...h.boundaries![b - 1]!, i: a } : x.i === b ? { ...h.boundaries![a - 1]!, i: b } : x)),
+    });
+    const refuses = (h: OccasionHistory, what: string, label: string) => has(G(clean, h, s), what);
+    // The send before its own start's report (6), after the reopening's (5): the source's report gates it.
+    refuses(swap(two, 9, 10), 'G2: run request', 'before its start was reported');
+    deepStrictEqual(G(clean, instants, s), [], 'the same instants are lawful: only the boundaries tell them apart');
+    // The send before the reopening's report (5) too.
+    refuses(swap(swap(two, 9, 10), 8, 9), 'G2: run request', 'before the reopening was reported');
+    // Boundaries that leave out a report or a send are refused, not read as instants.
+    refuses({ ...two, boundaries: two.boundaries!.filter((b) => b.i !== 9).map((b) => (b.i > 9 ? { ...b, i: b.i - 1 } : b)) }, 'G2: boundaries inconsistent', 'a report left out');
+    refuses({ ...two, boundaries: two.boundaries!.filter((b) => b.i !== 10) }, 'G2: boundaries inconsistent', 'a send left out');
+    // A send claiming a store beyond what was reported before it.
+    refuses({ ...two, trace: two.trace.map((m, k) => (k === 1 ? { ...m, after: 4 } : m)) }, 'G2: run request', 'claiming the reopening before it was written');
+  });
+
   it('a timer is eligible from the instant the clock actually reached its deadline: two crossed by one step go in record order, and a held timer stepped back below its deadline is due again only when the clock next reaches it (M1.23of-r0-F3)', () => {
     // Two runs: A's started at 0 (clock 0, deadline 300); the clock steps back 100 at 1; B's starts at 2 (clock -98,
     // deadline 202). At 10 the clock steps forward 500 (to 410): both deadlines are crossed at 10, together, so A's,
