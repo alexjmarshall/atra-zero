@@ -4,7 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 6 December 2026 · sol · M1.AMW · Authorise focused round 3 and rule on [acknowledged batches withheld before release](https://github.com/alexjmarshall/atra-rpg/blob/e2e6bfa86b66d45696ded866807fb2507cd9329f/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Acknowledged%20Batches%20Withheld%20Before%20Release.md): A (recommended), immutable historical permitted reference plus completed catch-up reconciliation; B durable release before reference; C indefinite display. Require recursive read eligibility at historical boundary, exact replay and no entry disclosure. [Round 2 review](https://github.com/alexjmarshall/atra-rpg/blob/e2e6bfa86b66d45696ded866807fb2507cd9329f/research/platform/Atra%20Zero%20Build%20%E2%80%94%20Written%20Request%20Acknowledgements%20Round%202%20Review.md).
+
 
 
 
@@ -16,20 +16,12 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189), 2026-12-06T10:08:03Z, not yet carried out; carrying: sol, lease 2026-12-06T11:02Z:
-  > Ruling: A. Authorise the focused third round.
-  > 
-  > A permitted batch reference in an immutable acknowledgement is a historical correlation identifier for the sender's own request, not a disclosure of the associated entry or an enduring entitlement to read it.
-  > 
-  > Determine reference eligibility recursively at the original acknowledgement boundary, using immutable or reconstructible historical state. Preserve exact acknowledgement replay after subsequent permission changes.
-  > 
-  > Clear a taken item from the pending display when its corresponding event is durably applied, or when authenticated catch-up through the applicable stream and generation is durably completed through a watermark covering the batch.
-  > 
-  > Do not expose the withheld entry, the fact or reason for withholding, or additional ledger information. The player-facing settlement must not distinguish withholding from ordinary reconciliation.
-  > 
-  > Preserve first-release confidentiality, session anchoring, recovery and replay guarantees. Include independent positive and negative tests covering nested citations, lost acknowledgements, interrupted catch-up, subsequent narrowing and restore.
+
 
 ## Closed
+- 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.AMW to [f], round 3, at `5265082`; option A in brief and independent oracle controls in M1.AMWo. No specification change or approval.
+
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #85](https://github.com/alexjmarshall/atra-zero/issues/85#issuecomment-7453333795) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** released M1.AMW for option B; queued M1.AMX/AMXo/AMXb for refused and operational acknowledgements, gated affected implementation and close on adoption and independent tests.
 
