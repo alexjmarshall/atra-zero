@@ -100,6 +100,9 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   let recovery: { from: OAt; to?: OAt; life: number; keys: string[]; waits: string[]; queued: number[] } | undefined;
   /** The operational clock: the instant plus every step so far. */
   const clock = () => now + offset;
+  /** Every step so far, so the clock at any earlier instant can be read (M1.23of-r0-F3). */
+  const steps: { at: number; by: number }[] = [];
+  const clockAt = (t: number) => t + steps.reduce((sum, x) => x.at <= t ? sum + x.by : sum, 0);
   let queue: { input: OccasionInput; eligible: number; order: number }[] = [];
   /** The delivery being handled: its answer, once handed to the transport, ends the schedule's retention of it. */
   let current: { input: OccasionInput; eligible: number; order: number } | undefined;
@@ -299,9 +302,17 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     const out:Work[]=[];
     // A timer reached is a boundary of its own (section 13, *time*), seen once each time it becomes eligible.
     const add=(id:string,rank:number,pos:number,act:()=>void,eligible=true,since=now)=>{if(!eligibility.has(id)){eligibility.set(id,since);if(rank===1)mark('deadline',id);}if(eligible)out.push({id,since:eligibility.get(id)!,rank,pos,act})};
-    // A deadline is operational time: due once the clock reaches it; it became eligible at the instant the clock did so
-    // under the steps so far, and never later than now (section 8).
-    const since=(deadline:number)=>Math.min(now,deadline-offset);
+    // A deadline is operational time (section 8): a timer is eligible from the instant the clock last reached it, read
+    // from the clock as it actually ran, steps and down windows included; a step back below it makes it no longer due,
+    // and it is eligible again, a boundary again, when the clock next reaches it. Timers crossed together by one step
+    // are eligible at that same instant, and record order decides (M1.23of-r0-F3).
+    const since=(deadline:number)=>{let t=now;while(t>0&&clockAt(t-1)>=deadline)t-=1;return t;};
+    const timer=(id:string,deadline:number,pos:number,act:()=>void,eligible:boolean)=>{
+      if(deadline>clock()){eligibility.delete(id);return;}
+      const t=since(deadline);
+      if(eligibility.get(id)!==t)eligibility.delete(id);
+      add(id,1,pos,act,eligible,t);
+    };
     const h=held();
     if(h&&!source(h.key))return [{id:'next-source',since:now,rank:0,pos:0,act:()=>commit([{kind:'source',key:h.key,occasion:h.occasion,cutoff:seq+1},...(h.occasion==='finding'?[{kind:'wait' as const,key:h.key,deadline:clock()+90}]:[])],[{kind:'source',key:h.key}])}];
     if(h&&(closed(h.key)||all().some(r=>r.kind==='settled'&&r.key===h.key))&&sources().filter(s=>s.parent===h.key).every(s=>closed(s.key)))return [{id:'next-end',since:now,rank:0,pos:0,act:()=>commit([{kind:'next end',key:h.key}],[{kind:'end',key:h.key}])}];
@@ -313,14 +324,16 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       add(id,0,s.cutoff,()=>start(s.key),allowed(s.key));
     }
     for(const c of store)for(const [idx,r] of c.records.entries()){
-      if(r.kind==='start'&&active().some(s=>same(s.run,r.run))&&r.deadline<=clock())
-        add('timeout:'+runName(r.run),1,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key),since(r.deadline));
-      if(r.kind==='wait'&&r.deadline<=clock()&&!all().some(x=>x.kind==='settled'&&x.key===r.key))
-        add('wait:'+r.key,1,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key),since(r.deadline));
+      if(r.kind==='start'&&active().some(s=>same(s.run,r.run)))
+        timer('timeout:'+runName(r.run),r.deadline,c.n*100+idx,()=>finishFailure(r,'timed out'),allowed(r.run.key));
+      if(r.kind==='wait'&&!all().some(x=>x.kind==='settled'&&x.key===r.key))
+        timer('wait:'+r.key,r.deadline,c.n*100+idx,()=>commit([{kind:'settled',key:r.key,how:'waiting'}]),allowed(r.key));
     }
     for(const c of store)for(const r of c.records)if(r.kind==='notice'&&!all().some(a=>a.kind==='ack'&&a.notice===c.n)){
-      const due=owedNotices.has(c.n)?clock():(notices.get(c.n)??c.at+60);
-      if(due<=clock())add('notice:'+c.n,1,c.n*100+c.records.indexOf(r),()=>sendNotice(c,r),true,since(due));
+      const pos=c.n*100+c.records.indexOf(r), act=()=>sendNotice(c,r);
+      // Owed at opening: eligible at the end of phase 1. Otherwise its minute's resend, on the clock.
+      if(owedNotices.has(c.n))add('notice:'+c.n,1,pos,act,true,now);
+      else timer('notice:'+c.n,notices.get(c.n)??clockAt(c.at)+60,pos,act,true);
     }
     for(const q of queue){
       const i=q.input;
@@ -359,7 +372,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     if(kill){try{halt(kill,kill.down);}catch(e){if(!(e instanceof Stopped))throw e;}}
     guard(()=>{if((!up&&now>=reopenAt)||(up&&life===0))opening();});
     for(const i of [...schedule.inputs,...generated].filter(x=>x.at===now)){
-      if(i.do==='clock'){offset+=i.by;continue;}
+      if(i.do==='clock'){offset+=i.by;steps.push({at:now,by:i.by});continue;}
       if(i.do==='connect'||i.do==='disconnect'){
         connected=i.do==='connect';supervisor.push({at:now,event:i.do});continue;
       }
@@ -409,8 +422,12 @@ function occasionFaultsOver(h: OccasionHistory, fromCalls: number, toCalls: numb
   for (const at of instants) for (const down of downs) out.push({ at, down });
   return out;
 }
+/** A kill's downtimes: zero (killed and reopened at once, its memory lost, unlike a write failure, which the engine
+ * survives), and 30 and 120 seconds where operational waits are involved (section 13; section 24, judgment 10)
+ * (M1.23of-r0-F1). */
+export const KILL_DOWNS: readonly number[] = [0, 30, 120];
 /** The first faults of a schedule: every boundary of its clean run, and every instant at which it saw one. */
-export function occasionsFirstFaults(schedule: OccasionSchedule, downs: readonly number[] = [30, 120]): OccasionFault[] {
+export function occasionsFirstFaults(schedule: OccasionSchedule, downs: readonly number[] = KILL_DOWNS): OccasionFault[] {
   const clean = occasionsReference(schedule);
   const calls = clean.store.length;
   return occasionFaultsOver(clean, 0, calls, 0, clean.boundaries!.length, 1, schedule.until, downs);
@@ -418,7 +435,7 @@ export function occasionsFirstFaults(schedule: OccasionSchedule, downs: readonly
 /** The second faults after `first`: every boundary of its recovery, from the first fault to the recovery's end, once. An
  * instant kill falls only while the engine listens, so instants start just after the first reopening (a kill at the
  * reopening's instant, before anything, is the opening commit's own fault, absent). */
-export function recoveryOccasionsFaults(schedule: OccasionSchedule, first: OccasionFault, downs: readonly number[] = [30, 120]): OccasionFault[] {
+export function recoveryOccasionsFaults(schedule: OccasionSchedule, first: OccasionFault, downs: readonly number[] = KILL_DOWNS): OccasionFault[] {
   const once = occasionsReference(schedule, first);
   const r = once.recovery;
   if (!r) return [];
@@ -653,7 +670,16 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
       for(let at=c.at+30;at<until;at+=30)if(!actual.trace.some(m=>m.what==='run request'&&m.id===runName(r.run)&&m.at===at))fail('G3: missing thirty-second run resend');
     }
   }
+  // Nothing leaves the engine for a commit it was never told is durable (section 3): a message drawn from a commit a
+  // fault caught present but unreported is lawful only once a later opening has read it back, never before, at the
+  // fault's instant or otherwise, on any fault (M1.23of-r0-F2). A committed-only store is no evidence of a report.
+  const source=(msg:OccasionMessage)=>msg.what==='notice'?Number(msg.id)
+    :msg.what==='reply'?actual.store.find(x=>x.records.some(y=>y.kind==='receipt'&&y.token===msg.id))?.n
+    :msg.what==='run request'?actual.store.find(x=>x.records.some(y=>y.kind==='start'&&runName(y.run)===msg.id))?.n:undefined;
   for(const msg of actual.trace){
+    const from=source(msg);
+    if(from!==undefined&&unreported.has(from)&&!actual.store.some(x=>x.n>from&&x.n<=msg.after&&x.records.some(r=>r.kind==='opening')))
+      fail(`G2: ${msg.what} ${msg.id} sent from commit ${from} before it was reported`);
     if(msg.what==='notice'){
       const id=Number(msg.id), n=raised.get(id), c=actual.store.find(x=>x.n===id);
       if(!n||msg.to!=='steward'||msg.content!==json(n)||!c||msg.at<c.at||msg.after<c.n)fail('G3: notice sent to wrong party, prematurely or with changed identity/content');

@@ -1,4 +1,4 @@
-// R, part 6 (M1.23of): a second fault in the recovery of part 3's preparer occasions, with downtimes of 30 and 120
+// R, part 6 (M1.23of): a second fault in the recovery of part 3's preparer occasions, with downtimes of 0, 30 and 120
 // seconds and the operational clock stepped back and forward a minute while the engine is down (Part 8, section 13,
 // *The boundaries it can see*, *Coverage* and *Downtimes and clock steps*; section 12, G1 after a second fault in
 // recovery). Judged by G at each fault and over every down window. Expected histories below are hand-derived from
@@ -87,8 +87,8 @@ describe('R, part 6: a second fault in the occasions\' recovery (Part 8, section
     const fwd = occasionsSteppedWhileDown(s3, two, 60, 1)!, back = occasionsSteppedWhileDown(s3, two, -60, 1)!;
     strictEqual(fwd.inputs.find((i) => i.do === 'clock')!.at, 51);
     const f = R(fwd, fs), b = R(back, fs);
-    // Forward: at the third opening, 80, the clock reads 140, past the wait's 90: it became eligible at 30 by that clock,
-    // so it settles before the run starts again, whose deadline is 140 + 300. Back: the clock reads 20 at 80; the run
+    // Forward: at the third opening, 80, the clock reads 140, past the wait's 90: the clock reached it at 51, when the
+    // step fell, while the engine was down, so it settles before the run starts again, whose deadline is 140 + 300. Back: the clock reads 20 at 80; the run
     // starts again with deadline 20 + 300, and the wait is due when the clock reaches 90, at 150.
     deepStrictEqual(shape(f).slice(6), [[80, 'opening,run end:1/2', ''], [80, 'settled', ''], [80, 'next end', 'end'], [80, 'start:1/3@440', '']]);
     deepStrictEqual(shape(b).slice(6), [[80, 'opening,run end:1/2', ''], [80, 'start:1/3@320', ''], [150, 'settled', ''], [150, 'next end', 'end']]);
@@ -121,6 +121,96 @@ describe('R, part 6: a second fault in the occasions\' recovery (Part 8, section
     // The generator includes these kills.
     const gs = occasionsFirstFaults(scripted);
     for (const b of [reply.i, stored.i, req.i]) ok(gs.some((g) => canonOf(g) === canonOf({ boundary: b, down: 30 })), `boundary ${b}`);
+  });
+
+  it('kills with zero downtime are generated at every kind of boundary, first and second, and fall: the engine reopens at once with its memory lost, unlike a write failure, which answers its delivery engine-fault (M1.23of-r0-F1)', () => {
+    const clean = R(scripted);
+    const gs = occasionsFirstFaults(scripted);
+    const stored = clean.boundaries!.find((x) => x.what === 'stored' && x.t === 20)!;
+    const send = clean.boundaries!.find((x) => x.what === 'send' && x.t === 20)!;
+    const arrival = clean.boundaries!.find((x) => x.what === 'arrival')!;
+    for (const g of [{ boundary: stored.i, down: 0 }, { boundary: send.i, down: 0 }, { boundary: arrival.i, down: 0 }, { at: 20, down: 0 }, { call: 2, present: true, down: 0 }, { call: 2, present: false, down: 0 }])
+      ok(gs.some((x) => canonOf(x) === canonOf(g)), `generated: ${JSON.stringify(g)}`);
+    const call = clean.store.findIndex((c) => c.at === 20 && c.records.some((r) => r.kind === 'receipt')) + 1;
+    const killed = R(scripted, { call, present: false, down: 0 }), failed = R(scripted, { call, present: false, down: 0, failed: true });
+    deepStrictEqual([occasionsFired(killed), killed.faults![0]!.down, occasionsFired(failed)], [1, [20, 20], 1]);
+    // Killed: phase 1 at 20 interrupts the run; the candidate, still held by the schedule, meets a closed attempt.
+    deepStrictEqual(sent(killed).filter((m) => m[0] === 20), [[20, 'status', 'attempt-closed'], [20, 'run request', '']]);
+    // Failed: the write is answered engine-fault and the sender tries again.
+    ok(sent(failed).some((m) => m[0] === 20 && m[2] === 'engine-fault'));
+    ok(!sent(killed).some((m) => m[2] === 'engine-fault'));
+    deepStrictEqual([G(clean, killed, scripted), G(clean, failed, scripted)], [[], []]);
+    // Two zero-downtime kills: the second in the first's recovery, both fell, G holds.
+    const f: OccasionFault = { boundary: stored.i, down: 0 };
+    const seconds = recoveryOccasionsFaults(scripted, f).filter((g) => isKill(g) && g.down === 0);
+    ok(seconds.length > 0);
+    for (const g of seconds) {
+      const run = R(scripted, [f, g]);
+      strictEqual(occasionsFired(run), 2, JSON.stringify(g));
+      deepStrictEqual(run.faults!.map((x) => x.down[1] - x.down[0]), [0, 0]);
+      deepStrictEqual(G(clean, run, scripted), [], JSON.stringify(g));
+    }
+  });
+
+  it('G refuses a start, a receipt or a notice sent before its commit was reported, at the fault or on a second fault, and accepts a reported send before a kill and a replay after opening (M1.23of-r0-F2)', () => {
+    // A notice: twice's second failure, caught present and unreported.
+    const clean = R(twice);
+    const nc = clean.store.find((c) => c.records.some((r) => r.kind === 'notice'))!;
+    const h = R(twice, { call: nc.n, present: true, down: 30 });
+    strictEqual(h.unreportedCommit, nc.n);
+    const forged = (x: OccasionHistory, what: string, id: string, content: string, n: number, at: number) => ({ ...x, trace: [...x.trace, { at, to: (what === 'run request' ? 'preparer' : 'steward') as 'preparer' | 'steward', what: what as 'notice', id, content, delivered: true, after: n }].sort((a, b) => a.at - b.at) });
+    const notice = nc.records.find((r) => r.kind === 'notice')!;
+    deepStrictEqual(G(clean, h, twice), []);
+    has(G(clean, forged(h, 'notice', String(nc.n), JSON.stringify(notice), nc.n, nc.at), twice), `G2: notice ${nc.n} sent from commit ${nc.n} before it was reported`);
+    // The replay after opening is lawful (it is in h's trace), and so is a reported notice sent before a later kill.
+    ok(h.trace.some((m) => m.what === 'notice' && m.after > nc.n));
+    const cut = R(twice, { boundary: clean.boundaries!.find((x) => x.what === 'send' && x.id === String(nc.n))!.i, down: 30 });
+    ok(cut.trace.some((m) => m.what === 'notice' && m.at === nc.at));
+    deepStrictEqual(G(clean, cut, twice), []);
+    // A start and a receipt, caught unreported, on a first fault and on a second fault in its recovery.
+    const sc = R(scripted);
+    for (const kind of ['start', 'receipt'] as const) {
+      const c = sc.store.find((x) => x.records.some((r) => r.kind === kind))!;
+      const one = R(scripted, { call: c.n, present: true, down: 30 });
+      const rec = c.records.find((r) => r.kind === kind)!;
+      const [what, idOf, content] = rec.kind === 'start' ? ['run request', JSON.stringify([1, rec.run.key, rec.run.number, rec.run.life]), JSON.stringify({ run: rec.run, cutoff: rec.cutoff, deadline: rec.deadline })]
+        : rec.kind === 'receipt' ? ['reply', rec.token, JSON.stringify({ answer: rec.answer, content: rec.content })] : ['', '', ''];
+      deepStrictEqual(G(sc, one, scripted), [], kind);
+      has(G(sc, forged(one, what!, idOf!, content!, c.n, c.at), scripted), `G2: ${what} `);
+    }
+    // Second fault: the run's restart in life 2 caught unreported.
+    const first: OccasionFault = { at: 10, down: 30 };
+    const once = R(scripted, first);
+    const restart = once.store.find((c) => c.records.some((r) => r.kind === 'start' && r.run.life === 2))!;
+    const two = R(scripted, [first, { call: restart.n, present: true, down: 30 }]);
+    strictEqual(two.faults![1]!.unreportedCommit, restart.n);
+    deepStrictEqual(G(sc, two, scripted), []);
+    const st = restart.records.find((r) => r.kind === 'start')!;
+    if (st.kind !== 'start') throw Error('start');
+    has(G(sc, forged(two, 'run request', JSON.stringify([1, st.run.key, st.run.number, st.run.life]), JSON.stringify({ run: st.run, cutoff: st.cutoff, deadline: st.deadline }), restart.n, restart.at), scripted), `G2: run request`);
+  });
+
+  it('a timer is eligible from the instant the clock actually reached its deadline: two crossed by one step go in record order, and a held timer stepped back below its deadline is due again only when the clock next reaches it (M1.23of-r0-F3)', () => {
+    // Two runs: A's started at 0 (clock 0, deadline 300); the clock steps back 100 at 1; B's starts at 2 (clock -98,
+    // deadline 202). At 10 the clock steps forward 500 (to 410): both deadlines are crossed at 10, together, so A's,
+    // recorded first, times out first, though B's deadline is earlier.
+    const note = key('answer', 'note');
+    const two: OccasionSchedule = { inputs: [{ do: 'source', key: answer, kind: 'answer', at: 0 }, { do: 'clock', at: 1, by: -100 }, { do: 'source', key: note, kind: 'answer', at: 2 }, { do: 'clock', at: 10, by: 500 }], until: 20 };
+    const h2 = R(two);
+    const timedOut = h2.store.flatMap((c) => c.records.flatMap((r) => (r.kind === 'run end' && r.outcome === 'failed' ? [[c.at, r.run.key]] : [])));
+    deepStrictEqual(timedOut, [[10, answer], [10, note]]);
+    deepStrictEqual(G(R(two), h2, two), []);
+    // Held: the answer's run starts at 0 (deadline 300); the clock steps forward 250 at 1; the finding's next at 2 holds
+    // the writer, with its wait due at 252 + 90 = 342. The clock reaches 300 at 50: the timeout is due but held. Stepped
+    // back 100 at 70, it is no longer due; the clock reaches 300 again at 150, when it is eligible again, a boundary
+    // again. Play arrives at 100, held too. At 192 the wait settles, the next ends, and then the play (eligible at 100)
+    // goes before the timeout (eligible at 150), not after it, as a timeout still eligible from 50 would.
+    const hold: OccasionSchedule = { inputs: [{ do: 'source', key: answer, kind: 'answer', at: 0 }, { do: 'clock', at: 1, by: 250 }, { do: 'next', key: finding, kind: 'finding', at: 2 }, { do: 'clock', at: 70, by: -100 }, { do: 'play', at: 100, token: 'held play' }], until: 200 };
+    const hh = R(hold);
+    const timeout = 'timeout:' + JSON.stringify([1, answer, 1, 1]);
+    deepStrictEqual(hh.boundaries!.filter((b) => b.what === 'deadline' && b.id === timeout).map((b) => b.t), [50, 150]);
+    deepStrictEqual(shape(hh).filter((c) => c[0] === 192), [[192, 'settled', ''], [192, 'next end', 'end'], [192, '', 'play'], [192, 'run end:1/1', ''], [192, 'start:2/1@642', '']]);
+    deepStrictEqual(G(R(hold), hh, hold), []);
   });
 
   for (const [name, sc] of schedules) {
