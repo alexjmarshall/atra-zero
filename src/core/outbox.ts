@@ -210,14 +210,17 @@ export class Outbox {
    * each of its batches, on the stream its event reaches him on, in the generation he reads;
    * then *cleared*. A restore discards the projection: an item its copy holds is pending
    * again until caught up in the restored generation, whatever was held before; one whose
-   * copy discards it is returned, even if it had cleared. Nothing shown tells how a batch
+   * copy discards it is returned, even if it had cleared. Until reconciliation has shown that
+   * the restored store holds it, the restored generation's evidence proves nothing about it
+   * (its positions may be reused there), so it stays pending. Nothing shown tells how a batch
    * came to be held.
    */
   shown(seq: number, projection: Projection): Shown {
     const item = this.#item(seq);
     if (item.state !== 'taken') return item.state;
     const receipt = item.receipt!;
-    if (receipt.answer !== 'wrote') return 'cleared';
+    if (receipt.answer !== 'wrote' || (receipt.batches as readonly number[]).length === 0) return 'cleared';
+    if (this.#unconfirmed(item)) return 'pending';
     const stream = streamOf(item);
     const generation = this.#generation;
     const held = (b: number): boolean => projection.applied(stream, generation, b) || (projection.caughtUp(stream, generation) ?? 0) >= b;
@@ -226,12 +229,16 @@ export class Outbox {
 
   /**
    * Lets a final item go: a refused or returned one he dismisses, or a taken one no longer
-   * shown pending, which needs his projection to say so.
+   * shown pending, which needs his projection to say so. A taken item of an earlier
+   * generation goes only once the restored store is known to hold it, whatever it shows:
+   * one it doesn't hold must be returned with its words and operation (section 10), and
+   * that holds for an item final at once (no batch, or operational) too.
    */
   async dismiss(seq: number, projection?: Projection): Promise<void> {
     await this.#write(() => {
       const item = this.#item(seq);
       if (!isFinal(item)) throw new RangeError(`item ${seq} isn't final`);
+      if (this.#unconfirmed(item)) throw new RangeError(`item ${seq} isn't yet known held by the restored store`);
       if (item.state === 'taken' && (projection === undefined || this.shown(seq, projection) !== 'cleared')) {
         throw new RangeError(`item ${seq} is still shown pending`);
       }
@@ -292,6 +299,11 @@ export class Outbox {
       this.#items.find((i) => i.state === 'taken' && i.generation < this.#generation && !this.#held.has(i.seq)) ??
       this.#items.find((i) => !isFinal(i))
     );
+  }
+
+  /** A taken item of an earlier generation that this generation's store isn't yet known to hold. */
+  #unconfirmed(item: OutboxItem): boolean {
+    return item.state === 'taken' && item.generation < this.#generation && !this.#held.has(item.seq);
   }
 
   #item(seq: number): OutboxItem {

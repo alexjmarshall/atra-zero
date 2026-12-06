@@ -15,9 +15,11 @@
 // - One catch-up is one sequence: its first page fixes its stream, generation and
 //   watermark (section 10, *Cursors and pages*). A later page of it naming another
 //   abandons it, without completing anything.
-// - Evidence counts only in its own stream and generation: an event or a catch-up on
-//   another stream, or of an earlier generation, clears nothing. A restore discards the
-//   device's projection, so nothing from before it counts in the restored generation.
+// - Evidence counts only in its own stream, in the generation the device reads: an event
+//   or a page of any other generation is not recorded, and a page of another generation
+//   neither begins a catch-up nor supersedes the one in progress (an earlier generation's
+//   cursor is refused, section 10). A restore discards the device's projection and moves
+//   it to the restored generation, so nothing from before it counts there.
 //
 // It assumes what reaches it is already authenticated and committed: checking a page's
 // credential and continuation is the transport's (M2), not this module's.
@@ -49,12 +51,24 @@ export interface Page {
 
 /** A device's projection evidence: what was applied, and which catch-ups completed. */
 export class DeviceProjection implements Projection {
+  /** The generation the device reads: the only one whose evidence it records. */
+  #generation: number;
   readonly #applied = new Set<string>();
   readonly #caughtUp = new Map<string, number>();
   /** Each catch-up in progress, by id: the stream, generation and watermark its first page fixed. */
   readonly #open = new Map<string, { readonly stream: Stream; readonly generation: number; readonly watermark: number }>();
   /** Catch-ups abandoned: none of their pages counts again. */
   readonly #dead = new Set<string>();
+
+  constructor(generation = 1) {
+    checkPositive(generation, 'generation');
+    this.#generation = generation;
+  }
+
+  /** The generation the device reads. */
+  get generation(): number {
+    return this.#generation;
+  }
 
   applied(stream: Stream, generation: number, batch: number): boolean {
     return this.#applied.has(key(stream, generation, batch));
@@ -68,6 +82,7 @@ export class DeviceProjection implements Projection {
   event(stream: Stream, generation: number, batch: number): void {
     checkPositive(generation, 'generation');
     checkPositive(batch, 'batch');
+    if (generation !== this.#generation) return; // another generation's: not his projection's
     this.#applied.add(key(stream, generation, batch));
   }
 
@@ -76,6 +91,12 @@ export class DeviceProjection implements Projection {
     checkPositive(page.generation, 'generation');
     if (!Number.isSafeInteger(page.watermark) || page.watermark < 0) throw new RangeError(`watermark ${page.watermark}`);
     if (this.#dead.has(page.catchUp)) return;
+    // Another generation's page proves nothing and supersedes nothing (section 10): only
+    // its own sequence, if it had one, is abandoned.
+    if (page.generation !== this.#generation) {
+      this.#abandon(page.catchUp);
+      return;
+    }
     const open = this.#open.get(page.catchUp);
     if (open === undefined) {
       // A catch-up begun on a stream abandons the one in progress there.
@@ -97,9 +118,22 @@ export class DeviceProjection implements Projection {
     this.#abandon(catchUp);
   }
 
-  /** The device killed, or a restore installed: every catch-up in progress is abandoned. */
+  /** The device killed: every catch-up in progress is abandoned; what was committed stays. */
   interrupted(): void {
     for (const id of [...this.#open.keys()]) this.#abandon(id);
+  }
+
+  /**
+   * A restore installed: the device discards its projection and reads `generation` from
+   * here on (section 10). Every catch-up in progress is abandoned.
+   */
+  restored(generation: number): void {
+    checkPositive(generation, 'generation');
+    if (generation <= this.#generation) throw new RangeError(`a restore to generation ${generation} from ${this.#generation}`);
+    this.interrupted();
+    this.#applied.clear();
+    this.#caughtUp.clear();
+    this.#generation = generation;
   }
 
   #abandon(catchUp: string): void {
