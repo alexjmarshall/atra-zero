@@ -178,7 +178,8 @@ def snapshot(cfg: dict) -> Snapshot:
     try:
         sha = git(repo, "rev-parse", "origin/ops").strip()
         root = set(git(repo, "ls-tree", "--name-only", sha).split())
-        queue = git(repo, "show", f"{sha}:QUEUE.md")
+        queue = join_queue(git(repo, "show", f"{sha}:QUEUE.md"),
+                           [git(repo, "show", f"{sha}:{n}") for n in archive_names(root)])
         blocked = git(repo, "show", f"{sha}:BLOCKED.md") if "BLOCKED.md" in root else ""
         logs = git(repo, "ls-tree", "--name-only", f"{sha}:log").split() if "log" in root else []
     except subprocess.CalledProcessError as e:
@@ -278,6 +279,43 @@ def parse_queue(text: str) -> list:
                 t.fields.setdefault(key.lower(), value.strip())
         tasks.append(t)
     return tasks
+
+
+# Milestone archives: QUEUE-M<n>.md beside QUEUE.md holds merged tasks moved out of the
+# queue, each line exactly as it stood. Only their [x] lines are read, and never one whose
+# id QUEUE.md still has: they satisfy `after` (RUN.md, step 3) and are never candidates.
+ARCHIVE = re.compile(r"QUEUE-M(\d+)\.md")
+ARCHIVED = re.compile(r"^- \[x\] (\S+) · ")
+
+
+def join_queue(queue: str, archives: list) -> str:
+    seen = {t.id for t in parse_queue(queue)}
+    kept = []
+    for text in archives:
+        for raw in text.splitlines():
+            m = ARCHIVED.match(raw)
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                kept.append(raw)
+    return queue if not kept else queue.rstrip("\n") + "\n\n" + "\n".join(kept) + "\n"
+
+
+def archive_names(names) -> list:
+    found = [(int(m.group(1)), n) for n in names if (m := ARCHIVE.fullmatch(n))]
+    return [n for _, n in sorted(found)]
+
+
+def queue_at(repo: str, sha: str) -> str:
+    """QUEUE.md at one commit, with its milestone archives' merged tasks after it."""
+    names = git(repo, "ls-tree", "--name-only", sha).split()
+    return join_queue(git(repo, "show", f"{sha}:QUEUE.md"),
+                      [git(repo, "show", f"{sha}:{n}") for n in archive_names(names)])
+
+
+def recovery_queue_at(repo: str, deadline: float, sha: str) -> str:
+    names = recovery.text(recovery.git(repo, deadline, "ls-tree", "--name-only", sha)).split()
+    show = lambda path: recovery.git(repo, deadline, "show", f"{sha}:{path}").decode("utf-8")
+    return join_queue(show("QUEUE.md"), [show(n) for n in archive_names(names)])
 
 
 def current_milestone(text: str) -> str | None:
@@ -1428,7 +1466,7 @@ def remember_claim(cfg: dict, job: dict, conversation: str, started: dt.datetime
     try:
         if snap is None:
             snap = recovery_snapshot(cfg, limit)
-        previous = recovery.git(snap.repo, limit, "show", f"{job['ops']}:QUEUE.md").decode("utf-8")
+        previous = recovery_queue_at(snap.repo, limit, job["ops"])
         old = {t.id: t for t in parse_queue(previous)}
     except (OSError, ValueError, recovery.RecoveryError):
         return False
@@ -1519,7 +1557,7 @@ def structured_evidence(job: dict, snap: Snapshot, body: str) -> tuple[str | Non
     if any(row["outcome"] in ("lease_lost", "failed") for row in rows):
         return None, "lease lost" if any(row["outcome"] == "lease_lost" for row in rows) else "failed", False
     try:
-        old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
+        old_queue = queue_at(snap.repo, job["ops"])
     except (KeyError, subprocess.CalledProcessError):
         return None, "structured progress unverified", False
     before = {t.id: t for t in parse_queue(old_queue)}
@@ -1576,7 +1614,7 @@ def published_evidence(cfg: dict, job: dict, snap: Snapshot, body: str) -> tuple
         return None, "unconfirmed idle", False
     tasks = {t.id: t for t in parse_queue(snap.queue)}
     try:
-        old_queue = git(snap.repo, "show", f"{job['ops']}:QUEUE.md")
+        old_queue = queue_at(snap.repo, job["ops"])
         old = {t.id: t for t in parse_queue(old_queue)}
     except (KeyError, subprocess.CalledProcessError):
         old_queue, old = None, {}
@@ -1808,14 +1846,16 @@ def recovery_snapshot(cfg: dict, deadline: float) -> Snapshot:
                  "+refs/heads/ops:refs/remotes/origin/ops")
     sha = recovery.text(recovery.git(repo, deadline, "rev-parse", "origin/ops"))
     root = set(recovery.text(recovery.git(repo, deadline, "ls-tree", "--name-only", sha)).split())
-    queue = recovery.git(repo, deadline, "show", f"{sha}:QUEUE.md").decode("utf-8")
+    queue = join_queue(recovery.git(repo, deadline, "show", f"{sha}:QUEUE.md").decode("utf-8"),
+                       [recovery.git(repo, deadline, "show", f"{sha}:{n}").decode("utf-8")
+                        for n in archive_names(root)])
     return Snapshot(sha, root, queue, "", [], repo)
 
 
 def checkpoint_claims(job: dict, snap: Snapshot, started: dt.datetime, *, final=False, deadline=None) -> list[Task]:
     if deadline is None:
         deadline = time.monotonic() + 8
-    previous = recovery.git(snap.repo, deadline, "show", f"{job['ops']}:QUEUE.md").decode("utf-8")
+    previous = recovery_queue_at(snap.repo, deadline, job["ops"])
     old = {t.id: t for t in parse_queue(previous)}
     return [t for t in parse_queue(snap.queue)
             if recovery.TASK.fullmatch(t.id) and t.by == job["runner"]

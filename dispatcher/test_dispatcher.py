@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -283,6 +284,127 @@ class Leases(Base):
         live = ruled.replace("11:00Z", "13:00Z")
         self.w.push_ops(**{"BLOCKED.md": live})
         self.assertNotIn(("RULING", "ruling"), self.picks().values())
+
+
+class Archives(Base):
+    """Merged tasks moved to a milestone archive (QUEUE-M<n>.md) still satisfy `after`."""
+
+    def archive(self, n, *lines):
+        self.w.push_ops(**{f"QUEUE-M{n}.md": f"# M{n}'s merged tasks (archive)\n\n" + "\n".join(lines) + "\n"})
+
+    def test_archived_dependency_counts_as_merged(self):
+        self.w.queue(line(" ", "M1.2", "build", prefer="claude", after="M1.1, M0.3"))
+        self.assertNotIn("claude-a", self.picks())                       # M1.1 and M0.3 exist nowhere
+        self.archive(1, line("x", "M1.1", "build"))
+        self.archive(0, line("x", "M0.3", "build"))
+        self.assertEqual(self.picks()["claude-a"], ("M1.2", "build"))
+
+    def test_only_merged_lines_are_read_and_the_queue_wins(self):
+        self.archive(1, line(" ", "M1.7", "build", prefer="claude"),    # a live line misfiled in the archive
+                     line("x", "M1.1", "build"))
+        self.w.queue(line(" ", "M1.1", "build", prefer="claude"))         # still live in the queue
+        self.assertEqual(self.picks()["claude-a"], ("M1.1", "build"))     # the queue's line, not the archive's
+        ids = [t.id for t in d.parse_queue(self.w.snap(self.w.cfg()).queue)]
+        self.assertNotIn("M1.7", ids)
+        self.assertEqual(ids.count("M1.1"), 1)
+
+    def test_archive_order_and_names(self):
+        self.assertEqual(d.archive_names(["QUEUE-M10.md", "QUEUE.md", "QUEUE-M2.md", "QUEUE-M2.md.bak", "RUN.md"]),
+                         ["QUEUE-M2.md", "QUEUE-M10.md"])
+        self.assertEqual(d.join_queue(HEADER, []), HEADER)
+
+    def test_migration_moves_merged_lines_without_changing_what_is_read(self):
+        import archive_queue
+        ops = self.tmp / "migrate"
+        ops.mkdir()
+        queue = HEADER + "\n".join([
+            line("x", "M1.1", "build", sha="abc1234"),
+            line(" ", "M1.2", "build", after="M1.1, M0.3"),
+            line("x", "M0.3", "build", sha="def5678"),
+            line("-", "M1.9", "build")]) + "\n"
+        (ops / "QUEUE.md").write_text(queue, encoding="utf-8")
+        (ops / "QUEUE-M0.md").write_text("# M0's merged tasks (archive)\n\n" + line("x", "M0.1", "build") + "\n", encoding="utf-8")
+        def read():
+            names = [p.name for p in ops.iterdir()]
+            return {t.id: (t.state, t.line) for t in d.parse_queue(d.join_queue(
+                (ops / "QUEUE.md").read_text(encoding="utf-8"),
+                [(ops / n).read_text(encoding="utf-8") for n in d.archive_names(names)]))}
+        before = read()
+        archive_queue.main(["archive_queue.py", str(ops), "--write"])
+        self.assertEqual(read(), before)
+        left = (ops / "QUEUE.md").read_text(encoding="utf-8")
+        self.assertNotIn("[x]", left)
+        self.assertIn(line("x", "M1.1", "build", sha="abc1234"), (ops / "QUEUE-M1.md").read_text(encoding="utf-8"))
+        self.assertTrue((ops / "QUEUE-M0.md").read_text(encoding="utf-8").rstrip().endswith(line("x", "M0.3", "build", sha="def5678")))
+
+    def test_migration_refuses_unsafe_input_and_writes_nothing(self):
+        import archive_queue
+        x = lambda tid, sha="abc1234": line("x", tid, "build", sha=sha)
+        cases = {
+            # QA-F4 case A: the dispatcher's lookup would flip from [x] to [ ]
+            "queue duplicate, states differ": ([line(" ", "M1.1", "build"), x("M1.1")], {}),
+            # QA-F4 case B: the effective pin would change
+            "queue duplicate, pins differ": ([x("M1.1", "abcdef0"), x("M1.1", "1234567")], {}),
+            # already archived in another milestone's archive than its destination
+            "already in another archive": ([x("M1.1")], {"QUEUE-M0.md": [x("M1.1")]}),
+            "already in its own archive": ([x("M1.1")], {"QUEUE-M1.md": [x("M1.1")]}),
+            "archives already duplicate": ([x("M1.2")], {"QUEUE-M0.md": [x("M0.1")], "QUEUE-M1.md": [x("M0.1", "1234567")]}),
+        }
+        for name, (queue_lines, archives) in cases.items():
+            with self.subTest(name):
+                ops = self.tmp / re.sub(r"\W+", "-", name)
+                ops.mkdir()
+                (ops / "QUEUE.md").write_text(HEADER + "\n".join(queue_lines) + "\n", encoding="utf-8")
+                for f, lines in archives.items():
+                    (ops / f).write_text("# archive\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+                snapshot = {p.name: p.read_bytes() for p in ops.iterdir()}
+                with self.assertRaises(SystemExit) as cm:
+                    archive_queue.main(["archive_queue.py", str(ops), "--write"])
+                self.assertIsInstance(cm.exception.code, str)          # a reason, not a clean exit
+                self.assertEqual({p.name: p.read_bytes() for p in ops.iterdir()}, snapshot)
+
+    def test_migration_keeps_each_files_line_ends(self):
+        import archive_queue
+        ops = self.tmp / "crlf"
+        ops.mkdir()
+        q = HEADER + line("x", "M1.1", "build", sha="abc1234") + "\n" + line(" ", "M1.2", "build", after="M1.1") + "\n"
+        z = "# M0's merged tasks (archive)\n\n" + line("x", "M0.1", "build") + "\n"
+        (ops / "QUEUE.md").write_bytes(q.replace("\n", "\r\n").encode("utf-8"))
+        (ops / "QUEUE-M0.md").write_bytes(z.replace("\n", "\r\n").encode("utf-8"))
+        before = (ops / "QUEUE-M0.md").read_bytes()
+        archive_queue.main(["archive_queue.py", str(ops), "--write"])
+        for name in ("QUEUE.md", "QUEUE-M1.md"):
+            data = (ops / name).read_bytes()
+            self.assertNotIn(b"\n", data.replace(b"\r\n", b""), name)   # no bare LF anywhere
+        self.assertEqual((ops / "QUEUE-M0.md").read_bytes(), before)    # untouched archive
+        kept = (ops / "QUEUE.md").read_bytes().decode("utf-8")
+        self.assertIn(line(" ", "M1.2", "build", after="M1.1") + "\r\n", kept)
+
+    def test_migration_into_an_existing_lf_archive_from_a_crlf_queue(self):
+        import archive_queue
+        ops = self.tmp / "mixed"
+        ops.mkdir()
+        q = HEADER + line("x", "M0.3", "build", sha="def5678") + "\n" + line(" ", "M1.2", "build", after="M0.3") + "\n"
+        z = "# M0's merged tasks (archive)\n\n" + line("x", "M0.1", "build") + "\n"
+        (ops / "QUEUE.md").write_bytes(q.replace("\n", "\r\n").encode("utf-8"))
+        (ops / "QUEUE-M0.md").write_bytes(z.encode("utf-8"))
+        archive_queue.main(["archive_queue.py", str(ops), "--write"])
+        archive = (ops / "QUEUE-M0.md").read_bytes()
+        self.assertNotIn(b"\r", archive)                                   # the archive keeps its LF
+        self.assertTrue(archive.endswith((line("x", "M0.3", "build", sha="def5678") + "\n").encode("utf-8")))
+        kept = (ops / "QUEUE.md").read_bytes()
+        self.assertNotIn(b"\n", kept.replace(b"\r\n", b""))                # the queue keeps its CRLF
+        self.assertNotIn(b"[x] M0.3", kept)
+        self.assertNotIn(b"Merged tasks:", kept)                           # no QUEUE-M1.md, so no pointer to it
+
+    def test_moving_a_merged_line_is_not_a_change(self):
+        merged = line("x", "M1.1", "build", sha="abc1234")
+        self.w.queue(merged)
+        before = {t.id: t.line for t in d.parse_queue(self.w.snap(self.w.cfg()).queue)}
+        self.w.queue()
+        self.archive(1, merged)
+        after = {t.id: t.line for t in d.parse_queue(self.w.snap(self.w.cfg()).queue)}
+        self.assertEqual(before, after)
 
 
 class Switches(Base):
