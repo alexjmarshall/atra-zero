@@ -32,6 +32,8 @@ Known limit: Stryker measures coverage in the test runner's own process. Code re
 
 **6. Shorter reports.** A report gives the commit, the reviewer's model and effort, what was read, the findings (file, line, the passage broken, a failing input) and the verdict. It doesn't summarise the diff or recap earlier rounds. Text: *Review of a task*.
 
+**7. Re-read the task before the verdict.** On 6 December, the designer widened M1.AMXo's scope while claude-b was already reviewing it. Sol recorded the change on `ops` a minute after claude-b claimed; claude-b approved and merged the old candidate four minutes later without re-reading `ops`, so the widened scope had to become a new task (M1.AMXs). Nothing in the rules required the re-read. The reviewer now fetches `ops` and re-reads the task's line and brief before writing any verdict, and reviews against the current version or releases the task if the candidate predates it. Text: *Review of a task*.
+
 ## Unchanged
 
 Cross-vendor review of amendments and milestones; approvals bound to the exact commit; independence of author and reviewer (Claude runners still never review their own runner's work); the blocking definition; settling a specification gap in code is always blocking; a third round goes to the designer.
@@ -60,4 +62,4 @@ Brief for `reviews/tasks/M1.CAL.md`:
 
 1. Designer's instruction: tier routing (part 1) and M1.CAL (part 2). No text changes needed.
 2. `main` PR with patch `0001` (the mutation workflow). Its job is advisory, so it can merge any time; don't add `mutation` to the branch's required checks.
-3. `ops` PR with patch `0002` (`procedures/task-work.md`: parts 1, 3, 4 and 6) after M1 merges, or earlier on the designer's instruction. It takes effect for tasks set to `[r]` after it merges; a task already under review finishes under the old text.
+3. `ops` PR with patch `0002` (`procedures/task-work.md`: parts 1, 3, 4, 6 and 7) after M1 merges, or earlier on the designer's instruction. It takes effect for tasks set to `[r]` after it merges; a task already under review finishes under the old text.
