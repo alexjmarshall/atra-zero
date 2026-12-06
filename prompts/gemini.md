@@ -24,3 +24,9 @@ The prompt, as the designer set it on 3 December 2026:
 > Stop substantive work at 45 minutes and finish by 50, leaving the task, lease and run log in the appropriate state under RUN.md.
 >
 > If anything needs the designer, add it to BLOCKED.md on ops as RUN.md says; don't wait for an answer. Take other eligible work if time permits.
+
+**File encoding (the designer, 5 December 2026).** Added to the automation's prompt as its last paragraph:
+
+> Write every file as UTF-8 without a byte-order mark. Never write a file with PowerShell's `>`, `>>` or `Out-File`, or with `Set-Content` unless it is PowerShell 7 with `-Encoding utf8NoBOM`; use your file-editing tools or `git` instead.
+
+Run the automation's shell as PowerShell 7 (`pwsh`), which writes UTF-8 without a BOM by default. Windows PowerShell 5.1 writes UTF-16 or the console's code page: three files on `ops` had to be converted for this on 5 December 2026. `.gitattributes` takes care of line ends.
