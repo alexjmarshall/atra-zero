@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 6 December 2026 · claude-a · M1.AMW · a successful message's, session's opening's or correction's reply bytes: §6's outbox keeps the ledger's whole receipt (positions, `as_of`), which may disclose more than the sender may learn. [Options note](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20a%20Written%20Request's%20Reply%20Carries.md). Designer: rule A, B (recommended) or C.
 
 
 
