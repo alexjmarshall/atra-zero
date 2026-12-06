@@ -15,7 +15,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#85](https://github.com/alexjmarshall/atra-zero/issues/85#issuecomment-7453333795), 2026-12-06T06:57:25Z, not yet carried out:
+- Ruling on [#85](https://github.com/alexjmarshall/atra-zero/issues/85#issuecomment-7453333795), 2026-12-06T06:57:25Z, not yet carried out: carrying: sol, lease 2026-12-06T07:47Z
   > Ruling: B.
   > 
   > The engine's authoritative ledger receipt and the sender's durable acknowledgement are distinct structures. A sender receives and retains only the information necessary to settle and reconcile its request, within its existing disclosure permissions. Internal ledger positions, `as_of` and other bookkeeping fields are not exposed merely because they belong to a receipt.
