@@ -159,6 +159,27 @@ class RecoveryStorage(unittest.TestCase):
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         self.assertEqual(self.git("rev-parse", meta["ref"], cwd=remote), meta["sha"])
 
+    def test_third_claude_snapshot_and_private_publication(self):
+        self.dirty()
+        folder, _ = r.save_snapshot(self.state, "claude-c", "M1.28", self.token, self.src,
+                                    "atra-zero", "t/M1.28", "m1-book", "conversation-c",
+                                    "claim", "final", time.monotonic() + 60)
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        self.assertTrue(meta["ref"].startswith("refs/heads/recovery/M1.28/claude-c/"))
+        self.assertEqual(json.loads(self.read(folder, "manifest.json"))["runner"], "claude-c")
+        self.assertIn(folder, r.pending(self.state, "claude-c"))
+        self.assertNotIn(folder, r.pending(self.state, "claude-b"))
+        remote = self.root / "private-c.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        command = r.command
+        def private(args, deadline, **kwargs):
+            if args[0] == "gh":
+                return b"PRIVATE\n"
+            return command(args, deadline, **kwargs)
+        with patch.object(r, "TARGET", str(remote)), patch.object(r, "command", side_effect=private):
+            self.assertTrue(r.publish(folder, time.monotonic() + 30))
+        self.assertEqual(self.git("rev-parse", meta["ref"], cwd=remote), meta["sha"])
+
     def test_worktree_scope_and_file_exclusions(self):
         deadline = time.monotonic() + 15
         self.assertEqual(r.repo_kind(self.src, deadline), "atra-zero")

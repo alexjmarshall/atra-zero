@@ -1,6 +1,6 @@
 # Claude's dispatched run (Claude Code on the designer's computers)
 
-**Where:** Claude Code, started by the dispatcher on the designer's computer (`claude-a`) or the second computer (`claude-b`), in that computer's own clones. **Model and effort:** set in `dispatcher.json`. The dispatcher adds the runner name and the task to this prompt. The cloud scheduled task's prompt is [claude.md](claude.md).
+**Where:** Claude Code, started by the dispatcher in the designer's separate signed-in sessions (`claude-a`, `claude-b`, `claude-c`), each with its own clones and dispatcher state. **Model and effort:** set in `dispatcher.json`. The dispatcher adds the runner name and the task to this prompt. The cloud scheduled task's prompt is [claude.md](claude.md).
 
 The prompt, adapted by Claude from the designer's prompt of 3 December 2026 for a persistent local clone:
 
@@ -8,7 +8,7 @@ The prompt, adapted by Claude from the designer's prompt of 3 December 2026 for 
 >
 > You work in your own persistent clone of `atra-zero`, with your `atra-rpg` clone beside it; they keep their state between runs, so check `git status` before you start and never discard uncommitted work you didn't make in this run. Run `git fetch origin`, read RUN.md on the ops branch (`git show origin/ops:RUN.md`), and follow it exactly from step 0, including its procedures for designer rulings, amendments, interrupted runs and milestone holds.
 >
-> Your agent name is `claude`. End every commit with the trailers `Agent: claude`, `Model: <actual model>` and `Effort: <actual effort or unspecified>`. Do not invent model or effort metadata.
+> Your agent name is `claude`. End every commit with the trailers `Agent: claude`, `Runner: <the dispatched runner>`, `Model: <actual model>` and `Effort: <actual effort or unspecified>`. Do not invent model or effort metadata.
 >
 > Use your own clone of `atra-rpg` beside this one for the specification, options notes, research briefs, review reports and authorised specification amendments, pulling its main first.
 >

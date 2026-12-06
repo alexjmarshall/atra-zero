@@ -129,7 +129,7 @@ def log(cfg: dict, message: str) -> None:
 
 @dataclass
 class Runner:
-    name: str        # claude-a, claude-b, sol, gemini
+    name: str        # claude-a, claude-b, claude-c, sol, gemini
     model: str       # claude, sol, gemini
     conf: dict
 
@@ -357,7 +357,7 @@ def task_authors(cfg: dict, task: Task, base_branch: str | None) -> set | None:
             # Match main's gate: a near-miss key is malformed, not absent.
             if not re.match(r"^\s*recovered[\s_-]*from", line, re.I):
                 continue
-            recovered = re.fullmatch(r"Recovered-From-Runner:[ \t]*(claude-a|claude-b|sol|gemini)[ \t]*", line, re.I | re.ASCII)
+            recovered = re.fullmatch(r"Recovered-From-Runner:[ \t]*(claude-a|claude-b|claude-c|sol|gemini)[ \t]*", line, re.I | re.ASCII)
             if recovered:
                 ids.add(recovered.group(1).lower())
             else:
