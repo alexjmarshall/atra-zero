@@ -495,7 +495,7 @@ test("a task archived twice keeps only its first archive's pin, as in the dispat
 
 test("Claude C recovered work disqualifies every Claude from gated approval", () => fixture(({ commit, approve, pin, judge }) => {
   const sha = commit("README.md", "c", "recover\n\nAgent: gemini\nRunner: gemini\nRecovered-From-Runner: claude-c");
-  pin(sha, "M1.CG");
+  pin("M1.CG", sha);
   approve(sha, "claude", "M1.CG");
   assert.equal(judge(sha).reason, "needs-independent-approval");
   approve(sha, "sol", "M1.CG");
