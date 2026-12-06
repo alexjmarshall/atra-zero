@@ -14,6 +14,10 @@
 //   acknowledgement (Part 8, sections 5, 6, 41 and 42), never the ledger's receipt,
 //   and only one with the item's own token and generation, closed, of the answer its
 //   operation can have.
+// - What is shown is not the stored state: a taken item whose acknowledgement names a
+//   batch is shown pending until his projection durably holds it (Part 8, section 6;
+//   `written-display.ts`), while the next item is sent. One naming no batch, or
+//   operational, is final at once.
 // - Nothing from an earlier generation is sent. What the restored store doesn't hold
 //   is *returned*, keeping its words and its operation until dismissed or composed again.
 //
@@ -23,7 +27,9 @@ import { canonicalJson, type Json } from './canonical.ts';
 import { toHex } from './hash.ts';
 import type { Randomness } from './ports/randomness.ts';
 import { checkSender, sameSender, type Sender, type TransportStatus } from './ports/transport.ts';
+import type { SchemaSet } from './schema.ts';
 import { readJson } from './strict-json.ts';
+import type { Projection, Stream } from './written-display.ts';
 
 export type JsonObject = { readonly [name: string]: Json };
 
@@ -104,6 +110,7 @@ export class Outbox {
   readonly #storage: OutboxStorage;
   readonly #link: OutboxLink;
   readonly #randomness: Randomness;
+  readonly #schemas: SchemaSet;
   #generation: number;
   #last: number;
   #items: readonly OutboxItem[];
@@ -113,12 +120,13 @@ export class Outbox {
   #failed = false;
   #sending: Promise<Stopped> | null = null;
 
-  private constructor(sender: Sender, generation: number, storage: OutboxStorage, link: OutboxLink, randomness: Randomness, last: number, items: readonly OutboxItem[]) {
+  private constructor(sender: Sender, generation: number, storage: OutboxStorage, link: OutboxLink, randomness: Randomness, schemas: SchemaSet, last: number, items: readonly OutboxItem[]) {
     this.#sender = sender;
     this.#generation = generation;
     this.#storage = storage;
     this.#link = link;
     this.#randomness = randomness;
+    this.#schemas = schemas;
     this.#last = last;
     this.#items = items;
   }
@@ -130,6 +138,8 @@ export class Outbox {
     readonly storage: OutboxStorage;
     readonly link: OutboxLink;
     readonly randomness: Randomness;
+    /** The shared schema bundle: every acknowledgement is held to its pinned shape before it is kept. */
+    readonly schemas: SchemaSet;
   }): Promise<Outbox> {
     const sender = deepFreeze(cloneSender(checkSender(of.sender)));
     if (sender.party !== 'relay' && sender.party !== 'steward') throw new RangeError(`a ${sender.party} keeps no outbox`);
@@ -138,10 +148,17 @@ export class Outbox {
     for (const item of items) {
       if (!sameSender(item.sender, sender)) throw new Error("the storage holds another sender's outbox");
       checkOperation(sender, item.operation);
+      // A final item read back is held to the same rule as when it was settled.
+      if (item.state === 'taken' || item.state === 'refused') {
+        const again = item.receipt === undefined ? undefined : settled(item, item.receipt, of.schemas);
+        if (again?.state !== item.state) throw new Error(`the storage holds item ${item.seq} ${item.state} without its acknowledgement`);
+      } else if (item.receipt !== undefined) {
+        throw new Error(`the storage holds item ${item.seq} ${item.state} with an acknowledgement`);
+      }
     }
     const ordered = Object.freeze(items.map((item) => deepFreeze(cloneItem(item))).sort((a, b) => a.seq - b.seq));
     const generation = Math.max(of.generation, ...ordered.map((i) => i.generation));
-    return new Outbox(sender, generation, of.storage, of.link, of.randomness, last, ordered);
+    return new Outbox(sender, generation, of.storage, of.link, of.randomness, of.schemas, last, ordered);
   }
 
   /** Every item kept, in the sender's order. */
@@ -187,10 +204,37 @@ export class Outbox {
     };
   }
 
-  /** Lets a final item go: one he dismisses, or a taken one whose event is in his projection. */
-  async dismiss(seq: number): Promise<void> {
+  /**
+   * What the sender is shown of an item (Part 8, section 6): its state, except that a taken
+   * item whose written acknowledgement names a batch is *pending* until `projection` holds
+   * each of its batches, on the stream its event reaches him on, in the generation he reads;
+   * then *cleared*. What it held in an earlier generation still counts once this generation's
+   * store is known to hold the item (a restore whose copy holds it); one that discards it
+   * returns the item instead. Nothing shown tells how a batch came to be held.
+   */
+  shown(seq: number, projection: Projection): Shown {
+    const item = this.#item(seq);
+    if (item.state !== 'taken') return item.state;
+    const receipt = item.receipt!;
+    if (receipt.answer !== 'wrote') return 'cleared';
+    const stream = streamOf(item);
+    const from = item.generation < this.#generation && this.#held.has(seq) ? item.generation : this.#generation;
+    const generations = Array.from({ length: this.#generation - from + 1 }, (_, i) => from + i);
+    const held = (b: number): boolean => generations.some((g) => projection.applied(stream, g, b) || (projection.caughtUp(stream, g) ?? 0) >= b);
+    return (receipt.batches as readonly number[]).every(held) ? 'cleared' : 'pending';
+  }
+
+  /**
+   * Lets a final item go: a refused or returned one he dismisses, or a taken one no longer
+   * shown pending, which needs his projection to say so.
+   */
+  async dismiss(seq: number, projection?: Projection): Promise<void> {
     await this.#write(() => {
-      if (!isFinal(this.#item(seq))) throw new RangeError(`item ${seq} isn't final`);
+      const item = this.#item(seq);
+      if (!isFinal(item)) throw new RangeError(`item ${seq} isn't final`);
+      if (item.state === 'taken' && (projection === undefined || this.shown(seq, projection) !== 'cleared')) {
+        throw new RangeError(`item ${seq} is still shown pending`);
+      }
       return { put: [], remove: [seq] };
     });
   }
@@ -234,7 +278,7 @@ export class Outbox {
         if (answer === 'lost') return 'lost';
         if (answer.kind === 'status') return answer.status;
         if (answer.kind === 'token') return 'open';
-        await this.#change(item, settled(item, answer.acknowledgement));
+        await this.#change(item, settled(item, answer.acknowledgement, this.#schemas));
         if (earlier && generation === this.#generation) this.#held.add(item.seq);
       }
     } finally {
@@ -298,6 +342,15 @@ export class Outbox {
   }
 }
 
+/** What an item is shown as: its state, or a taken item *pending* until its batches are held, then *cleared*. */
+export type Shown = 'queued' | 'pending' | 'cleared' | 'refused' | 'returned';
+
+/** The stream an item's batch reaches its sender on: the steward's, his asides, or the book. */
+export function streamOf(item: Pick<OutboxItem, 'sender' | 'operation'>): Stream {
+  if (item.sender.party === 'steward') return 'steward';
+  return item.operation === 'aside' ? 'asides' : 'book';
+}
+
 function isFinal(item: OutboxItem): boolean {
   return item.state !== 'queued' && item.state !== 'pending';
 }
@@ -324,6 +377,13 @@ async function reach(call: Promise<LinkAnswer>): Promise<LinkAnswer | 'lost'> {
   }
 }
 
+/** Each answer a device keeps and its pinned acknowledgement shape (Part 8, sections 5 and 42). */
+const REPLY_SCHEMAS: Readonly<Record<string, string>> = {
+  wrote: 'urn:atra:zero:crash:reply:wrote',
+  refused: 'urn:atra:zero:crash:reply:refused',
+  operational: 'urn:atra:zero:crash:reply:operational',
+};
+
 /** The written requests: answered *wrote* (Part 8, section 5). */
 const WRITTEN: ReadonlySet<string> = new Set<OutboxOperation>(['message', 'aside', 'correction', 'session', 'close']);
 
@@ -336,10 +396,16 @@ const OPERATIONAL: Readonly<Record<string, string>> = { release: 'granted', ackn
  * have: *wrote* for a written request, its own result for an operational one, *refused*
  * for any. Anything else, a ledger receipt included, is refused, and the item keeps waiting.
  */
-function settled(item: OutboxItem, acknowledgement: JsonObject): Pick<OutboxItem, 'state' | 'receipt'> {
+function settled(item: OutboxItem, acknowledgement: JsonObject, schemas: SchemaSet): Pick<OutboxItem, 'state' | 'receipt'> {
   const copy = cloneJsonObject(acknowledgement, 'an acknowledgement');
   if (copy.token !== item.token || copy.generation !== item.generation) {
     throw new Error(`the answer to item ${item.seq} is not its acknowledgement`);
+  }
+  // The whole acknowledgement, nested refusals included, against its pinned shape, before
+  // anything is written: a field the shape doesn't allow never reaches the device's storage.
+  const shape = REPLY_SCHEMAS[String(copy.answer)];
+  if (shape !== undefined && !schemas.validate(shape, copy).valid) {
+    throw new Error(`the ${String(copy.answer)} answer to item ${item.seq} is not a ${shape} acknowledgement`);
   }
   const closed = (...fields: string[]): boolean => {
     const keys = Object.keys(copy).sort();

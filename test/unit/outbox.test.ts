@@ -13,8 +13,11 @@ import {
   type OutboxStorage,
   type StewardOperation,
 } from '../../src/core/outbox.ts';
+import type { Json } from '../../src/core/canonical.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { DeviceProjection, type Stream } from '../../src/core/written-display.ts';
+import { auditDisplay, type Acknowledgement, type DeviceStep, type Shown as OracleShown } from '../oracles/written-ack-vectors.ts';
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 
 const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
@@ -130,7 +133,7 @@ class Engine implements OutboxLink {
 const states = (outbox: Outbox): string[] => outbox.items.map((i) => i.state);
 let seed = 1n;
 const open = (storage: OutboxStorage, link: OutboxLink, generation = 1, sender = table): Promise<Outbox> =>
-  Outbox.open({ sender, generation, storage, link, randomness: new SeededRandomness(seed++) });
+  Outbox.open({ sender, generation, storage, link, randomness: new SeededRandomness(seed++), schemas });
 
 test('items are saved, then sent one at a time in order, each asked about first', async () => {
   const device = new Device();
@@ -231,13 +234,27 @@ test('an acknowledgement for another item settles nothing', async () => {
 
 test('the device keeps the acknowledgement, never the ledger receipt, closed and of its operation (Part 8, sections 5, 6, 41 and 42)', async () => {
   const receipt = { position: { commit: 3, at: 3, n: 1 }, kind: 'receipt', as_of: 3 };
+  // What the device's storage itself holds after the answer, and after reopening it: a refused
+  // answer writes nothing, and a lawful one is kept in one write, exactly as sent.
   const settle = async (operation: OutboxOperation, sender: Sender, answer: (token: string) => JsonObject): Promise<string[]> => {
     const engine = new Engine();
-    const outbox = await open(new Device(), engine, 1, sender);
+    const device = new Device();
+    const outbox = await open(device, engine, 1, sender);
     const { token } = await outbox.submit(operation, operation === 'release' ? { occasion: 'pass:1450-12' } : pay);
-    engine.status = { kind: 'acknowledgement', acknowledgement: answer(token) };
+    const sent = answer(token);
+    engine.status = { kind: 'acknowledgement', acknowledgement: sent };
+    const before = { writes: device.writes, kept: structuredClone(device.kept.get(1)) };
     try { await outbox.send(); } catch { /* refused: the item keeps waiting */ }
-    return states(outbox);
+    const stored = device.kept.get(1)!;
+    if (stored.state === 'pending') {
+      strictEqual(device.writes, before.writes, 'a refused answer writes nothing');
+      deepStrictEqual(stored, before.kept, 'a refused answer leaves the stored item as it was');
+    } else {
+      strictEqual(device.writes, before.writes + 1, 'the final state and its acknowledgement in one write');
+      deepStrictEqual(stored.receipt, sent, 'the acknowledgement kept exactly as sent');
+    }
+    deepStrictEqual(states(await open(device, new Engine(), 1, sender)), [stored.state], 'reopened as stored');
+    return [stored.state];
   };
   const wrote = (token: string): JsonObject => ({ token, generation: 1, answer: 'wrote', batches: [3] });
   const refused = (token: string): JsonObject => ({ token, generation: 1, answer: 'refused', refused: [{ code: 'bad-option', path: '/tap', stands_if: 'It is among his answers.' }] });
@@ -268,6 +285,38 @@ test('the device keeps the acknowledgement, never the ledger receipt, closed and
   deepStrictEqual(await settle('message', table, (t) => ({ ...wrote(t), batches: [0] })), ['pending'], 'batch 0');
   deepStrictEqual(await settle('message', table, (t) => ({ token: t, generation: 1, answer: 'wrote' })), ['pending'], 'no batches');
   deepStrictEqual(await settle('message', table, (t) => ({ ...refused(t), refused: [] })), ['pending'], 'no refusal');
+  // Refused: a refusal whose faults the pinned shape doesn't allow, a ledger position nested in one included.
+  const fault = { code: 'request-invalid', path: '/text', stands_if: 'Supply words.' };
+  const malformed: Json[] = [[{ ...fault, position: receipt.position }], [{}], [{ code: fault.code, path: fault.path }], [1], [{ ...fault, code: 'BAD CODE' }], [{ ...fault, stands_if: 1 }]];
+  for (const faults of malformed) {
+    deepStrictEqual(await settle('message', table, (t) => ({ ...refused(t), refused: faults })), ['pending'], `refused ${JSON.stringify(faults)}`);
+  }
+  deepStrictEqual(await settle('message', table, (t) => ({ ...refused(t), refused: [fault, fault] })), ['refused'], 'faults kept whole and in order');
+});
+
+test('a stored acknowledgement is held to the same rule when the outbox is opened again', async () => {
+  const device = new Device();
+  const engine = new Engine();
+  const outbox = await open(device, engine);
+  await outbox.submit('message', pay);
+  await outbox.send();
+  const item = device.kept.get(1)!;
+  for (const receipt of [
+    { ...item.receipt!, position: { commit: 1, at: 1, n: 1 } },
+    { ...item.receipt!, token: 'another-token-0001' },
+    { token: item.token, generation: 1, answer: 'refused', refused: [{ code: 'request-invalid', path: '/text', stands_if: 'Supply words.', position: { commit: 1, at: 1, n: 1 } }] },
+    { token: item.token, generation: 1, answer: 'operational', done: 'granted' },
+  ] as JsonObject[]) {
+    device.kept.set(1, { ...item, receipt });
+    await rejects(open(device, engine), /acknowledgement|not its|answered/);
+  }
+  const { receipt: _r, ...bare } = item;
+  device.kept.set(1, bare);
+  await rejects(open(device, engine), /without its acknowledgement/);
+  device.kept.set(1, { ...item, state: 'pending' });
+  await rejects(open(device, engine), /with an acknowledgement/);
+  device.kept.set(1, item);
+  deepStrictEqual(states(await open(device, engine)), ['taken']);
 });
 
 test('a refused item keeps its words and operation until dismissed or composed again, allowing deliberate change', async () => {
@@ -291,7 +340,11 @@ test('a refused item keeps its words and operation until dismissed or composed a
   await outbox.send();
   deepStrictEqual(engine.written.at(-1), { operation: 'aside', payload: { text: 'edited in composer' }, generation: 1, token: again.token });
   await rejects(outbox.submit('message', pay, 2), /neither refused nor returned/);
-  await outbox.dismiss(2);
+  const projection = new DeviceProjection();
+  await rejects(outbox.dismiss(2), /still shown pending/);
+  await rejects(outbox.dismiss(2, projection), /still shown pending/);
+  projection.event('asides', 1, (outbox.items[0]!.receipt!.batches as number[])[0]!);
+  await outbox.dismiss(2, projection);
   deepStrictEqual(outbox.items, []);
   const reopened = await open(device, engine);
   strictEqual((await reopened.submit('message', leave)).seq, 3, 'no number is used twice');
@@ -481,4 +534,116 @@ test('a failed write leaves the outbox to be opened again; only tables and the s
   strictEqual((await open(device, new Engine())).items.length, 1);
   await rejects(open(device, new Engine(), 1, steward), /another sender/);
   await rejects(open(new Device(), new Engine(), 1, { party: 'narrator', campaign: 'p05' }), /keeps no outbox/);
+});
+
+
+// Part 8, section 6 (ruling #86): what a taken written item is shown as. The outbox and the
+// device's projection are driven through each trace; what they show is audited by M1.AMWo's
+// independent `auditDisplay`.
+async function displayTrace(batches: number[], steps: readonly DeviceStep[], operation: OutboxOperation = 'message') {
+  const engine = new Engine();
+  const device = new Device();
+  const outbox = await open(device, engine);
+  const projection = new DeviceProjection();
+  const stream: Stream = operation === 'aside' ? 'asides' : 'book';
+  const { token } = await outbox.submit(operation, pay);
+  engine.status = { kind: 'acknowledgement', acknowledgement: { token, generation: 1, answer: 'wrote', batches } };
+  await outbox.send();
+  engine.status = null;
+  engine.receipts.set(token, { kind: 'receipt', token, generation: 1, answer: 'wrote', batches, position: { commit: 1, at: 1, n: 1 }, as_of: 1 });
+  const kept = outbox.items[0]!.receipt as unknown as Acknowledgement;
+  const view = (): OracleShown => {
+    const s = outbox.shown(1, projection);
+    ok(s === 'pending' || s === 'cleared' || s === 'returned', s);
+    return s;
+  };
+  const initially = view() as 'pending' | 'cleared';
+  const shown: OracleShown[] = [];
+  let generation = 1;
+  for (const step of steps) {
+    if (step.kind === 'event') projection.event(stream, generation, step.batch);
+    else if (step.kind === 'page') projection.page({ catchUp: `c${step.catchUp}`, stream, generation, watermark: step.watermark, last: step.last });
+    else if (step.kind === 'lost') projection.lost(`c${step.catchUp}`);
+    else if (step.kind === 'killed') projection.interrupted();
+    else {
+      projection.interrupted();
+      if (!step.holds) engine.receipts.delete(token);
+      engine.generation = ++generation;
+      await outbox.connected(generation);
+    }
+    shown.push(view());
+  }
+  // Every step leaves the stored item's acknowledgement as it was first kept.
+  if (outbox.items[0]!.state === 'taken') deepStrictEqual(outbox.items[0]!.receipt, kept);
+  return { kept, steps, shown, initially };
+}
+
+const displays: [string, number[], DeviceStep[]][] = [
+  ['no batch: final at once', [], []],
+  ['the event applied', [5], [{ kind: 'event', batch: 5 }]],
+  ['two batches, one applied', [5, 9], [{ kind: 'event', batch: 5 }]],
+  ['two batches, both applied', [5, 9], [{ kind: 'event', batch: 9 }, { kind: 'event', batch: 5 }]],
+  ['withheld, then a completed catch-up past it', [5], [{ kind: 'page', catchUp: 1, watermark: 4, last: false }, { kind: 'page', catchUp: 1, watermark: 6, last: true }]],
+  ['a catch-up exactly through the batch', [5], [{ kind: 'page', catchUp: 1, watermark: 5, last: true }]],
+  ['a short watermark', [5], [{ kind: 'page', catchUp: 1, watermark: 4, last: true }]],
+  ['a catch-up never finished', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false }]],
+  ['a page lost, then the rest', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false }, { kind: 'lost', catchUp: 1 }, { kind: 'page', catchUp: 1, watermark: 9, last: true }]],
+  ['killed mid catch-up, then a later one completes', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false }, { kind: 'killed' }, { kind: 'page', catchUp: 1, watermark: 9, last: true }, { kind: 'page', catchUp: 2, watermark: 9, last: true }]],
+  ['a second catch-up abandons the first', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false }, { kind: 'page', catchUp: 2, watermark: 9, last: false }, { kind: 'page', catchUp: 1, watermark: 9, last: true }]],
+  ['a restore that discards the batch returns it', [5], [{ kind: 'restore', holds: false }, { kind: 'event', batch: 5 }]],
+  ['a restore that holds it: caught up in the restored generation', [5], [{ kind: 'restore', holds: true }, { kind: 'page', catchUp: 1, watermark: 9, last: true }]],
+  ['cleared, then a restore that holds it', [5], [{ kind: 'event', batch: 5 }, { kind: 'restore', holds: true }]],
+];
+
+test('a taken written item is shown pending until its batch is held, as section 6 requires (M1.AMWo auditDisplay)', async () => {
+  for (const [id, batches, steps] of displays) {
+    for (const operation of ['message', 'aside'] as const) {
+      deepStrictEqual(auditDisplay(`${id} (${operation})`, await displayTrace(batches, steps, operation)), []);
+    }
+  }
+});
+
+test('evidence clears only on its own stream and generation; an applied and a withheld batch clear alike', async () => {
+  const engine = new Engine();
+  const outbox = await open(new Device(), engine);
+  const { token } = await outbox.submit('message', pay);
+  engine.status = { kind: 'acknowledgement', acknowledgement: { token, generation: 1, answer: 'wrote', batches: [5] } };
+  await outbox.send();
+  const wrong = new DeviceProjection();
+  wrong.event('asides', 1, 5);
+  wrong.event('steward', 1, 5);
+  wrong.event('book', 2, 5);
+  wrong.page({ catchUp: 'a', stream: 'asides', generation: 1, watermark: 9, last: true });
+  wrong.page({ catchUp: 'b', stream: 'book', generation: 2, watermark: 9, last: true });
+  strictEqual(outbox.shown(1, wrong), 'pending', 'another stream or generation clears nothing');
+  const applied = new DeviceProjection();
+  applied.event('book', 1, 5);
+  const withheld = new DeviceProjection();
+  withheld.page({ catchUp: 'c', stream: 'book', generation: 1, watermark: 5, last: true });
+  strictEqual(outbox.shown(1, applied), 'cleared');
+  strictEqual(outbox.shown(1, withheld), 'cleared');
+  deepStrictEqual(outbox.items[0]!.receipt, { token, generation: 1, answer: 'wrote', batches: [5] }, 'clearing changes nothing kept');
+  // A steward's written item is shown on the steward's stream; operational and refused are final at once.
+  const stewardEngine = new Engine();
+  const steward_ = await open(new Device(), stewardEngine, 1, steward);
+  await steward_.submit('correction', pay);
+  await steward_.submit('release', { occasion: 'pass:1450-12' });
+  stewardEngine.refuse = false;
+  await steward_.send();
+  const empty = new DeviceProjection();
+  deepStrictEqual([steward_.shown(1, empty), steward_.shown(2, empty)], ['pending', 'cleared']);
+  const held = new DeviceProjection();
+  held.event('steward', 1, (steward_.items[0]!.receipt!.batches as number[])[0]!);
+  strictEqual(steward_.shown(1, held), 'cleared');
+  const refusing = new Engine();
+  refusing.refuse = true;
+  const refusedBox = await open(new Device(), refusing);
+  await refusedBox.submit('message', pay);
+  await refusedBox.send();
+  strictEqual(refusedBox.shown(1, empty), 'refused');
+  // A taken item still shown pending does not hold back the next.
+  const next = await outbox.submit('message', leave);
+  engine.status = null;
+  await outbox.send();
+  deepStrictEqual([outbox.shown(1, empty), outbox.items[1]!.state, next.seq], ['pending', 'taken', 2]);
 });
