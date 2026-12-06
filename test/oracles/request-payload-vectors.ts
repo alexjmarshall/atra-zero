@@ -1,7 +1,8 @@
 // Part 8 §§5, 6, 33, 36; P8-L3/L4. Independent request-payload conformance
 // fixtures: the expected refusal follows the adopted rule, not a validator or engine.
 // Fixture: lienhart owns character hans, barbara owns greta; clerk is an NPC;
-// absent is not registered. The sender's credential, not the payload, is trusted.
+// Only lienhart and barbara are registered players; absent, missing and unknown-* are not.
+// The sender's credential, not the payload, is trusted. Part 8 §38 fixes refusal precedence and path order.
 // The adapter uses the same chronological request/outbox trace as M1.10o, observing
 // actual commits, deliveries and device writes; never fill in missing observations
 // from the schedule. The payload must be retained as canonical JSON, even when invalid.
@@ -34,10 +35,10 @@ export const invalidCases: readonly Invalid[] = [
   invalid('message naming an NPC', 'message', { ...message, character: 'clerk' }, unregistered('/character')),
   invalid('message naming an absent character', 'message', { ...message, character: 'absent' }, unregistered('/character')),
   invalid('schema refusal precedes registration and quotation checks', 'message', { character: 'greta', text: malformed, player: 'barbara' }, schema('/player')),
-  // A message both unregistered and malformed is left out: Part 8 §5 says `unregistered`
-  // "then, for a message, `quotation-malformed`", which does not settle whether the
-  // reply holds one refusal or both. Its expectation waits on the delegated amendment
-  // M1.AMQ and its oracle M1.AMQo; this oracle chooses neither.
+  // §38: stop after the first failing check, not after the first fault in it.
+  invalid('NPC and malformed quotation: registration alone', 'message', { character: 'clerk', text: malformed }, unregistered('/character')),
+  invalid('foreign character and malformed quotation: registration alone', 'message', { character: 'greta', text: malformed }, unregistered('/character')),
+  invalid('absent character and malformed quotation: registration alone', 'message', { character: 'absent', text: malformed }, unregistered('/character')),
   invalid('quotation refusal after schema and registration checks', 'message', { character: 'hans', text: malformed }, { code: 'quotation-malformed', path: '/text/6' }),
   invalid('aside without text', 'aside', {}, schema('/text')),
   invalid('aside with nonstring text', 'aside', { text: 17 }, schema('/text')),
@@ -49,6 +50,14 @@ export const invalidCases: readonly Invalid[] = [
   invalid('session with nonarray players', 'session', { players: 'lienhart' }, schema('/players')),
   invalid('session with sender-supplied number', 'session', { players: ['lienhart'], session: 99 }, schema('/session')),
   invalid('session with unregistered player', 'session', { players: ['absent'] }, unregistered('/players/0')),
+  invalid('session with two unregistered players', 'session', { players: ['absent', 'missing'] }, unregistered('/players/0'), unregistered('/players/1')),
+  invalid('session with two unregistered players reversed', 'session', { players: ['missing', 'absent'] }, unregistered('/players/0'), unregistered('/players/1')),
+  invalid('session faults use numeric array index order', 'session',
+    { players: ['lienhart', 'barbara', ...Array.from({ length: 10 }, (_, i) => 'unknown-' + i)] },
+    ...Array.from({ length: 10 }, (_, i) => unregistered('/players/' + (i + 2)))),
+  invalid('session schema faults alone in numeric order', 'session',
+    { players: ['absent', 'missing', 2, 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9', 10] },
+    schema('/players/2'), schema('/players/10')),
   invalid('session schema refusal precedes registration check', 'session', { players: ['absent'], session: 99 }, schema('/session')),
   invalid('message with two independent schema faults', 'message', { ...message, character: 'Invalid handle', text: 17 }, schema('/character'), schema('/text')),
 ];
@@ -106,11 +115,13 @@ export const payloadSchedules: readonly PayloadSchedule[] = invalidCases.flatMap
   const index = c.operation === 'session' ? 1 : 0;
   return [{ name: c.name + ', clean', items, faults: [], refused: bad.expected.token },
     ...POINTS.map(fault => ({ name: c.name + ', ' + fault, items, faults: [{ item: index, fault }], refused: bad.expected.token })),
-    ...(c.operation === 'session' ? [{ name: c.name + ', engine killed before reply, exact resend', items,
-      faults: [{ item: index, fault: 'engine-before-reply' as const }], refused: bad.expected.token, resendAfterRestart: true }] : [])];
+    { name: c.name + ', engine killed before reply, exact resend', items,
+      faults: [{ item: index, fault: 'engine-before-reply' as const }], refused: bad.expected.token, resendAfterRestart: true }];
 });
 
-const pairs = (faults: readonly ExpectedFault[]): string[] => faults.map(f => JSON.stringify([f.code, f.path])).sort();
+// §38: the sequence is prescribed, and each path occurs exactly once. Sorting the
+// observed pairs would incorrectly accept a reordered receipt and its exact replay.
+const pairs = (faults: readonly ExpectedFault[]): string[] => faults.map(f => JSON.stringify([f.code, f.path]));
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** Check independent code/path expectations; the exact stands_if wording is not

@@ -3,8 +3,9 @@
 import { ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { simulate, type RefItem } from './outbox-reference.ts';
-import { auditPayload, checkPayload, payloadSchedules, type PayloadEvent, type PayloadOutcome, type PayloadSchedule } from './request-payload-vectors.ts';
-import type { Rec } from './request-trace.ts';
+import { auditPayload, checkPayload, invalidCases, payloadSchedules, type PayloadEvent, type PayloadOutcome, type PayloadSchedule } from './request-payload-vectors.ts';
+import type { Rec, Refusal } from './request-trace.ts';
+import { POINTS } from './outbox-vectors.ts';
 
 function reference(schedule: PayloadSchedule): PayloadOutcome {
   const items = schedule.items.map(({ expected: x, session }): RefItem => ({
@@ -36,6 +37,52 @@ function reference(schedule: PayloadSchedule): PayloadOutcome {
 
 test('payload refusals settle lawfully through every M1.10o cut', () => {
   for (const s of payloadSchedules) checkPayload(s, reference(s));
+});
+
+// Change the reference's judgement everywhere, not just its receipt: a wrong
+// refusal that is durably written and replayed consistently must still fail.
+function wrongJudgement(s: PayloadSchedule, change: (r: readonly Refusal[]) => readonly Refusal[]): PayloadOutcome {
+  return reference({ ...s, items: s.items.map(item => {
+    const x = item.expected;
+    if (x.token !== s.refused || x.reply.answer !== 'refused') return item;
+    return { ...item, expected: { ...x, reply: { answer: 'refused', refusals: change(x.reply.refusals) } } };
+  }) });
+}
+
+test('M1.AMQo covers every cut and an explicit post-restart replay for every refusal', () => {
+  for (const c of invalidCases) {
+    const schedules = payloadSchedules.filter(s => s.name.startsWith(c.name + ', '));
+    ok(schedules.some(s => s.faults.length === 0), c.name + ': clean');
+    for (const point of POINTS) ok(schedules.some(s => s.faults[0]?.fault === point && !s.resendAfterRestart), c.name + ': ' + point);
+    ok(schedules.some(s => s.faults[0]?.fault === 'engine-before-reply' && s.resendAfterRestart), c.name + ': exact replay');
+  }
+});
+
+test('M1.AMQo rejects consistently replayed wrong precedence, path order and duplicates', () => {
+  let tried = 0;
+  for (const s of payloadSchedules) {
+    const refusal = s.items.find(i => i.expected.token === s.refused)!.expected.reply;
+    if (refusal.answer !== 'refused') continue;
+    const variants: (readonly Refusal[])[] = [];
+    if (s.name.includes('and malformed quotation: registration alone')) {
+      const quotation: Refusal = { code: 'quotation-malformed', path: '/text/6', fix: 'close the quotation' };
+      variants.push([quotation], [...refusal.refusals, quotation]);
+    }
+    if (s.name.includes('schema refusal precedes registration and quotation')) {
+      variants.push([...refusal.refusals, { code: 'unregistered', path: '/character', fix: 'name your character' }]);
+    }
+    if (refusal.refusals.length > 1) {
+      variants.push([...refusal.refusals].reverse(), refusal.refusals.slice(0, 1));
+      if (s.name.includes('numeric')) variants.push([...refusal.refusals].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    }
+    variants.push([...refusal.refusals, refusal.refusals[0]!]);
+    for (const variant of variants) {
+      tried++;
+      const broken = wrongJudgement(s, () => variant);
+      ok(auditPayload(s, broken).some(e => e.includes('incorrect refusal code/path')), s.name + ': ' + JSON.stringify(variant));
+    }
+  }
+  ok(tried > 0);
 });
 
 type Mutation = (o: PayloadOutcome, s: PayloadSchedule) => PayloadOutcome | undefined;
