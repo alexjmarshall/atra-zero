@@ -2,6 +2,13 @@
 // JSON Pointers a schema refuses, once each, and section 38's order of pointers. Shared by the
 // operations whose payload is checked in the ledger alone (a correction's, and a message's, an
 // aside's and a session's opening).
+//
+// Every member name is taken from the payload and the schema themselves, never from the
+// validator's prose: an instance location is decoded as the URI fragment it is (the validator
+// percent-encodes each escaped token), a missing member is read from the schema's own `required`
+// and the object it applies to, and a forbidden one from the `not` the schema holds at the error's
+// location, following each `$ref` on the way. A value of the wrong type where an object was
+// wanted is at fault itself, whatever else its schema's keywords say of it (M1.13b-r0-F1, F2).
 import type { Json } from './canonical.ts';
 import type { SchemaSet } from './schema.ts';
 
@@ -18,74 +25,124 @@ const ASSERTIONS: ReadonlySet<string> = new Set([
   'multipleOf', 'minItems', 'maxItems', 'uniqueItems', 'minProperties', 'maxProperties', 'format', 'contains', 'dependentRequired',
 ]);
 
+/** The validator's fixed text for a value a `false` schema refuses (an extra member, say). */
+const FALSE_SCHEMA = 'False boolean schema.';
+
 const escapeToken = (name: string): string => name.replaceAll('~', '~0').replaceAll('/', '~1');
-const tokens = (pointer: string): readonly string[] => (pointer === '' ? [] : pointer.slice(1).split('/'));
-
-/**
- * Section 38's order of JSON Pointers: token by token from the left, an array index by its number
- * and a member name by its UTF-16 code units, and a pointer before any that extends it.
- */
-export function comparePointers(a: string, b: string): number {
-  const [x, y] = [tokens(a), tokens(b)];
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const [p, q] = [x[i]!, y[i]!];
-    if (p === q) continue;
-    if (/^(0|[1-9][0-9]*)$/.test(p) && /^(0|[1-9][0-9]*)$/.test(q)) return Number(p) - Number(q);
-    return p < q ? -1 : 1;
-  }
-  return x.length - y.length;
-}
-
 const unescapeToken = (t: string): string => t.replaceAll('~1', '/').replaceAll('~0', '~');
 
-/** The value at a JSON Pointer, or undefined. */
-function at(value: unknown, pointer: string): unknown {
+/** A JSON Pointer's member names and indices, decoded. */
+export const pointerTokens = (pointer: string): readonly string[] =>
+  (pointer === '' ? [] : pointer.slice(1).split('/').map(unescapeToken));
+
+/** The JSON Pointer of these decoded tokens. */
+export const pointerOf = (names: readonly string[]): string => names.map((n) => `/${escapeToken(n)}`).join('');
+
+/** A validator location (`#/a%22b/0`) as the decoded tokens it names. */
+function locationTokens(location: string): readonly string[] {
+  const fragment = location.replace(/^#/, '');
+  return fragment === '' ? [] : fragment.slice(1).split('/').map((t) => unescapeToken(decodeURIComponent(t)));
+}
+
+/** The value at these decoded tokens, or undefined. */
+function valueAt(value: unknown, names: readonly string[]): unknown {
   let v = value;
-  for (const t of tokens(pointer)) {
-    if (v === null || typeof v !== 'object') return undefined;
-    v = (v as Record<string, unknown>)[unescapeToken(t)];
+  for (const n of names) {
+    if (v === null || typeof v !== 'object' || !Object.hasOwn(v, n)) return undefined;
+    v = (v as Record<string, unknown>)[n];
   }
   return v;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
 /**
- * The fields a failed `not` forbids that the instance holds: its subschema, found by the error's
- * keyword location in the schema, must be a `required` or an `anyOf` of them. Anything else is
- * unreadable, and throws rather than refusing without a path.
+ * Section 38's order of JSON Pointers into `payload`: token by token from the left, an array's
+ * index by its number and an object's member name by its UTF-16 code units, and a pointer before
+ * any that extends it. Whether a token is an index is read from the payload, not the token.
  */
-function forbidden(schemas: SchemaSet, id: string, keywordLocation: string, instance: string, payload: Json): readonly string[] {
-  const not = at(schemas.schema(id), keywordLocation.replace(/^#/, '')) as { required?: unknown; anyOf?: unknown } | undefined;
-  const alternatives = not === undefined ? undefined : Array.isArray(not.anyOf) ? not.anyOf : not.required !== undefined ? [not] : undefined;
-  const readable = alternatives?.every((a: { required?: unknown }) => Array.isArray(a?.required) && a.required.every((n) => typeof n === 'string'));
-  if (alternatives === undefined || !readable) throw new RangeError(`unreadable "not" at ${keywordLocation}`);
-  const names = alternatives.flatMap((a: { required?: unknown }) => a.required as string[]);
-  const held = at(payload, instance);
-  if (held === null || typeof held !== 'object') throw new RangeError(`"not" at ${keywordLocation} on a non-object`);
-  const found = names.filter((n) => Object.hasOwn(held, n));
-  if (found.length === 0) throw new RangeError(`"not" at ${keywordLocation} names no field the instance holds`);
-  return found;
+export function comparePointers(a: string, b: string, payload: unknown): number {
+  const [x, y] = [pointerTokens(a), pointerTokens(b)];
+  let container = payload;
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const [p, q] = [x[i]!, y[i]!];
+    if (p !== q) {
+      if (Array.isArray(container)) return Number(p) - Number(q);
+      return p < q ? -1 : 1;
+    }
+    container = valueAt(container, [p]);
+  }
+  return x.length - y.length;
 }
 
-/** Each path a schema refuses in `payload`, once, in section 38's order: what is missing or wrong. */
+/** The schema node a validator's keyword location names, following each `$ref` it passes through. */
+function schemaAt(schemas: SchemaSet, id: string, keywordLocation: string): unknown {
+  let base = id;
+  let node: unknown = schemas.schema(id);
+  for (const t of locationTokens(keywordLocation)) {
+    if (t === '$ref' && isObject(node) && typeof node.$ref === 'string') {
+      const [target, fragment = ''] = node.$ref.split('#');
+      if (target !== '') base = target!;
+      node = valueAt(schemas.schema(base), locationTokens(`#${fragment}`));
+    } else {
+      node = node !== null && typeof node === 'object' ? (node as Record<string, unknown>)[t] : undefined;
+    }
+  }
+  return node;
+}
+
+/** The member names a `required` list or an `anyOf` of them names; undefined if it is anything else. */
+function requiredNames(node: unknown): readonly string[] | undefined {
+  if (!isObject(node)) return undefined;
+  const alternatives = Array.isArray(node.anyOf) ? node.anyOf : node.required !== undefined ? [node] : undefined;
+  if (alternatives === undefined) return undefined;
+  const names: string[] = [];
+  for (const a of alternatives) {
+    if (!isObject(a) || !Array.isArray(a.required) || !a.required.every((n) => typeof n === 'string')) return undefined;
+    names.push(...(a.required as string[]));
+  }
+  return names;
+}
+
+/**
+ * Each path a schema refuses in `payload`, once, in section 38's order: what is missing or wrong.
+ * Never empty for a payload the schema refuses.
+ */
 export function schemaFaults(schemas: SchemaSet, id: string, payload: Json): readonly string[] {
   const verdict = schemas.validate(id, payload);
   if (verdict.valid) return [];
   const paths = new Set<string>();
   for (const e of verdict.errors) {
-    const at = e.instanceLocation.replace(/^#/, '');
-    const keyword = e.keywordLocation.split('/').at(-1) ?? '';
-    const named = /property "((?:[^"\\]|\\.)*)"/i.exec(e.error)?.[1];
-    if (keyword === 'required' || keyword === 'additionalProperties') {
-      // A missing member's path is the member's; an extra member's is its own.
-      if (named === undefined) throw new RangeError(`unreadable schema error: ${e.error}`);
-      paths.add(`${at}/${escapeToken(named)}`);
-    } else if (ASSERTIONS.has(keyword)) {
+    const instance = locationTokens(e.instanceLocation);
+    const at = pointerOf(instance);
+    const held = valueAt(payload, instance);
+    if (e.error === FALSE_SCHEMA) {
+      // An extra member, or any value a `false` schema refuses: the value's own path.
       paths.add(at);
+      continue;
+    }
+    const keyword = locationTokens(e.keywordLocation).at(-1) ?? '';
+    if (keyword === 'required') {
+      // A missing member's path is the member's, read from the schema and the object it applies to.
+      const names = schemaAt(schemas, id, e.keywordLocation);
+      if (!isObject(held) || !Array.isArray(names)) { paths.add(at); continue; }
+      for (const n of names) if (typeof n === 'string' && !Object.hasOwn(held, n)) paths.add(pointerOf([...instance, n]));
     } else if (keyword === 'not') {
       // A field the instance mustn't carry (one another kind carries, a field of the narrator's turn in a
-      // fact): each field the `not` names by `required` that the instance holds is at fault.
-      for (const name of forbidden(schemas, id, e.keywordLocation, at, payload)) paths.add(`${at}/${escapeToken(name)}`);
+      // fact): each the `not` names that the instance holds. On a value that isn't an object, the value
+      // itself is at fault (its type is wrong too, and says so at the same path).
+      const names = requiredNames(schemaAt(schemas, id, e.keywordLocation));
+      const found = isObject(held) && names !== undefined ? names.filter((n) => Object.hasOwn(held, n)) : [];
+      if (found.length === 0) paths.add(at);
+      for (const n of found) paths.add(pointerOf([...instance, n]));
+    } else if (ASSERTIONS.has(keyword)) {
+      paths.add(at);
     }
   }
-  return [...paths].sort(comparePointers);
+  // A refused payload always names a fault: where nothing above found one, the deepest value refused.
+  if (paths.size === 0) {
+    const deepest = verdict.errors.map((e) => locationTokens(e.instanceLocation)).sort((p, q) => q.length - p.length)[0] ?? [];
+    paths.add(pointerOf(deepest));
+  }
+  return [...paths].sort((a, b) => comparePointers(a, b, payload));
 }

@@ -10,7 +10,7 @@ import type { EntryDraft } from '../../src/core/book.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import type { Receipt } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
-import { extractNarrowings, type BookEntry } from '../../src/core/audience.ts';
+import { extractNarrowings, type BookEntry, type Reader } from '../../src/core/audience.ts';
 import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
 import { comparePointers, schemaFaults } from '../../src/core/refusal-paths.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
@@ -20,6 +20,8 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkCorrectionWrite, correctionWriteCases, type CorrectionWriteCase } from '../oracles/blind-correction-vectors.ts';
 import { correctionRefusals as refusalVectors } from '../oracles/correction-request-vectors.ts';
+import { acknowledge, canonical, type Entry as AckEntry, type History, type Reader as AckReader } from '../oracles/written-ack-vectors.ts';
+import { deriveSenderAck, type LedgerReceipt } from '../oracles/sender-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const secrets = conformanceSecrets();
@@ -46,7 +48,12 @@ const pair = (marks = false): Json => ({ present: [{ who: 'lienhart', ...(marks 
 const one: Json = { present: [{ who: 'lienhart' }] };
 const none: Json = { none: true };
 
-async function setup(records: readonly string[] = [], scene: number | null = null) {
+type Steward = Extract<Reader, { role: 'steward' }>;
+/** The steward playing Lienhart, and the steward playing no character. */
+const PLAYING: Steward = { role: 'steward', player: 'alex', character: 'lienhart' };
+const ALONE: Steward = { role: 'steward' };
+
+async function setup(records: readonly string[] = [], scene: number | null = null, stewardAs: Steward = PLAYING) {
   const store = new MemoryStore(genesis);
   const writer = await BookWriter.open({ store, schemas, secrets });
   const fold = new LedgerFold(schemas);
@@ -65,6 +72,8 @@ async function setup(records: readonly string[] = [], scene: number | null = nul
     hasRecord: (id) => records.includes(id),
     narrowings: () => extractNarrowings(book),
     scene: () => scene,
+    // No openings in these books; every entry is immutable, so the lookup is the book as written.
+    asAt: () => ({ steward: stewardAs, options: { narrowings: extractNarrowings(book), lookupEntry: (seq: number) => book.find((e) => e.seq === seq) } }),
   };
   const desk = new RequestDesk({ writer: watched, generation: () => 1, operations: new Map([['correction', correctionOperation({ schemas, book: view, written: () => WRITTEN })]]) });
   /** Writes entries straight to the book, as the narrator's or the engine's batches would. */
@@ -85,7 +94,7 @@ test('a schema fault is named at the field: missing, wrong, or another kind\'s',
   deepStrictEqual(schemaFaults(schemas, sid, { ...clarify([1]), concerns: [], text: 4 }), ['/concerns', '/text']);
   deepStrictEqual(schemaFaults(schemas, sid, { ...clarify([1]), does: 'fault' }), ['/remedy']);
   deepStrictEqual(schemaFaults(schemas, sid, { ...clarify([1]), does: 'narrow', narrows: { entry: 1, to: [] }, voids: [{ record: 'b', why: 'w' }] }), ['/voids']);
-  ok(comparePointers('/concerns/2', '/concerns/10') < 0);
+  ok(comparePointers('/concerns/2', '/concerns/10', { concerns: Array(11).fill(1) }) < 0);
 });
 
 // The vectors' book: #1 blind with no audience, #2 patent with Lienhart and Barbara, #3 narrowing #2 to Lienhart.
@@ -108,10 +117,10 @@ for (const c of refusalVectors) {
     strictEqual(r.answer, 'refused');
     deepStrictEqual(refused(r).map((f) => [f.code, f.path]), c.faults.map((f) => [f.code, f.path]));
     ok(refused(r).every((f) => f.stands_if.length > 0));
-    // B20: its admission and receipt alone, with no batch; the reply is the receipt's.
+    // B20: its admission and receipt alone, with no batch; the reply is its acknowledgement (M1.AMXo's), never the receipt.
     const [commit] = await store.commits(before + 1, before + 1);
     deepStrictEqual([commit!.entries.length, commit!.records.length], [0, 2]);
-    deepStrictEqual(answer, { kind: 'reply', body: canonicalJson(r.reply!) });
+    deepStrictEqual(answer, { kind: 'reply', body: canonical(deriveSenderAck(r as unknown as LedgerReceipt)) });
     // A resend gets the same refusal and writes nothing.
     deepStrictEqual(await desk.request(req), answer);
     strictEqual((await store.head()).commit, before + 1);
@@ -155,14 +164,42 @@ const books: Record<string, (s: Awaited<ReturnType<typeof setup>>) => Promise<vo
   },
 };
 
-for (const c of correctionWriteCases) {
-  test(`B13 writes its correction entry (M1.AMCo): ${c.name}`, async () => {
-    const s = await setup(c.name === 'void' ? ['bond-1'] : [], c.scene);
+const handlesOf = (a: Json): string[] => {
+  const v = a as { present?: { who?: string; crowd?: string }[]; landing?: { to: string } };
+  return v.present !== undefined ? v.present.map((p) => p.who ?? p.crowd!) : v.landing !== undefined ? [v.landing.to] : [];
+};
+/** The engine's book as M1.AMWo's oracle reads it at a receipt's commit (no openings, no close entries here). */
+function historyAt(book: readonly BookEntry[], batch: number): History {
+  const entries: AckEntry[] = book.filter((e) => e.seq <= batch).map((e) => {
+    if (typeof e.class === 'object') throw new RangeError('no close entries in these books');
+    const cites = e.kind === 'correction' ? { cites: [...new Set((e.payload as { concerns: number[] }).concerns)] } : {};
+    return { seq: e.seq, class: e.class as AckEntry['class'], audience: handlesOf(e.audience), ...cites };
+  });
+  const narrowings = extractNarrowings(book).filter((x) => x.seq < batch).map((x) => ({
+    seq: x.entry, removes: handlesOf(book.find((e) => e.seq === x.entry)!.audience).filter((h) => !x.to.includes(h)),
+  }));
+  return { entries, narrowings, openings: [] };
+}
+const readers: readonly [string, Steward, AckReader][] = [
+  ['the steward playing Lienhart', PLAYING, { party: 'steward', plays: ['lienhart'] }],
+  ['the steward playing no one', ALONE, { party: 'steward', plays: [] }],
+];
+
+for (const c of correctionWriteCases) for (const [who, stewardAs, ackReader] of readers) {
+  test(`B13 writes its correction entry (M1.AMCo), acknowledged to ${who} (M1.AMWo): ${c.name}`, async () => {
+    const s = await setup(c.name === 'void' ? ['bond-1'] : [], c.scene, stewardAs);
     await books[c.name]!(s);
     const before = await s.entries();
     strictEqual(before.length, c.first - 1, 'the case\'s book');
-    await s.desk.request({ sender: steward, generation: c.generation, token: c.request.token, operation: 'correction', payload: canonicalJson(c.request.correction as never) });
-    strictEqual(receiptOf(s.fold, c.request.token).answer, 'wrote');
+    const req = { sender: steward, generation: c.generation, token: c.request.token, operation: 'correction', payload: canonicalJson(c.request.correction as never) };
+    const answer = await s.desk.request(req);
+    const receipt = receiptOf(s.fold, c.request.token);
+    strictEqual(receipt.answer, 'wrote');
+    // The answer is the acknowledgement M1.AMWo's oracle derives from the book at the receipt's commit,
+    // naming only the batches the steward may read; the same bytes on a resend.
+    const expected = canonical(acknowledge(receipt as never, historyAt(await s.entries(), receipt.batches![0]!), ackReader));
+    deepStrictEqual(answer, { kind: 'reply', body: expected });
+    deepStrictEqual(await s.desk.request(req), answer);
     const head = (await s.store.head()).commit;
     const [commit] = await s.store.commits(head, head);
     const after = await s.entries();
@@ -184,4 +221,78 @@ test('corrections are judged in turn: a narrowing committed before another is in
   await Promise.all([s.desk.request(a), s.desk.request(b)]);
   strictEqual(receiptOf(s.fold, a.token).answer, 'wrote');
   deepStrictEqual(refused(receiptOf(s.fold, b.token)).map((f) => [f.code, f.path]), [['widens', '/narrows/to/0']]);
+});
+
+const BACKSLASH = String.fromCharCode(92);
+// M1.13b-r0-F1: member names are the payload's own, decoded, and ordered by UTF-16 code units, an
+// array's indices by number, a prefix first; never read from the validator's prose.
+test('member-name paths are exact and in section 38\'s order (M1.13b-r0-F1)', () => {
+  const sid = 'urn:atra:zero:crash:request:correction';
+  const faults = (extra: Record<string, unknown>, into: Record<string, unknown> = clarify([1])) =>
+    schemaFaults(schemas, sid, { ...into, ...extra } as Json);
+  deepStrictEqual(faults({ 2: 1, 10: 1 }), ['/10', '/2']);
+  deepStrictEqual(faults({ '/': 1, 0: 1 }), ['/~1', '/0']);
+  deepStrictEqual(faults({ 'a"b': 1 }), ['/a"b']);
+  deepStrictEqual(faults({ '': 1, '~': 1, [BACKSLASH]: 1, '#': 1, '%23': 1, 'é': 1, Z: 1 }), ['/', '/#', '/%23', '/Z', `/${BACKSLASH}`, '/~0', '/é']);
+  deepStrictEqual(faults({ bar: 1, foo: 1 }), ['/bar', '/foo']);
+  // Nested: a narrowing's extra member, escaped.
+  deepStrictEqual(faults({}, { ...narrow(1, ['lienhart']), narrows: { entry: 1, to: ['lienhart'], 'k~/': 1 } }), ['/narrows/k~0~1']);
+  // The order needs the payload: "2" and "10" are member names here, indices in an array.
+  ok(comparePointers('/10', '/2', { 2: 1, 10: 1 }) < 0);
+  ok(comparePointers('/concerns/2', '/concerns/10', { concerns: Array(11).fill(1) }) < 0);
+  ok(comparePointers('/concerns', '/concerns/0', { concerns: [1] }) < 0);
+});
+
+// M1.13b-r0-F2: a value of the wrong type where a fact was wanted is at fault itself; never a worker exception.
+test('a malformed fact is a refusal at its own path, not an exception (M1.13b-r0-F2)', () => {
+  const sid = 'urn:atra:zero:crash:request:correction';
+  const amend = (writes: unknown[]) => ({ ...clarify([1]), does: 'amend', writes }) as unknown as Json;
+  for (const w of [3, null, [1], 'x', true]) deepStrictEqual(schemaFaults(schemas, sid, amend([w])), ['/writes/0'], JSON.stringify(w));
+  ok(schemaFaults(schemas, sid, amend([{ continues: 1 }])).includes('/writes/0/continues'));
+  for (const payload of [null, [], 'x', 3] as Json[]) deepStrictEqual(schemaFaults(schemas, sid, payload), ['']);
+});
+
+test('a refused member name or malformed fact settles B20 durably; the resend is the same, the next correction is judged', async () => {
+  for (const [payload, path] of [
+    [{ ...clarify([1]), 'a"b': 1 }, '/a"b'],
+    [{ ...clarify([1]), '/': 1 }, '/~1'],
+    [{ ...clarify([1]), does: 'amend', writes: [3] }, '/writes/0'],
+  ] as const) {
+    const s = await vectorBook();
+    const before = (await s.store.head()).commit;
+    const req = send(payload);
+    const answer = await s.desk.request(req);
+    const r = receiptOf(s.fold, req.token);
+    deepStrictEqual(refused(r).map((f) => [f.code, f.path]), [['request-invalid', path]]);
+    const [commit] = await s.store.commits(before + 1, before + 1);
+    deepStrictEqual([commit!.entries.length, commit!.records.length], [0, 2]);
+    deepStrictEqual(answer, { kind: 'reply', body: canonical(deriveSenderAck(r as unknown as LedgerReceipt)) });
+    deepStrictEqual(await s.desk.request(req), answer);
+    strictEqual((await s.store.head()).commit, before + 1);
+    const next = send(clarify([2]));
+    await s.desk.request(next);
+    strictEqual(receiptOf(s.fold, next.token).answer, 'wrote');
+  }
+});
+
+// Ruling #86: a correction whose head the steward could read, clarifying a correction whose cited entry a
+// narrowing has taken his character out of, is not permitted to him: judged recursively, at its commit.
+test('the acknowledgement judges a correction recursively at its commit (ruling #86)', async () => {
+  const s = await setup();
+  await s.seed(shown('patent', pair()));                                  // #1, Lienhart and Barbara
+  const first = send(clarify([1]));                                       // #2 cites #1
+  const a1 = await s.desk.request(first);
+  const r1 = receiptOf(s.fold, first.token);
+  deepStrictEqual(JSON.parse((a1 as { body: string }).body).batches, [2]);
+  await s.desk.request(send(narrow(1, ['barbara'])));                     // #3 takes Lienhart out of #1
+  const second = send(clarify([2]));                                     // #4 cites #2, which cites #1
+  const a2 = await s.desk.request(second);
+  const r2 = receiptOf(s.fold, second.token);
+  const reader: AckReader = { party: 'steward', plays: ['lienhart'] };
+  const book = await s.entries();
+  deepStrictEqual(a2, { kind: 'reply', body: canonical(acknowledge(r2 as never, historyAt(book, r2.batches![0]!), reader)) });
+  deepStrictEqual(JSON.parse((a2 as { body: string }).body).batches, []);
+  // The earlier acknowledgement is fixed at its own commit: the later narrowing changes nothing in it.
+  deepStrictEqual(await s.desk.request(first), a1);
+  deepStrictEqual(a1, { kind: 'reply', body: canonical(acknowledge(r1 as never, historyAt(book, r1.batches![0]!), reader)) });
 });

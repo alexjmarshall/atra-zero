@@ -21,25 +21,32 @@
 //
 // Left to others: the readers of corrections at first release (M1.13c), and a fact's `enter` (M2).
 import type { Json } from './canonical.ts';
-import { canonicalJson } from './canonical.ts';
 import type { EntryDraft } from './book.ts';
 import type { DrawKey } from './draw.ts';
 import type { Receipt } from './ledger.ts';
 import type { SchemaSet } from './schema.ts';
-import { correctionVisibility, effectiveAudience, type Audience, type BookEntry, type Narrowing } from './audience.ts';
+import { canReadEntry, correctionVisibility, effectiveAudience, type Audience, type EntryReadInput, type Narrowing, type ReadOptions, type Reader } from './audience.ts';
 import { comparePointers, schemaFaults, type Refusal } from './refusal-paths.ts';
-import { heldReply, type OperationHandler, type RequestContext } from './requests.ts';
+import { acknowledgement, type OperationHandler, type RequestContext } from './requests.ts';
 
 /** What the operation reads of the book, as the engine holds it now. */
 export interface CorrectionBook {
-  /** The entry with this number, or undefined if the book doesn't hold it. */
-  entry(seq: number): Pick<BookEntry, 'seq' | 'class' | 'audience'> | undefined;
+  /** The entry with this number, as written, or undefined if the book doesn't hold it. */
+  entry(seq: number): EntryReadInput | undefined;
   /** Whether the book holds a record with this identifier. */
   hasRecord(id: string): boolean;
   /** Every narrowing committed so far (`extractNarrowings` over the book). */
   narrowings(): Iterable<Narrowing>;
   /** The open scene, or null outside any (Part 1, section 3). */
   scene(): number | null;
+  /**
+   * The book as it stood at the commit that wrote `receipt`, as Part 8, section 5 judges the batches its
+   * acknowledgement may name: the steward as a reader then (the player and character registered to him,
+   * if he played one), and what Part 1 reads by then: the narrowings (each applied only if committed
+   * before the batch), each entry's openings by that commit, and each cited entry as written. Never the
+   * current view: the acknowledgement's bytes are fixed once its receipt is durable.
+   */
+  asAt(receipt: Receipt): { readonly steward: Extract<Reader, { role: 'steward' }>; readonly options: Omit<ReadOptions, 'asOf'> };
 }
 
 export interface CorrectionOptions {
@@ -59,7 +66,7 @@ const STANDS = {
   'not-built': 'the fact\'s shape built (M2), as a new item',
 } as const;
 const refusal = (code: keyof typeof STANDS, path: string): Refusal => ({ code, path, stands_if: STANDS[code] });
-const byPath = (rs: readonly Refusal[]): readonly Refusal[] => [...rs].sort((a, b) => comparePointers(a.path, b.path));
+const byPath = (rs: readonly Refusal[], payload: Json): readonly Refusal[] => [...rs].sort((a, b) => comparePointers(a.path, b.path, payload));
 
 interface Correction {
   readonly does: 'clarify' | 'amend' | 'fault' | 'narrow';
@@ -91,18 +98,18 @@ export function correctionRefusals(payload: Json, options: Pick<CorrectionOption
   (c.writes ?? []).forEach((w, n) => (w.cites ?? []).forEach((e, m) => {
     if (!listed.has(e)) unlisted.push(refusal('not-concerned', `/writes/${n}/cites/${m}`));
   }));
-  if (unlisted.length > 0) return byPath(unlisted);
+  if (unlisted.length > 0) return byPath(unlisted, payload);
 
   const absent: Refusal[] = [];
   c.concerns.forEach((e, n) => { if (book.entry(e) === undefined) absent.push(refusal('not-in-book', `/concerns/${n}`)); });
   (c.voids ?? []).forEach((v, n) => { if (!book.hasRecord(v.record)) absent.push(refusal('not-in-book', `/voids/${n}/record`)); });
-  if (absent.length > 0) return byPath(absent);
+  if (absent.length > 0) return byPath(absent, payload);
 
   if (c.narrows !== undefined) {
     const target = book.entry(c.narrows.entry)!;
     const now = handles(effectiveAudience(target.seq, target.audience, book.narrowings(), Number.POSITIVE_INFINITY));
     const widened = c.narrows.to.flatMap((h, n) => (now.has(h) ? [] : [refusal('widens', `/narrows/to/${n}`)]));
-    if (widened.length > 0) return byPath(widened);
+    if (widened.length > 0) return byPath(widened, payload);
   }
 
   // `enter` is not built in M1: the first fact refuses the whole correction, and no later one is judged.
@@ -124,9 +131,20 @@ export function correctionEntry(payload: Json, token: string, generation: number
   };
 }
 
-function render(receipt: Receipt): string {
-  if (receipt.answer === 'refused') return heldReply(receipt);
-  return canonicalJson({ answer: receipt.answer, batches: receipt.batches ?? [] });
+/**
+ * Whether the steward may read the first entry of each of a receipt's batches (Part 8, section 5;
+ * Part 1, sections 6, 7 and 10; ruling #86): by its class and its written audience less every narrowing
+ * committed before it, a patent entry only if a character he plays is in it, and for a correction every
+ * entry it cites, and so on down, each judged the same way, from the book as it stood at the receipt's
+ * commit. A blind correction (one citing a still-blind entry) is so named by no batch.
+ */
+export function permittedBatches(book: CorrectionBook, receipt: Receipt): (batch: number) => boolean {
+  const { steward, options } = book.asAt(receipt);
+  return (batch) => {
+    const head = book.entry(batch);
+    // Narrowings committed before the batch's commit: the batch's own entries are no narrowing of it.
+    return head !== undefined && canReadEntry(head, steward, { ...options, asOf: batch - 1 });
+  };
 }
 
 /** The correction operation, for the request desk. Corrections are checked and written one at a time, so each
@@ -149,6 +167,8 @@ export function correctionOperation(options: CorrectionOptions): OperationHandle
       turn = run.catch(() => undefined);
       await run;
     },
-    render,
+    // The steward's answer is the acknowledgement, derived from the receipt and the book at its commit,
+    // never the receipt (Part 8, section 5): the same bytes first, on a resend and a status question.
+    render: (receipt) => acknowledgement(receipt, receipt.answer === 'wrote' ? permittedBatches(options.book, receipt) : undefined),
   };
 }
