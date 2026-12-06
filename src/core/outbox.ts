@@ -10,7 +10,10 @@
 //   *pending* and the rest are *queued*, in every state the storage ever holds.
 // - Before every send the engine is asked about the item's token. Only *unknown*
 //   sends it, with the operation, payload, generation and token it has always had.
-// - An item's final state is saved with its receipt, in one write.
+// - An item's final state is saved with what settled it, in one write: its
+//   acknowledgement (Part 8, sections 5, 6, 41 and 42), never the ledger's receipt,
+//   and only one with the item's own token and generation, closed, of the answer its
+//   operation can have.
 // - Nothing from an earlier generation is sent. What the restored store doesn't hold
 //   is *returned*, keeping its words and its operation until dismissed or composed again.
 //
@@ -45,7 +48,7 @@ export interface OutboxItem {
   readonly operation: OutboxOperation;
   readonly payload: JsonObject;
   readonly state: 'queued' | 'pending' | 'taken' | 'refused' | 'returned';
-  /** The receipt that settled it: present when taken or refused, and only then. */
+  /** The acknowledgement that settled it (`crash:outbox-item`'s `receipt`): present when taken or refused, and only then. */
   readonly receipt?: JsonObject;
 }
 
@@ -69,9 +72,12 @@ export interface OutboxStorage {
   write(change: OutboxChange): Promise<void>;
 }
 
-/** What the engine says of an item: its receipt, its token's state, or a transport status, which settles nothing. */
+/**
+ * What the engine says of an item: its acknowledgement (Part 8, section 5; never the
+ * ledger's receipt), its token's state, or a transport status, which settles nothing.
+ */
 export type LinkAnswer =
-  | { readonly kind: 'receipt'; readonly receipt: JsonObject }
+  | { readonly kind: 'acknowledgement'; readonly acknowledgement: JsonObject }
   | { readonly kind: 'token'; readonly state: 'open' | 'unknown' }
   | { readonly kind: 'status'; readonly status: TransportStatus };
 
@@ -228,7 +234,7 @@ export class Outbox {
         if (answer === 'lost') return 'lost';
         if (answer.kind === 'status') return answer.status;
         if (answer.kind === 'token') return 'open';
-        await this.#change(item, settled(item, answer.receipt));
+        await this.#change(item, settled(item, answer.acknowledgement));
         if (earlier && generation === this.#generation) this.#held.add(item.seq);
       }
     } finally {
@@ -318,15 +324,48 @@ async function reach(call: Promise<LinkAnswer>): Promise<LinkAnswer | 'lost'> {
   }
 }
 
-/** The state a receipt gives its item; anything else is refused, and the item keeps waiting. */
-function settled(item: OutboxItem, receipt: JsonObject): Pick<OutboxItem, 'state' | 'receipt'> {
-  const copy = cloneJsonObject(receipt, 'a receipt');
-  if (copy.kind !== 'receipt' || copy.token !== item.token || copy.generation !== item.generation) {
-    throw new Error(`the answer to item ${item.seq} is not its receipt`);
+/** The written requests: answered *wrote* (Part 8, section 5). */
+const WRITTEN: ReadonlySet<string> = new Set<OutboxOperation>(['message', 'aside', 'correction', 'session', 'close']);
+
+/** The steward's operational requests and the one result each can have (Part 8, sections 6, 7 and 9). */
+const OPERATIONAL: Readonly<Record<string, string>> = { release: 'granted', acknowledgement: 'acknowledged' };
+
+/**
+ * The state an acknowledgement gives its item (Part 8, sections 5, 6, 41 and 42). It must be
+ * the item's own (its token and generation), closed, and of an answer its operation can
+ * have: *wrote* for a written request, its own result for an operational one, *refused*
+ * for any. Anything else, a ledger receipt included, is refused, and the item keeps waiting.
+ */
+function settled(item: OutboxItem, acknowledgement: JsonObject): Pick<OutboxItem, 'state' | 'receipt'> {
+  const copy = cloneJsonObject(acknowledgement, 'an acknowledgement');
+  if (copy.token !== item.token || copy.generation !== item.generation) {
+    throw new Error(`the answer to item ${item.seq} is not its acknowledgement`);
   }
-  if (copy.answer === 'wrote' || copy.answer === 'operational') return { state: 'taken', receipt: copy };
-  if (copy.answer === 'refused') return { state: 'refused', receipt: copy };
-  throw new Error(`no outbox item is answered "${String(copy.answer)}"`);
+  const closed = (...fields: string[]): boolean => {
+    const keys = Object.keys(copy).sort();
+    const want = ['answer', 'generation', 'token', ...fields].sort();
+    return keys.length === want.length && keys.every((k, i) => k === want[i]);
+  };
+  if (copy.answer === 'refused') {
+    if (!closed('refused') || !Array.isArray(copy.refused) || copy.refused.length === 0) {
+      throw new Error(`the refusal of item ${item.seq} is not a closed refused acknowledgement`);
+    }
+    return { state: 'refused', receipt: copy };
+  }
+  if (copy.answer === 'wrote' && WRITTEN.has(item.operation)) {
+    const batches = copy.batches;
+    if (!closed('batches') || !Array.isArray(batches) || batches.some((b) => !Number.isSafeInteger(b) || (b as number) < 1) || new Set(batches).size !== batches.length) {
+      throw new Error(`the answer to item ${item.seq} is not a closed written acknowledgement`);
+    }
+    return { state: 'taken', receipt: copy };
+  }
+  if (copy.answer === 'operational' && OPERATIONAL[item.operation] !== undefined) {
+    if (!closed('done') || copy.done !== OPERATIONAL[item.operation]) {
+      throw new Error(`the answer to item ${item.seq} is not its operation's operational acknowledgement`);
+    }
+    return { state: 'taken', receipt: copy };
+  }
+  throw new Error(`no ${item.operation} item is answered "${String(copy.answer)}"`);
 }
 
 function cloneSender(sender: Sender): Sender {
@@ -350,7 +389,7 @@ function cloneItem(item: OutboxItem): OutboxItem {
     operation: item.operation,
     payload: cloneJsonObject(item.payload, 'a payload'),
     state: item.state,
-    ...(item.receipt === undefined ? {} : { receipt: cloneJsonObject(item.receipt, 'a receipt') }),
+    ...(item.receipt === undefined ? {} : { receipt: cloneJsonObject(item.receipt, 'an acknowledgement') }),
   };
 }
 

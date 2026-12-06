@@ -1,6 +1,6 @@
 // M1.10: requests, admissions and receipts (Part 8, section 5). Each commit the desk
 // writes is also run through the ledger fold, so the tests check it against P8-I5 too.
-import { deepStrictEqual, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -9,7 +9,7 @@ import { conformanceSecrets } from '../../src/core/draw.ts';
 import type { Receipt } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
-import { heldReply, RequestDesk, RequestUnserved, type OperationHandler } from '../../src/core/requests.ts';
+import { acknowledgement, heldReply, RequestDesk, RequestUnserved, type OperationHandler } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
@@ -420,4 +420,27 @@ test('M1.10-r2-F1: resumes racing a recovery after a fault still share one worke
   for (const p of [a, b, c]) deepStrictEqual(await p, reply);
   strictEqual(calls.n, 2);
   deepStrictEqual(await records(store), ['admission', 'receipt']);
+});
+
+test('an answer is sent as its acknowledgement, never as its receipt (Part 8, sections 5, 41 and 42)', () => {
+  const position = { commit: 4, at: 7, n: 2 };
+  const base = { position, kind: 'receipt', token: 'kkkkkkkkkkkkkkkk', generation: 3, as_of: 4 } as const;
+  const head = { token: 'kkkkkkkkkkkkkkkk', generation: 3 };
+  const refusals = [{ code: 'bad-option', path: '/tap', stands_if: 'It is among his answers.' }];
+  const wrote: Receipt = { ...base, answer: 'wrote', batches: [5, 6, 7] };
+  const cases: [string, string, unknown][] = [
+    ['urn:atra:zero:crash:reply:wrote', acknowledgement(wrote, (b) => b !== 6), { ...head, answer: 'wrote', batches: [5, 7] }],
+    ['urn:atra:zero:crash:reply:wrote', acknowledgement({ ...base, answer: 'wrote' }, () => true), { ...head, answer: 'wrote', batches: [] }],
+    ['urn:atra:zero:crash:reply:refused', acknowledgement({ ...base, answer: 'refused', reply: { refused: refusals } }), { ...head, answer: 'refused', refused: refusals }],
+    ['urn:atra:zero:crash:reply:operational', acknowledgement({ ...base, answer: 'operational', records: [position], reply: { done: 'granted' } }), { ...head, answer: 'operational', done: 'granted' }],
+    ['urn:atra:zero:crash:reply:operational', acknowledgement({ ...base, answer: 'operational', reply: { done: 'acknowledged' } }), { ...head, answer: 'operational', done: 'acknowledged' }],
+  ];
+  for (const [id, text, want] of cases) {
+    strictEqual(text, canonicalJson(want as Parameters<typeof canonicalJson>[0]), 'canonical, and only these fields');
+    strictEqual(schemas.validate(id, JSON.parse(text)).valid, true, id);
+  }
+  throws(() => acknowledgement(wrote), /permitted batches/);
+  throws(() => acknowledgement({ ...base, answer: 'refused', reply: { refused: [] } }), /no refusals/);
+  throws(() => acknowledgement({ ...base, answer: 'operational', reply: {} }), /no result/);
+  throws(() => acknowledgement({ ...base, answer: 'waiting' }), /M3/);
 });

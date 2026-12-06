@@ -67,7 +67,20 @@ interface SentRecord {
   readonly token: string;
 }
 
-/** A made-up engine: one receipt for each token, kept. Its answer number `lose` is lost, after it has acted. */
+/**
+ * The acknowledgement a sender is sent for a receipt (Part 8, section 5; sections 41 and 42),
+ * written out here by hand: token, admission generation, answer and, by answer, the
+ * permitted batches (all of them, in this made-up engine), the refusals or the result.
+ */
+function acknowledgementOf(receipt: JsonObject): JsonObject {
+  const head = { token: receipt.token!, generation: receipt.generation!, answer: receipt.answer! };
+  const reply = receipt.reply as JsonObject | undefined;
+  if (receipt.answer === 'refused') return { ...head, refused: reply!.refused! };
+  if (receipt.answer === 'operational') return { ...head, done: reply!.done! };
+  return { ...head, batches: receipt.batches! };
+}
+
+/** A made-up engine: one receipt for each token, kept, and answered with its acknowledgement. Its answer number `lose` is lost, after it has acted. */
 class Engine implements OutboxLink {
   receipts = new Map<string, JsonObject>();
   written: SentRecord[] = [];
@@ -90,7 +103,7 @@ class Engine implements OutboxLink {
     if (this.status !== null) return this.status;
     if (this.open.has(item.token)) return this.#reply({ kind: 'token', state: 'open' });
     const receipt = this.receipts.get(item.token);
-    return this.#reply(receipt === undefined ? { kind: 'token', state: 'unknown' } : { kind: 'receipt', receipt });
+    return this.#reply(receipt === undefined ? { kind: 'token', state: 'unknown' } : { kind: 'acknowledgement', acknowledgement: acknowledgementOf(receipt) });
   }
 
   async send(item: OutboxItem): Promise<LinkAnswer> {
@@ -110,7 +123,7 @@ class Engine implements OutboxLink {
           ? { ...common, answer: 'operational', records: [{ commit: n, at: n, n: 0 }], reply: { done: operational } }
           : { ...common, answer: 'wrote', batches: [n] },
     );
-    return this.#reply({ kind: 'receipt', receipt: this.receipts.get(item.token)! });
+    return this.#reply({ kind: 'acknowledgement', acknowledgement: acknowledgementOf(this.receipts.get(item.token)!) });
   }
 }
 
@@ -203,15 +216,58 @@ test('an open item, a lost answer and a status settle nothing, and hold what is 
   deepStrictEqual(engine.written.map((w) => w.payload), [pay, leave]);
 });
 
-test('a receipt for another item settles nothing', async () => {
+test('an acknowledgement for another item settles nothing', async () => {
   const engine = new Engine();
   const outbox = await open(new Device(), engine);
   const { token } = await outbox.submit('message', pay);
-  engine.status = { kind: 'receipt', receipt: { kind: 'receipt', token: 'another-token-0001', generation: 1, answer: 'wrote' } };
-  await rejects(outbox.send(), /not its receipt/);
-  engine.status = { kind: 'receipt', receipt: { kind: 'receipt', token, generation: 1, answer: 'waiting' } };
+  engine.status = { kind: 'acknowledgement', acknowledgement: { token: 'another-token-0001', generation: 1, answer: 'wrote', batches: [] } };
+  await rejects(outbox.send(), /not its acknowledgement/);
+  engine.status = { kind: 'acknowledgement', acknowledgement: { token, generation: 2, answer: 'wrote', batches: [] } };
+  await rejects(outbox.send(), /not its acknowledgement/);
+  engine.status = { kind: 'acknowledgement', acknowledgement: { token, generation: 1, answer: 'waiting' } };
   await rejects(outbox.send(), /waiting/);
   deepStrictEqual(states(outbox), ['pending']);
+});
+
+test('the device keeps the acknowledgement, never the ledger receipt, closed and of its operation (Part 8, sections 5, 6, 41 and 42)', async () => {
+  const receipt = { position: { commit: 3, at: 3, n: 1 }, kind: 'receipt', as_of: 3 };
+  const settle = async (operation: OutboxOperation, sender: Sender, answer: (token: string) => JsonObject): Promise<string[]> => {
+    const engine = new Engine();
+    const outbox = await open(new Device(), engine, 1, sender);
+    const { token } = await outbox.submit(operation, operation === 'release' ? { occasion: 'pass:1450-12' } : pay);
+    engine.status = { kind: 'acknowledgement', acknowledgement: answer(token) };
+    try { await outbox.send(); } catch { /* refused: the item keeps waiting */ }
+    return states(outbox);
+  };
+  const wrote = (token: string): JsonObject => ({ token, generation: 1, answer: 'wrote', batches: [3] });
+  const refused = (token: string): JsonObject => ({ token, generation: 1, answer: 'refused', refused: [{ code: 'bad-option', path: '/tap', stands_if: 'It is among his answers.' }] });
+  const operational = (done: string) => (token: string): JsonObject => ({ token, generation: 1, answer: 'operational', done });
+  // Lawful: each written operation on its acknowledgement, naming batches or none; each operational on its own result; any refused.
+  for (const [operation, sender] of [['message', table], ['aside', table], ['correction', steward], ['session', steward], ['close', steward]] as const) {
+    deepStrictEqual(await settle(operation, sender, wrote), ['taken'], operation);
+    deepStrictEqual(await settle(operation, sender, (t) => ({ ...wrote(t), batches: [] })), ['taken'], `${operation} naming no batch`);
+    deepStrictEqual(await settle(operation, sender, refused), ['refused'], `${operation} refused`);
+  }
+  deepStrictEqual(await settle('release', steward, operational('granted')), ['taken']);
+  deepStrictEqual(await settle('acknowledgement', steward, operational('acknowledged')), ['taken']);
+  deepStrictEqual(await settle('release', steward, refused), ['refused']);
+  // Refused: the ledger receipt, or an acknowledgement carrying any of its fields.
+  const leaks: JsonObject[] = [receipt, { position: receipt.position }, { as_of: 3 }, { kind: 'receipt' }, { records: [receipt.position] }, { reply: { done: 'granted' } }, { refers: [1] }];
+  for (const leak of leaks) {
+    deepStrictEqual(await settle('message', table, (t) => ({ ...wrote(t), ...leak })), ['pending'], `wrote with ${Object.keys(leak).join(',')}`);
+    deepStrictEqual(await settle('release', steward, (t) => ({ ...operational('granted')(t), ...leak })), ['pending'], `operational with ${Object.keys(leak).join(',')}`);
+    deepStrictEqual(await settle('message', table, (t) => ({ ...refused(t), ...leak })), ['pending'], `refused with ${Object.keys(leak).join(',')}`);
+  }
+  // Refused: an answer its operation can't have, or another operation's result.
+  deepStrictEqual(await settle('message', table, operational('granted')), ['pending'], 'a message on an operational acknowledgement');
+  deepStrictEqual(await settle('release', steward, wrote), ['pending'], 'a release on a written acknowledgement');
+  deepStrictEqual(await settle('release', steward, operational('acknowledged')), ['pending'], 'a release on an acknowledged result');
+  deepStrictEqual(await settle('acknowledgement', steward, operational('granted')), ['pending'], 'an acknowledgement on a granted result');
+  // Refused: a malformed acknowledgement.
+  deepStrictEqual(await settle('message', table, (t) => ({ ...wrote(t), batches: [3, 3] })), ['pending'], 'a repeated batch');
+  deepStrictEqual(await settle('message', table, (t) => ({ ...wrote(t), batches: [0] })), ['pending'], 'batch 0');
+  deepStrictEqual(await settle('message', table, (t) => ({ token: t, generation: 1, answer: 'wrote' })), ['pending'], 'no batches');
+  deepStrictEqual(await settle('message', table, (t) => ({ ...refused(t), refused: [] })), ['pending'], 'no refusal');
 });
 
 test('a refused item keeps its words and operation until dismissed or composed again, allowing deliberate change', async () => {
