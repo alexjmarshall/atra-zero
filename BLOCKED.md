@@ -16,7 +16,18 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-
+- Ruling on [#86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189), 2026-12-06T10:08:03Z, not yet carried out:
+  > Ruling: A. Authorise the focused third round.
+  > 
+  > A permitted batch reference in an immutable acknowledgement is a historical correlation identifier for the sender's own request, not a disclosure of the associated entry or an enduring entitlement to read it.
+  > 
+  > Determine reference eligibility recursively at the original acknowledgement boundary, using immutable or reconstructible historical state. Preserve exact acknowledgement replay after subsequent permission changes.
+  > 
+  > Clear a taken item from the pending display when its corresponding event is durably applied, or when authenticated catch-up through the applicable stream and generation is durably completed through a watermark covering the batch.
+  > 
+  > Do not expose the withheld entry, the fact or reason for withholding, or additional ledger information. The player-facing settlement must not distinguish withholding from ordinary reconciliation.
+  > 
+  > Preserve first-release confidentiality, session anchoring, recovery and replay guarantees. Include independent positive and negative tests covering nested citations, lost acknowledgements, interrupted catch-up, subsequent narrowing and restore.
 
 ## Closed
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #85](https://github.com/alexjmarshall/atra-zero/issues/85#issuecomment-7453333795) · full text in [archive](BLOCKED-closed.md)
