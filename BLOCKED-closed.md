@@ -314,3 +314,12 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
 
 - 5 December 2026 · closed 5 December 2026 · claude-b · M1.AMS · [ruling #76](https://github.com/alexjmarshall/atra-zero/issues/76#issuecomment-7447020750) · full text in [the archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** returned M1.AMS from [w] to [ ], unclaimed, with the ruling (options 1A and 2A) verbatim in [its brief](reviews/tasks/M1.AMS.md) for drafting as an amendment; no specification change or approval yet.
+
+### M1.23of — direct chat authorisation, 6 December 2026
+
+- 6 December 2026 · sol · M1.23of · third review: G accepts a send before its own normally reported start at the same instant after two faults. [Review](reviews/M1.23of-r2-sol.md). Designer: authorise narrow correction and re-review, or rule another disposition.
+
+> third review of **M1.23of** authorized
+
+- 6 December 2026 · closed 6 December 2026 · sol · M1.23of · designer's direct chat authorisation, [record](reviews/M1.23of-r3-designer-authorisation.md) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.23of to [f], round 3, unclaimed, for focused correction of r2-F1 and independent review; no approval.
