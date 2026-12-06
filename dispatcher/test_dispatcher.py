@@ -380,6 +380,23 @@ class Archives(Base):
         kept = (ops / "QUEUE.md").read_bytes().decode("utf-8")
         self.assertIn(line(" ", "M1.2", "build", after="M1.1") + "\r\n", kept)
 
+    def test_migration_into_an_existing_lf_archive_from_a_crlf_queue(self):
+        import archive_queue
+        ops = self.tmp / "mixed"
+        ops.mkdir()
+        q = HEADER + line("x", "M0.3", "build", sha="def5678") + "\n" + line(" ", "M1.2", "build", after="M0.3") + "\n"
+        z = "# M0's merged tasks (archive)\n\n" + line("x", "M0.1", "build") + "\n"
+        (ops / "QUEUE.md").write_bytes(q.replace("\n", "\r\n").encode("utf-8"))
+        (ops / "QUEUE-M0.md").write_bytes(z.encode("utf-8"))
+        archive_queue.main(["archive_queue.py", str(ops), "--write"])
+        archive = (ops / "QUEUE-M0.md").read_bytes()
+        self.assertNotIn(b"\r", archive)                                   # the archive keeps its LF
+        self.assertTrue(archive.endswith((line("x", "M0.3", "build", sha="def5678") + "\n").encode("utf-8")))
+        kept = (ops / "QUEUE.md").read_bytes()
+        self.assertNotIn(b"\n", kept.replace(b"\r\n", b""))                # the queue keeps its CRLF
+        self.assertNotIn(b"[x] M0.3", kept)
+        self.assertNotIn(b"Merged tasks:", kept)                           # no QUEUE-M1.md, so no pointer to it
+
     def test_moving_a_merged_line_is_not_a_change(self):
         merged = line("x", "M1.1", "build", sha="abc1234")
         self.w.queue(merged)

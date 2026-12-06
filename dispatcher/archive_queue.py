@@ -11,7 +11,7 @@ on both computers are updated:
 
 Each [x] line moves verbatim to QUEUE-M<n>.md, n taken from its id (M1.30b -> QUEUE-M1.md),
 appended in queue order. Nothing else in QUEUE.md changes except a one-line pointer added
-under the current milestone's heading. Commit the result as one commit.
+under the current milestone's heading, once that milestone's archive exists. Commit the result as one commit.
 
 It writes nothing, and exits non-zero, if any of these holds:
   - an id appears more than once in QUEUE.md, or more than once across the archives;
@@ -84,7 +84,7 @@ def plan(queue: str, archives: dict):
 
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(kept) + "\n")  # collapse gaps between sections
     pointer = f"Merged tasks: [QUEUE-{current}.md](QUEUE-{current}.md)."
-    if pointer not in text:
+    if pointer not in text and f"QUEUE-{current}.md" in new_archives:
         text = re.sub(rf"(^## {current}\b[^\n]*\n)", rf"\1\n{pointer}\n", text, count=1, flags=re.M)
 
     before = read_as_dispatcher(queue, archives)
@@ -96,12 +96,12 @@ def plan(queue: str, archives: dict):
 
 def read(path: Path):
     """A file's text with LF line ends, and the line end it uses (ops files are CRLF)."""
-    raw = path.read_text(encoding="utf-8", newline="")
+    raw = path.read_bytes().decode("utf-8")  # read_text(newline=...) needs Python 3.13
     return raw.replace("\r\n", "\n"), ("\r\n" if "\r\n" in raw else "\n")
 
 
 def write_text(path: Path, text: str, eol: str) -> None:
-    path.write_text(text.replace("\n", eol), encoding="utf-8", newline="")
+    path.write_bytes(text.replace("\n", eol).encode("utf-8"))
 
 
 def main(argv):
