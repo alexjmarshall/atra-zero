@@ -25,7 +25,9 @@
 // - The engine reads operational time nowhere here (no waits; part 2's waits are what read it), so a clock step while
 //   it is down changes nothing this part can observe; M1.23oe and M1.23of judge clock steps where time is read.
 // - A `world` change while the engine is down is a race the fault reopens: a release held across it is judged against
-//   the world at the instant the engine admitted it, not against the clean run (G5).
+//   the world at the instant the engine admitted it, not against the clean run (G5). The world itself is the schedule's,
+//   fixed before the run: every run's world changes are checked against it (value, order and instant), and no fault
+//   may alter them (M1.23og-r1-F1).
 //
 // What waits beyond M1 is part 4's: the narrator's harness and every stream (M2), the restored world (M1.18of), the
 // preparer's boundaries (part 3).
@@ -55,7 +57,7 @@ export interface TRun extends Omit<PRun, 'fell' | 'commits'> {
   /** Each item made durable on its device while the engine was down: its sender and sequence number. */
   readonly heldItems: readonly { readonly sender: string; readonly seq: number }[];
   /** Each change of the world the schedule sets, at its place in the run's one order of events. */
-  readonly worlds: readonly { readonly ev: number; readonly releasable: boolean }[];
+  readonly worlds: readonly { readonly ev: number; readonly at: number; readonly releasable: boolean }[];
 }
 
 type Rc = Extract<PRecord, { kind: 'receipt' }>;
@@ -92,7 +94,7 @@ export function timedPartiesReference(schedule: TSchedule, faults: readonly TFau
   const fell: { fault: TFault; at: Counters }[] = [];
   const downs: { from: number; to: number; evFrom: number; evTo?: number }[] = [];
   const heldItems: { sender: string; seq: number }[] = [];
-  const worlds: { ev: number; releasable: boolean }[] = [];
+  const worlds: { ev: number; at: number; releasable: boolean }[] = [];
   const durableAt = new Map<string, number>(); // `${sender}#${seq}` -> the event its item was first made durable
   let calls = 0, releasable = false, minted = 0, ev = 0, now = 0;
   let upAt: number | undefined;
@@ -321,7 +323,7 @@ export function timedPartiesReference(schedule: TSchedule, faults: readonly TFau
     }
     if (upAt !== undefined && t >= upAt) guard(listen);
     for (const input of inputs.filter((x) => x.at === t)) {
-      if (input.do === 'world') { releasable = input.releasable; worlds.push({ ev: ++ev, releasable }); }
+      if (input.do === 'world') { releasable = input.releasable; worlds.push({ ev: ++ev, at: t, releasable }); }
       else if (input.do === 'disconnect') offline.add(input.sender);
       else if (input.do === 'reconnect') { offline.delete(input.sender); guard(() => pump(input.sender)); }
       else guard(() => submit(input.item));
@@ -390,6 +392,25 @@ export function recoveryTimedFaults(schedule: TSchedule, first: TFault, downs: r
   return out;
 }
 
+/** Breaches of the fixed schedule's world in one run: each change the schedule sets, and nothing else, with its value, in
+ * the schedule's order, at its instant, each at a distinct place in the run's one order of events and after every commit
+ * of an earlier instant and before every commit of a later one. */
+function worldBreaches(r: TRun, schedule: TSchedule, label: string): string[] {
+  const out: string[] = [];
+  // The schedule's inputs in the order the run takes them: by instant, and at one instant in the order given.
+  const set = schedule.inputs.map((x, i) => ({ x, i })).sort((a, b) => a.x.at - b.x.at || a.i - b.i)
+    .flatMap(({ x }) => (x.do === 'world' ? [{ at: x.at, releasable: x.releasable }] : []));
+  const run = r.worlds.map((w) => ({ at: w.at, releasable: w.releasable }));
+  if (canon(run) !== canon(set)) out.push(`G5: the world in the ${label} run is not the schedule's: ${canon(run)} for ${canon(set)}`);
+  r.worlds.forEach((w, i) => {
+    if (i > 0 && w.ev <= r.worlds[i - 1]!.ev) out.push(`G5: the world in the ${label} run changes out of order at ${w.at}`);
+    for (const c of r.commits) {
+      if ((c.at < w.at && c.ev > w.ev) || (c.at > w.at && c.ev < w.ev) || c.ev === w.ev) out.push(`G5: the world in the ${label} run changes at ${w.at} out of place with commit ${c.n}`);
+    }
+  });
+  return out;
+}
+
 /** Part 4's judge (G1, G2, G4, G5, G7 and section 6 at the device) over a timed run, with what time adds: nothing reaches
  * an engine that is down, nothing leaves it and nothing is committed then; with `hold`, nothing is sent then; an item
  * made durable while it was down is taken up once it listens (G4, after the drain); a release held across a change of
@@ -399,7 +420,11 @@ export function judgeTimed(clean: TRun, faulted: TRun, schedule: TSchedule): str
   // G5's race: a world change while the engine was down can change what a held release is granted. Judge those receipts
   // by the world at the instant their commit was durable instead, and the rest of the book as part 4 does.
   const inDown = (e: number) => faulted.downs.some((d) => e > d.evFrom && (d.evTo === undefined || e <= d.evTo));
-  const raced = faulted.worlds.some((w) => inDown(w.ev)) || canon(faulted.worlds.map((w) => w.releasable)) !== canon(clean.worlds.map((w) => w.releasable));
+  // The world is an input the schedule fixes before the run (section 12): no fault changes it, so a run is judged only
+  // against the world changes it was given, each at its instant (M1.23og-r1-F1).
+  const worlds = [...worldBreaches(clean, schedule, 'clean'), ...worldBreaches(faulted, schedule, 'faulted')];
+  // A race exists only where a scheduled change of the world fell while the engine was down.
+  const raced = faulted.worlds.some((w) => inDown(w.ev));
   let out = judgeParties(asP(clean), asP(faulted));
   if (raced) {
     // Part 4's G5 compares the whole book and every request record with the clean run's, openings aside. A raced
@@ -430,6 +455,7 @@ export function judgeTimed(clean: TRun, faulted: TRun, schedule: TSchedule): str
     if (m.way === 'out' && inDown(m.ev)) out.push(`down: the engine sent ${m.token}'s ${m.what} while it was down`);
     if (schedule.whileDown === 'hold' && inDown(m.ev)) out.push(`down: ${m.sender} sent ${m.token}'s ${m.what} while the engine was down, holding`);
   }
+  out.push(...worlds);
   for (const c of faulted.commits) if (inDown(c.ev)) out.push(`down: commit ${c.n} made while the engine was down`);
   for (const d of faulted.downs) {
     if (d.evTo === undefined) out.push(`down: the engine never listened again after ${d.from}`);

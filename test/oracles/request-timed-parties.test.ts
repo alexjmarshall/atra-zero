@@ -230,6 +230,28 @@ describe('R, part 7: outboxes on the timed transport (M1.23og)', () => {
     breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 's-2' ? { ...x, answer: 'refused' as const, reply: 'release-pending' } : x)) })), 'an unraced release turned');
     breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 's-1' ? { ...x, reply: 'granted at last' } : x)) })), 'an outcome no release has');
     breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 'l-1' ? { ...x, reply: 'paid' } : x)) })), "another item's receipt");
+    // The world is the schedule's, fixed before the run; a fault reopens a release's race, never the world deciding it
+    // (M1.23og-r1-F1). A run given another world, judged against the schedule, is a breach however coherent its receipts.
+    const worldBreach = (h: TRun, label: string, c: TRun = clean) => ok(judgeTimed(c, h, lose).some((x) => x.startsWith('G5: the world')), `${label}: ${JSON.stringify(judgeTimed(c, h, lose))}`);
+    const flipped: TSchedule = { ...lose, inputs: inputs.map((x) => (x.do === 'world' ? { ...x, releasable: false } : x)) };
+    const wrong = timedPartiesReference(flipped, [{ kind: 'killed at', at: 15, down: 30 }]);
+    // The full reference's own run under the same fault, with the world false: s-1 coherently refused, and judged by
+    // that same false world it would pass but for the schedule.
+    strictEqual(answers(wrong)['s-1'], 'refused release-pending');
+    deepStrictEqual(judgeTimed(timedPartiesReference(flipped), wrong, flipped), [], 'lawful against its own schedule');
+    worldBreach(wrong, 'a self-consistent refusal under a world the schedule did not set');
+    // With no fault at all, a world changed and the refusal otherwise identical.
+    worldBreach(timedPartiesReference(flipped), 'no fault, another world');
+    worldBreach(timedPartiesReference(flipped), 'the clean run given another world', timedPartiesReference(flipped));
+    const worldsOf = (ws: TRun['worlds']): TRun => ({ ...r, worlds: ws });
+    const w = r.worlds[0]!;
+    worldBreach(worldsOf([]), 'a world change missing');
+    worldBreach(worldsOf([w, { ...w, ev: w.ev + 1, releasable: false }]), 'an extra world change');
+    worldBreach(worldsOf([{ ...w, at: 50 }]), 'a world change at another instant');
+    worldBreach(worldsOf([{ ...w, ev: r.commits.at(-1)!.ev + 1 }]), 'a world change out of place among the commits');
+    // A world placed inside the downtime, so a race, though it fell after the engine listened again: rejected.
+    const late = r.commits.find((c) => c.at > 30)!;
+    worldBreach(worldsOf([{ ...w, ev: late.ev + 1 }]), 'a world change after a later commit');
     // Part 4's judge alone, blind to time, would call the raced release a breach of G5: the fault reopened its race.
     ok(judgeParties({ ...clean, fell: [], commits: clean.commits }, { ...r, fell: [], commits: r.commits }).some((x) => x.startsWith('G5:')));
   });
