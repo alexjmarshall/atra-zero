@@ -26,8 +26,9 @@ function control(c:Case):Observation {
     const effect=e.kind==='write'?{kind:e.done==='granted'?'release granted':'notice acknowledged',position:pos(number,1),token:q.token,...(e.done==='granted'?{occasion:q.payload.occasion}:{raised:n!.cause})}:undefined;
     const body=e.kind==='write'?{done:e.done}:{refused:e.faults!.map(([code,path])=>({code,path,stands_if:'repair'}))};
     const rc={kind:'receipt',position:pos(number,effect?2:1),token:q.token,generation:q.generation,as_of:0,answer:e.kind==='write'?'operational':'refused',reply:body,...(effect?{records:[effect.position]}:{})};
-    commits.push({number,entries:[],records:effect?[ad,effect,rc]:[ad,rc]});response.body=body;response.replyBytes=canon(body);response.afterCommit=number;
-    item={...q,seq:1,state:e.kind==='write'?'taken':'refused',receipt:rc};
+    const ack={token:q.token,generation:q.generation,answer:rc.answer,...body};
+    commits.push({number,entries:[],records:effect?[ad,effect,rc]:[ad,rc]});response.body=ack;response.replyBytes=canon(ack);response.afterCommit=number;
+    item={...q,seq:1,state:e.kind==='write'?'taken':'refused',receipt:ack};
   }else if(e.kind==='replay'||e.kind==='status-answer'){
     const prev=history.get(e.from!)!;response.kind=e.kind==='replay'?'reply':'answered';response.body=prev.body;response.replyBytes=prev.replyBytes;
   }else{response.kind=e.kind==='status'?'status':e.kind==='unknown'?'unknown':'denied';if(e.kind==='status')response.code=e.code;}
@@ -53,11 +54,17 @@ for(const c of cases){
       ok(auditStep(c,{...o,after:o.before},history).length>0);
       ok(auditStep(c,{...o,response:{...o.response,afterCommit:0}},history).length>0);
       ok(auditStep(c,{...o,item:{...o.item,token:'wrong'}},history).length>0);
+      const ledger=last.records.find(r=>r.kind==='receipt');
+      ok(auditStep(c,{...o,item:{...o.item,receipt:ledger}},history).length>0);
+      ok(auditStep(c,{...o,response:{...o.response,body:ledger,replyBytes:canon(ledger)}},history).length>0);
+      ok(auditStep(c,{...o,response:{...o.response,receipt:ledger}},history).length>0);
+      ok(auditStep(c,{...o,response:{...o.response,body:ledger.reply,replyBytes:canon(ledger.reply)}},history).length>0);
     }else{
       ok(auditStep(c,{...o,after:{...o.after,commits:[...o.after.commits,{number:99,entries:[],records:[]}]}},history).length>0);
       if(c.expect.kind==='replay'||c.expect.kind==='status-answer'){
         ok(auditStep(c,{...o,response:{...o.response,replyBytes:'different bytes'}},history).length>0);
         ok(auditStep(c,{...o,response:{...o.response,body:{different:true}}},history).length>0);
+        ok(auditStep(c,{...o,response:{...o.response,receipt:{kind:'receipt'}}},history).length>0);
       }
       else ok(auditStep(c,{...o,response:{...o.response,receipt:{token:'hidden'}}},history).length>0);
     }

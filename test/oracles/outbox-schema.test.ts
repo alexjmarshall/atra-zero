@@ -7,10 +7,10 @@ import { test } from 'node:test';
 import { checkOperation } from '../../src/core/outbox.ts';
 import type { Party, Sender } from '../../src/core/ports/transport.ts';
 import { SchemaSet } from '../../src/core/schema.ts';
-import { adoptedBundle } from './written-ack-vectors.ts';
+import { senderAckBundle } from './sender-ack-vectors.ts';
 
-// M1.AMWo: held to the outbox item as adopted at c01d49c (M1.AMW), whatever the shared pin.
-const bundle = adoptedBundle;
+// M1.AMXo: held to the outbox item as adopted at a0745d9, whatever the shared pin.
+const bundle = senderAckBundle;
 const schemas = new SchemaSet(bundle);
 
 const SENDERS: Readonly<Record<Party, Sender>> = {
@@ -52,19 +52,19 @@ const receipt = (answer: 'wrote' | 'refused' | 'operational') => ({
  * and no other field of the ledger. */
 const acknowledgement = (r: ReturnType<typeof receipt>) => ({ token: r.token, generation: r.generation, answer: 'wrote', batches: 'batches' in r ? r.batches : [] });
 
-/** Section 6: what settles a taken item. A release or a notice's acknowledgement keeps its
- * operational receipt for now (M1.AMX); every other written request keeps its
- * acknowledgement, never the ledger's receipt. */
+/** Section 6: what settles a taken item. Each keeps only its acknowledgement. */
+const refused = {token:'table-alex-00001042',generation:1,answer:'refused',refused:[{code:'bad-option',path:'/tap',stands_if:'It is among his answers.'}]};
+const operational = (operation: unknown) => ({token:'table-alex-00001042',generation:1,answer:'operational',done:operation==='acknowledgement'?'acknowledged':'granted'});
 const WRITTEN = new Set(['message', 'aside', 'correction', 'session', 'close']);
 const settles = (operation: unknown): unknown =>
-  WRITTEN.has(operation as string) ? acknowledgement(receipt('wrote')) : receipt('operational');
+  WRITTEN.has(operation as string) ? acknowledgement(receipt('wrote')) : operational(operation);
 
 /** An item in each state, lawful but for its sender and operation. */
 const states = (operation: unknown): readonly Readonly<Record<string, unknown>>[] => [
   { state: 'queued' },
   { state: 'pending' },
   { state: 'taken', receipt: settles(operation) },
-  { state: 'refused', receipt: receipt('refused') },
+  { state: 'refused', receipt: refused },
   { state: 'returned' },
 ];
 const STATES = states('message');
@@ -165,22 +165,28 @@ test('an acknowledgement carrying any field of the ledger, or missing its own, i
   }
 });
 
-test('a release or a notice acknowledgement still keeps its operational receipt, and a refusal its receipt', () => {
+test('a release or a notice acknowledgement keeps only its operational acknowledgement, a refusal only its refused acknowledgement', () => {
   for (const operation of ['release', 'acknowledgement']) {
-    strictEqual(accepts(taken(operation, receipt('operational'))), true, `${operation} operational receipt`);
-    strictEqual(accepts(taken(operation, acknowledgement(receipt('wrote')))), false, `${operation} keeping a written acknowledgement`);
-    strictEqual(accepts(taken(operation, receipt('refused'))), false, `${operation} taken on a refusal`);
+    strictEqual(accepts(taken(operation, operational(operation))), true, operation);
+    strictEqual(accepts(taken(operation, operational(operation==='release'?'acknowledgement':'release'))), false, 'wrong done for '+operation);
+    strictEqual(accepts(taken(operation, receipt('operational'))), false, 'ledger receipt');
+    strictEqual(accepts(taken(operation, acknowledgement(receipt('wrote')))), false, 'written acknowledgement');
+    strictEqual(accepts(taken(operation, refused)), false, 'taken on refusal');
   }
   for (const operation of Object.keys(OWN)) {
-    const refused = item(OWN[operation]!, operation, { state: 'refused', receipt: receipt('refused') });
-    strictEqual(accepts(refused), true, `${operation} refused`);
-    strictEqual(accepts({ ...refused, receipt: acknowledgement(receipt('wrote')) }), false, `${operation} refused keeping an acknowledgement`);
+    const candidate = item(OWN[operation]!, operation, { state: 'refused', receipt: refused });
+    strictEqual(accepts(candidate), true, operation);
+    strictEqual(accepts({...candidate,receipt:receipt('refused')}),false,'ledger receipt');
+    strictEqual(accepts({...candidate,receipt:acknowledgement(receipt('wrote'))}),false,'written acknowledgement');
+    strictEqual(accepts({...candidate,receipt:operational(operation)}),false,'operational acknowledgement');
   }
 });
 
 test('a taken tap alone, settled by its step (M3), keeps no ledger receipt and is not held to the acknowledgement', () => {
   const tap = (kept: unknown) => ({ ...item('relay', 'message', { state: 'taken', receipt: kept }), payload: { text: '', declares: { tap: 'leave' } } });
   strictEqual(accepts(tap(receipt('wrote'))), false, 'the ledger receipt');
+  strictEqual(accepts(tap(refused)),false,'taken tap on refusal');
+  strictEqual(accepts(tap(operational('release'))),false,'taken tap on operational acknowledgement');
   for (const f of ['kind', 'position', 'as_of'] as const) strictEqual(accepts(tap({ [f]: receipt('wrote')[f] })), false, f);
   strictEqual(accepts(tap(acknowledgement(receipt('wrote')))), true, 'an acknowledgement');
   // Words with a tap run no step: the acknowledgement is owed.
