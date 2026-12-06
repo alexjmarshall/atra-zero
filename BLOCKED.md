@@ -16,7 +16,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189), 2026-12-06T10:08:03Z, not yet carried out:
+- Ruling on [#86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189), 2026-12-06T10:08:03Z, not yet carried out; carrying: sol, lease 2026-12-06T11:02Z:
   > Ruling: A. Authorise the focused third round.
   > 
   > A permitted batch reference in an immutable acknowledgement is a historical correlation identifier for the sender's own request, not a disclosure of the associated entry or an enduring entitlement to read it.
