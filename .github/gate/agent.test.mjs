@@ -64,3 +64,9 @@ test("malformed recovery provenance keys fail closed", () => {
     assert.deepEqual([...authorsFromMessage("Agent: gemini\n" + key + ": sol")], ["gemini", "unknown"], key);
   }
 });
+
+test("Claude C recovery is Claude authorship, not a fourth model", () => {
+  assert.deepEqual([...authorsFromMessage("Agent: gemini\nRunner: gemini\nRecovered-From-Runner: claude-c")], ["gemini", "claude"]);
+  assert.deepEqual([...authorsFromMessage("Agent: claude\nRunner: claude-c\nRecovered-From-Runner: claude-a")], ["claude"]);
+  assert.deepEqual([...authorsFromMessage("Agent: sol\nRecovered-From-Runner: claude-d")], ["sol", "unknown"]);
+});
