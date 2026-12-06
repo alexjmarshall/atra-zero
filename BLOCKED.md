@@ -16,6 +16,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684), 2026-12-06T18:57:41Z, not yet carried out:
+  > Ruling: authorized 
 
 ## Closed
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMXb · designer's direct chat authorisation, [record](reviews/M1.AMXb-r3-designer-authorisation.md) · full text in [archive](BLOCKED-closed.md)
