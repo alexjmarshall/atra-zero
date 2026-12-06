@@ -16,10 +16,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684), 2026-12-06T18:57:41Z, not yet carried out; carrying: claude-a, lease 2026-12-06T19:50Z:
-  > Ruling: authorized 
 
 ## Closed
+- 6 December 2026 · closed 6 December 2026 · claude-a · M1.AMXb · [ruling #88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** already in effect from the designer's direct chat authorisation, carried by sol ([record](reviews/M1.AMXb-r3-designer-authorisation.md)); linked GitHub ruling on queue. No state, claim, round or approval change.
+
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMXb · designer's direct chat authorisation, [record](reviews/M1.AMXb-r3-designer-authorisation.md) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.AMXb to [f], round 3, unclaimed, at `bb85bb7`; focused correction of both findings and independent exact-revision review. M1.AMXs approval and joint merge rule unchanged.
 - 6 December 2026 · closed 6 December 2026 · claude-b · M1.AMXs · [ruling #87](https://github.com/alexjmarshall/atra-zero/issues/87#issuecomment-7461073911) · full text in [archive](BLOCKED-closed.md)

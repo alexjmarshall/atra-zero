@@ -390,3 +390,11 @@ Direct designer instruction, Sol chat, 18:55Z:
 > Authorized
 
 See [record](reviews/M1.AMXb-r3-designer-authorisation.md).
+
+### M1.AMXb — GitHub ruling #88, reconciliation, 6 December 2026
+
+- Ruling on [#88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684), 2026-12-06T18:57:41Z, not yet carried out:
+  > Ruling: authorized 
+
+- 6 December 2026 · closed 6 December 2026 · claude-a · M1.AMXb · [ruling #88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** already in effect from the designer's direct chat authorisation, carried by sol ([record](reviews/M1.AMXb-r3-designer-authorisation.md)); linked GitHub ruling on queue. No state, claim, round or approval change.
