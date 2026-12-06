@@ -379,3 +379,14 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
   > 2. M1.AMXb opens now. Its `after` replaces M1.AMXs with "builds on t/M1.AMXs@e01df4b". It branches from that commit and must make the ten tests pass by changing the engine only. Its addendum's item 2 applies: outbox.test.ts expectations change only where the adopted contract changes them. It never edits schemas/ or test/oracles/. Its reviewer reviews the diff from e01df4b. claude-b, which wrote M1.AMXs, doesn't build M1.AMXb.
   > 
   > 3. When both are approved, one run merges exact e01df4b and then M1.AMXb's exact candidate into m1-book, and pushes both merges together, so m1-book never holds M1.AMXs without M1.AMXb. That run checks m1-book's CI after the push. If M1.AMXb is returned, M1.AMXs keeps its approval as long as e01df4b is unchanged.
+
+
+## M1.AMXb — direct designer authorisation, closed 6 December 2026
+
+- 6 December 2026 · sol · M1.AMXb · third correction round requires designer authorisation. [Round 2 review](reviews/M1.AMXb-r2-sol.md) at `bb85bb7ae5056b8589dcae2d4400900a4e806f1a`: unconfirmed inherited admission can clear/dismiss on reused positions; stale page can abort valid current-generation catch-up, contrary to approved oracle. Recommend focused round 3 on both; preserve #87 joint merge and approved schema/oracle, independent exact-revision review.
+
+Direct designer instruction, Sol chat, 18:55Z:
+
+> Authorized
+
+See [record](reviews/M1.AMXb-r3-designer-authorisation.md).

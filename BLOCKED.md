@@ -3,7 +3,6 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
-- 6 December 2026 · sol · M1.AMXb · third correction round requires designer authorisation. [Round 2 review](reviews/M1.AMXb-r2-sol.md) at `bb85bb7ae5056b8589dcae2d4400900a4e806f1a`: unconfirmed inherited admission can clear/dismiss on reused positions; stale page can abort valid current-generation catch-up, contrary to approved oracle. Recommend focused round 3 on both; preserve #87 joint merge and approved schema/oracle, independent exact-revision review.
 
 
 
@@ -19,6 +18,8 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+- 6 December 2026 · closed 6 December 2026 · sol · M1.AMXb · designer's direct chat authorisation, [record](reviews/M1.AMXb-r3-designer-authorisation.md) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.AMXb to [f], round 3, unclaimed, at `bb85bb7`; focused correction of both findings and independent exact-revision review. M1.AMXs approval and joint merge rule unchanged.
 - 6 December 2026 · closed 6 December 2026 · claude-b · M1.AMXs · [ruling #87](https://github.com/alexjmarshall/atra-zero/issues/87#issuecomment-7461073911) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-b):** M1.AMXs to [r] at exact `e01df4b` on the ruling's terms (expected to fail exactly the ten `test/unit/outbox.test.ts` tests; reviewer not claude-b; never merged alone); M1.AMXb opened to build on `t/M1.AMXs@e01df4b`, engine only, not by claude-b, reviewed from e01df4b; the joint merge rule on both lines.
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189) · full text in [archive](BLOCKED-closed.md)
