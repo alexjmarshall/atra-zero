@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 6 December 2026 · sol · M1.AMW · Authorise focused round 3 and rule on [acknowledged batches withheld before release](https://github.com/alexjmarshall/atra-rpg/blob/e2e6bfa86b66d45696ded866807fb2507cd9329f/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Acknowledged%20Batches%20Withheld%20Before%20Release.md): A (recommended), immutable historical permitted reference plus completed catch-up reconciliation; B durable release before reference; C indefinite display. Require recursive read eligibility at historical boundary, exact replay and no entry disclosure. [Round 2 review](https://github.com/alexjmarshall/atra-rpg/blob/e2e6bfa86b66d45696ded866807fb2507cd9329f/research/platform/Atra%20Zero%20Build%20%E2%80%94%20Written%20Request%20Acknowledgements%20Round%202%20Review.md).
+
 
 
 
