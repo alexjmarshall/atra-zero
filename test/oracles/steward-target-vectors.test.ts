@@ -19,16 +19,18 @@ function control(c:Case):Observation {
   const before:Snapshot={book:[],commits:prior};
   const commits=[...prior] as {number:number;entries:unknown[];records:any[]}[];
   const response:Response={to:q.sender,kind:'reply'};
+  let item: any;
   if(e.kind==='write'||e.kind==='refusal'){
     const number=40,ad={kind:'admission',position:pos(number,0),token:q.token,generation:q.generation,operation:q.operation,sender:q.sender,request:q.payload,digest:createHash('sha256').update(canon({operation:q.operation,payload:q.payload})).digest('hex')};
     const effect=e.kind==='write'?{kind:e.done==='granted'?'release granted':'notice acknowledged',position:pos(number,1),token:q.token,...(e.done==='granted'?{occasion:q.payload.occasion}:{raised:n!.cause})}:undefined;
     const body=e.kind==='write'?{done:e.done}:{refused:e.faults!.map(([code,path])=>({code,path,stands_if:'repair'}))};
     const rc={kind:'receipt',position:pos(number,effect?2:1),token:q.token,generation:q.generation,as_of:0,answer:e.kind==='write'?'operational':'refused',reply:body,...(effect?{records:[effect.position]}:{})};
-    commits.push({number,entries:[],records:effect?[ad,effect,rc]:[ad,rc]});response.body=body;response.replyBytes=canon(body);
+    commits.push({number,entries:[],records:effect?[ad,effect,rc]:[ad,rc]});response.body=body;response.replyBytes=canon(body);response.afterCommit=number;
+    item={...q,seq:1,state:e.kind==='write'?'taken':'refused',receipt:rc};
   }else if(e.kind==='replay'||e.kind==='status-answer'){
     const prev=history.get(e.from!)!;response.kind=e.kind==='replay'?'reply':'answered';response.body=prev.body;response.replyBytes=prev.replyBytes;
-  }else{response.kind=e.kind==='status'?'status':'denied';if(e.kind==='status')response.code=e.code;}
-  return {before,after:{book:[],commits},response,deliveries:[]};
+  }else{response.kind=e.kind==='status'?'status':e.kind==='unknown'?'unknown':'denied';if(e.kind==='status')response.code=e.code;}
+  return {before,after:{book:[],commits},response,deliveries:[],item};
 }
 const controls=new Map<string,Observation>();
 for(const c of cases){
@@ -49,6 +51,8 @@ for(const c of cases){
       if(c.expect.kind==='write')mutations.push(last.records.map(r=>r.kind==='release granted'?{...r,occasion:'wrong'}:r.kind==='notice acknowledged'?{...r,raised:{...r.raised,at:999}}:r));
       for(const records of mutations)ok(auditStep(c,{...o,after:{...o.after,commits:[...o.after.commits.slice(0,-1),{...last,records}]}},history).length>0);
       ok(auditStep(c,{...o,after:o.before},history).length>0);
+      ok(auditStep(c,{...o,response:{...o.response,afterCommit:0}},history).length>0);
+      ok(auditStep(c,{...o,item:{...o.item,token:'wrong'}},history).length>0);
     }else{
       ok(auditStep(c,{...o,after:{...o.after,commits:[...o.after.commits,{number:99,entries:[],records:[]}]}},history).length>0);
       if(c.expect.kind==='replay'||c.expect.kind==='status-answer')ok(auditStep(c,{...o,response:{...o.response,replyBytes:'different bytes'}},history).length>0);
@@ -57,7 +61,7 @@ for(const c of cases){
   });
 }
 test('restore oracle retains A, remembers B, discards C and distinguishes D',()=>{
-  const restore={copy:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B)]),discarded:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B),noticeRecord(C),ackRecord(A)]),installed:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B)]),reused:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B),noticeRecord(D)]),reconnected:[A],afterMinute:[A]};
+  const restore={copy:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B)]),discarded:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B),noticeRecord(C),ackRecord(A),ackRecord(A)]),installed:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B)]),reused:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B),noticeRecord(D)]),reconnected:[A],afterMinute:[A]};
   deepStrictEqual(auditRestore(restore),[]);
   for(const broken of [{...restore,installed:restore.discarded},{...restore,reused:restore.discarded},{...restore,reconnected:[B]},{...restore,afterMinute:[]},{...restore,reconnected:[{...A,generation:2}]}])ok(auditRestore(broken).length>0);
 });
