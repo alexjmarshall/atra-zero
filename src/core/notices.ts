@@ -97,15 +97,21 @@ export class Notices {
   }
 
   /**
-   * What the steward's acknowledgement of the notice raised at `raised`, with his token, commits with his request's
-   * admission and its *operational* receipt (*acknowledged*): its own *notice acknowledged* record, whether or not
-   * the notice was acknowledged before (ruling #22). After the first it changes nothing; it never resolves the
-   * notice's cause or authorises a run (section 7's release does that). Undefined if no record raised a notice
-   * there. A resend of his token is answered from its receipt before this is asked, and writes nothing.
+   * What the steward's acknowledgement naming `named`, with his token, commits with his request's admission and its
+   * *operational* receipt (*acknowledged*): its own *notice acknowledged* record, whether or not the notice was
+   * acknowledged before (ruling #22). After the first it changes nothing; it never resolves the notice's cause or
+   * authorises a run (section 7's release does that). Undefined, to be refused `notice-unknown`, unless a notice
+   * raised at `named.cause` has the same campaign, generation and cause: the whole identity, never the position
+   * alone (section 5, ruling #76). The request's own generation is not the notice's and is not asked here: a fresh
+   * request may acknowledge a notice of an earlier generation the store holds. A resend of his token is answered
+   * from its receipt before this is asked, and writes nothing.
    */
-  acknowledge(raised: Position, token: string): RecordDraft | undefined {
-    const k = this.#kept.get(placeKey(raised));
-    return k === undefined ? undefined : { kind: 'notice acknowledged', raised: k.position, token };
+  acknowledge(named: { readonly campaign: string; readonly generation: number; readonly cause: Position }, token: string): RecordDraft | undefined {
+    const k = this.#kept.get(placeKey(named.cause));
+    if (k === undefined) return undefined;
+    const n = k.notice;
+    if (n.campaign !== named.campaign || n.generation !== named.generation || !('commit' in n.cause) || placeKey(n.cause) !== placeKey(named.cause)) return undefined;
+    return { kind: 'notice acknowledged', raised: k.position, token };
   }
 }
 

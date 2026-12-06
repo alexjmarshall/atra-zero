@@ -192,10 +192,11 @@ export class Occasions {
   }
 
   /**
-   * The record that starts the occasion's next run, if it may run: numbered its completed failures plus one,
-   * with the first run's cutoff and a deadline five minutes from `now`. Committed before its request is sent.
+   * The *run started* record of the occasion's next run, if it may run: numbered its completed failures plus one,
+   * with the first run's cutoff and a deadline five minutes from `now`. Private (M1.16-r0-F2): alone it is not a
+   * whole start for a number's first run on a release, which `starting` commits with its *release used*.
    */
-  start(key: string, generation: number, life: number, now: number): RecordDraft | undefined {
+  #start(key: string, generation: number, life: number, now: number): RecordDraft | undefined {
     const k = this.#kept.get(key);
     if (k === undefined || k.closed !== undefined || k.running !== undefined || this.#exhausted(k)) return undefined;
     const run: Run = { key, n: k.failures + 1, generation, life };
@@ -203,12 +204,13 @@ export class Occasions {
   }
 
   /**
-   * Everything the next run's start commits: its *run started* (`start`), and, for the first run of a number a
-   * release authorised, the *release used* naming the grant and the run, in the same commit. A rerun of that
+   * Everything the next run's start commits, the one way to start a run, committed before its request is sent:
+   * its *run started*, and, for the first run of a number a release authorised, the *release used* naming the
+   * grant and the run, in the same commit (B20). A rerun of that
    * number after an interruption names the same grant and uses no release again.
    */
   starting(key: string, generation: number, life: number, now: number): readonly RecordDraft[] | undefined {
-    const started = this.start(key, generation, life, now);
+    const started = this.#start(key, generation, life, now);
     if (started === undefined || started.kind !== 'run started') return undefined;
     const grant = this.#kept.get(key)!.grant;
     return grant === undefined || grant.used ? [started] : [started, { kind: 'release used', occasion: key, grant: grant.position, run: started.run }];

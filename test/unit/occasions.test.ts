@@ -45,8 +45,8 @@ function play(steps: readonly Step[]): Outcome {
     return [...f.records, occasions.emptyClose(f, entries), { kind: 'notice raised', notice: { kind: 'committed-empty' } }];
   };
   const start = (at: number): void => {
-    const draft = occasions.start(KEY, 1, life, at * S);
-    if (draft !== undefined) commit([draft]);
+    const drafts = occasions.starting(KEY, 1, life, at * S);
+    if (drafts !== undefined) commit(drafts);
   };
   const failed = (f: Failure | undefined, at: number, extra: readonly Record<string, unknown>[] = []): boolean => {
     if (f === undefined) return false;
@@ -137,9 +137,9 @@ test('M1.15: the cases P8-L6 binds, played through the occasions', () => {
 test('M1.15: a run is numbered its failures plus one, with the first cutoff and a five-minute deadline', () => {
   const o = new Occasions();
   o.owe(KEY, 'a finding', 100);
-  const draft = o.start(KEY, 1, 1, 0) as Extract<RecordDraft, { kind: 'run started' }>;
+  const [draft] = o.starting(KEY, 1, 1, 0)! as [Extract<RecordDraft, { kind: 'run started' }>];
   deepStrictEqual(draft, { kind: 'run started', run: { key: KEY, n: 1, generation: 1, life: 1 }, occasion_kind: 'a finding', as_of: 100, deadline: new Date(RUN_MS).toISOString() });
-  deepStrictEqual(o.start(KEY, 1, 1, 0), draft, 'a second start before the record is durable proposes the same run');
+  deepStrictEqual(o.starting(KEY, 1, 1, 0), [draft], 'a second start before the record is durable proposes the same run');
 });
 
 test('M1.15: a finding with two failures is exhausted, and starts nothing without a release', () => {
@@ -158,7 +158,7 @@ function started(kind: OccasionKind, life = 1): { o: Occasions; commitEnd: (f: {
     n += 1;
     o.observe({ commit: n, entries: [], records: drafts.map((d, i) => ({ text: JSON.stringify({ ...d, position: { commit: n, at: 5, n: i } }) })) });
   };
-  record([o.start(KEY, 1, life, 0)!]);
+  record(o.starting(KEY, 1, life, 0)!);
   return { o, commitEnd: (f) => record(f.records) };
 }
 
@@ -211,10 +211,10 @@ function deathAndDeadline(arrived: number, free: readonly number[], report?: Led
       taken.push(`${what}: ${f === undefined ? 'nothing' : (f.records[0] as { failure: string }).failure}`);
       if (f === undefined) continue;
       commitEnd(f);
-      const next = o.start(KEY, 1, 2, now);
+      const next = o.starting(KEY, 1, 2, now);
       if (next !== undefined) {
         commit += 1;
-        o.observe({ commit, entries: [], records: [{ text: JSON.stringify({ ...next, position: { commit, at: 5, n: 0 } }) }] });
+        o.observe({ commit, entries: [], records: next.map((d, i) => ({ text: JSON.stringify({ ...d, position: { commit, at: 5, n: i } }) })) });
         items.push(...o.timers());
       }
     }
