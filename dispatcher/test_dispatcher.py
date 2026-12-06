@@ -312,6 +312,33 @@ class Archives(Base):
                          ["QUEUE-M2.md", "QUEUE-M10.md"])
         self.assertEqual(d.join_queue(HEADER, []), HEADER)
 
+    def test_migration_moves_merged_lines_without_changing_what_is_read(self):
+        import archive_queue
+        ops = self.tmp / "migrate"
+        ops.mkdir()
+        queue = HEADER + "\n".join([
+            line("x", "M1.1", "build", sha="abc1234"),
+            line(" ", "M1.2", "build", after="M1.1, M0.3"),
+            line("x", "M0.3", "build", sha="def5678"),
+            line("-", "M1.9", "build")]) + "\n"
+        (ops / "QUEUE.md").write_text(queue, encoding="utf-8")
+        (ops / "QUEUE-M0.md").write_text("# M0's merged tasks (archive)\n\n" + line("x", "M0.1", "build") + "\n", encoding="utf-8")
+        def read():
+            names = [p.name for p in ops.iterdir()]
+            return {t.id: (t.state, t.line) for t in d.parse_queue(d.join_queue(
+                (ops / "QUEUE.md").read_text(encoding="utf-8"),
+                [(ops / n).read_text(encoding="utf-8") for n in d.archive_names(names)]))}
+        before = read()
+        archive_queue.main(["archive_queue.py", str(ops), "--write"])
+        self.assertEqual(read(), before)
+        left = (ops / "QUEUE.md").read_text(encoding="utf-8")
+        self.assertNotIn("[x]", left)
+        self.assertIn(line("x", "M1.1", "build", sha="abc1234"), (ops / "QUEUE-M1.md").read_text(encoding="utf-8"))
+        self.assertTrue((ops / "QUEUE-M0.md").read_text(encoding="utf-8").rstrip().endswith(line("x", "M0.3", "build", sha="def5678")))
+        with self.assertRaises(SystemExit):                       # a second run would duplicate nothing
+            (ops / "QUEUE.md").write_text(left + line("x", "M1.1", "build", sha="abc1234") + "\n", encoding="utf-8")
+            archive_queue.main(["archive_queue.py", str(ops), "--write"])
+
     def test_moving_a_merged_line_is_not_a_change(self):
         merged = line("x", "M1.1", "build", sha="abc1234")
         self.w.queue(merged)
