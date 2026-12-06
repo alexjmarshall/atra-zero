@@ -383,7 +383,40 @@ test('M1.16-r0-F2: the one public way to start a run is atomic: a released numbe
 });
 
 test('M1.16: schema faults in section 39\'s path order, each named once', () => {
-  deepStrictEqual(['/b', '/a/0', '/a', '/a/10', '/a/2', '/B', '/a~1b'].sort(comparePaths), ['/B', '/a', '/a/0', '/a/2', '/a/10', '/a~1b', '/b']);
+  const paths = ['/b', '/a/0', '/a', '/a/10', '/a/2', '/B', '/a~1b'];
+  // Inside an array the tokens are indices, compared as numbers.
+  deepStrictEqual([...paths].sort((x, y) => comparePaths(x, y, { a: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] })), ['/B', '/a', '/a/0', '/a/2', '/a/10', '/a~1b', '/b']);
+  // Inside an object, or past the payload, they are member names, compared by UTF-16 code units (M1.16-r1-F1).
+  deepStrictEqual([...paths].sort((x, y) => comparePaths(x, y, { a: { 0: 1, 2: 1, 10: 1 } })), ['/B', '/a', '/a/0', '/a/10', '/a/2', '/a~1b', '/b']);
+  deepStrictEqual([...paths].sort((x, y) => comparePaths(x, y, {})), ['/B', '/a', '/a/0', '/a/10', '/a/2', '/a~1b', '/b']);
+  deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:release', { 2: 1, 10: 1 }), ['/10', '/2', '/occasion']);
+  deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:acknowledgement', { notice: { 2: 1, 10: 1 } }), ['/notice/10', '/notice/2', '/notice/campaign', '/notice/cause', '/notice/generation']);
   deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:release', { 'a/b~': 1, occasion: 3 }), ['/a~1b~0', '/occasion']);
   deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:release', { occasion: FINDING }), []);
+});
+
+test('M1.16-r1-F1: numeric-looking members of a refused release or acknowledgement are member names, in code-unit order, through the real desk', async () => {
+  const e = new Engine();
+  await e.exhaust();
+  const cases = [
+    ['release', 'rel-numeric-steward-token-xxxx', { 2: 1, 10: 1 }, [['request-invalid', '/10'], ['request-invalid', '/2'], ['request-invalid', '/occasion']]],
+    ['acknowledgement', 'ack-numeric-steward-token-xxxx', { notice: { 2: 1, 10: 1 } }, [['request-invalid', '/notice/10'], ['request-invalid', '/notice/2'], ['request-invalid', '/notice/campaign'], ['request-invalid', '/notice/cause'], ['request-invalid', '/notice/generation']]],
+  ] as const;
+  for (const [operation, token, payload, faults] of cases) {
+    const first = await e.ask(operation, token, payload);
+    deepStrictEqual(first.wrote.map((r) => r.kind), ['admission', 'receipt'], 'one B20 commit, in the ledger alone');
+    const receipt = first.wrote[1]!;
+    deepStrictEqual([receipt.answer, receipt.records, receipt.batches], ['refused', undefined, undefined]);
+    deepStrictEqual((receipt.reply as { refused: { code: string; path: string }[] }).refused.map((r) => [r.code, r.path]), faults, 'the receipt keeps the order');
+    deepStrictEqual(refusals(first.answer), faults, 'and so does the reply');
+    const resend = await e.ask(operation, token, payload);
+    deepStrictEqual(resend.wrote, [], 'the resend writes nothing');
+    equal(reply(resend.answer), reply(first.answer), 'the same bytes');
+    await e.open([[FINDING, 'a finding', 0]]);
+    const restarted = await e.ask(operation, token, payload);
+    deepStrictEqual(restarted.wrote, []);
+    equal(reply(restarted.answer), reply(first.answer), 'the same bytes after a restart');
+  }
+  equal(e.occasions.state(FINDING), 'exhausted', 'nothing released');
+  equal(e.notices.unacknowledged().length, 1, 'nothing acknowledged');
 });

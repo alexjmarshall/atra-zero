@@ -129,7 +129,7 @@ export function schemaFaults(schemas: SchemaSet, id: string, payload: unknown): 
       paths.add(at);
     }
   }
-  return [...paths].sort(comparePaths);
+  return [...paths].sort((a, b) => comparePaths(a, b, payload));
 }
 
 /** Keywords whose error only says a fault lies below, which its own error names. */
@@ -143,16 +143,35 @@ function tokens(path: string): string[] {
   return path === '' ? [] : path.slice(1).split('/').map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'));
 }
 
-/** Section 39's order: tokens from the left, array indices as numbers, member names by UTF-16 code units, a pointer before any that extends it. */
-export function comparePaths(a: string, b: string): number {
+/**
+ * Section 39's order: tokens from the left, a pointer before any that extends it, and, where two paths first differ,
+ * array indices as numbers and member names by UTF-16 code units. Which a token is depends on the value it is in:
+ * the payload is read along the shared prefix, and only a token inside an array is an index, so an object's member
+ * named `10` sorts before one named `2` (M1.16-r1-F1). Past the payload (a missing member's path) it is a member.
+ */
+export function comparePaths(a: string, b: string, payload: unknown): number {
   const x = tokens(a);
   const y = tokens(b);
+  let within: unknown = payload;
   for (let i = 0; i < Math.min(x.length, y.length); i++) {
     const p = x[i]!;
     const q = y[i]!;
-    if (p === q) continue;
-    if (/^(0|[1-9][0-9]*)$/.test(p) && /^(0|[1-9][0-9]*)$/.test(q)) return Number(p) - Number(q);
-    return p < q ? -1 : 1;
+    if (p !== q) {
+      if (Array.isArray(within) && isIndex(p) && isIndex(q)) return Number(p) - Number(q);
+      return p < q ? -1 : p > q ? 1 : 0;
+    }
+    within = step(within, p);
   }
   return x.length - y.length;
+}
+
+function isIndex(token: string): boolean {
+  return /^(0|[1-9][0-9]*)$/.test(token);
+}
+
+/** The value at one token below `value`, if there is one: an array's element by index, an object's own member. */
+function step(value: unknown, token: string): unknown {
+  if (Array.isArray(value)) return isIndex(token) ? value[Number(token)] : undefined;
+  if (value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, token)) return (value as Record<string, unknown>)[token];
+  return undefined;
 }
