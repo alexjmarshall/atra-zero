@@ -323,3 +323,11 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
 
 - 6 December 2026 · closed 6 December 2026 · sol · M1.23of · designer's direct chat authorisation, [record](reviews/M1.23of-r3-designer-authorisation.md) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.23of to [f], round 3, unclaimed, for focused correction of r2-F1 and independent review; no approval.
+
+### M1.23of — GitHub ruling #82, reconciliation, 6 December 2026
+
+- Ruling on [#82](https://github.com/alexjmarshall/atra-zero/issues/82#issuecomment-7451000614), 2026-12-06T03:48:08Z, not yet carried out:
+  > Ruling: third review authorized
+
+- 6 December 2026 · closed 6 December 2026 · sol · M1.23of · [ruling #82](https://github.com/alexjmarshall/atra-zero/issues/82#issuecomment-7451000614) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** already in effect from direct chat authorisation; linked GitHub ruling on queue. No state, claim, round or approval change.
