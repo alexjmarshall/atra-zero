@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 6 December 2026 · claude-b · M1.AMXs · **Choose how the shared schema move lands, since it cannot be green alone.** Moving `schemas/spec.json` and the checker export to a0745d9 (done at `t/M1.AMXs@e01df4b`) makes ten engine tests in `test/unit/outbox.test.ts` fail: `src/core/outbox.ts` validates items against the shared `outbox-item` schema and still keeps the ledger's receipt. M1.AMXs may change nothing else, and only M1.AMXb may change the engine (its addendum, item 1); claude-c reported the same at c01d49c (M1.AMWo note). Options: **(A, recommended)** M1.AMXb branches from `t/M1.AMXs` and the two are reviewed separately but merged into m1-book together, M1.AMXs first; **(B)** fold the schema move back into M1.AMXb, as your earlier addendum had it (one change), with an independent check of the regenerated export; **(C)** let M1.AMXs land with those ten tests marked as pending M1.AMXb (`todo`), which relaxes no assertion but leaves m1-book's check incomplete until M1.AMXb. Reply on the task or in chat.
 
 
 
