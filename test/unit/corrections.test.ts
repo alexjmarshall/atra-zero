@@ -2,7 +2,7 @@
 // sections 37 to 39). Each commit is run through the ledger fold, so every one is checked against P8-I5
 // too. The expectations are M1.AMCo's independent vectors (refusals, in order, and the B13 envelope),
 // run through the real desk, writer and store.
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
@@ -14,13 +14,14 @@ import { extractNarrowings, type BookEntry, type Reader } from '../../src/core/a
 import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
 import { comparePointers, schemaFaults } from '../../src/core/refusal-paths.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
-import { RequestDesk } from '../../src/core/requests.ts';
+import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
+import { readJson } from '../../src/core/strict-json.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkCorrectionWrite, correctionWriteCases, type CorrectionWriteCase } from '../oracles/blind-correction-vectors.ts';
 import { correctionRefusals as refusalVectors } from '../oracles/correction-request-vectors.ts';
-import { acknowledge, canonical, type Entry as AckEntry, type History, type Reader as AckReader } from '../oracles/written-ack-vectors.ts';
+import { acknowledge, canonical, LEDGER_FIELDS, type Entry as AckEntry, type History, type Reader as AckReader } from '../oracles/written-ack-vectors.ts';
 import { deriveSenderAck, type LedgerReceipt } from '../oracles/sender-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -305,4 +306,201 @@ test('the acknowledgement judges a correction recursively at its commit (ruling 
   // The earlier acknowledgement is fixed at its own commit: the later narrowing changes nothing in it.
   deepStrictEqual(await s.desk.request(first), a1);
   deepStrictEqual(a1, { kind: 'reply', body: canonical(acknowledge(r1 as never, historyAt(book, r1.batches![0]!), reader)) });
+});
+
+// M1.13b-r1-F1: a correction is served to the steward alone. Anyone else's fresh request, valid or not, is
+// refused to its caller before any check reads the book: nothing admitted, claimed or written, and the
+// steward may then use the same token.
+test('a correction from anyone but the steward is unserved: nothing read, claimed or written (M1.13b-r1-F1)', async () => {
+  const others: Sender[] = [
+    { party: 'relay', player: 'alex', campaign: 'p05' } as Sender,
+    { party: 'narrator', campaign: 'p05' } as Sender,
+    { party: 'author', campaign: 'p05' } as Sender,
+    { party: 'preparer', campaign: 'p05' } as Sender,
+  ];
+  for (const [payload, answer] of [[clarify([1]), 'wrote'], [{ ...clarify([1]), does: 'amend' }, 'refused'], [{}, 'refused']] as const) {
+    const s = await vectorBook();
+    const before = (await s.store.head()).commit;
+    const req = send(payload);
+    for (const sender of others) await rejects(s.desk.request({ ...req, sender }), RequestUnserved, sender.party);
+    strictEqual((await s.store.head()).commit, before, 'nothing written');
+    strictEqual(s.fold.state.requests.has(req.token), false, 'nothing admitted');
+    // The steward's own request with the same token is judged as any fresh one.
+    await s.desk.request(req);
+    strictEqual(receiptOf(s.fold, req.token).answer, answer);
+  }
+});
+
+// M1.13b-r1-F2: a member named "__proto__" is an ordinary JSON member. A correction carrying one, read
+// as strict JSON reads it, is refused at its path, and the writer keeps it: the admission's payload and
+// digest are the request as sent, its resend is the same refusal, and the next correction is judged.
+test('a "__proto__" member is refused at its path and kept whole in the admission (M1.13b-r1-F2)', async () => {
+  const fact = { shape: 'a bond', cites: [1], fields: { bearer: 'gerbott', to: ['lienhart'], rung: 'word', what: 'Pay the debt.' } };
+  const c = JSON.stringify(clarify([1])).slice(1, -1);
+  const f = JSON.stringify(fact).slice(1, -1);
+  for (const [text, paths] of [
+    [`{${c},"__proto__":1}`, ['/__proto__']],
+    [`{${c},"__proto__":{"x":1}}`, ['/__proto__']],
+    [`{${c},"__proto__":null}`, ['/__proto__']],
+    [`{${c.replace('"does":"clarify"', '"does":"amend"')},"writes":[{${f},"__proto__":1}]}`, ['/writes/0/__proto__']],
+    [`{${c},"~/":1}`, ['/~0~1']],
+  ] as const) {
+    const payload = readJson(text);
+    if (paths[0] === '/__proto__') ok(Object.hasOwn(payload as object, '__proto__'), 'an own member, as strict JSON reads it');
+    const s = await vectorBook();
+    const before = (await s.store.head()).commit;
+    const req = send(payload);
+    strictEqual(req.payload, canonicalJson(payload as never), 'the request as sent');
+    const answer = await s.desk.request(req);
+    const r = receiptOf(s.fold, req.token);
+    deepStrictEqual(refused(r).map((x) => [x.code, x.path]), paths.map((p) => ['request-invalid', p]), text);
+    const [commit] = await s.store.commits(before + 1, before + 1);
+    deepStrictEqual([commit!.entries.length, commit!.records.length], [0, 2], 'B20: admission and receipt, no batch');
+    const admission = commit!.records.map((x) => JSON.parse(x.text) as Record<string, unknown>).find((x) => x.kind === 'admission')!;
+    const kept = typeof admission.request === 'string' ? admission.request : canonicalJson(readJson(JSON.stringify(admission.request)) as never);
+    strictEqual(kept, canonicalJson(payload as never), 'the admission keeps the payload whole');
+    deepStrictEqual(await s.desk.request(req), answer, 'the resend is the same refusal');
+    strictEqual((await s.store.head()).commit, before + 1, 'and writes nothing');
+    const next = send(clarify([2]));
+    await s.desk.request(next);
+    strictEqual(receiptOf(s.fold, next.token).answer, 'wrote');
+  }
+});
+
+// M1.13b-r1-F3: the acknowledgement at the real B13 boundary is the one its receipt's commit fixes, after the
+// steward's identity, an opening or the book changes, and after the engine restarts: the ledger folded again
+// from the store, the book read again, a fresh desk seeded. Who the steward played and what had opened at
+// each commit are explicit snapshots here (the registry's and openings' own mechanisms are later work); the
+// port reads the one at the receipt's commit, never today's.
+type Snapshot = { readonly steward: Steward; readonly opened: ReadonlySet<number> };
+async function historicalSetup(first: Snapshot) {
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets });
+  let fold = new LedgerFold(schemas);
+  let now = first;
+  const at = new Map<number, Snapshot>();
+  let book: BookEntry[] = [];
+  const entries = async (): Promise<BookEntry[]> =>
+    (await store.commits(1, (await store.head()).commit)).flatMap((c) => c.entries.map((e) => JSON.parse(e.text) as BookEntry));
+  const watched = { write: async (order: WriteOrder) => {
+    const w = await writer.write(order);
+    const [stored] = await store.commits(w.commit, w.commit);
+    deepStrictEqual(fold.take(stored!), [], `commit ${w.commit} is lawful`);
+    at.set(w.commit, now);
+    book = await entries();
+    return w;
+  } };
+  const view: CorrectionBook = {
+    entry: (seq) => book.find((e) => e.seq === seq),
+    hasRecord: () => false,
+    narrowings: () => extractNarrowings(book),
+    scene: () => null,
+    asAt: (receipt) => {
+      const s = at.get(receipt.position.commit)!;
+      const head = receipt.batches?.[0];
+      return { steward: s.steward, options: {
+        narrowings: extractNarrowings(book), lookupEntry: (seq: number) => book.find((e) => e.seq === seq),
+        opened: head !== undefined && s.opened.has(head), entryOpened: (seq: number) => s.opened.has(seq),
+      } };
+    },
+  };
+  const deskOf = () => new RequestDesk({ writer: watched, generation: () => 1, operations: new Map([['correction', correctionOperation({ schemas, book: view, written: () => WRITTEN })]]) });
+  let desk = deskOf();
+  return {
+    store, entries,
+    desk: () => desk,
+    fold: () => fold,
+    seed: (...es: EntryDraft[]) => watched.write({ entries: es, written: WRITTEN }),
+    /** The registry and openings from the next commit on. */
+    change: (s: Snapshot) => { now = s; },
+    snapshot: (commit: number) => at.get(commit)!,
+    /** The engine restarted: the ledger folded again from the store, the book read again, a fresh desk seeded from it. */
+    reopen: async () => {
+      fold = new LedgerFold(schemas);
+      for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), [], `commit ${c.commit} refolds`);
+      book = await entries();
+      desk = deskOf();
+      desk.seed(fold.state);
+    },
+  };
+}
+/** M1.AMWo's history at a receipt's commit, from the engine's book and that commit's snapshot. */
+function historyWith(book: readonly BookEntry[], batch: number, s: Snapshot): History {
+  const entries: AckEntry[] = book.filter((e) => e.seq <= batch).map((e) => {
+    const cites = e.kind === 'correction' ? { cites: [...new Set((e.payload as { concerns: number[] }).concerns)] } : {};
+    // A close entry is its player's (Part 1, section 6): the oracle's owner is the character that player
+    // played at the commit, so the steward reads it exactly when he was registered as that player.
+    const player = typeof e.class === 'object' ? (e.class as { close: string }).close : undefined;
+    const owner = player === undefined ? undefined : player === s.steward.player ? s.steward.character ?? `${player}'s unplayed` : `${player}'s character`;
+    const close = player !== undefined ? { class: 'close' as const, ...(owner === undefined ? {} : { owner }) } : { class: e.class as AckEntry['class'] };
+    return { seq: e.seq, ...close, audience: handlesOf(e.audience), ...cites };
+  });
+  const narrowings = extractNarrowings(book).filter((x) => x.seq < batch).map((x) => ({
+    seq: x.entry, removes: handlesOf(book.find((e) => e.seq === x.entry)!.audience).filter((h) => !x.to.includes(h)),
+  }));
+  return { entries, narrowings, openings: [...s.opened] };
+}
+const ackReaderOf = (s: Steward): AckReader => ({ party: 'steward', plays: s.character === undefined ? [] : [s.character] });
+const PLAYING_BARBARA: Steward = { role: 'steward', player: 'alex', character: 'barbara' };
+const AS_PAT: Steward = { role: 'steward', player: 'pat', character: 'veit' };
+/** A close entry, its player's: a whisper to the one character present. */
+const whispered = (player: string): EntryDraft => ({
+  kind: 'whispered', writer: 'narrator', class: { close: player }, audience: one, fiction: DAY, scene: null,
+  payload: { player, voice: 'sense', text: 'A draught.' },
+});
+const NONE_OPEN: ReadonlySet<number> = new Set();
+
+for (const [name, first, draft, later, named] of [
+  ['a patent entry with his character, then he plays none', PLAYING, shown('patent', pair()), { steward: ALONE, opened: NONE_OPEN }, true],
+  ['a patent entry without his character, then he plays one in it', PLAYING_BARBARA, shown('patent', one), { steward: PLAYING, opened: NONE_OPEN }, false],
+  ['his own close entry, then he is registered as no player', PLAYING, whispered('alex'), { steward: ALONE, opened: NONE_OPEN }, true],
+  ["another player's close entry, then he is registered as its player", PLAYING, whispered('pat'), { steward: AS_PAT, opened: NONE_OPEN }, false],
+  ['a close entry while he is registered as no player, then as its player', ALONE, whispered('alex'), { steward: PLAYING, opened: NONE_OPEN }, false],
+  ['a patent entry with no audience', PLAYING, shown('patent', none), { steward: PLAYING, opened: NONE_OPEN }, false],
+  ['a sealed entry, then it and the correction open', PLAYING, sealed(null), { steward: PLAYING, opened: new Set([1, 2]) }, false],
+  ['a blind entry, then it and the correction open', PLAYING, blind(), { steward: PLAYING, opened: new Set([1, 2]) }, false],
+] as const) {
+  test(`the acknowledgement stands as its commit fixed it, through a change and a restart (M1.13b-r1-F3): ${name}`, async () => {
+    const s = await historicalSetup({ steward: first, opened: NONE_OPEN });
+    await s.seed(draft);
+    const req = send(clarify([1]));
+    const answer = await s.desk().request(req);
+    const receipt = receiptOf(s.fold(), req.token);
+    strictEqual(receipt.answer, 'wrote');
+    const book = await s.entries();
+    const expected = canonical(acknowledge(receipt as never, historyWith(book, receipt.batches![0]!, s.snapshot(receipt.position.commit)), ackReaderOf(first)));
+    deepStrictEqual(answer, { kind: 'reply', body: expected });
+    strictEqual(JSON.parse(expected).batches.length > 0, named, 'the case names its batch, or not');
+    // What would be answered from today's registry and openings, were the port to read them: the case bites.
+    const today = canonical(acknowledge(receipt as never, historyWith(book, receipt.batches![0]!, later), ackReaderOf(later.steward)));
+    if (name !== 'a patent entry with no audience') ok(today !== expected, 'a later reading would answer otherwise');
+    // The change, a later commit, then a restart.
+    s.change(later);
+    await s.seed(shown('patent', pair()));
+    await s.reopen();
+    const head = (await s.store.head()).commit;
+    deepStrictEqual(await s.desk().status({ sender: steward, generation: 1, token: req.token }), answer, 'the status question gets the first bytes');
+    deepStrictEqual(await s.desk().request(req), answer, 'the resend gets the first bytes');
+    strictEqual((await s.store.head()).commit, head, 'and nothing is written');
+    for (const f of LEDGER_FIELDS) ok(!(f in (JSON.parse(expected) as object)), `no ${f}`);
+  });
+}
+
+test('a refused correction keeps its refused acknowledgement through a change and a restart (M1.13b-r1-F3)', async () => {
+  const s = await historicalSetup({ steward: PLAYING, opened: NONE_OPEN });
+  await s.seed(shown('patent', pair()));
+  const req = send({ ...clarify([1]), does: 'amend' });
+  const answer = await s.desk().request(req);
+  const receipt = receiptOf(s.fold(), req.token);
+  deepStrictEqual(answer, { kind: 'reply', body: canonical(deriveSenderAck(receipt as unknown as LedgerReceipt)) });
+  s.change({ steward: ALONE, opened: new Set([1]) });
+  await s.seed(shown('patent', pair()));
+  await s.reopen();
+  const head = (await s.store.head()).commit;
+  deepStrictEqual(await s.desk().status({ sender: steward, generation: 1, token: req.token }), answer);
+  deepStrictEqual(await s.desk().request(req), answer);
+  strictEqual((await s.store.head()).commit, head);
+  const next = send(clarify([1]));
+  await s.desk().request(next);
+  strictEqual(receiptOf(s.fold(), next.token).answer, 'wrote', 'the next correction is judged and written');
 });

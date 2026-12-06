@@ -152,6 +152,9 @@ export function permittedBatches(book: CorrectionBook, receipt: Receipt): (batch
 export function correctionOperation(options: CorrectionOptions): OperationHandler {
   let turn: Promise<unknown> = Promise.resolve();
   return {
+    // A correction is the steward's alone (Part 8, section 4's admission; section 5): anyone else's fresh
+    // request is refused to its caller before any check reads the book or a token is claimed (M1.13b-r1-F1).
+    parties: ['steward'],
     async serve(context: RequestContext) {
       const run = turn.then(async () => {
         const { request } = context;
