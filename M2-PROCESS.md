@@ -1,6 +1,6 @@
-# M2 operating model (proposal)
+# M2 operating model
 
-6 December 2026 · Claude (claude.ai session at the designer's request, not one of the build runners) · agents: none · status: **proposal, for the designer's decision**. Nothing here changes PLAN.md, RUN.md or any `AGENTS.md` until the designer adopts it; *Changes to adopted texts* lists what adoption would touch.
+6 December 2026 · Claude (claude.ai session at the designer's request, not one of the build runners) · agents: none · status: **adopted by the designer, 6 December 2026**, with all four decisions as recommended (below), and placed on `main` directly on his authorised exception to independent review. Adoption does not itself change PLAN.md, RUN.md or any `AGENTS.md`: each change listed under *Changes to adopted texts* lands in its usual way before M2 starts.
 
 M2 builds the narrator's tools (Part 2) as an MCP server, the narrator harness's inference interface, the relay, and the knowledge service (Part 5). This proposal replaces M1's way of running the build (hourly peer runners, the `ops` branch, the dispatcher) with one designed around what M1 showed and around four fixed constraints. The specification's authority and every guarantee are unchanged.
 
@@ -193,11 +193,13 @@ Adoption would need, each in its usual way:
   If amendments run above five or six a day, the readiness phase missed too much, and that is the signal to pause and batch.
 - **Cold starts on events.** A lead waking after a long idle pays a re-warm. Mitigation: small contexts by design (subagent briefs, 200K compaction).
 
-## Decisions for the designer
+## Decisions
 
-1. **Lift "Agents: none" for M2 within this design?** *Recommended: yes.* The two-stream design depends on it.
-2. **The 24-hour default for low-risk rulings?** *Recommended: off at first; turn on if the digest overruns the hour.*
-3. **Retire `ops` and the dispatcher at M2's start, or migrate piece by piece?** *Recommended: retire at the start*, with `M2-RUN.md` and the gate ready beforehand, so M2 never runs on two systems.
-4. **Codex's GitHub review on high-tier pull requests?** *Recommended: yes, on request*, not automatic, to protect Sol's budget.
+*The designer's decisions, 6 December 2026: all four as recommended.*
 
-If the designer adopts the proposal, the next step is a Claude session writing `M2-RUN.md` and the transition pull requests (Transition, step 2).
+1. **Lift "Agents: none" for M2 within this design?** **Decided: yes.** The two-stream design depends on it.
+2. **The 24-hour default for low-risk rulings?** **Decided: off at first; turned on if the digest overruns the hour.**
+3. **Retire `ops` and the dispatcher at M2's start, or migrate piece by piece?** **Decided: retire at the start**, with `M2-RUN.md` and the gate ready beforehand, so M2 never runs on two systems.
+4. **Codex's GitHub review on high-tier pull requests?** **Decided: yes, on request**, not automatic, to protect Sol's budget.
+
+The next step is a Claude session writing `M2-RUN.md` and the transition pull requests (Transition, step 2).
