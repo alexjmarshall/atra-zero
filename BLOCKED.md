@@ -3,6 +3,7 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
+- 6 December 2026 · sol · M1.AMXb · third correction round requires designer authorisation. [Round 2 review](reviews/M1.AMXb-r2-sol.md) at `bb85bb7ae5056b8589dcae2d4400900a4e806f1a`: unconfirmed inherited admission can clear/dismiss on reused positions; stale page can abort valid current-generation catch-up, contrary to approved oracle. Recommend focused round 3 on both; preserve #87 joint merge and approved schema/oracle, independent exact-revision review.
 
 
 
