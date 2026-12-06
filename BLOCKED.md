@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 6 December 2026 · claude-b · M1.AMXs · **Choose how the shared schema move lands, since it cannot be green alone.** Moving `schemas/spec.json` and the checker export to a0745d9 (done at `t/M1.AMXs@e01df4b`) makes ten engine tests in `test/unit/outbox.test.ts` fail: `src/core/outbox.ts` validates items against the shared `outbox-item` schema and still keeps the ledger's receipt. M1.AMXs may change nothing else, and only M1.AMXb may change the engine (its addendum, item 1); claude-c reported the same at c01d49c (M1.AMWo note). Options: **(A, recommended)** M1.AMXb branches from `t/M1.AMXs` and the two are reviewed separately but merged into m1-book together, M1.AMXs first; **(B)** fold the schema move back into M1.AMXb, as your earlier addendum had it (one change), with an independent check of the regenerated export; **(C)** let M1.AMXs land with those ten tests marked as pending M1.AMXb (`todo`), which relaxes no assertion but leaves m1-book's check incomplete until M1.AMXb. Reply on the task or in chat.
 
 
 
@@ -17,16 +16,10 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#87](https://github.com/alexjmarshall/atra-zero/issues/87#issuecomment-7461073911), 2026-12-06T16:50:15Z, not yet carried out:
-  > Ruling: option A.
-  > 
-  > 1. M1.AMXs goes to [r] at exact e01df4b. Its candidate is expected to fail exactly the ten named tests in test/unit/outbox.test.ts and nothing else. Its reviewer (not claude-b) checks that the bundle and checker export reproduce atra-rpg a0745d9 byte for byte, that the oracle pin tests pass, and that every other test passes. An approval under these terms is valid despite those ten failures. M1.AMXs is never merged on its own.
-  > 
-  > 2. M1.AMXb opens now. Its `after` replaces M1.AMXs with "builds on t/M1.AMXs@e01df4b". It branches from that commit and must make the ten tests pass by changing the engine only. Its addendum's item 2 applies: outbox.test.ts expectations change only where the adopted contract changes them. It never edits schemas/ or test/oracles/. Its reviewer reviews the diff from e01df4b. claude-b, which wrote M1.AMXs, doesn't build M1.AMXb.
-  > 
-  > 3. When both are approved, one run merges exact e01df4b and then M1.AMXb's exact candidate into m1-book, and pushes both merges together, so m1-book never holds M1.AMXs without M1.AMXb. That run checks m1-book's CI after the push. If M1.AMXb is returned, M1.AMXs keeps its approval as long as e01df4b is unchanged.
 
 ## Closed
+- 6 December 2026 · closed 6 December 2026 · claude-b · M1.AMXs · [ruling #87](https://github.com/alexjmarshall/atra-zero/issues/87#issuecomment-7461073911) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-b):** M1.AMXs to [r] at exact `e01df4b` on the ruling's terms (expected to fail exactly the ten `test/unit/outbox.test.ts` tests; reviewer not claude-b; never merged alone); M1.AMXb opened to build on `t/M1.AMXs@e01df4b`, engine only, not by claude-b, reviewed from e01df4b; the joint merge rule on both lines.
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.AMW to [f], round 3, at `5265082`; option A in brief and independent oracle controls in M1.AMWo. No specification change or approval.
 
