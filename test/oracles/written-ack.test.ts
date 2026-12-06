@@ -156,3 +156,629 @@ test('the acknowledgement reaches its own sender and nobody else', () => {
   for (const other of ['relay:veit', 'narrator', 'relay:lienhart'])
     ok(auditAnswers(other, { first: good, resends: [good], status: [good], sender: 'steward', reached: ['steward', other] }, c0.expected).some((m) => m.includes('another party')), other);
 });
+
+// M1.AMWoa: independently stated expectations for the current-generation boundary.
+test('restored projection and catch-up identity: handwritten display controls', () => {
+  type Control = {
+    readonly id: string; readonly batches: readonly number[];
+    readonly stream?: DeviceTrace['stream']; readonly readGeneration?: number;
+    readonly steps: DeviceTrace['steps']; readonly owed: DeviceTrace['shown'];
+  };
+  const controls: readonly Control[] = [
+    {
+      "id": "applied before a held restore: rebuild",
+      "batches": [
+        23
+      ],
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23
+        },
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 3
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 1
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 3
+        }
+      ],
+      "owed": [
+        "cleared",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "completed old catch-up is not evidence in the restored generation",
+      "batches": [
+        23
+      ],
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true
+        },
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 4
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 25,
+          "last": true,
+          "generation": 1
+        },
+        {
+          "kind": "page",
+          "catchUp": 3,
+          "watermark": 23,
+          "last": true,
+          "generation": 4
+        }
+      ],
+      "owed": [
+        "cleared",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "two restores: no evidence from either discarded projection",
+      "batches": [
+        23
+      ],
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23
+        },
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 3
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 3
+        },
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 8
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 3
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 30,
+          "last": true,
+          "generation": 1
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 23,
+          "last": true,
+          "generation": 8
+        }
+      ],
+      "owed": [
+        "cleared",
+        "pending",
+        "cleared",
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "still-kept cleared item discarded by restore",
+      "batches": [
+        23
+      ],
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23
+        },
+        {
+          "kind": "restore",
+          "holds": false,
+          "generation": 3
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 30,
+          "last": true
+        }
+      ],
+      "owed": [
+        "cleared",
+        "returned",
+        "returned"
+      ]
+    },
+    {
+      "id": "no permitted batches, held across restore",
+      "batches": [],
+      "steps": [
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 4
+        }
+      ],
+      "owed": [
+        "cleared"
+      ]
+    },
+    {
+      "id": "no permitted batches, admission discarded",
+      "batches": [],
+      "steps": [
+        {
+          "kind": "restore",
+          "holds": false,
+          "generation": 4
+        }
+      ],
+      "owed": [
+        "returned"
+      ]
+    },
+    {
+      "id": "acknowledgement admitted earlier than current reader generation",
+      "batches": [
+        23
+      ],
+      "readGeneration": 7,
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 1
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 30,
+          "last": true,
+          "generation": 1
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 7
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "wrong stream does not settle, own stream does",
+      "batches": [
+        23
+      ],
+      "stream": "asides",
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23,
+          "stream": "book"
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 30,
+          "last": true,
+          "stream": "steward"
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "stream": "asides"
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "interleaved independent streams do not complete or abandon each other",
+      "batches": [
+        23
+      ],
+      "stream": "steward",
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": false,
+          "stream": "steward"
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 30,
+          "last": true,
+          "stream": "book"
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true,
+          "stream": "steward"
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "continuation changes stream, then returns: invalid sequence stays abandoned",
+      "batches": [
+        23
+      ],
+      "stream": "book",
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": false,
+          "stream": "asides"
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true,
+          "stream": "book"
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true,
+          "stream": "asides"
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 25,
+          "last": true,
+          "stream": "book"
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "continuation changes generation, then returns: invalid sequence stays abandoned",
+      "batches": [
+        23
+      ],
+      "readGeneration": 3,
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": false,
+          "generation": 3
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true,
+          "generation": 1
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true,
+          "generation": 3
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 25,
+          "last": true,
+          "generation": 3
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "continuation cannot change its fixed watermark",
+      "batches": [
+        23
+      ],
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 22,
+          "last": false
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 22,
+          "last": true
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 25,
+          "last": false
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 25,
+          "last": true
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "old catch-up started before restore cannot finish after it",
+      "batches": [
+        23
+      ],
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": false
+        },
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 3
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 25,
+          "last": true,
+          "generation": 3
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 25,
+          "last": true,
+          "generation": 3
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "ordinary kill abandons incomplete catch-up but not committed event",
+      "batches": [
+        23,
+        25
+      ],
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 30,
+          "last": false
+        },
+        {
+          "kind": "killed"
+        },
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 30,
+          "last": true
+        },
+        {
+          "kind": "event",
+          "batch": 25
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "restore resets even partially reconciled acknowledgement",
+      "batches": [
+        23,
+        25
+      ],
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23
+        },
+        {
+          "kind": "restore",
+          "holds": true,
+          "generation": 3
+        },
+        {
+          "kind": "event",
+          "batch": 25,
+          "generation": 3
+        },
+        {
+          "kind": "event",
+          "batch": 23,
+          "generation": 3
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "a short complete watermark proves only its own range",
+      "batches": [
+        23,
+        25
+      ],
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 23,
+          "last": true
+        },
+        {
+          "kind": "page",
+          "catchUp": 2,
+          "watermark": 24,
+          "last": true
+        },
+        {
+          "kind": "page",
+          "catchUp": 3,
+          "watermark": 25,
+          "last": true
+        }
+      ],
+      "owed": [
+        "pending",
+        "pending",
+        "cleared"
+      ]
+    },
+    {
+      "id": "applied in applicable generation",
+      "batches": [
+        23
+      ],
+      "stream": "steward",
+      "readGeneration": 4,
+      "steps": [
+        {
+          "kind": "event",
+          "batch": 23,
+          "stream": "steward",
+          "generation": 4
+        }
+      ],
+      "owed": [
+        "cleared"
+      ]
+    },
+    {
+      "id": "withheld but applicable catch-up completes",
+      "batches": [
+        23
+      ],
+      "stream": "steward",
+      "readGeneration": 4,
+      "steps": [
+        {
+          "kind": "page",
+          "catchUp": 1,
+          "watermark": 23,
+          "last": true,
+          "stream": "steward",
+          "generation": 4
+        }
+      ],
+      "owed": [
+        "cleared"
+      ]
+    }
+  ];
+  for (const c of controls) {
+    const ack = { ...kept, generation: 1, batches: c.batches };
+    const initially = c.batches.length === 0 ? 'cleared' : 'pending';
+    const trace: DeviceTrace = {
+      kept: ack, steps: c.steps, initially, shown: c.owed,
+      ...(c.stream === undefined ? {} : { stream: c.stream }),
+      ...(c.readGeneration === undefined ? {} : { readGeneration: c.readGeneration }),
+    };
+    const before = canonical(ack);
+    deepStrictEqual(expectedDisplay(trace), { initially, shown: c.owed }, c.id);
+    deepStrictEqual(auditDisplay(c.id, trace), [], c.id);
+    // Adversarial observed displays: premature clearing (including stale evidence),
+    // leaving a completed item pending, or not returning an item lost in a restore.
+    for (let i = 0; i < c.owed.length; i++) {
+      const wrong = [...c.owed];
+      wrong[i] = wrong[i] === 'pending' ? 'cleared' : 'pending';
+      ok(auditDisplay(c.id, { ...trace, shown: wrong }).length > 0, c.id + ' mutation ' + i);
+    }
+    strictEqual(canonical(ack), before, c.id + ': historical acknowledgement unchanged');
+  }
+});
