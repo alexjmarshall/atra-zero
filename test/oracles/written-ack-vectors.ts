@@ -249,46 +249,85 @@ export function auditAnswers(id: string, observed: Answers, expected: Acknowledg
   return bad;
 }
 
-// Section 6: the device. Steps the device takes after its item is acknowledged, with what it
-// showed after each.
+// Section 6: the device. M1.AMWoa: display evidence is bound to the applicable stream
+// and the device's current read generation, not the acknowledgement's admission generation.
+// A trace describes committed events/pages at the device boundary, not transport authentication.
+export type DisplayStream = 'book' | 'asides' | 'steward';
+type DisplayEvidence = { readonly stream?: DisplayStream; readonly generation?: number };
 export type DeviceStep =
-  | { readonly kind: 'event'; readonly batch: number }
-  | { readonly kind: 'page'; readonly catchUp: number; readonly watermark: number; readonly last: boolean }
+  | ({ readonly kind: 'event'; readonly batch: number } & DisplayEvidence)
+  | ({ readonly kind: 'page'; readonly catchUp: number; readonly watermark: number; readonly last: boolean } & DisplayEvidence)
   | { readonly kind: 'lost'; readonly catchUp: number }
   | { readonly kind: 'killed' }
-  /** A restore (section 10): `holds` if the installed copy holds the item's batches; one that
-   * discards them returns the item; one that holds them leaves it to be caught up in the
-   * restored generation. */
-  | { readonly kind: 'restore'; readonly holds: boolean };
+  /** A still-kept item: holds means the restored store holds its request's admission and
+   * receipt. The previous projection is discarded either way (Part 8 section 10).
+   * An omitted generation denotes the next one; explicit numbers may skip reservations. */
+  | { readonly kind: 'restore'; readonly holds: boolean; readonly generation?: number };
 
 export type Shown = 'pending' | 'cleared' | 'returned';
 
-export interface DeviceTrace { readonly kept: Acknowledgement; readonly steps: readonly DeviceStep[]; readonly shown: readonly Shown[]; readonly initially: 'pending' | 'cleared' }
+export interface DeviceTrace {
+  readonly kept: Acknowledgement;
+  readonly steps: readonly DeviceStep[];
+  readonly shown: readonly Shown[];
+  readonly initially: 'pending' | 'cleared';
+  /** For legacy single-stream traces, absent fields denote the applicable stream
+   * (book by default) and the current read generation at each step. A trace begun after
+   * restore may start with a readGeneration other than the immutable admission generation. */
+  readonly stream?: DisplayStream;
+  readonly readGeneration?: number;
+}
 
-/** What section 6 requires the device to show, derived independently from the steps. */
-export function expectedDisplay(trace: Pick<DeviceTrace, 'kept' | 'steps'>): { initially: 'pending' | 'cleared'; shown: Shown[] } {
-  const open = new Set(trace.kept.batches);
-  const initially = open.size === 0 ? 'cleared' : 'pending';
+/** Independently derive what the device must show (Part 8 sections 6 and 10, ruling #86). */
+export function expectedDisplay(trace: Pick<DeviceTrace, 'kept' | 'steps' | 'stream' | 'readGeneration'>): { initially: 'pending' | 'cleared'; shown: Shown[] } {
+  const applicable = trace.stream ?? 'book';
+  let generation = trace.readGeneration ?? trace.kept.generation;
+  let remaining = new Set(trace.kept.batches);
+  const initially = remaining.size === 0 ? 'cleared' : 'pending';
   const shown: Shown[] = [];
-  // A catch-up abandoned by a kill, a restore or a lost page never completes: its later pages prove nothing.
+  // A trace's catch-up number identifies one authenticated sequence, never a reused cursor.
+  // Other streams can be active independently. The first page fixes the entire sequence's
+  // stream, generation and watermark (Part 8 section 10, Cursors and pages).
+  const active = new Map<number, { stream: DisplayStream; generation: number; watermark: number }>();
   const dead = new Set<number>();
-  let current: number | undefined;
+  const abandon = (id: number): void => { active.delete(id); dead.add(id); };
+  const abandonAll = () => { for (const id of active.keys()) abandon(id); };
   let returned = false;
   for (const s of trace.steps) {
     if (returned) { shown.push('returned'); continue; }
-    if (s.kind === 'event') open.delete(s.batch);
-    else if (s.kind === 'killed') { if (current !== undefined) dead.add(current); current = undefined; }
-    else if (s.kind === 'restore') {
-      if (current !== undefined) dead.add(current);
-      current = undefined;
-      if (!s.holds && open.size > 0) { returned = true; shown.push('returned'); continue; }
-    } else if (s.kind === 'lost') dead.add(s.catchUp);
-    else if (!dead.has(s.catchUp)) {
-      if (current !== undefined && current !== s.catchUp) dead.add(current);
-      current = s.catchUp;
-      if (s.last) { for (const b of [...open]) if (s.watermark >= b) open.delete(b); current = undefined; dead.add(s.catchUp); }
+    if (s.kind === 'restore') {
+      abandonAll();
+      if (!s.holds) { returned = true; shown.push('returned'); continue; }
+      generation = s.generation ?? generation + 1;
+      // The device discards its old projection, even if the restored store owns the
+      // acknowledgement's request. Old release records may or may not be in the copy.
+      remaining = new Set(trace.kept.batches);
+    } else if (s.kind === 'killed') {
+      abandonAll(); // committed evidence in this generation survives an ordinary kill.
+    } else if (s.kind === 'lost') {
+      abandon(s.catchUp);
+    } else if (s.kind === 'event') {
+      if ((s.stream ?? applicable) === applicable && (s.generation ?? generation) === generation) remaining.delete(s.batch);
+    } else if (!dead.has(s.catchUp)) {
+      const stream = s.stream ?? applicable;
+      const pageGeneration = s.generation ?? generation;
+      const first = active.get(s.catchUp);
+      if (pageGeneration !== generation || (first !== undefined &&
+          (first.stream !== stream || first.generation !== pageGeneration || first.watermark !== s.watermark))) {
+        abandon(s.catchUp);
+      } else {
+        if (first === undefined) {
+          // A new catch-up on the same stream abandons the preceding one.
+          for (const [id, earlier] of active) if (earlier.stream === stream) abandon(id);
+          active.set(s.catchUp, { stream, generation: pageGeneration, watermark: s.watermark });
+        }
+        if (s.last) {
+          if (stream === applicable) for (const batch of remaining) if (batch <= s.watermark) remaining.delete(batch);
+          abandon(s.catchUp);
+        }
+      }
     }
-    shown.push(open.size === 0 ? 'cleared' : 'pending');
+    shown.push(remaining.size === 0 ? 'cleared' : 'pending');
   }
   return { initially, shown };
 }
