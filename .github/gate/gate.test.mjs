@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateGate, LEGACY_TARGETS, readApprovals } from "./gate.mjs";
+import { evaluateGate, LEGACY_TARGETS, queueFiles, readApprovals, readQueuePins } from "./gate.mjs";
 
 const CLI = fileURLToPath(new URL("./gate.mjs", import.meta.url));
 
@@ -428,3 +428,67 @@ for (const ending of ["deleted", "renamed back to the wrong name", "superseded"]
     assert.ok(mainNonSuccess(batch(), sha), "default main-only batch");
   }));
 }
+
+test("a task moved to a milestone archive keeps its pin; other files don't count", () => fixture(({ ops, commit, approve, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  approve(sha, "claude", "M1.MH");
+  writeFileSync(join(ops, "QUEUE.md"), "# The queue\n");
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha ${sha.slice(0, 7)} · round 1 · merged\n`);
+  assert.equal(judge(sha).state, "success");
+  writeFileSync(join(ops, "QUEUE-M1.md.bak"), `- [x] M1.RS · review · after — · sha ${sha.slice(0, 7)} · round 1 · stray\n`);
+  assert.deepEqual(readQueuePins(ops).map((p) => p.id), ["M1.MH"]);
+  writeFileSync(join(ops, "QUEUE-M10.md"), ""); writeFileSync(join(ops, "QUEUE-M2.md"), "");
+  assert.deepEqual(queueFiles(ops), ["QUEUE.md", "QUEUE-M1.md", "QUEUE-M2.md", "QUEUE-M10.md"]);
+}));
+
+test("archive pins follow the dispatcher: only [x] lines, and the active queue wins (QA-F1)", () => fixture(({ ops, commit, approve, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  const p7 = sha.slice(0, 7);
+  const files = (queue, archive) => {
+    writeFileSync(join(ops, "QUEUE.md"), queue.map((l) => l + "\n").join(""));
+    writeFileSync(join(ops, "QUEUE-M1.md"), archive.map((l) => l + "\n").join(""));
+  };
+  approve(sha, "claude", "M1.MH");
+  // 1. A live-state line misfiled in an archive supplies no scope.
+  files([], [`- [r] M1.MH · review · after — · sha ${p7} · round 0 · misfiled`]);
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  // 2. A stale archived duplicate of a task the queue pins elsewhere supplies no scope.
+  files([`- [r] M1.MH · review · after — · sha 1234567 · round 1 · current`],
+        [`- [x] M1.MH · review · after — · sha ${p7} · round 0 · stale`]);
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  // 2b. Nor when the active line carries no pin at all.
+  files([`- [ ] M1.MH · review · after — · sha — · round 0 · reopened`],
+        [`- [x] M1.MH · review · after — · sha ${p7} · round 0 · stale`]);
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  assert.deepEqual(readQueuePins(ops), []);
+  // 3. A misfiled archive line cannot make a legitimate pin ambiguous.
+  files([`- [r] M1.MH · review · after — · sha ${p7} · round 0 · live`],
+        [`- [r] M1.RS · review · after — · sha ${p7} · round 0 · misfiled`]);
+  assert.equal(judge(sha).state, "success");
+  assert.deepEqual(readQueuePins(ops).map((p) => p.id), ["M1.MH"]);
+  // A merged task present only in the archive keeps its pin.
+  files([], [`- [x] M1.MH · review · after — · sha ${p7} · round 1 · merged`]);
+  assert.equal(judge(sha).state, "success");
+}));
+
+test("a task archived twice keeps only its first archive's pin, as in the dispatcher (QA-F3)", () => fixture(({ ops, commit, approve, judge }) => {
+  const first = commit("README.md", "one", "one\n\nAgent: gemini");
+  const second = commit("README.md", "two", "two\n\nAgent: gemini");
+  approve(first, "claude", "M1.MH");
+  approve(second, "claude", "M1.MH");
+  writeFileSync(join(ops, "QUEUE.md"), "# The queue\n");
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha ${first.slice(0, 7)} · round 0 · first\n`);
+  writeFileSync(join(ops, "QUEUE-M2.md"), `- [x] M1.MH · review · after — · sha ${second.slice(0, 7)} · round 0 · later\n`);
+  assert.deepEqual(readQueuePins(ops).map((p) => p.sha), [first.slice(0, 7)]);
+  assert.equal(judge(first).state, "success");
+  assert.equal(judge(second).reason, "no-expected-scope");
+  // A first archived line without a pin still shadows a later pinned one.
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha — · round 0 · first\n`);
+  assert.deepEqual(readQueuePins(ops), []);
+  // So does a duplicate later in the same archive.
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha ${first.slice(0, 7)} · round 0 · first\n` +
+    `- [x] M1.MH · review · after — · sha ${second.slice(0, 7)} · round 0 · repeat\n`);
+  writeFileSync(join(ops, "QUEUE-M2.md"), "");
+  assert.deepEqual(readQueuePins(ops).map((p) => p.sha), [first.slice(0, 7)]);
+}));
