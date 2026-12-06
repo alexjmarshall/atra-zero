@@ -94,22 +94,34 @@ def plan(queue: str, archives: dict):
     return text, new_archives, moving
 
 
+def read(path: Path):
+    """A file's text with LF line ends, and the line end it uses (ops files are CRLF)."""
+    raw = path.read_text(encoding="utf-8", newline="")
+    return raw.replace("\r\n", "\n"), ("\r\n" if "\r\n" in raw else "\n")
+
+
+def write_text(path: Path, text: str, eol: str) -> None:
+    path.write_text(text.replace("\n", eol), encoding="utf-8", newline="")
+
+
 def main(argv):
     if len(argv) < 2:
         sys.exit(__doc__)
     ops, write = Path(argv[1]), "--write" in argv
     qpath = ops / "QUEUE.md"
-    queue = qpath.read_text(encoding="utf-8")
-    archives = {p.name: p.read_text(encoding="utf-8") for p in ops.iterdir()
-                if d.ARCHIVE.fullmatch(p.name)}
+    queue, eol = read(qpath)
+    archives, eols = {}, {}
+    for p in ops.iterdir():
+        if d.ARCHIVE.fullmatch(p.name):
+            archives[p.name], eols[p.name] = read(p)
     text, new_archives, moving = plan(queue, archives)
     for name, lines in moving.items():
         print(f"{name}: +{len(lines)} lines")
     print(f"QUEUE.md: {len(queue.encode())} -> {len(text.encode())} bytes")
-    if write:
+    if write:  # each file keeps its own line ends; a new archive takes QUEUE.md's
         for name in moving:
-            (ops / name).write_text(new_archives[name], encoding="utf-8")
-        qpath.write_text(text, encoding="utf-8")
+            write_text(ops / name, new_archives[name], eols.get(name, eol))
+        write_text(qpath, text, eol)
         print("written")
 
 

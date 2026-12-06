@@ -363,6 +363,23 @@ class Archives(Base):
                 self.assertIsInstance(cm.exception.code, str)          # a reason, not a clean exit
                 self.assertEqual({p.name: p.read_bytes() for p in ops.iterdir()}, snapshot)
 
+    def test_migration_keeps_each_files_line_ends(self):
+        import archive_queue
+        ops = self.tmp / "crlf"
+        ops.mkdir()
+        q = HEADER + line("x", "M1.1", "build", sha="abc1234") + "\n" + line(" ", "M1.2", "build", after="M1.1") + "\n"
+        z = "# M0's merged tasks (archive)\n\n" + line("x", "M0.1", "build") + "\n"
+        (ops / "QUEUE.md").write_bytes(q.replace("\n", "\r\n").encode("utf-8"))
+        (ops / "QUEUE-M0.md").write_bytes(z.replace("\n", "\r\n").encode("utf-8"))
+        before = (ops / "QUEUE-M0.md").read_bytes()
+        archive_queue.main(["archive_queue.py", str(ops), "--write"])
+        for name in ("QUEUE.md", "QUEUE-M1.md"):
+            data = (ops / name).read_bytes()
+            self.assertNotIn(b"\n", data.replace(b"\r\n", b""), name)   # no bare LF anywhere
+        self.assertEqual((ops / "QUEUE-M0.md").read_bytes(), before)    # untouched archive
+        kept = (ops / "QUEUE.md").read_bytes().decode("utf-8")
+        self.assertIn(line(" ", "M1.2", "build", after="M1.1") + "\r\n", kept)
+
     def test_moving_a_merged_line_is_not_a_change(self):
         merged = line("x", "M1.1", "build", sha="abc1234")
         self.w.queue(merged)
