@@ -16,7 +16,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684), 2026-12-06T18:57:41Z, not yet carried out:
+- Ruling on [#88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684), 2026-12-06T18:57:41Z, not yet carried out; carrying: claude-a, lease 2026-12-06T19:50Z:
   > Ruling: authorized 
 
 ## Closed
