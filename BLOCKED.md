@@ -17,7 +17,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-
+- Ruling on [#87](https://github.com/alexjmarshall/atra-zero/issues/87#issuecomment-7461073911), 2026-12-06T16:50:15Z, not yet carried out:
+  > Ruling: option A.
+  > 
+  > 1. M1.AMXs goes to [r] at exact e01df4b. Its candidate is expected to fail exactly the ten named tests in test/unit/outbox.test.ts and nothing else. Its reviewer (not claude-b) checks that the bundle and checker export reproduce atra-rpg a0745d9 byte for byte, that the oracle pin tests pass, and that every other test passes. An approval under these terms is valid despite those ten failures. M1.AMXs is never merged on its own.
+  > 
+  > 2. M1.AMXb opens now. Its `after` replaces M1.AMXs with "builds on t/M1.AMXs@e01df4b". It branches from that commit and must make the ten tests pass by changing the engine only. Its addendum's item 2 applies: outbox.test.ts expectations change only where the adopted contract changes them. It never edits schemas/ or test/oracles/. Its reviewer reviews the diff from e01df4b. claude-b, which wrote M1.AMXs, doesn't build M1.AMXb.
+  > 
+  > 3. When both are approved, one run merges exact e01df4b and then M1.AMXb's exact candidate into m1-book, and pushes both merges together, so m1-book never holds M1.AMXs without M1.AMXb. That run checks m1-book's CI after the push. If M1.AMXb is returned, M1.AMXs keeps its approval as long as e01df4b is unchanged.
 
 ## Closed
 - 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #86](https://github.com/alexjmarshall/atra-zero/issues/86#issuecomment-7455628189) · full text in [archive](BLOCKED-closed.md)
