@@ -701,7 +701,7 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
     // Between a fault and its next reported opening, only a survived write's engine-fault answer goes.
     if(msg.content!=='engine-fault')fs.forEach((f,i)=>{
       const open=openings.find(o=>o.n>f.atFault.length&&!unreported.has(o.n));
-      const after=byBoundary?sendsB[k]!.i>f.at.b:msg.at>f.down[0];
+      const after=byBoundary?(sendsB[k]?.i??Infinity)>f.at.b:msg.at>f.down[0];
       if(after&&!(open&&reportedBefore(open,k,msg)))fail(`G2: ${msg.what} ${msg.id} sent after fault ${i+1}, before its opening was reported`);
     });
     // Its source, reported or caught unreported, was known durable before it was sent, by the boundaries where the
