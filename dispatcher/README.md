@@ -67,14 +67,14 @@ Needs Python 3.10 or later, Git, Windows Terminal, and each model's command-line
 7. **Schedule it.** Each `tick` is a single pass, not a loop. In Task Scheduler, a task that runs every 2 minutes, indefinitely, under the signed-in user's interactive session: program `pythonw.exe`, arguments `"C:\…\dispatcher.py" tick --dry-run` to begin with. Choose "Run only when user is logged on" for visible tabs and "Do not start a new instance" if already running. After a few hours of sensible decisions in `state/dispatcher.log`, drop `--dry-run`.
 8. **Switch over one model at a time.** Start with every model under `paused` except Claude, and turn off Claude's hourly scheduled task at the same moment: **never let an hourly schedule and the dispatcher use the same working copy.** Then Sol (turn off its automation, remove it from `paused`), then Gemini.
 
-## A second Claude on another computer
+## Additional Claude runners on another computer or Windows user account
 
-The second Claude account runs its own copy of the dispatcher on its own computer, waking only Claude there:
+Each additional Claude account runs its own dispatcher in its own signed-in session, waking only Claude there. A separate Windows user session on an existing computer is suitable if it remains signed in, with separate credentials, working clones and dispatcher state.
 
 - the same setup, with that computer's paths, its own clones (never shared with the first computer's) and Claude Code signed in to the second account;
-- in its `dispatcher.json`: `"runner": "claude-b"` under `claude` (the first computer keeps `"claude-a"`), and `"paused": ["sol", "gemini"]`.
+- in its `dispatcher.json`: `"runner": "claude-b"` or `"runner": "claude-c"` under `models.claude` (the first keeps `"claude-a"`), and `"paused": ["sol", "gemini"]`. Each dispatcher supports one entry for Claude; do not add a second Claude key. Keep each state directory and dispatcher clone distinct.
 
-The two dispatchers don't talk to each other. If both wake their Claude for the same task, one claim's push is rejected and that run takes the next open task (RUN.md, step 4), so nothing is wasted. Each run signs its commits `Runner: claude-a` or `Runner: claude-b`, which is how the dispatchers and the runs tell the two apart: either instance may review the other's task, never its own.
+Dispatchers coordinate through the shared ops queue, not directly. If they wake their Claudes for the same task, only one claim push succeeds; the rejected run takes the next eligible task (RUN.md, step 4). Each run signs its commits with its exact `Runner:` identity. Distinct Claude runners may review each other's ordinary tasks only if independent; all Claude runners are one model for specification amendments, gated infrastructure and milestone review. Before waking Claude C, merge the M1.C3 governance change and both infrastructure PRs, update every existing dispatcher to the reviewed ops revision, and complete C's dry run and local smoke tests.
 
 ## Watching and steering
 

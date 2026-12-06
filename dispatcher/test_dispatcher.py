@@ -1455,6 +1455,37 @@ class TwoClaudes(Base):
         self.assertEqual(sorted(x.task.id for x in c["sol"]), ["M1.5", "M1.6"])
 
 
+class ThirdClaude(Base):
+    RUNNERS = [("claude-c", "claude"), ("sol", "sol"), ("gemini", "gemini")]
+
+    def test_third_runner_review_independence_and_model_boundaries(self):
+        for tid, trailer in (
+            ("M1.1", "Agent: claude\nRunner: claude-a"),
+            ("M1.2", "Agent: claude\nRunner: claude-b"),
+            ("M1.3", "Agent: claude\nRunner: claude-c"),
+            ("M1.4", "Agent: claude"),
+            ("M1.5", "Agent: gemini\nRunner: gemini\nRecovered-From-Runner: claude-c"),
+            ("M1.6", "Agent: gemini\nRunner: gemini"),
+        ):
+            self.w.task_branch(tid, trailer)
+        self.w.queue(*(line("r", f"M1.{i}", "amend" if i == 6 else "build") for i in range(1, 7)))
+        cfg = self.w.cfg()
+        snap = self.w.snap(cfg)
+        c = d.candidates(cfg, snap, d.runners(cfg), NOW)
+        self.assertEqual([x.task.id for x in c["claude-c"]], ["M1.1", "M1.2"])
+        task = next(t for t in d.parse_queue(snap.queue) if t.id == "M1.5")
+        self.assertEqual(d.task_authors(cfg, task, "m1-book"), {"gemini", "claude-c"})
+        for name in ("claude-a", "claude-b"):
+            runner = d.Runner(name, "claude", {})
+            self.assertIn("M1.5", [x.task.id for x in d.candidates(cfg, snap, [runner], NOW)[name]])
+
+    def test_third_runner_can_claim_without_changing_model_preference(self):
+        self.w.queue(line(" ", "M1.1", "build", prefer="claude"))
+        self.assertEqual(self.picks()["claude-c"], ("M1.1", "build"))
+        self.w.push_ops(**{"STOP-claude": ""})
+        self.assertNotIn("claude-c", self.picks())
+
+
 @unittest.skipUnless(os.environ.get("ATRA_REPLAY_CLONE"), "set ATRA_REPLAY_CLONE to scan M0's queue history")
 class M0InvariantScan(unittest.TestCase):
     """An invariant scan of M0's recorded queues, not a scheduling replay: at every recorded state, Sol

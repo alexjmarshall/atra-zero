@@ -22,7 +22,7 @@ from process_job import IS_WINDOWS, Job
 
 TARGET = "https://github.com/alexjmarshall/atra-rpg.git"
 TASK = re.compile(r"M\d+\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*\Z")
-RUNNER = re.compile(r"(?:claude-a|claude-b|sol|gemini)\Z")
+RUNNER = re.compile(r"(?:claude-a|claude-b|claude-c|sol|gemini)\Z")
 TOKEN = re.compile(r"[0-9a-f]{12}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 FILE_LIMIT = 2 * 1024 * 1024
@@ -354,7 +354,7 @@ def publish(folder, deadline):
         raise RecoveryError("no durable local snapshot")
     if meta.get("sha") != sha or meta.get("ref") != ref:
         atomic_json(folder / "meta.json", {"ref": ref, "sha": sha})
-    if not isinstance(ref, str) or not re.fullmatch(r"refs/heads/recovery/M\d+\.[A-Za-z0-9.]+/(?:claude-a|claude-b|sol|gemini)/[0-9a-f]{12}/(?:atra-zero|atra-rpg)-[0-9a-f]{20}", ref):
+    if not isinstance(ref, str) or not re.fullmatch(r"refs/heads/recovery/M\d+\.[A-Za-z0-9.]+/(?:claude-a|claude-b|claude-c|sol|gemini)/[0-9a-f]{12}/(?:atra-zero|atra-rpg)-[0-9a-f]{20}", ref):
         raise RecoveryError("invalid local recovery ref")
     if not SHA.fullmatch(sha or "") or text(git(bare, deadline, "rev-parse", "--verify", ref)) != sha:
         raise RecoveryError("local recovery metadata disagrees with ref")
