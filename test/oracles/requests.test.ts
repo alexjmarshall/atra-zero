@@ -50,7 +50,7 @@ function reference(c: Case): { trace: Event[] } {
         commit([admission(s), { r: 'entry', id: `run:${s.token}`, kind: 'run', token: s.token }]);
         return; // its later stages, below
       default:
-        commit([admission(s), ...(s.op === 'said' ? [{ r: 'entry', id: `said:${s.token}`, kind: 'said', token: s.token } as Rec] : []), receipt(s.token, r, s.op === 'said' ? [`said:${s.token}`] : [])]);
+        commit([admission(s), ...(s.op === 'message' ? [{ r: 'entry', id: `said:${s.token}`, kind: 'said', token: s.token } as Rec] : []), receipt(s.token, r, s.op === 'message' ? [`said:${s.token}`] : [])]);
     }
     answerAll(s, r);
   };
@@ -144,7 +144,7 @@ const mutations: readonly [string, Mutation][] = [
   ['Barbara\'s same token admitted after the restart', (t) => {
     const i = t.findIndex((e) => e.e === 'status' && e.status === 'token-foreign');
     if (i < 0) return undefined;
-    return [...t, { e: 'commit', records: [{ r: 'admission', token: 'tok-said-greeting-01', sender: 'barbara', operation: 'said', payload: '{"text":"I greet the clerk."}' }] }];
+    return [...t, { e: 'commit', records: [{ r: 'admission', token: 'tok-said-greeting-01', sender: 'barbara', operation: 'message', payload: '{"character":"hans","text":"I greet the clerk."}' }] }];
   }],
   ['the other operation with the same words admitted', (t) => {
     if (!t.some((e) => e.e === 'status' && e.status === 'token-mismatch')) return undefined;

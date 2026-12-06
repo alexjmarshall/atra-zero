@@ -7,7 +7,7 @@
 // requests.test.ts runs a small reference and broken traces.
 import { auditRequests, type Answer, type Event, type Expected, type Sender, type Status } from './request-trace.ts';
 
-export type Op = 'glance' | 'ask' | 'choose' | 'said' | 'submission' | 'next';
+export type Op = 'glance' | 'ask' | 'choose' | 'message' | 'submission' | 'next';
 
 export type Step =
   /** A sender sends a request with this token. The operation and `words` (its canonical payload) make its digest:
@@ -51,9 +51,9 @@ const ask = { do: 'send', sender: L, token: 'tok-ask-exam-000002', op: 'ask', wo
 const WAITING: Answer = { answer: 'waiting', body: 'waiting-step' };
 const glanceX: Expected = { token: glance.token, sender: L, operation: 'glance', payload: glance.words, reply: WAITING, owned: ['wait', 'waiting-step', 'settled'], receiptWith: 'settled', deliverable: false };
 
-const said = { do: 'send', sender: L, token: 'tok-said-greeting-01', op: 'said', words: '{"text":"I greet the clerk."}' } as const;
+const said = { do: 'send', sender: L, token: 'tok-said-greeting-01', op: 'message', words: '{"character":"hans","text":"I greet the clerk."}' } as const;
 const WROTE: Answer = { answer: 'wrote', body: 'said' };
-const saidX: Expected = { token: said.token, sender: L, operation: 'said', payload: said.words, reply: WROTE, owned: ['said'], atomic: true, deliverable: true };
+const saidX: Expected = { token: said.token, sender: L, operation: 'message', payload: said.words, reply: WROTE, owned: ['said'], atomic: true, deliverable: true };
 
 const choose = (token: string) => ({ do: 'send', sender: L, token, op: 'choose', words: '{"of":"which door"}' } as const);
 const sub = { do: 'send', sender: 'preparer', token: 'sub-3f1c0a9e5d7b2c4f6a8e0d1b3c5f7a9e2d4b6c8e0f1a3c5e7b9d1f3a5c7e', op: 'submission', words: '{"run":"exam:1:1","ordinal":1}' } as const;
@@ -95,11 +95,11 @@ export const cases: readonly Case[] = [
     name: 'the same token from Barbara, from Lienhart with other words, and as another operation with the same words: open, answered, after a restart',
     rule: 'P8-L11; section 5, checked in order: token-foreign naming nothing, token-mismatch on operation or digest, neither admitted nor a receipt',
     steps: [
-      { ...said, hold: true }, { ...said, sender: 'barbara' }, { ...said, words: '{"text":"I insult the clerk."}' }, { ...said, op: 'ask' },
+      { ...said, hold: true }, { ...said, sender: 'barbara' }, { ...said, words: '{"character":"hans","text":"I insult the clerk."}' }, { ...said, op: 'ask' },
       { do: 'release' },
-      { ...said, sender: 'barbara' }, { ...said, words: '{"text":"I insult the clerk."}' }, { ...said, op: 'ask' },
+      { ...said, sender: 'barbara' }, { ...said, words: '{"character":"hans","text":"I insult the clerk."}' }, { ...said, op: 'ask' },
       { do: 'restart' },
-      { ...said, sender: 'barbara' }, { ...said, words: '{"text":"I insult the clerk."}' }, { ...said, op: 'ask' }, said,
+      { ...said, sender: 'barbara' }, { ...said, words: '{"character":"hans","text":"I insult the clerk."}' }, { ...said, op: 'ask' }, said,
     ],
     requests: [saidX],
     received: {

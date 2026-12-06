@@ -25,7 +25,7 @@ export function simulate(
   sender: Sender,
   items: readonly RefItem[],
   faults: readonly { readonly item: number; readonly fault: Fault }[],
-  hooks: { readonly beforeItem?: (i: number, trace: Event[]) => void; readonly onRestart?: (trace: Event[]) => void } = {},
+  hooks: { readonly beforeItem?: (i: number, trace: Event[]) => void; readonly onRestart?: (trace: Event[]) => void; readonly resendAfterRestart?: boolean } = {},
 ): RefRun {
   const trace: Event[] = [];
   const outbox: DeviceItem[] = items.map((it, i) => ({ seq: i + 1, token: it.token, operation: it.operation, payload: it.payload, state: 'queued' }));
@@ -70,7 +70,10 @@ export function simulate(
       case 'table-after-send': send(); r = take(it)!; reply(r, true); restart(); question(it); break;
       case 'relay-holding': send(); restart(); question(it); send(); r = take(it)!; reply(r); break;
       case 'engine-before-durable': send(); take(it, true); restart(); question(it); send(); r = take(it)!; reply(r); break;
-      case 'engine-before-reply': send(); r = take(it)!; restart(); question(it); break;
+      case 'engine-before-reply':
+        send(); r = take(it)!; restart();
+        if (hooks.resendAfterRestart) { send(); reply(take(it)!); } else question(it);
+        break;
       case 'reply-lost': send(); r = take(it)!; reply(r, true); send(); r = take(it)!; reply(r); break;
       case 'table-before-final': send(); r = take(it)!; reply(r); restart(); question(it); break;
       case 'racing-resends': send(); send(); send(); r = take(it)!; reply(r); reply(take(it)!); reply(take(it)!); break;

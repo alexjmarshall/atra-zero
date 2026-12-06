@@ -19,6 +19,9 @@ export interface Item {
   /** What he chose when he submitted it (ruling #26). */
   readonly operation: 'message' | 'aside';
   readonly words: string;
+  /** A tap alone at Lienhart's pending stop 7; its schema is valid but the
+   * fixture's permitted answers exclude Strike. */
+  readonly declares?: { readonly do: 'Strike'; readonly stop: number; readonly target: string };
   /** `malformed`: a quotation never closed (ruling #29). `bad-tap`: a tapped act not among his stop's answers
    * (Part 3, section 4.2). Either is refused, with no batch. */
   readonly form?: 'ok' | 'malformed' | 'bad-tap';
@@ -50,14 +53,18 @@ export interface Outcome {
 export type OutboxUnderTest = (schedule: Schedule) => Promise<Outcome>;
 
 /** The payload as composed: his words and the operation's own fields, canonical. */
-export const payloadOf = (item: Item): string => JSON.stringify({ text: item.words });
+// Section 36: F1 registers Hans to Lienhart. The payload names his character,
+// never his authenticated player. Property order below is canonical.
+export const payloadOf = (item: Item): string => item.operation === 'aside'
+  ? JSON.stringify({ text: item.words })
+  : JSON.stringify({ character: 'hans', ...(item.declares ? { declares: item.declares } : {}), text: item.words });
 
 /** The receipt an item must get. A malformed message's refusal names the mark at fault (Part 1, section 5). */
 export function answerOf(item: Item): Answer {
   if (item.form === 'malformed') {
     return { answer: 'refused', refusals: [{ code: 'quotation-malformed', path: `/text/${item.words.indexOf('"')}`, fix: 'close the quotation opened here' }] };
   }
-  if (item.form === 'bad-tap') return { answer: 'refused', refusals: [{ code: 'not-an-answer', path: '/tap/act', fix: 'choose among his stop\'s answers' }] };
+  if (item.form === 'bad-tap') return { answer: 'refused', refusals: [{ code: 'not-an-answer', path: '/declares/do', fix: 'choose among his stop\'s answers' }] };
   return { answer: 'wrote', body: item.operation === 'aside' ? 'aside' : 'said' };
 }
 
@@ -74,7 +81,7 @@ const LEAVE: Item = { token: 'tok-leave-shop-00002', operation: 'message', words
 const AGAIN: Item = { token: 'tok-pay-again-000003', operation: 'message', words: 'I pay Kirchner.' };
 const OPEN: Item = { token: 'tok-unclosed-quote04', operation: 'message', words: 'I say "Good day', form: 'malformed' };
 const FIXED: Item = { token: 'tok-closed-quote0005', operation: 'message', words: 'I say "Good day."' };
-const TAP: Item = { token: 'tok-stray-tap-000006', operation: 'message', words: 'I strike the clerk.', form: 'bad-tap' };
+const TAP: Item = { token: 'tok-stray-tap-000006', operation: 'message', words: '', declares: { do: 'Strike', stop: 7, target: 'clerk' }, form: 'bad-tap' };
 const ASIDE: Item = { token: 'tok-pay-aside-000007', operation: 'aside', words: 'I pay Kirchner.' };
 
 export const schedules: readonly Schedule[] = [

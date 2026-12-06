@@ -14,7 +14,9 @@ const schemas = new SchemaSet(bundle);
 const valid = (sid: string, instance: unknown): boolean => schemas.validate(sid, instance).valid;
 
 test('the vectors are pinned to the adopted amendment', () => {
-  strictEqual(bundle.source.commit, 'b52209c7cfa0564850f7db0c89cc4edb4937b727');
+  // b52209c adopted the release amendment; 9c1459f (M1.AMP) only adds the request
+  // payloads of a message, an aside and a session, and leaves every schema here as it was.
+  strictEqual(bundle.source.commit, '9c1459f635e4a6ec0639382cff593f088829ec15');
 });
 
 test('each lawful vector folds to its handwritten projection', () => {
