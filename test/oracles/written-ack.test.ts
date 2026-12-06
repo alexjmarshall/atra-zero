@@ -4,6 +4,7 @@
 import { deepStrictEqual, ok, strictEqual } from 'node:assert';
 import { test } from 'node:test';
 import { SchemaSet } from '../../src/core/schema.ts';
+import { PIN as SENDER_ACK_PIN, pinned as senderAck } from './sender-ack-vectors.ts';
 import {
   acknowledge, ADOPTED, adoptedBundle, pinned, shared, auditAnswers, auditBytes, auditDisplay, broken, canonical, cases, expectedDisplay, later, LEDGER_FIELDS,
   type Acknowledgement, type DeviceTrace,
@@ -20,6 +21,12 @@ test('the oracle is pinned to the adoption of M1.AMW', () => {
   if (shared.source.commit === ADOPTED) {
     // Once the shared bundle moves, the pinned schemas must be exactly its own.
     for (const [id, schema] of Object.entries(pinned.schemas)) deepStrictEqual(shared.schemas[id], schema, id);
+  } else if (shared.source.commit === SENDER_ACK_PIN) {
+    // M1.AMXs: the shared bundle is at M1.AMX's adoption (a0745d9), which leaves crash:reply:wrote as M1.AMW
+    // adopted it and supersedes crash:outbox-item; that one is held to M1.AMXo's pinned overlay instead.
+    deepStrictEqual(shared.schemas[WROTE], pinned.schemas[WROTE], WROTE);
+    deepStrictEqual(shared.schemas['urn:atra:zero:crash:outbox-item'], senderAck.schemas['urn:atra:zero:crash:outbox-item']);
+    for (const [id, schema] of Object.entries(senderAck.schemas)) deepStrictEqual(shared.schemas[id], schema, id);
   } else {
     // Until then the shared bundle is the base the pinned schemas were taken against.
     strictEqual(shared.source.commit, pinned.source.base);
