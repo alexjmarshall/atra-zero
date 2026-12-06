@@ -14,8 +14,9 @@
 // taken from trusted metadata, never from the approvals themselves:
 //   - main, at a milestone branch head (`m<n>-*`): scope `M<n>`; only this case
 //     reports a `branch`, and so only this case can raise HOLD;
-//   - otherwise: the one queue task on ops (QUEUE.md, QUEUE-M0.md) whose `sha`
-//     field pins this exact revision; none, or several, fails closed.
+//   - otherwise: the one queue task on ops (QUEUE.md, or a milestone archive
+//     QUEUE-M<n>.md) whose `sha` field pins this exact revision; none, or several,
+//     fails closed.
 //
 // Independence: for a milestone, the approver wrote no engine source (src/) in
 // merge-base..sha; for any other scope, the approver wrote or contributed to no
@@ -116,10 +117,19 @@ export function readApprovals(opsDir, { superseded = false } = {}) {
     .map(({ kind, ...a }) => a);
 }
 
+// Milestone archives beside QUEUE.md (QUEUE-M0.md, QUEUE-M1.md, ...), in milestone order.
+// Merged tasks move there with their lines unchanged, so their pins still count.
+export function queueFiles(opsDir) {
+  const archives = existsSync(opsDir) ? readdirSync(opsDir)
+    .map((name) => [name, name.match(/^QUEUE-M(\d+)\.md$/)]).filter(([, m]) => m)
+    .sort(([, a], [, b]) => Number(a[1]) - Number(b[1])).map(([name]) => name) : [];
+  return ["QUEUE.md", ...archives];
+}
+
 // Queue tasks pinned to a revision: [{id, sha}] from each line's `· sha <hex> ·` field.
 export function readQueuePins(opsDir) {
   const pins = [];
-  for (const file of ["QUEUE.md", "QUEUE-M0.md"]) {
+  for (const file of queueFiles(opsDir)) {
     const path = join(opsDir, file);
     if (!existsSync(path)) continue;
     for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {

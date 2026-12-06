@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateGate, LEGACY_TARGETS, readApprovals } from "./gate.mjs";
+import { evaluateGate, LEGACY_TARGETS, queueFiles, readApprovals, readQueuePins } from "./gate.mjs";
 
 const CLI = fileURLToPath(new URL("./gate.mjs", import.meta.url));
 
@@ -428,3 +428,16 @@ for (const ending of ["deleted", "renamed back to the wrong name", "superseded"]
     assert.ok(mainNonSuccess(batch(), sha), "default main-only batch");
   }));
 }
+
+test("a task moved to a milestone archive keeps its pin; other files don't count", () => fixture(({ ops, commit, approve, judge }) => {
+  const sha = commit("README.md", "fix", "fix\n\nAgent: gemini");
+  approve(sha, "claude", "M1.MH");
+  writeFileSync(join(ops, "QUEUE.md"), "# The queue\n");
+  assert.equal(judge(sha).reason, "no-expected-scope");
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha ${sha.slice(0, 7)} · round 1 · merged\n`);
+  assert.equal(judge(sha).state, "success");
+  writeFileSync(join(ops, "QUEUE-M1.md.bak"), `- [x] M1.RS · review · after — · sha ${sha.slice(0, 7)} · round 1 · stray\n`);
+  assert.deepEqual(readQueuePins(ops).map((p) => p.id), ["M1.MH"]);
+  writeFileSync(join(ops, "QUEUE-M10.md"), ""); writeFileSync(join(ops, "QUEUE-M2.md"), "");
+  assert.deepEqual(queueFiles(ops), ["QUEUE.md", "QUEUE-M1.md", "QUEUE-M2.md", "QUEUE-M10.md"]);
+}));
