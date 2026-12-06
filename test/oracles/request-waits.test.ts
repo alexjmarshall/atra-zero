@@ -477,7 +477,8 @@ describe('G, round 2 (Sol\'s round 1 review of M1.23ob)', () => {
     const fc = r.store[i + 1]!;
     const store = [...r.store.slice(0, i), { ...fc, n: r.store[i]!.n, records: [...fc.records, { kind: 'settled', token: 'g1', how: 'found' }, found] } as WRun['store'][number]];
     const trace = r.trace.map((x) => (x.token === 'g1' ? { ...x, at: 95, content: renderW(found) } : x));
-    deepStrictEqual(judgeWaits(r, { ...r, store, trace }, late), ["G5: g1's finding, eligible at 95, taken at 95 before its timer, eligible at 90"]);
+    // G7 (M1.23oe-r0-F4) also sees g1's records differ from the clean run with no fault to reopen a race.
+    deepStrictEqual(judgeWaits(r, { ...r, store, trace }, late), ["G5: g1's finding, eligible at 95, taken at 95 before its timer, eligible at 90", "G7: g1's records differ from the clean run, with no race to permit it"]);
     // A finding begun before the deadline and reported after it is never overtaken: found, and accepted.
     const slow = sc('slow finding', [ask(0, 'g1'), find(89, 'sub-1', 'well', 5)]);
     const rs = waitsReference(slow);

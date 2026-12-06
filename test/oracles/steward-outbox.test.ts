@@ -3,7 +3,7 @@
 // against broken traces made from the reference's (X16, Sol's round 0 controls, and the rest).
 import { ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { audit, check, schedules, ACK, RELEASE_AGAIN, SESSION, SESSION_FRESH, CORRECTION, type Outcome, type Schedule } from './steward-outbox-vectors.ts';
+import { audit, check, schedules, ACK, RELEASE_AGAIN, UNKNOWN_OCCASION, INVALID_RELEASE, UNKNOWN_NOTICE, INVALID_ACK, SESSION, SESSION_FRESH, CORRECTION, type Outcome, type Schedule } from './steward-outbox-vectors.ts';
 import { simulate, type RefItem } from './outbox-reference.ts';
 import type { Event, Expected, Rec } from './request-trace.ts';
 
@@ -18,7 +18,7 @@ function reference(schedule: Schedule): Outcome {
   const items = schedule.items.map((x: Expected): RefItem => ({
     token: x.token, operation: x.operation, payload: x.payload,
     judge: () => {
-      if (x.operation === 'acknowledgement') acknowledged = true;
+      if (x.operation === 'acknowledgement' && x.reply.answer === 'operational') acknowledged = true;
       const owned = x.owned.map((kind): Rec => (kind === 'release-granted' || kind === 'notice-acknowledged'
         ? { r: 'ledger', id: `${kind}:${x.token}`, kind, token: x.token }
         // A correction's returns (Gerbott's bond) are later entries of its own batch (Part 1, section 10), so they
@@ -115,6 +115,31 @@ for (const [name, mutate] of mutations) {
       ok(audit(schedule, broken).length > 0, `${schedule.name} passed with ${name}`);
     }
     ok(tried > 0, 'some schedule exercises it');
+  });
+}
+
+// Every refusal has a following item, including the distinct target and shape
+// refusals. In a lost-reply schedule the reference sends the refusal twice;
+// mutations must catch an altered replay and a queue that advances too soon or stalls.
+for (const refusal of [UNKNOWN_OCCASION,INVALID_RELEASE,RELEASE_AGAIN,UNKNOWN_NOTICE,INVALID_ACK]) {
+  test('steward refusal queue and replay controls: '+refusal.token,()=>{
+    const schedule=schedules.find(s=>s.faults.some(f=>f.fault==='reply-lost'&&s.items[f.item]?.token===refusal.token))!;
+    const lawful=reference(schedule);
+    check(schedule,lawful);
+    const i=schedule.items.findIndex(x=>x.token===refusal.token);
+    const next=schedule.items[i+1]!;
+    const final=at(lawful,e=>e.e==='final'&&e.token===refusal.token);
+    const sent=at(lawful,e=>e.e==='send'&&e.token===next.token);
+    ok(final>=0&&sent>final);
+    const replies=lawful.trace.flatMap((e,j)=>e.e==='reply'&&e.token===refusal.token?[j]:[]);
+    ok(replies.length===2);
+    const changed=lawful.trace.map((e,j)=>j===replies[1]&&e.e==='reply'&&e.reply.answer==='refused'
+      ? {...e,reply:{...e.reply,refusals:e.reply.refusals.map(f=>({...f,fix:'changed on resend'}))}} :e);
+    ok(audit(schedule,{...lawful,trace:changed}).some(x=>x.includes('not its own receipt')));
+    const early=[...lawful.trace]; const [ev]=early.splice(sent,1);early.splice(final,0,ev!);
+    ok(audit(schedule,{...lawful,trace:early}).some(x=>x.includes('sent before '+refusal.token+' was final')));
+    const stalled=lawful.trace.filter(e=>!(e.e==='send'&&e.token===next.token));
+    ok(audit(schedule,{...lawful,trace:stalled}).some(x=>x.includes(next.token+' never sent')));
   });
 }
 
