@@ -206,3 +206,82 @@ const checks: Readonly<Record<string, (start: CorrectionsUnderTest) => Promise<v
 
 /** Each check by name, to be run as a test of its own. */
 export const blindCorrectionChecks = Object.entries(checks);
+
+
+// M1.AMCo: B13 envelope oracle. Inputs are book slices, not an engine-produced
+// expectation. The binding establishes the described prefix lawfully and reports
+// actual durable entries, ledger records and commits (not values from the case).
+export interface CorrectionWriteCase {
+  readonly name: string;
+  readonly generation: number;
+  readonly request: Request;
+  readonly scene: number | null;
+  readonly first: number;
+  readonly setup: string;
+  readonly expectedClass: unknown;
+  readonly expectedAudience: unknown;
+}
+const day = { day: '1495-09-16' };
+const text = 'The cause was otherwise.';
+const pair = { present: [{ who: 'lienhart' }, { who: 'barbara' }] };
+const one = { present: [{ who: 'lienhart' }] };
+const none = { none: true };
+const writeCase = (name: string, setup: string, correction: Request['correction'], scene: number | null,
+  first: number, expectedClass: unknown, expectedAudience: unknown): CorrectionWriteCase => ({
+  name, setup, scene, first, generation: 1, request: { token: 'steward-correction-' + name, generation: 1, correction },
+  expectedClass, expectedAudience,
+});
+export const correctionWriteCases: readonly CorrectionWriteCase[] = [
+  writeCase('blind', 'Between scenes; #1 is blind with no audience. No other entry is written.',
+    { does: 'clarify', concerns: [1], speaks_of: day, text }, null, 2, 'blind', none),
+  writeCase('patent', 'Scene #10 is open; #11 and #12 are patent with Lienhart and Barbara present, with different marks. #13 narrows #11 to Lienhart. No other entry is written.',
+    { does: 'clarify', concerns: [11, 12], speaks_of: day, text }, 10, 14, 'patent', one),
+  writeCase('sealed', 'Scene #10 is open; #11 is patent with both characters present, #12 sealed with no audience (e.g. a prepared bond).',
+    { does: 'clarify', concerns: [11, 12], speaks_of: day, text }, 10, 13, 'sealed', none),
+  writeCase('nested', 'Scene #10 is open; #11 is patent with both present, #12 is a lawful patent correction of #11 with both present and no envelope cites. No narrowing yet.',
+    { does: 'clarify', concerns: [12], speaks_of: day, text }, 10, 13, 'patent', pair),
+  writeCase('fault', 'Between scenes; #1 is patent with Lienhart present. Its acted-on choice stands.',
+    { does: 'fault', concerns: [1], speaks_of: day, text, remedy: 'stands' }, null, 2, 'patent', one),
+  writeCase('narrow', 'Scene #10 is open; #11 is patent with both present. This narrowing excludes Barbara going forward, not from the written audience at the correction position.',
+    { does: 'narrow', concerns: [11], speaks_of: day, text, narrows: { entry: 11, to: ['lienhart'] } }, 10, 12, 'patent', pair),
+  writeCase('void', 'Between scenes; #1 is a patent source with Lienhart present; record bond-1 exists and is withdrawn from reckoning only from this position.',
+    { does: 'amend', concerns: [1], speaks_of: day, text, voids: [{ record: 'bond-1', why: 'Entered twice.' }] }, null, 2, 'patent', one),
+];
+
+export interface CorrectionWriteObservation {
+  readonly entries: readonly (Entry & { readonly batch: number; readonly writer: string; readonly fiction: unknown; readonly scene?: number | null; readonly cites?: unknown })[];
+  readonly entryCommit: number;
+  readonly records: readonly LedgerRecord[];
+  /** The prefix before and after the write, not including the new batch. */
+  readonly prefixBefore: unknown;
+  readonly prefixAfter: unknown;
+}
+export type CorrectionWriteUnderTest = (c: CorrectionWriteCase, seed: Uint8Array, fault?: Fault) => Promise<CorrectionWriteObservation>;
+/** The binding runs the case (and if interrupted, its resend) before taking this observation. */
+export function checkCorrectionWrite(c: CorrectionWriteCase, seed: Uint8Array, o: CorrectionWriteObservation): void {
+  strictEqual(o.entries.length, 1, 'one correction; these M1 cases have no enter returns');
+  const e = o.entries[0]!;
+  deepStrictEqual([e.seq, e.batch, e.kind, e.writer, e.request, e.fiction, e.scene],
+    [c.first, c.first, 'correction', 'steward', c.request.token, c.request.correction['speaks_of'], c.scene], 'B13 envelope');
+  deepStrictEqual(e.class, c.expectedClass);
+  // Present audiences are sets of people/crowds; marks are not inherited.
+  const aud = (x: unknown): unknown => {
+    if (x !== null && typeof x === 'object' && 'present' in x && Array.isArray(x.present)) {
+      return { present: x.present.map(p => JSON.stringify(p)).sort() };
+    }
+    return x;
+  };
+  deepStrictEqual(aud(e.audience), aud(c.expectedAudience), 'written audience');
+  ok(!Object.hasOwn(e, 'cites'), 'B13 cites in payload only');
+  if (c.expectedClass === 'blind') {
+    const key = keyOf(c.generation, c.request.token);
+    strictEqual(e.key, key);
+    deepStrictEqual(e.payload, { ...c.request.correction, salt: saltOf(seed, key) });
+  } else {
+    ok(!Object.hasOwn(e, 'key'), 'key only for blind correction');
+    deepStrictEqual(e.payload, c.request.correction, 'request unchanged, no salt');
+  }
+  deepStrictEqual(o.records.map(r => [r.kind, r.token, r.generation, r.position.commit]),
+    [['admission', c.request.token, c.generation, o.entryCommit], ['receipt', c.request.token, c.generation, o.entryCommit]], 'B13 atomicity');
+  deepStrictEqual(o.prefixAfter, o.prefixBefore, 'correction never rewrites earlier entries');
+}
