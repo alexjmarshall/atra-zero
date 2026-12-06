@@ -1,9 +1,10 @@
 // M1.AMSo — independently derived B20 target, replay and restore controls.
-// Part 8 §§5,7,9,10,40; adopted 1582726cf977395df21e71aefeefd28b20769525.
+// Part 8 §§5,7,9,10,40,42; M1.AMX adopts the sender acknowledgement boundary at a0745d9.
 // Bind the real authenticated request desk, writer and notifier to these controls in M1.16.
 // No expected values may be used to populate observed fields. Raw observations must come from the actual
 // store, transport, and fixture transitions, not from a mock return or the expected case.
 import { createHash } from 'node:crypto';
+import { deriveSenderAck } from './sender-ack-vectors.ts';
 export interface Position { commit: number; at: number; n: number }
 export interface NoticeIdentity { campaign: string; generation: number; cause: Position }
 export interface Sender { party: string; campaign: string; player?: string }
@@ -937,12 +938,13 @@ export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Res
   const delta=after.commits.slice(before.commits.length);
   if(o.deliveries.some(d=>!same(d,q.sender)))fail('steward request disclosed to another party');
   if(!same(o.response.to,q.sender))fail('answer sent to wrong credential');
+  if(o.response.receipt!==undefined)fail('wire exposes a separate ledger receipt');
   if(e.kind==='denied'||e.kind==='status'||e.kind==='replay'||e.kind==='status-answer'||e.kind==='unknown'){
     if(delta.length!==0)fail('transport/replay/status made a durable write');
     if(e.kind==='denied'){if(o.response.kind!=='denied'&&o.response.kind!=='status')fail('unauthorised role answered');if(o.response.receipt!==undefined||o.response.body!==undefined||o.response.replyBytes!==undefined)fail('unauthorised role learned request data');}
     if(e.kind==='unknown'){if(o.response.kind!=='unknown'||o.response.receipt!==undefined||o.response.body!==undefined||o.response.replyBytes!==undefined)fail('foreign or discarded status disclosed request');}
     if(e.kind==='status'){if(o.response.kind!=='status'||o.response.code!==e.code||o.response.receipt!==undefined||o.response.body!==undefined||o.response.replyBytes!==undefined)fail('wrong or disclosing transport status');}
-    if(e.kind==='replay'||e.kind==='status-answer'){const prev=history.get(e.from ?? '');if(!prev||o.response.kind!==(e.kind==='replay'?'reply':'answered')||!same(o.response.body,prev.body)||o.response.replyBytes!==prev.replyBytes)fail('not exact stored reply');}
+    if(e.kind==='replay'||e.kind==='status-answer'){const prev=history.get(e.from ?? '');if(!prev||o.response.kind!==(e.kind==='replay'?'reply':'answered')||!same(o.response.body,prev.body)||o.response.replyBytes!==prev.replyBytes||o.response.replyBytes!==canon(o.response.body))fail('not exact stored acknowledgement');}
     return bad;
   }
   if(delta.length!==1){fail('B20 must be exactly one commit');return bad;}
@@ -955,10 +957,16 @@ export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Res
   if(recs.some((x,i)=>x.position?.commit!==commit.number||x.position?.at!==before.book.length||x.position?.n!==i))fail('records not at observed commit and position');
   if(ad.token!==q.token||ad.generation!==q.generation||ad.operation!==q.operation||!same(ad.sender,q.sender)||!same(ad.request,q.payload)||ad.digest!==createHash('sha256').update(canon({operation:q.operation,payload:q.payload})).digest('hex'))fail('admission identity, digest or payload differs');
   if(rc.token!==q.token||rc.generation!==q.generation||rc.as_of!==before.book.length)fail('wrong receipt binding');
-  if(o.response.kind!=='reply'||!same(o.response.body,rc.reply)||typeof o.response.replyBytes!=='string'||!o.response.replyBytes.length||o.response.afterCommit!==commit.number)fail('response not durable receipt reply');
-  // At this adopted pin the outbox retains the ledger receipt (future M1.AMXo changes this boundary).
+  // Derive only after checking the receipt's answer and nested shape. Malformed raw
+  // ledger observations are findings, not exceptions from the oracle.
+  let ack: unknown;
+  try {
+    if (rc.answer !== (e.kind==='write'?'operational':'refused') || !rc.reply) throw new Error('wrong answer');
+    ack=deriveSenderAck(rc);
+  } catch { fail('cannot derive acknowledgement from invalid receipt'); }
+  if(ack===undefined||o.response.kind!=='reply'||!same(o.response.body,ack)||o.response.replyBytes!==canon(ack)||o.response.afterCommit!==commit.number)fail('response not durable canonical acknowledgement');
   const item=o.item;
-  if(!item||item.token!==q.token||item.generation!==q.generation||!same(item.sender,q.sender)||item.operation!==q.operation||!same(item.payload,q.payload)||item.state!==(e.kind==='write'?'taken':'refused')||!same(item.receipt,rc))fail('durable outbox did not retain and settle its own request');
+  if(ack===undefined||!item||item.token!==q.token||item.generation!==q.generation||!same(item.sender,q.sender)||item.operation!==q.operation||!same(item.payload,q.payload)||item.state!==(e.kind==='write'?'taken':'refused')||!same(item.receipt,ack))fail('durable outbox did not retain and settle its own acknowledgement');
   if(e.kind==='refusal'){
     const faults=rc.reply?.refused;
     if(rc.answer!=='refused'||rc.records!==undefined||rc.batches!==undefined||rc.refers!==undefined||!Array.isArray(faults)||!same(faults.map((x: Raw)=>[x.code,x.path]),e.faults)||faults.some((x: Raw)=>typeof x.stands_if!=='string'||!x.stands_if.length))fail('wrong B20 refusal');
