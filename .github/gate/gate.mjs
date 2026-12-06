@@ -127,12 +127,14 @@ export function queueFiles(opsDir) {
 }
 
 // Queue tasks pinned to a revision: [{id, sha}] from each line's `· sha <hex> ·` field.
-// The dispatcher's archive semantics (RUN.md, step 3): QUEUE.md is authoritative; an
-// archive contributes only merged ([x]) lines, and never for an id QUEUE.md has, with or
-// without a pin, so a stale or misfiled archive line can neither supply nor add a scope.
+// The dispatcher's archive semantics (RUN.md, *A task's line*): QUEUE.md is authoritative;
+// an archive contributes only merged ([x]) lines, and never for an id QUEUE.md or an
+// earlier archive line already has, with or without a pin (the first archive, in milestone
+// order, wins). So a stale, duplicated or misfiled archive line can neither supply nor add
+// a scope.
 export function readQueuePins(opsDir) {
   const pins = [];
-  const active = new Set();
+  const seen = new Set();
   for (const file of queueFiles(opsDir)) {
     const path = join(opsDir, file);
     if (!existsSync(path)) continue;
@@ -140,8 +142,8 @@ export function readQueuePins(opsDir) {
     for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
       const task = line.match(/^- \[(.)\] (M\d+(?:\.[A-Za-z0-9]+)*) · /);
       if (!task) continue;
-      if (!archive) active.add(task[2]);
-      else if (task[1] !== "x" || active.has(task[2])) continue;
+      if (archive && (task[1] !== "x" || seen.has(task[2]))) continue;
+      seen.add(task[2]);
       const m = line.match(/^- \[.\] (M\d+(?:\.[A-Za-z0-9]+)*) · .*?· sha ([0-9a-f]{7,40}) ·/);
       if (m) pins.push({ id: m[1], sha: m[2] });
     }

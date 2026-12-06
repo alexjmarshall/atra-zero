@@ -471,3 +471,24 @@ test("archive pins follow the dispatcher: only [x] lines, and the active queue w
   files([], [`- [x] M1.MH · review · after — · sha ${p7} · round 1 · merged`]);
   assert.equal(judge(sha).state, "success");
 }));
+
+test("a task archived twice keeps only its first archive's pin, as in the dispatcher (QA-F3)", () => fixture(({ ops, commit, approve, judge }) => {
+  const first = commit("README.md", "one", "one\n\nAgent: gemini");
+  const second = commit("README.md", "two", "two\n\nAgent: gemini");
+  approve(first, "claude", "M1.MH");
+  approve(second, "claude", "M1.MH");
+  writeFileSync(join(ops, "QUEUE.md"), "# The queue\n");
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha ${first.slice(0, 7)} · round 0 · first\n`);
+  writeFileSync(join(ops, "QUEUE-M2.md"), `- [x] M1.MH · review · after — · sha ${second.slice(0, 7)} · round 0 · later\n`);
+  assert.deepEqual(readQueuePins(ops).map((p) => p.sha), [first.slice(0, 7)]);
+  assert.equal(judge(first).state, "success");
+  assert.equal(judge(second).reason, "no-expected-scope");
+  // A first archived line without a pin still shadows a later pinned one.
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha — · round 0 · first\n`);
+  assert.deepEqual(readQueuePins(ops), []);
+  // So does a duplicate later in the same archive.
+  writeFileSync(join(ops, "QUEUE-M1.md"), `- [x] M1.MH · review · after — · sha ${first.slice(0, 7)} · round 0 · first\n` +
+    `- [x] M1.MH · review · after — · sha ${second.slice(0, 7)} · round 0 · repeat\n`);
+  writeFileSync(join(ops, "QUEUE-M2.md"), "");
+  assert.deepEqual(readQueuePins(ops).map((p) => p.sha), [first.slice(0, 7)]);
+}));
