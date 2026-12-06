@@ -40,10 +40,27 @@ export const RELEASE = steward('stw-release-search-01', 'release', "{\"occasion\
 export const RELEASE_AGAIN = steward('stw-release-search-02', 'release', "{\"occasion\":\"[\\\"lienhart\\\",[\\\"cellar\\\"],\\\"search\\\",9]\"}", {
   reply: { answer: 'refused', refusals: [{ code: 'release-pending', path: '/occasion', fix: 'wait until the released number completes' }] }, owned: [], deliverable: false,
 });
+// Part 8 §§5,19,40: unknown occasion, malformed release, unknown notice identity
+// and malformed notice are B20 refusals. Each sits ahead of another durable queue item.
+// The fix phrases describe what would let the request stand, as §19 does.
+export const UNKNOWN_OCCASION = steward('stw-release-unknown-01', 'release', JSON.stringify({occasion:'["barbara",["cellar"],"search",9]'}), {
+  reply: {answer:'refused',refusals:[{code:'release-pending',path:'/occasion',fix:'wait until the released number completes'}]}, owned:[],deliverable:false,
+});
+export const INVALID_RELEASE = steward('stw-release-invalid-01', 'release', '{}', {
+  reply: {answer:'refused',refusals:[{code:'request-invalid',path:'/occasion',fix:'correct the payload and submit a new item'}]}, owned:[],deliverable:false,
+});
+export const UNKNOWN_NOTICE = steward('stw-ack-unknown-01', 'acknowledgement', '{"notice":{"campaign":"p05","cause":{"at":9,"commit":12,"n":1},"generation":2}}', {
+  reply: {answer:'refused',refusals:[{code:'notice-unknown',path:'/notice',fix:'name a notice he has been sent, by its whole identity, as a new item'}]}, owned:[],deliverable:false,
+});
+export const INVALID_ACK = steward('stw-ack-invalid-01', 'acknowledgement', '{"notice":{"campaign":"p05","cause":"damage report","generation":1}}', {
+  reply: {answer:'refused',refusals:[{code:'request-invalid',path:'/notice/cause',fix:'correct the payload and submit a new item'}]}, owned:[],deliverable:false,
+});
 export const ACK = steward('stw-acknowledge-ntc01', 'acknowledgement', '{"notice":{"campaign":"p05","cause":{"at":9,"commit":12,"n":1},"generation":1}}', { reply: { answer: 'operational', body: 'acknowledged' }, owned: ['notice-acknowledged'], deliverable: false });
 export const SESSION_FRESH = steward('stw-session-open-0002', 'session', '{"players":["barbara"]}', { reply: { answer: 'wrote', body: 'session' }, owned: ['session'], deliverable: true });
 
-const QUEUE: readonly Expected[] = [CORRECTION, SESSION, RELEASE, RELEASE_AGAIN, ACK, SESSION_FRESH];
+// Fixture holds the exhausted Lienhart occasion, no Barbara occasion, and the
+// known generation-1 notice ACK names. No notice of that position in generation 2.
+const QUEUE: readonly Expected[] = [CORRECTION, SESSION, UNKNOWN_OCCASION, INVALID_RELEASE, RELEASE, RELEASE_AGAIN, UNKNOWN_NOTICE, INVALID_ACK, ACK, SESSION_FRESH];
 
 export const schedules: readonly Schedule[] = [
   { name: 'the steward\'s mixed queue, no fault', rule: 'P8-L4; ruling #26, a mixed-operation queue', items: QUEUE, faults: [] },
@@ -99,7 +116,7 @@ export function audit(schedule: Schedule, outcome: Outcome): string[] {
   if (grants.length > 0 && starts.length === 0) bad.push('no run started under the grant');
 
   // The notice: sent, and never once its acknowledgement is durable.
-  const ack = schedule.items.find((x) => x.operation === 'acknowledgement');
+  const ack = schedule.items.find((x) => x.operation === 'acknowledgement' && x.reply.answer === 'operational');
   if (ack) {
     const ackAt = recs.find((i) => i.rec.r === 'receipt' && i.rec.token === ack.token)?.at;
     const notices = outcome.trace.map((e, i) => (e.e === 'notice' ? i : -1)).filter((i) => i >= 0);

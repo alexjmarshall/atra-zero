@@ -30,7 +30,7 @@ const canon = (v: unknown): string => { if(Array.isArray(v))return '['+v.map(can
 const same = (a: unknown,b: unknown): boolean => canon(a)===canon(b);
 
 export const A: NoticeIdentity={"campaign":"p05","generation":1,"cause":{"commit":12,"at":9,"n":1}}, B: NoticeIdentity={"campaign":"p05","generation":1,"cause":{"commit":13,"at":9,"n":0}}, C: NoticeIdentity={"campaign":"p05","generation":1,"cause":{"commit":16,"at":10,"n":1}}, D: NoticeIdentity={"campaign":"p05","generation":2,"cause":{"commit":16,"at":10,"n":1}};
-export const cases: readonly Case[] = [
+const firstCases: readonly Case[] = [
   {
     "id": "01",
     "stage": "owed",
@@ -907,6 +907,24 @@ export const cases: readonly Case[] = [
     }
   }
 ];
+// §40: every admitted refusal has an adjacent exact resend, at the same fixture
+// stage, before progressing the scenario. In particular C's refusal must survive
+// the restore's reused position, and its token must not be reusable for A.
+export const cases: readonly Case[] = firstCases.flatMap((c): Case[] => {
+  const first: Case[] = [c];
+  if(c.id==='20')first.push({
+    id:'33',stage:c.stage,
+    request:{...c.request,token:'steward-target-33',payload:{notice:{campaign:'p05',generation:1}}},
+    expect:{kind:'refusal',faults:[['request-invalid','/notice/cause']]},
+  });
+  const withResends=first.flatMap((x): Case[]=>x.expect.kind==='refusal'
+    ? [x,{id:x.id+'-resend',stage:x.stage,request:x.request,expect:{kind:'replay',from:x.id}}] : [x]);
+  if(c.id==='23')withResends.push({
+    id:'23-mismatch',stage:c.stage,request:{...c.request,payload:{notice:A}},
+    expect:{kind:'status',code:'token-mismatch'},
+  });
+  return withResends;
+});
 export const inputs = cases.map(({id,stage,request})=>({id,stage,request}));
 export type StewardTargetsUnderTest = (inputs: readonly {id:string;stage:string;request:Request}[]) => Promise<{steps:readonly Observation[];restore:RestoreObservation}>;
 export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Response>): string[]{
@@ -952,6 +970,13 @@ export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Res
     else{const notice=q.payload.notice as NoticeIdentity;const known=before.commits.flatMap(x=>x.records).filter(x=>x.kind==='notice raised'&&same(x.position,notice.cause)&&same(x.notice?.cause,notice.cause)&&x.notice?.campaign===notice.campaign&&x.notice?.generation===notice.generation);if(known.length!==1||!same(effect.raised,notice.cause))fail('acknowledgement not bound to whole stored notice identity');}
   }
   return bad;
+}
+/** An adjacent refusal resend must observe the original refusal in the very same
+ * durable history, not a fresh fixture which merely returns the same words. */
+export function auditRefusalReplay(first: Observation,replay: Observation): string[] {
+  const a=first.after,b=replay.before;
+  return same(a.commits,b.commits.slice(0,a.commits.length))&&same(a.book,b.book.slice(0,a.book.length))
+    ? [] : ['refusal resend did not retain its original durable prefix'];
 }
 export function auditRestore(o: RestoreObservation): string[]{
  const bad: string[]=[];
@@ -999,6 +1024,11 @@ export function auditStewardTargets(outcome: {steps:readonly Observation[];resto
   for(const [i,c] of cases.entries()){
     const observed=outcome.steps[i]!;
     bad.push(...auditStep(c,observed,history));
+    if(c.id.endsWith('-resend')){
+      const original=byId.get(c.expect.from!);
+      if(!original)bad.push(c.id+': missing original refusal observation');
+      else bad.push(...auditRefusalReplay(original,observed).map(x=>c.id+': '+x));
+    }
     history.set(c.id,observed.response); byId.set(c.id,observed);
   }
   bad.push(...auditReleaseLifecycle(byId.get('06')!,byId.get('08')!),...auditRestore(outcome.restore));
@@ -1012,7 +1042,7 @@ export function auditStewardTargets(outcome: {steps:readonly Observation[];resto
   const present=(s:Snapshot,n:NoticeIdentity)=>rs(s).some(x=>x.kind==='notice raised'&&same(x.position,n.cause)&&same(x.notice?.cause,n.cause)&&x.notice?.campaign===n.campaign&&x.notice?.generation===n.generation);
   for(const id of ['15','16','17','18','19'])if(!present(byId.get(id)!.before,A))bad.push(id+': wrong-identity control lacked its real nearby target');
   if(present(byId.get('23')!.before,C)||!present(byId.get('23')!.before,D))bad.push('discarded notice control lacked reused-position rival');
-  for(const id of ['21','22','23','24','25','26','29','31','32']){const records=rs(byId.get(id)!.before);if(records.filter(x=>x.kind==='generation').at(-1)?.generation!==2)bad.push(id+': restored generation not observed');}
+  for(const id of ['21','22','23','23-resend','23-mismatch','24','25','26','29','31','32']){const records=rs(byId.get(id)!.before);if(records.filter(x=>x.kind==='generation').at(-1)?.generation!==2)bad.push(id+': restored generation not observed');}
   if(!same(outcome.restore.reused.commits,byId.get('21')!.before.commits.slice(0,outcome.restore.reused.commits.length)))bad.push('restore requests not on observed restored store');
   const copy=outcome.restore.copy;
   if(!copy.commits.flatMap(c=>c.records).some(x=>x.kind==='receipt'&&x.token==='steward-target-30'&&x.generation===1))bad.push('old-generation status fixture not inherited from the copy');

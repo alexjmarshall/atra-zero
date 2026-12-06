@@ -2,7 +2,7 @@
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { A,B,C,D,cases,auditStep,auditRestore,auditReleaseLifecycle,type Case,type Observation,type Response,type Snapshot,type NoticeIdentity } from './steward-target-vectors.ts';
+import { A,B,C,D,cases,auditStep,auditRefusalReplay,auditRestore,auditReleaseLifecycle,type Case,type Observation,type Response,type Snapshot,type NoticeIdentity } from './steward-target-vectors.ts';
 
 const canon=(v:unknown):string=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v!==null&&typeof v==='object'?'{'+Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,x])=>JSON.stringify(k)+':'+canon(x)).join(',')+'}':JSON.stringify(v);
 const pos=(commit:number,n:number,at=0)=>({commit,at,n});
@@ -10,14 +10,15 @@ const noticeRecord=(n:NoticeIdentity)=>({kind:'notice raised',position:n.cause,n
 const ackRecord=(n:NoticeIdentity)=>({kind:'notice acknowledged',raised:n.cause});
 const snapshot=(records:readonly unknown[]):Snapshot=>({book:[],commits:[{number:1,entries:[],records}]});
 const history=new Map<string,Response>();
+const controls=new Map<string,Observation>();
 // Construct lawful synthetic controls from expectations to exercise the audit's predicates only.
 // Production adapter must instead observe actual commits, replies and deliveries.
 function control(c:Case):Observation {
   const q=c.request,e=c.expect;
   const n=q.payload.notice as NoticeIdentity|undefined;
   const prior=n&&typeof n.cause==='object'&&n.cause!==null?[{number:n.cause.commit,entries:[],records:[noticeRecord(n)]}]:[];
-  const before:Snapshot={book:[],commits:prior};
-  const commits=[...prior] as {number:number;entries:unknown[];records:any[]}[];
+  const before:Snapshot=c.id.endsWith('-resend')?controls.get(e.from!)!.after:{book:[],commits:prior};
+  const commits=[...before.commits] as {number:number;entries:unknown[];records:any[]}[];
   const response:Response={to:q.sender,kind:'reply'};
   let item: any;
   if(e.kind==='write'||e.kind==='refusal'){
@@ -32,7 +33,6 @@ function control(c:Case):Observation {
   }else{response.kind=e.kind==='status'?'status':e.kind==='unknown'?'unknown':'denied';if(e.kind==='status')response.code=e.code;}
   return {before,after:{book:[],commits},response,deliveries:[],item};
 }
-const controls=new Map<string,Observation>();
 for(const c of cases){
   const o=control(c);history.set(c.id,o.response);controls.set(c.id,o);
   test('steward target oracle: '+c.id+' '+c.stage+' '+c.expect.kind,()=>{
@@ -55,11 +55,31 @@ for(const c of cases){
       ok(auditStep(c,{...o,item:{...o.item,token:'wrong'}},history).length>0);
     }else{
       ok(auditStep(c,{...o,after:{...o.after,commits:[...o.after.commits,{number:99,entries:[],records:[]}]}},history).length>0);
-      if(c.expect.kind==='replay'||c.expect.kind==='status-answer')ok(auditStep(c,{...o,response:{...o.response,replyBytes:'different bytes'}},history).length>0);
+      if(c.expect.kind==='replay'||c.expect.kind==='status-answer'){
+        ok(auditStep(c,{...o,response:{...o.response,replyBytes:'different bytes'}},history).length>0);
+        ok(auditStep(c,{...o,response:{...o.response,body:{different:true}}},history).length>0);
+      }
       else ok(auditStep(c,{...o,response:{...o.response,receipt:{token:'hidden'}}},history).length>0);
     }
   });
 }
+test('each of the fourteen admitted refusal controls has its exact adjacent resend',()=>{
+  const refused=cases.filter(c=>c.expect.kind==='refusal');
+  deepStrictEqual(refused.map(c=>c.id),['01','02','03','04','05','07','15','16','17','18','19','20','33','23']);
+  for(const first of refused){
+    const replay=cases[cases.indexOf(first)+1]!;
+    deepStrictEqual(replay,{id:first.id+'-resend',stage:first.stage,request:first.request,expect:{kind:'replay',from:first.id}});
+    const a=controls.get(first.id)!,b=controls.get(replay.id)!;
+    deepStrictEqual(auditRefusalReplay(a,b),[]);
+    const missing={book:[],commits:[]};
+    ok(auditRefusalReplay(a,{...b,before:missing,after:missing}).length>0);
+  }
+});
+test('discarded C cannot reuse its refused token to acknowledge inherited A',()=>{
+  const c=cases.find(x=>x.id==='23')!,r=cases.find(x=>x.id==='23-mismatch')!;
+  deepStrictEqual(r.request,{...c.request,payload:{notice:A}});
+  deepStrictEqual(r.expect,{kind:'status',code:'token-mismatch'});
+});
 test('restore oracle retains A, remembers B, discards C and distinguishes D',()=>{
   const restore={copy:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B)]),discarded:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B),noticeRecord(C),ackRecord(A),ackRecord(A)]),installed:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B)]),reused:snapshot([noticeRecord(A),noticeRecord(B),ackRecord(B),noticeRecord(D)]),reconnected:[A],afterMinute:[A]};
   deepStrictEqual(auditRestore(restore),[]);
