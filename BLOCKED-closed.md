@@ -331,3 +331,19 @@ Older entries are short receipts: the full blocker, ruling text and carrying not
 
 - 6 December 2026 · closed 6 December 2026 · sol · M1.23of · [ruling #82](https://github.com/alexjmarshall/atra-zero/issues/82#issuecomment-7451000614) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** already in effect from direct chat authorisation; linked GitHub ruling on queue. No state, claim, round or approval change.
+
+- 6 December 2026 · claude-a · M1.AMW · a successful message's, session's opening's or correction's reply bytes: §6's outbox keeps the ledger's whole receipt (positions, `as_of`), which may disclose more than the sender may learn. [Options note](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20What%20a%20Written%20Request's%20Reply%20Carries.md). Designer: rule A, B (recommended) or C.
+
+- Ruling on [#85](https://github.com/alexjmarshall/atra-zero/issues/85#issuecomment-7453333795), 2026-12-06T06:57:25Z, not yet carried out:
+  > Ruling: B.
+  > 
+  > The engine's authoritative ledger receipt and the sender's durable acknowledgement are distinct structures. A sender receives and retains only the information necessary to settle and reconcile its request, within its existing disclosure permissions. Internal ledger positions, `as_of` and other bookkeeping fields are not exposed merely because they belong to a receipt.
+  > 
+  > Adopt the proposed closed `wrote` reply containing token, admission generation, answer and permitted batch references. Preserve all existing guarantees concerning durable acknowledgement, identical replies on resend and status reconciliation, session anchoring and projection reconciliation.
+  > 
+  > This principle applies equally to refused and operational replies. Settle those under separate tasks if necessary to keep M1.AMW narrow, but record the work explicitly rather than leaving their use of whole ledger receipts as an accepted design.
+  > 
+  > Include negative disclosure tests and preserve independent oracle derivation.
+
+- 6 December 2026 · closed 6 December 2026 · sol · M1.AMW · [ruling #85](https://github.com/alexjmarshall/atra-zero/issues/85#issuecomment-7453333795) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** released M1.AMW for option B; queued M1.AMX/AMXo/AMXb for refused and operational acknowledgements, gated affected implementation and close on adoption and independent tests.
