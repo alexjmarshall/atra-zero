@@ -29,7 +29,7 @@
 import { canonicalJson, type Json } from './canonical.ts';
 import { requestDigest, type Admission, type Operation, type Payload, type Receipt, type Sender as RecordSender } from './ledger.ts';
 import type { LedgerState } from './ledger-fold.ts';
-import { checkSender, sameSender, type Answer, type Sender, type TransportStatus } from './ports/transport.ts';
+import { checkSender, sameSender, type Answer, type Party, type Sender, type TransportStatus } from './ports/transport.ts';
 import { readJson } from './strict-json.ts';
 import { WriterKilled, type ReceiptOrder, type WriteOrder, type Written } from './writer.ts';
 
@@ -73,6 +73,11 @@ export interface RequestContext {
 
 /** An operation, plugged in by name. */
 export interface OperationHandler {
+  /**
+   * The parties served it, if not every party: anyone else's fresh request is refused to its caller
+   * (`RequestUnserved`), claiming, writing and answering nothing, as an operation nobody serves is.
+   */
+  readonly parties?: readonly Party[];
   /**
    * Checks a request that has no receipt, after its identity checks: a fresh one before
    * its token is claimed, or an exact resend of an open one. A status here claims and
@@ -227,6 +232,7 @@ export class RequestDesk {
 
     const handler = this.#operations.get(arrival.operation);
     if (handler === undefined) throw new RequestUnserved(`no operation ${arrival.operation} is served`);
+    if (handler.parties !== undefined && !handler.parties.includes(sender.party)) throw new RequestUnserved(`no operation ${arrival.operation} is served to the ${sender.party}`);
     const payload = readPayload(arrival.payload);
     const operation = arrival.operation as Operation;
     const digest = requestDigest(operation, payload);
