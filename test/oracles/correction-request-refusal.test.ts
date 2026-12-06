@@ -1,8 +1,8 @@
-// M1.AMCo WIP: demonstrate the refusal oracle on the M1.10o transport reference.
+// M1.AMCo: demonstrate the refusal oracle on the M1.10o transport reference.
 import { ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { simulate, type RefItem } from './outbox-reference.ts';
-import { auditCorrectionRefusal, correctionRefusalSchedules } from './correction-request-vectors.ts';
+import { auditCorrectionRefusal, correctionRefusalSchedules, auditFreshCorrection, freshCorrectionSchedule, auditOrderedEnter, orderedEnterSchedule } from './correction-request-vectors.ts';
 import { type PayloadEvent, type PayloadOutcome, type PayloadSchedule } from './request-payload-vectors.ts';
 import { type Refusal } from './request-trace.ts';
 
@@ -15,7 +15,7 @@ function reference(s: PayloadSchedule, alter?: (r: readonly Refusal[]) => readon
     }),
   }));
   const run = simulate('steward', items, s.faults, {
-    onRestart: trace => trace.push({ e: 'notice' }),
+    onRestart: trace => { trace.push({ e: 'notice' }); if (s === freshCorrectionSchedule) trace.push({ e: 'commit', records: [{r: 'entry', id: '4', kind: 'world'}] }); },
     ...(s.resendAfterRestart ? { resendAfterRestart: true } : {}),
   });
   const trace: PayloadEvent[] = run.trace.map(e => e.e === 'notice' ? { e: 'restart' } : e);
@@ -39,4 +39,24 @@ for (const s of correctionRefusalSchedules) test('correction request refusal: ' 
   ok(auditCorrectionRefusal(s, leak).length, 'refusal disclosure');
   const write: PayloadOutcome = { ...o, trace: o.trace.map(e => e.e === 'commit' && e.records.some(r => r.r === 'receipt' && r.token === s.refused) ? { ...e, records: [...e.records, { r: 'entry', id: 'bad', kind: 'correction' }] } : e) };
   ok(auditCorrectionRefusal(s, write).length, 'refusal writes a batch');
+});
+
+test('late source: old refusal still replays; a fresh identical payload writes', () => {
+  const o = reference(freshCorrectionSchedule);
+  ok(!auditFreshCorrection(o).length, auditFreshCorrection(o).join('\n'));
+  const without = {...o, trace: o.trace.filter(e => !(e.e === 'commit' && e.records.some(r => r.r === 'entry' && r.id === '4')))};
+  ok(auditFreshCorrection(without).length, 'source absent');
+  const source = o.trace.find(e => e.e === 'commit' && e.records.some(r => r.r === 'entry' && r.id === '4'))!;
+  ok(auditFreshCorrection({...without, trace: [...without.trace, source]}).length, 'source too late');
+});
+
+test('injected enter ordering: stop on second fact; no partial correction', () => {
+  // Synthetic control only. First fact accepted by a test judge; second and
+  // third would both refuse. Real M1 enter is not built.
+  const evaluated: number[] = [];
+  for (const i of [0,1,2]) { evaluated.push(i); if (i > 0) break; }
+  const o = reference(orderedEnterSchedule);
+  ok(!auditOrderedEnter(o, evaluated).length, auditOrderedEnter(o, evaluated).join('\n'));
+  for (const calls of [[0,1,2], [0,1,0,1], [1], [0,2]]) ok(auditOrderedEnter(o, calls).length);
+  ok(auditOrderedEnter(reference(orderedEnterSchedule, rs => [...rs, {...rs[0]!, path: '/writes/2'}]), evaluated).length);
 });
