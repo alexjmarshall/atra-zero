@@ -208,9 +208,10 @@ export class Outbox {
    * What the sender is shown of an item (Part 8, section 6): its state, except that a taken
    * item whose written acknowledgement names a batch is *pending* until `projection` holds
    * each of its batches, on the stream its event reaches him on, in the generation he reads;
-   * then *cleared*. What it held in an earlier generation still counts once this generation's
-   * store is known to hold the item (a restore whose copy holds it); one that discards it
-   * returns the item instead. Nothing shown tells how a batch came to be held.
+   * then *cleared*. A restore discards the projection: an item its copy holds is pending
+   * again until caught up in the restored generation, whatever was held before; one whose
+   * copy discards it is returned, even if it had cleared. Nothing shown tells how a batch
+   * came to be held.
    */
   shown(seq: number, projection: Projection): Shown {
     const item = this.#item(seq);
@@ -218,9 +219,8 @@ export class Outbox {
     const receipt = item.receipt!;
     if (receipt.answer !== 'wrote') return 'cleared';
     const stream = streamOf(item);
-    const from = item.generation < this.#generation && this.#held.has(seq) ? item.generation : this.#generation;
-    const generations = Array.from({ length: this.#generation - from + 1 }, (_, i) => from + i);
-    const held = (b: number): boolean => generations.some((g) => projection.applied(stream, g, b) || (projection.caughtUp(stream, g) ?? 0) >= b);
+    const generation = this.#generation;
+    const held = (b: number): boolean => projection.applied(stream, generation, b) || (projection.caughtUp(stream, generation) ?? 0) >= b;
     return (receipt.batches as readonly number[]).every(held) ? 'cleared' : 'pending';
   }
 

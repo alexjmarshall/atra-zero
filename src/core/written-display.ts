@@ -12,8 +12,15 @@
 // - A catch-up proves something only once complete: every page of it committed, the last
 //   with no continuation. A page lost, a kill, a restore, or another catch-up begun on the
 //   same stream abandons it, and its later pages prove nothing.
+// - One catch-up is one sequence: its first page fixes its stream, generation and
+//   watermark (section 10, *Cursors and pages*). A later page of it naming another
+//   abandons it, without completing anything.
 // - Evidence counts only in its own stream and generation: an event or a catch-up on
-//   another stream, or of an earlier generation, clears nothing.
+//   another stream, or of an earlier generation, clears nothing. A restore discards the
+//   device's projection, so nothing from before it counts in the restored generation.
+//
+// It assumes what reaches it is already authenticated and committed: checking a page's
+// credential and continuation is the transport's (M2), not this module's.
 // - It records nothing about why a batch was absent: an event applied and a batch withheld
 //   from him at its first release, then covered by a catch-up, clear an item alike.
 
@@ -44,8 +51,8 @@ export interface Page {
 export class DeviceProjection implements Projection {
   readonly #applied = new Set<string>();
   readonly #caughtUp = new Map<string, number>();
-  /** The catch-up in progress on each stream, by key: its id and generation. */
-  readonly #open = new Map<Stream, { readonly catchUp: string; readonly generation: number }>();
+  /** Each catch-up in progress, by id: the stream, generation and watermark its first page fixed. */
+  readonly #open = new Map<string, { readonly stream: Stream; readonly generation: number; readonly watermark: number }>();
   /** Catch-ups abandoned: none of their pages counts again. */
   readonly #dead = new Set<string>();
 
@@ -69,28 +76,35 @@ export class DeviceProjection implements Projection {
     checkPositive(page.generation, 'generation');
     if (!Number.isSafeInteger(page.watermark) || page.watermark < 0) throw new RangeError(`watermark ${page.watermark}`);
     if (this.#dead.has(page.catchUp)) return;
-    const open = this.#open.get(page.stream);
-    if (open !== undefined && (open.catchUp !== page.catchUp || open.generation !== page.generation)) {
-      this.#dead.add(open.catchUp);
+    const open = this.#open.get(page.catchUp);
+    if (open === undefined) {
+      // A catch-up begun on a stream abandons the one in progress there.
+      for (const [id, other] of this.#open) if (other.stream === page.stream) this.#abandon(id);
+      this.#open.set(page.catchUp, { stream: page.stream, generation: page.generation, watermark: page.watermark });
+    } else if (open.stream !== page.stream || open.generation !== page.generation || open.watermark !== page.watermark) {
+      // Not a page of the sequence its first page began: the catch-up proves nothing.
+      this.#abandon(page.catchUp);
+      return;
     }
-    this.#open.set(page.stream, { catchUp: page.catchUp, generation: page.generation });
     if (!page.last) return;
-    this.#open.delete(page.stream);
-    this.#dead.add(page.catchUp);
+    this.#abandon(page.catchUp);
     const k = key(page.stream, page.generation);
     this.#caughtUp.set(k, Math.max(page.watermark, this.#caughtUp.get(k) ?? 0));
   }
 
   /** A page of a catch-up lost, or its connection dropped: it never completes. */
   lost(catchUp: string): void {
-    this.#dead.add(catchUp);
-    for (const [stream, open] of this.#open) if (open.catchUp === catchUp) this.#open.delete(stream);
+    this.#abandon(catchUp);
   }
 
   /** The device killed, or a restore installed: every catch-up in progress is abandoned. */
   interrupted(): void {
-    for (const open of this.#open.values()) this.#dead.add(open.catchUp);
-    this.#open.clear();
+    for (const id of [...this.#open.keys()]) this.#abandon(id);
+  }
+
+  #abandon(catchUp: string): void {
+    this.#open.delete(catchUp);
+    this.#dead.add(catchUp);
   }
 }
 

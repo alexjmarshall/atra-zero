@@ -66,12 +66,39 @@ type Answer = Awaited<ReturnType<RequestDesk['request']>>;
 type OracleSender = Delivery['to'];
 
 /** Each answer the desk gave on the wire, as bytes, with the store's head after it and the commits it wrote. */
-async function deliver(e: Engine, to: OracleSender, call: () => Promise<Answer>): Promise<{ answer: Answer; delivery?: Delivery }> {
+async function deliver(e: Engine, to: OracleSender, call: () => Promise<Answer>): Promise<{ answer: Answer; writes: number; delivery?: Delivery }> {
   const before = (await e.store.head()).commit;
   const answer = await call();
   const after = (await e.store.head()).commit;
-  if (answer.kind !== 'reply') return { answer };
-  return { answer, delivery: { to, bytes: answer.body, afterCommit: after, generation: e.generation, writes: after - before } };
+  // The commits the call made, measured whatever it answered.
+  const writes = after - before;
+  if (answer.kind !== 'reply') return { answer, writes };
+  return { answer, writes, delivery: { to, bytes: answer.body, afterCommit: after, generation: e.generation, writes } };
+}
+
+/** A link that gives a device's outbox one answer of the real desk's, whatever it is asked. */
+class Replaying implements OutboxLink {
+  readonly answer: LinkAnswer;
+  constructor(answer: LinkAnswer) { this.answer = answer; }
+  async ask(): Promise<LinkAnswer> { return this.answer; }
+  async send(): Promise<LinkAnswer> { return this.answer; }
+}
+
+/** What the real device does with a rejection delivered to it: whether its pending item, or its storage, changed. */
+async function deviceGiven(answer: Answer): Promise<boolean> {
+  const device = new Device();
+  const outbox = await Outbox.open({ sender: alex, generation: 1, storage: device, link: new Replaying(toLink(answer)), randomness: new SeededRandomness(9n), schemas });
+  await outbox.submit('message', { text: 'I wait for an answer.' });
+  const before = { writes: device.writes.length, kept: JSON.stringify([...device.kept.values()]) };
+  // Another item's acknowledgement is refused by the outbox (it throws, writing nothing).
+  await outbox.send().catch(() => undefined);
+  return device.writes.length !== before.writes || JSON.stringify([...device.kept.values()]) !== before.kept || outbox.items[0]!.state !== 'pending';
+}
+
+function toLink(answer: Answer): LinkAnswer {
+  if (answer.kind === 'reply') return { kind: 'acknowledgement', acknowledgement: JSON.parse(answer.body) as JsonObject };
+  if (answer.kind === 'token') return answer;
+  return { kind: 'status', status: answer.status };
 }
 
 /** The link a device's outbox speaks over: the real desk, and every reply it gave, as sent. */
@@ -92,9 +119,7 @@ class DeskLink implements OutboxLink {
   async #carry(call: () => Promise<Answer>): Promise<LinkAnswer> {
     const { answer, delivery } = await deliver(this.e, this.sender, call);
     if (delivery !== undefined) this.sent.push(delivery);
-    if (answer.kind === 'reply') return { kind: 'acknowledgement', acknowledgement: JSON.parse(answer.body) as JsonObject };
-    if (answer.kind === 'token') return answer;
-    return { kind: 'status', status: answer.status };
+    return toLink(answer);
   }
 }
 
@@ -131,13 +156,13 @@ async function observe(text: string) {
   // A restore whose copy holds the receipt: the engine opens again on it in generation 2.
   const restored = await engine(e.store, 2);
   const restoredStatus = (await deliver(restored, alex, () => restored.desk.status({ sender: alex, generation: 1, token: item.token }))).delivery!;
-  const kept = JSON.stringify(device.kept.get(submitted.seq));
+  // Each rejection: the commits the desk actually made answering it, any bytes it sent, and
+  // what a real device's outbox does when that answer is delivered to its pending item.
   const rejection = async (kind: Rejected['kind'], call: () => Promise<Answer>): Promise<Rejected> => {
-    const { answer, delivery } = await deliver(e, alex, call);
-    ok(answer.kind !== 'reply', `${kind} answered`);
+    const { answer, writes, delivery } = await deliver(e, alex, call);
     if (answer.kind === 'status') strictEqual(answer.status, kind);
-    else strictEqual(answer.state, kind);
-    return { kind, ...(delivery === undefined ? {} : { bytes: delivery.bytes }), writes: delivery?.writes ?? 0, itemChanged: JSON.stringify(device.kept.get(submitted.seq)) !== kept };
+    else if (answer.kind === 'token') strictEqual(answer.state, kind);
+    return { kind, ...(delivery === undefined ? {} : { bytes: delivery.bytes }), writes, itemChanged: await deviceGiven(answer) };
   };
   const rejected = [
     await rejection('generation-changed', () => e.desk.request({ ...request, generation: 2 })),
@@ -146,7 +171,7 @@ async function observe(text: string) {
     await rejection('unknown', () => e.desk.status({ sender: bea, generation: 1, token: item.token })),
   ];
   const receipt = e.fold.state.requests.get(item.token)!.receipt! as unknown as LedgerReceipt & { batches?: number[] };
-  return { e, device, link, outbox, item, settling, receipt, first: link.sent[0]!, resend, status, restoredStatus, rejected };
+  return { e, device, link, outbox, item, settling, receipt, first: link.sent[0]!, resend, status, restoredStatus, rejected, rejection, request };
 }
 
 test('a written answer through the real desk: the bytes, every resend, status and restore, and what the device keeps (M1.AMWo auditAnswers)', async () => {
@@ -182,4 +207,19 @@ test('a refused answer through the real desk is the one the oracle expects, kept
   // the one control this binding can't observe. Every other check holds.
   deepStrictEqual(bad, ['missing rejection control denied']);
   strictEqual(o.outbox.items[0]!.state, 'refused');
+  // The binding catches a desk that writes while it rejects, or answers a rejection with a
+  // reply: mutants of the desk, observed the same way, fail the same audit.
+  const observation = (rejected: Rejected[]) => auditSettlement(identity, expected, {
+    receipt: o.receipt, first: o.first, resends: [o.resend], status: [o.status], restoredStatus: [o.restoredStatus],
+    rejected, device: { item: o.device.kept.get(o.item.seq), writes: o.settling, shown: 'refused' },
+  });
+  const writesWhileRejecting = await o.rejection('token-foreign', async () => {
+    await o.e.desk.request({ sender: bea, generation: 1, token: 'mutantmutantmuta', operation: 'message', payload: canonicalJson({ text: 'I slip in.' }) });
+    return { kind: 'status', status: 'token-foreign' };
+  });
+  strictEqual(writesWhileRejecting.writes, 1, 'the mutant commit is measured');
+  ok(observation([...o.rejected.filter((r) => r.kind !== 'token-foreign'), writesWhileRejecting]).includes('disclosing or settling transport rejection token-foreign'));
+  const repliesToForeign = await o.rejection('token-foreign', () => o.e.desk.request(o.request));
+  deepStrictEqual([repliesToForeign.bytes !== undefined, repliesToForeign.itemChanged], [true, false], 'a reply where a rejection belongs is sent; the device refuses an acknowledgement not its own');
+  ok(observation([...o.rejected.filter((r) => r.kind !== 'token-foreign'), repliesToForeign]).includes('disclosing or settling transport rejection token-foreign'));
 });

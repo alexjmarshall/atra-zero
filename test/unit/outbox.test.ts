@@ -561,21 +561,23 @@ async function displayTrace(batches: number[], steps: readonly DeviceStep[], ope
   const shown: OracleShown[] = [];
   let generation = 1;
   for (const step of steps) {
-    if (step.kind === 'event') projection.event(stream, generation, step.batch);
-    else if (step.kind === 'page') projection.page({ catchUp: `c${step.catchUp}`, stream, generation, watermark: step.watermark, last: step.last });
+    // A step names its stream and generation where the trace sets them; else the item's stream, now.
+    if (step.kind === 'event') projection.event(step.stream ?? stream, step.generation ?? generation, step.batch);
+    else if (step.kind === 'page') projection.page({ catchUp: `c${step.catchUp}`, stream: step.stream ?? stream, generation: step.generation ?? generation, watermark: step.watermark, last: step.last });
     else if (step.kind === 'lost') projection.lost(`c${step.catchUp}`);
     else if (step.kind === 'killed') projection.interrupted();
     else {
       projection.interrupted();
       if (!step.holds) engine.receipts.delete(token);
-      engine.generation = ++generation;
+      generation = step.generation ?? generation + 1;
+      engine.generation = generation;
       await outbox.connected(generation);
     }
     shown.push(view());
   }
   // Every step leaves the stored item's acknowledgement as it was first kept.
   if (outbox.items[0]!.state === 'taken') deepStrictEqual(outbox.items[0]!.receipt, kept);
-  return { kept, steps, shown, initially };
+  return { kept, steps, shown, initially, stream };
 }
 
 const displays: [string, number[], DeviceStep[]][] = [
@@ -592,7 +594,16 @@ const displays: [string, number[], DeviceStep[]][] = [
   ['a second catch-up abandons the first', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false }, { kind: 'page', catchUp: 2, watermark: 9, last: false }, { kind: 'page', catchUp: 1, watermark: 9, last: true }]],
   ['a restore that discards the batch returns it', [5], [{ kind: 'restore', holds: false }, { kind: 'event', batch: 5 }]],
   ['a restore that holds it: caught up in the restored generation', [5], [{ kind: 'restore', holds: true }, { kind: 'page', catchUp: 1, watermark: 9, last: true }]],
-  ['cleared, then a restore that holds it', [5], [{ kind: 'event', batch: 5 }, { kind: 'restore', holds: true }]],
+  ['cleared, then a restore that holds it: pending again until caught up there', [5], [{ kind: 'event', batch: 5 }, { kind: 'restore', holds: true }, { kind: 'event', batch: 5 }]],
+  ['cleared, then a restore that discards it: returned', [5], [{ kind: 'event', batch: 5 }, { kind: 'restore', holds: false }]],
+  ['an old event or catch-up after a held restore clears nothing', [5], [{ kind: 'restore', holds: true }, { kind: 'event', batch: 5, generation: 1 }, { kind: 'page', catchUp: 1, watermark: 9, last: true, generation: 1 }, { kind: 'page', catchUp: 2, watermark: 9, last: true }]],
+  ['two held restores, the second skipping a generation; only the last counts', [5], [{ kind: 'event', batch: 5 }, { kind: 'restore', holds: true }, { kind: 'event', batch: 5 }, { kind: 'restore', holds: true, generation: 4 }, { kind: 'event', batch: 5, generation: 2 }, { kind: 'page', catchUp: 1, watermark: 5, last: true, generation: 3 }, { kind: 'page', catchUp: 2, watermark: 5, last: true }]],
+  ['events and catch-ups on another stream clear nothing', [5], [{ kind: 'event', batch: 5, stream: 'steward' }, { kind: 'page', catchUp: 1, watermark: 9, last: true, stream: 'steward' }, { kind: 'event', batch: 5 }]],
+  ['a catch-up whose watermark changes proves nothing', [5], [{ kind: 'page', catchUp: 1, watermark: 4, last: false }, { kind: 'page', catchUp: 1, watermark: 9, last: true }, { kind: 'page', catchUp: 2, watermark: 9, last: true }]],
+  ['a catch-up whose stream changes proves nothing', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false, stream: 'steward' }, { kind: 'page', catchUp: 1, watermark: 9, last: true }]],
+  ['a catch-up whose generation changes proves nothing', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false }, { kind: 'page', catchUp: 1, watermark: 9, last: true, generation: 2 }]],
+  ['catch-ups on two streams run side by side', [5], [{ kind: 'page', catchUp: 1, watermark: 9, last: false, stream: 'steward' }, { kind: 'page', catchUp: 2, watermark: 9, last: false }, { kind: 'page', catchUp: 1, watermark: 9, last: true, stream: 'steward' }, { kind: 'page', catchUp: 2, watermark: 9, last: true }]],
+  ['a kill keeps what was committed', [5, 9], [{ kind: 'event', batch: 5 }, { kind: 'killed' }, { kind: 'event', batch: 9 }]],
 ];
 
 test('a taken written item is shown pending until its batch is held, as section 6 requires (M1.AMWo auditDisplay)', async () => {
@@ -648,21 +659,32 @@ test('evidence clears only on its own stream and generation; an applied and a wi
   deepStrictEqual([outbox.shown(1, empty), outbox.items[1]!.state, next.seq], ['pending', 'taken', 2]);
 });
 
-test('after a restore, what was cleared before counts only once the restored store is known to hold the item', async () => {
+test('after a held restore, nothing from the old projection counts; a discarding one returns even a cleared item', async () => {
   const engine = new Engine();
   const outbox = await open(new Device(), engine);
   await outbox.submit('message', pay);
   await outbox.send();
   const batch = (outbox.items[0]!.receipt!.batches as number[])[0]!;
+  const kept = outbox.items[0]!.receipt;
   const projection = new DeviceProjection();
   projection.event('book', 1, batch);
+  projection.page({ catchUp: 'old', stream: 'book', generation: 1, watermark: batch + 5, last: true });
   strictEqual(outbox.shown(1, projection), 'cleared');
-  // Restored to generation 2, but the status question meets a fault: not yet known held.
+  // Restored to generation 2: before and after the restored store is known to hold it.
   engine.generation = 2;
   engine.status = { kind: 'status', status: 'engine-fault' };
   strictEqual(await outbox.connected(2), 'engine-fault');
-  strictEqual(outbox.shown(1, projection), 'pending', 'not cleared on the old generation alone');
+  strictEqual(outbox.shown(1, projection), 'pending', 'the old projection is discarded');
   engine.status = null;
   strictEqual(await outbox.connected(2), 'idle');
-  strictEqual(outbox.shown(1, projection), 'cleared', 'held: what the device applied stands');
+  strictEqual(outbox.shown(1, projection), 'pending', 'held, but not yet caught up in generation 2');
+  await rejects(outbox.dismiss(1, projection), /still shown pending/);
+  projection.page({ catchUp: 'new', stream: 'book', generation: 2, watermark: batch, last: true });
+  strictEqual(outbox.shown(1, projection), 'cleared', 'caught up in the restored generation');
+  deepStrictEqual(outbox.items[0]!.receipt, kept, 'the acknowledgement is kept as it was');
+  // A second restore whose copy no longer holds it returns the item, cleared or not.
+  engine.receipts.clear();
+  engine.generation = 3;
+  strictEqual(await outbox.connected(3), 'idle');
+  deepStrictEqual([outbox.items[0]!.state, outbox.shown(1, projection)], ['returned', 'returned']);
 });
