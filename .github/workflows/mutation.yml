@@ -1,0 +1,66 @@
+# Advisory mutation testing of a task's changed engine code (ops: reviews/process/
+# cheaper-better-reviews.md, part 5). It mutates only the src/ files the candidate
+# changes, reports survivors on the lines it changed, and decides nothing: it is not a
+# required check, and a failure or timeout here never blocks a task. Reviewers read the
+# job summary as leads; the full report is the job's artifact.
+name: mutation
+on:
+  push:
+    branches: ['t/**']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Mutation script tests
+        run: node --test .github/mutation/mutation.test.mjs
+      - name: Find the changed engine lines
+        id: plan
+        run: |
+          git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/m*:refs/remotes/origin/m*'
+          base=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then base="refs/remotes/origin/${{ github.base_ref }}"; fi
+          node .github/mutation/mutation.mjs plan $base > plan.json
+          cat plan.json
+          files=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("plan.json","utf8")).files.join(","))')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - name: Nothing to mutate
+        if: steps.plan.outputs.files == ''
+        run: echo "## Mutation testing (advisory)"$'\n\n'"This candidate changes no engine source under src/." >> "$GITHUB_STEP_SUMMARY"
+      - name: Install (Stryker is not a project dependency)
+        if: steps.plan.outputs.files != ''
+        run: |
+          npm ci
+          npm install --no-save @stryker-mutator/core@10.1.1 @stryker-mutator/tap-runner@10.1.1
+      - name: Mutate the changed files
+        if: steps.plan.outputs.files != ''
+        run: npx stryker run .github/mutation/stryker.config.json --mutate "${{ steps.plan.outputs.files }}" --concurrency 4
+      - name: Summary for the reviewer
+        if: steps.plan.outputs.files != '' && always()
+        run: |
+          if [ -f reports/mutation/mutation.json ]; then
+            node .github/mutation/mutation.mjs summary plan.json reports/mutation/mutation.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Mutation testing (advisory)"$'\n\n'"Stryker produced no report (see the log). Review as usual." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.files != '' && always()
+        with:
+          name: mutation-report
+          path: |
+            reports/mutation/
+            plan.json
+          if-no-files-found: ignore

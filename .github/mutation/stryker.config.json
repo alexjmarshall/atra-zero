@@ -1,0 +1,17 @@
+{
+  "plugins": ["@stryker-mutator/tap-runner"],
+  "testRunner": "tap",
+  "coverageAnalysis": "perTest",
+  "tap": {
+    "testFiles": ["test/**/*.test.ts"],
+    "nodeArgs": ["--test-reporter=tap", "--import", "./test/support/durability-opt-in.ts", "-r", "{{hookFile}}", "{{testFile}}"]
+  },
+  "ignorePatterns": ["reports", ".stryker-tmp"],
+  "reporters": ["clear-text", "json", "html"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "htmlReporter": { "fileName": "reports/mutation/mutation.html" },
+  "timeoutMS": 30000,
+  "thresholds": { "high": 90, "low": 75, "break": null },
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true
+}
