@@ -1,0 +1,85 @@
+// M1.AMYo: Part 8 §§5,38,39,43 at 8379b3d02bcd516d552efd599854bef7c5304d00.
+// Independently derived check-1 vectors. Empty paths mean schema-valid,
+// NOT that later checks, enter, or a fight succeed. Bind actual refused acknowledgements
+// in M1.13b and M1.12; do not manufacture observations from these expectations.
+export const adoptedRefusalPaths = '8379b3d02bcd516d552efd599854bef7c5304d00';
+export interface RefusalPathCase {
+  readonly id: string;
+  readonly operation: 'correction' | 'message' | 'aside' | 'session' | 'release' | 'acknowledgement';
+  readonly payload: Readonly<Record<string, unknown>>;
+  readonly paths: readonly string[];
+}
+export const refusalPathCases: readonly RefusalPathCase[] = [
+  {"id":"clarify","operation":"correction","payload":{"does":"clarify","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise."},"paths":[]},
+  {"id":"amend-neither","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise."},"paths":["/voids","/writes"]},
+  {"id":"amend-writes","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a bond","cites":[1],"fields":{"bearer":"gerbott","to":["lienhart"],"rung":"word","what":"Pay the debt."}}]},"paths":[]},
+  {"id":"amend-voids","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","voids":[{"record":"bond-1","why":"Entered twice."}]},"paths":[]},
+  {"id":"amend-both","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a bond","cites":[1],"fields":{"bearer":"gerbott","to":["lienhart"],"rung":"word","what":"Pay the debt."}}],"voids":[{"record":"bond-1","why":"Entered twice."}]},"paths":[]},
+  {"id":"empty-correction","operation":"correction","payload":{},"paths":["/concerns","/does","/speaks_of","/text"]},
+  {"id":"missing-kind-all-effects","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","narrows":{"entry":1,"to":["lienhart"]},"voids":[{"record":"bond-1","why":"Entered twice."}],"writes":[{"shape":"a bond","cites":[1],"fields":{"bearer":"gerbott","to":["lienhart"],"rung":"word","what":"Pay the debt."}}],"remedy":"stands"},"paths":["/does"]},
+  {"id":"missing-kind-bad-supplied-effects","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","narrows":{"entry":0},"remedy":"unheard"},"paths":["/does","/narrows/entry","/narrows/to","/remedy"]},
+  {"id":"unknown-kind","operation":"correction","payload":{"does":"other","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise."},"paths":["/does"]},
+  {"id":"clarify-forbidden","operation":"correction","payload":{"does":"clarify","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","remedy":"stands","voids":[{"record":"bond-1","why":"Entered twice."}]},"paths":["/remedy","/voids"]},
+  {"id":"fault-missing-remedy-forbidden-narrow","operation":"correction","payload":{"does":"fault","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","narrows":{"entry":1,"to":["lienhart"]}},"paths":["/narrows","/remedy"]},
+  {"id":"fact-missing-shape","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"cites":[1],"fields":{}}]},"paths":["/writes/0/shape"]},
+  {"id":"nested-ruling-missing-of","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a ruling made once","cites":[1],"fields":{}}]},"paths":["/writes/0/fields/of"]},
+  {"id":"fact-number","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[5]},"paths":["/writes/0"]},
+  {"id":"fact-number-missing-kind","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[5]},"paths":["/does","/writes/0"]},
+  {"id":"fact-null","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[null]},"paths":["/writes/0"]},
+  {"id":"fact-null-missing-kind","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[null]},"paths":["/does","/writes/0"]},
+  {"id":"fact-boolean","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[true]},"paths":["/writes/0"]},
+  {"id":"fact-boolean-missing-kind","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[true]},"paths":["/does","/writes/0"]},
+  {"id":"fact-string","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":["speech"]},"paths":["/writes/0"]},
+  {"id":"fact-string-missing-kind","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":["speech"]},"paths":["/does","/writes/0"]},
+  {"id":"fact-array","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[["speech"]]},"paths":["/writes/0"]},
+  {"id":"fact-array-missing-kind","operation":"correction","payload":{"concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[["speech"]]},"paths":["/does","/writes/0"]},
+  {"id":"fact-empty-object","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{}]},"paths":["/writes/0/cites","/writes/0/fields","/writes/0/shape"]},
+  {"id":"fact-narrator-fields","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a bond","cites":[1],"fields":{"bearer":"gerbott","to":["lienhart"],"rung":"word","what":"Pay the debt."},"continues":2,"nth":1}]},"paths":["/writes/0/continues"]},
+  {"id":"dealing-by-day","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a dealing","cites":[1],"fields":{"sides":[{"who":"gerbott","owes_later":{"deed":"Pay the debt.","by":{"day":"1495-09-16"}}},{"who":"lienhart"}]}}]},"paths":[]},
+  {"id":"dealing-by-event","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a dealing","cites":[1],"fields":{"sides":[{"who":"gerbott","owes_later":{"deed":"Pay the debt.","by":{"event":"the fair"}}},{"who":"lienhart"}]}}]},"paths":[]},
+  {"id":"dealing-by-life","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a dealing","cites":[1],"fields":{"sides":[{"who":"gerbott","owes_later":{"deed":"Pay the debt.","by":"for life"}},{"who":"lienhart"}]}}]},"paths":[]},
+  {"id":"dealing-by-invalid","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a dealing","cites":[1],"fields":{"sides":[{"who":"gerbott","owes_later":{"deed":"Pay the debt.","by":{}}},{"who":"lienhart"}]}}]},"paths":["/writes/0/fields/sides/0/owes_later/by"]},
+  {"id":"dealing-by-both","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a dealing","cites":[1],"fields":{"sides":[{"who":"gerbott","owes_later":{"deed":"Pay the debt.","by":{"day":"1495-09-16","event":"the fair"}}},{"who":"lienhart"}]}}]},"paths":["/writes/0/fields/sides/0/owes_later/by"]},
+  {"id":"dealing-by-scalar","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a dealing","cites":[1],"fields":{"sides":[{"who":"gerbott","owes_later":{"deed":"Pay the debt.","by":4}},{"who":"lienhart"}]}}]},"paths":["/writes/0/fields/sides/0/owes_later/by"]},
+  {"id":"nested-escaped-and-numeric-member-order","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"a bond","cites":[1],"fields":{"2":1,"10":1,"bearer":"gerbott","to":["lienhart"],"rung":"word","what":"Pay the debt.","~":1,"/":1,"𐀀":1,"":1}}]},"paths":["/writes/0/fields/~1","/writes/0/fields/10","/writes/0/fields/2","/writes/0/fields/~0","/writes/0/fields/𐀀","/writes/0/fields/"]},
+  {"id":"array-indices-numeric","operation":"correction","payload":{"does":"clarify","concerns":[1,1,0,1,1,1,1,1,1,1,0],"speaks_of":{"day":"1495-09-16"},"text":7},"paths":["/concerns/2","/concerns/10","/text"]},
+  {"id":"nested-presence-alternatives","operation":"correction","payload":{"does":"amend","concerns":[1],"speaks_of":{"day":"1495-09-16"},"text":"The cause was otherwise.","writes":[{"shape":"word sent","cites":[1],"fields":{"by":"gerbott","to":"lienhart","as":"a complaint"}}]},"paths":["/writes/0/fields/about","/writes/0/fields/alleges"]},
+  {"id":"message-words-alone","operation":"message","payload":{"character":"lienhart","text":"I wait."},"paths":[]},
+  {"id":"pass","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"pass":true}},"paths":[]},
+  {"id":"words","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"says":"the peace"}]}},"paths":[]},
+  {"id":"terms","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"says":"terms","bonds":[1]}]}},"paths":[]},
+  {"id":"word-missing-says","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"bonds":[1]}]}},"paths":["/declares/words/0/says"]},
+  {"id":"word-missing-says-bad-bonds","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"bonds":[]}]}},"paths":["/declares/words/0/bonds","/declares/words/0/says"]},
+  {"id":"terms-missing-bonds","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"says":"terms"}]}},"paths":["/declares/words/0/bonds"]},
+  {"id":"nonterms-bonds","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"says":"the peace","bonds":[1]}]}},"paths":["/declares/words/0/bonds"]},
+  {"id":"feint-shown-on-wait","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"do":"Wait","feint_shows":{"height":"high","side":"weapon side"}}},"paths":["/declares/feint_shows"]},
+  {"id":"feint-shown-with-words","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"words":[{"says":"the peace"}],"feint_shows":{"height":"high","side":"weapon side"}}},"paths":["/declares/feint_shows"]},
+  {"id":"feint-shown-alone","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"feint_shows":{"height":"high","side":"weapon side"}}},"paths":["/declares/do","/declares/feint_shows","/declares/free","/declares/pulled","/declares/sign","/declares/standing","/declares/words"]},
+  {"id":"pass-forbids-words","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"pass":true,"words":[{"says":"the peace"}]}},"paths":["/declares/words"]},
+  {"id":"equal-forbidden-values","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"do":"Wait","opening":{"height":"high","side":"weapon side"},"feint_shows":{"height":"high","side":"weapon side"}}},"paths":["/declares/feint_shows","/declares/opening"]},
+  {"id":"wrong-declaration-type","operation":"message","payload":{"character":"lienhart","text":"","declares":null},"paths":["/declares"]},
+  {"id":"standing-union","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"standing":{"until":"he is down"}}},"paths":["/declares/standing"]},
+  {"id":"standing-end","operation":"message","payload":{"character":"lienhart","text":"","declares":{"stop":1,"standing":"end"}},"paths":[]},
+  {"id":"schema-before-registration-and-quotation","operation":"message","payload":{"character":"unknown","text":3,"/":1,"~":1},"paths":["/~1","/text","/~0"]},
+  {"id":"aside-valid","operation":"aside","payload":{"text":"I listen."},"paths":[]},
+  {"id":"aside-missing-and-extra","operation":"aside","payload":{"2":1,"10":1,"/":1,"~":1},"paths":["/~1","/10","/2","/text","/~0"]},
+  {"id":"session-valid","operation":"session","payload":{"players":["lienhart"]},"paths":[]},
+  {"id":"session-wrong-array","operation":"session","payload":{"players":7},"paths":["/players"]},
+  {"id":"session-array-order","operation":"session","payload":{"players":["lienhart","barbara",0,"veit","gerbott","anna","elsa","marta","fritz","hans",false]},"paths":["/players/2","/players/10"]},
+  {"id":"release-valid","operation":"release","payload":{"occasion":"[\"lienhart\",[\"cellar\"],\"search\",9]"},"paths":[]},
+  {"id":"release-wrong-type","operation":"release","payload":{"occasion":[]},"paths":["/occasion"]},
+  {"id":"release-missing-escaped-extras","operation":"release","payload":{"2":1,"10":1,"/":1,"~":1},"paths":["/~1","/10","/2","/occasion","/~0"]},
+  {"id":"ack-valid","operation":"acknowledgement","payload":{"notice":{"campaign":"p05","generation":1,"cause":{"commit":12,"at":9,"n":0}}},"paths":[]},
+  {"id":"ack-notice-null","operation":"acknowledgement","payload":{"notice":null},"paths":["/notice"]},
+  {"id":"ack-notice-number","operation":"acknowledgement","payload":{"notice":7},"paths":["/notice"]},
+  {"id":"ack-notice-array","operation":"acknowledgement","payload":{"notice":[]},"paths":["/notice"]},
+  {"id":"ack-notice-string","operation":"acknowledgement","payload":{"notice":"damage report"},"paths":["/notice"]},
+  {"id":"ack-cause-wrong-type","operation":"acknowledgement","payload":{"notice":{"campaign":"p05","generation":1,"cause":null}},"paths":["/notice/cause"]},
+  {"id":"ack-nested-missing-and-extra","operation":"acknowledgement","payload":{"notice":{"campaign":"P05","cause":{"n":-1,"/":1,"~":1}}},"paths":["/notice/campaign","/notice/cause/~1","/notice/cause/at","/notice/cause/commit","/notice/cause/n","/notice/cause/~0","/notice/generation"]},
+  {"id":"ack-missing-notice","operation":"acknowledgement","payload":{},"paths":["/notice"]},
+  {"id":"ack-notice-empty","operation":"acknowledgement","payload":{"notice":{}},"paths":["/notice/campaign","/notice/cause","/notice/generation"]},
+];
+export interface PathFault { readonly code: string; readonly path: string }
+export function auditRefusalPaths(c: RefusalPathCase, observed: readonly PathFault[]): boolean {
+  return observed.length === c.paths.length && observed.every((f, i) => f.code === 'request-invalid' && f.path === c.paths[i]);
+}
