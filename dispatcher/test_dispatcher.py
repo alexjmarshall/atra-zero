@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -335,9 +336,32 @@ class Archives(Base):
         self.assertNotIn("[x]", left)
         self.assertIn(line("x", "M1.1", "build", sha="abc1234"), (ops / "QUEUE-M1.md").read_text(encoding="utf-8"))
         self.assertTrue((ops / "QUEUE-M0.md").read_text(encoding="utf-8").rstrip().endswith(line("x", "M0.3", "build", sha="def5678")))
-        with self.assertRaises(SystemExit):                       # a second run would duplicate nothing
-            (ops / "QUEUE.md").write_text(left + line("x", "M1.1", "build", sha="abc1234") + "\n", encoding="utf-8")
-            archive_queue.main(["archive_queue.py", str(ops), "--write"])
+
+    def test_migration_refuses_unsafe_input_and_writes_nothing(self):
+        import archive_queue
+        x = lambda tid, sha="abc1234": line("x", tid, "build", sha=sha)
+        cases = {
+            # QA-F4 case A: the dispatcher's lookup would flip from [x] to [ ]
+            "queue duplicate, states differ": ([line(" ", "M1.1", "build"), x("M1.1")], {}),
+            # QA-F4 case B: the effective pin would change
+            "queue duplicate, pins differ": ([x("M1.1", "abcdef0"), x("M1.1", "1234567")], {}),
+            # already archived in another milestone's archive than its destination
+            "already in another archive": ([x("M1.1")], {"QUEUE-M0.md": [x("M1.1")]}),
+            "already in its own archive": ([x("M1.1")], {"QUEUE-M1.md": [x("M1.1")]}),
+            "archives already duplicate": ([x("M1.2")], {"QUEUE-M0.md": [x("M0.1")], "QUEUE-M1.md": [x("M0.1", "1234567")]}),
+        }
+        for name, (queue_lines, archives) in cases.items():
+            with self.subTest(name):
+                ops = self.tmp / re.sub(r"\W+", "-", name)
+                ops.mkdir()
+                (ops / "QUEUE.md").write_text(HEADER + "\n".join(queue_lines) + "\n", encoding="utf-8")
+                for f, lines in archives.items():
+                    (ops / f).write_text("# archive\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+                snapshot = {p.name: p.read_bytes() for p in ops.iterdir()}
+                with self.assertRaises(SystemExit) as cm:
+                    archive_queue.main(["archive_queue.py", str(ops), "--write"])
+                self.assertIsInstance(cm.exception.code, str)          # a reason, not a clean exit
+                self.assertEqual({p.name: p.read_bytes() for p in ops.iterdir()}, snapshot)
 
     def test_moving_a_merged_line_is_not_a_change(self):
         merged = line("x", "M1.1", "build", sha="abc1234")
