@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "320cc3209d2cb95cfecc456029fe569589af36da",
+    "commit": "1582726cf977395df21e71aefeefd28b20769525",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -33,7 +33,7 @@
       },
       {
         "path": "zero/spec/08 The Crash Matrix.md",
-        "schemas": 24
+        "schemas": 26
       },
       {
         "path": "zero/spec/09 Defects Not to Carry Over.md",
@@ -3269,7 +3269,8 @@
           "$ref": "urn:atra:zero:crash:notice"
         },
         "raised": {
-          "$ref": "urn:atra:zero:crash:position"
+          "$ref": "urn:atra:zero:crash:position",
+          "description": "The notice raised record's position: the notice's cause, as its acknowledgement names it (section 5)."
         },
         "token": {
           "$ref": "urn:atra:zero:crash:token"
@@ -3521,7 +3522,8 @@
         },
         "occasion": {
           "type": "string",
-          "minLength": 2
+          "minLength": 2,
+          "description": "The occasion's key; for release granted, the one its request names (section 5)."
         },
         "token": {
           "$ref": "urn:atra:zero:crash:token"
@@ -4265,6 +4267,43 @@
       ],
       "additionalProperties": false
     },
+    "urn:atra:zero:crash:request:acknowledgement": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:acknowledgement",
+      "title": "The steward's acknowledgement of a notice",
+      "type": "object",
+      "required": [
+        "notice"
+      ],
+      "properties": {
+        "notice": {
+          "type": "object",
+          "required": [
+            "campaign",
+            "generation",
+            "cause"
+          ],
+          "properties": {
+            "campaign": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            },
+            "generation": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The generation the notice was raised in, which may be earlier than the request's."
+            },
+            "cause": {
+              "$ref": "urn:atra:zero:crash:position",
+              "description": "The position of the notice raised record: the notice's cause, as it was sent."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The notice's whole identity (section 9). book-damaged, whose cause is a report, has none."
+        }
+      },
+      "additionalProperties": false
+    },
     "urn:atra:zero:crash:request:aside": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "urn:atra:zero:crash:request:aside",
@@ -4580,6 +4619,23 @@
         "declares": {
           "$ref": "urn:atra:zero:episode:fight:declaration",
           "description": "Inside a fight, a tap: the said entry's declares (Part 3, section 4.2)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:release": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:release",
+      "title": "The steward's release of an exhausted finding",
+      "type": "object",
+      "required": [
+        "occasion"
+      ],
+      "properties": {
+        "occasion": {
+          "type": "string",
+          "minLength": 2,
+          "description": "The occasion's key: the canonical JSON string of Part 6, section 2's key, as section 7 and its release granted record carry it."
         }
       },
       "additionalProperties": false
