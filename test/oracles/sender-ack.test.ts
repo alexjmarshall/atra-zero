@@ -23,6 +23,7 @@ const acknowledged: LedgerReceipt = { ...grant, reply: { done: 'acknowledged' } 
 const expectedRefusal: SenderAck = { token, generation: 1, answer: 'refused', refused: refusals };
 const expectedGrant: SenderAck = { token, generation: 1, answer: 'operational', done: 'granted' };
 const expectedAcknowledged: SenderAck = { token, generation: 1, answer: 'operational', done: 'acknowledged' };
+const operationalAcks: readonly Extract<SenderAck,{answer:'operational'}>[] = [expectedGrant,expectedAcknowledged];
 const cases = [
   { receipt: refusal, expected: expectedRefusal, sender: relay, operation: 'message' },
   { receipt: { ...refusal, generation: 2 }, expected: { ...expectedRefusal, generation: 2 }, sender: steward, operation: 'session' },
@@ -89,8 +90,8 @@ test('all sender operations retain refused acknowledgements; taken operation/res
       strictEqual(accepts(I,{...final(item,expectedRefusal),receipt:refusal}),false,operation);
       strictEqual(accepts(I,{...final(item,expectedRefusal),state:'taken'}),false,operation);
       strictEqual(accepts(I,{...final(item,expectedGrant),state:'refused'}),false,operation);
-      for (const ack of [expectedGrant,expectedAcknowledged]) {
-        const allowed = operation === 'release' ? ack.done === 'granted' : operation === 'acknowledgement' && ack.done === 'acknowledged';
+      for (const ack of operationalAcks) {
+        const allowed: boolean = operation === 'release' ? ack.done === 'granted' : operation === 'acknowledgement' && ack.done === 'acknowledged';
         strictEqual(accepts(I,final(item,ack)),allowed,operation+' '+ack.done);
         strictEqual(auditKept(item,final(item,ack),ack).length===0,allowed);
       }
