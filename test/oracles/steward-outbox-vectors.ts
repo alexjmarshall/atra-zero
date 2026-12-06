@@ -36,8 +36,8 @@ const steward = (token: string, operation: string, payload: string, rest: Pick<E
 });
 export const CORRECTION = steward('stw-correction-bond01', 'correction', '{"enters":"gerbott-bond"}', { reply: { answer: 'wrote', body: 'correction' }, owned: ['correction', 'bond'], deliverable: true });
 export const SESSION = steward('stw-session-open-0001', 'session', '{"players":["lienhart","barbara"]}', { reply: { answer: 'wrote', body: 'session' }, owned: ['session'], deliverable: true });
-export const RELEASE = steward('stw-release-search-01', 'release', '{"occasion":"[\"lienhart\",[\"cellar\"],\"search\",9]"}', { reply: { answer: 'operational', body: 'granted' }, owned: ['release-granted'], deliverable: false });
-export const RELEASE_AGAIN = steward('stw-release-search-02', 'release', '{"occasion":"[\"lienhart\",[\"cellar\"],\"search\",9]"}', {
+export const RELEASE = steward('stw-release-search-01', 'release', "{\"occasion\":\"[\\\"lienhart\\\",[\\\"cellar\\\"],\\\"search\\\",9]\"}", { reply: { answer: 'operational', body: 'granted' }, owned: ['release-granted'], deliverable: false });
+export const RELEASE_AGAIN = steward('stw-release-search-02', 'release', "{\"occasion\":\"[\\\"lienhart\\\",[\\\"cellar\\\"],\\\"search\\\",9]\"}", {
   reply: { answer: 'refused', refusals: [{ code: 'release-pending', path: '/occasion', fix: 'wait until the released number completes' }] }, owned: [], deliverable: false,
 });
 export const ACK = steward('stw-acknowledge-ntc01', 'acknowledgement', '{"notice":{"campaign":"p05","cause":{"at":9,"commit":12,"n":1},"generation":1}}', { reply: { answer: 'operational', body: 'acknowledged' }, owned: ['notice-acknowledged'], deliverable: false });

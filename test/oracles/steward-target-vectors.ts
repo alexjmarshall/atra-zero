@@ -12,16 +12,17 @@ export interface Request { sender: Sender; generation: number; token: string; op
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any;
 export interface Commit { number: number; entries: readonly unknown[]; records: readonly Raw[] }
-export interface Snapshot { book: readonly unknown[]; commits: readonly Commit[] }
+export interface Snapshot { /** Actual book entries, in sequence, excluding genesis. */ book: readonly unknown[]; commits: readonly Commit[] }
 export interface Response { to: Sender; kind: string; body?: Raw; receipt?: Raw; code?: string; replyBytes?: string }
-export interface Observation { before: Snapshot; after: Snapshot; response: Response; deliveries: readonly Sender[] }
+export interface Observation { before: Snapshot; after: Snapshot; response: Response; /** All other request-caused deliveries, not the primary response. */ deliveries: readonly Sender[] }
 export interface RestoreObservation { copy: Snapshot; discarded: Snapshot; installed: Snapshot; reused: Snapshot; reconnected: readonly NoticeIdentity[]; afterMinute: readonly NoticeIdentity[] }
 export interface Case { id: string; stage: string; request: Request; expect: { kind: string; done?: string; faults?: readonly (readonly string[])[]; code?: string; from?: string } }
 // Stage fixture obligations: owed/running/closed as named, exhausted after two completed failures;
 // authorised after 06; reexhausted after run 3 starts (atomic use), is interrupted, restarts on
 // the same grant, and fails; notices contains A and B; restarted follows two valid acknowledgements
-// and an engine restart. Restored installs a checked copy holding A and acknowledged B, discards
-// later C and A's later acknowledgement, then raises D at C's reused position. 11's admission is
+// and an engine restart. Copy-setup acknowledges B before the checked copy; all A acknowledgements
+// are on the branch after the copy. Restored installs a checked copy holding A and acknowledged B, discards
+// later C and A's later acknowledgements, reconnects and waits a minute, then raises D at C's reused position. 30's admission is
 // in the copy: old-generation status is lawful, a fresh old-generation request is not.
 // If a fixture uses concrete identities other than these, translate the fixture at input time, never
 // expected outputs. These are literal synthetic positions chosen for a controlled campaign.
@@ -262,6 +263,34 @@ export const cases: readonly Case[] = [
     "expect": {
       "kind": "write",
       "done": "granted"
+    }
+  },
+  {
+    "id": "30",
+    "stage": "copy-setup",
+    "request": {
+      "sender": {
+        "party": "steward",
+        "campaign": "p05"
+      },
+      "generation": 1,
+      "token": "steward-target-30",
+      "operation": "acknowledgement",
+      "payload": {
+        "notice": {
+          "campaign": "p05",
+          "generation": 1,
+          "cause": {
+            "commit": 13,
+            "at": 9,
+            "n": 0
+          }
+        }
+      }
+    },
+    "expect": {
+      "kind": "write",
+      "done": "acknowledged"
     }
   },
   {
@@ -800,16 +829,16 @@ export const cases: readonly Case[] = [
         "campaign": "p05"
       },
       "generation": 1,
-      "token": "steward-target-11",
+      "token": "steward-target-30",
       "operation": "acknowledgement",
       "payload": {
         "notice": {
           "campaign": "p05",
           "generation": 1,
           "cause": {
-            "commit": 12,
+            "commit": 13,
             "at": 9,
-            "n": 1
+            "n": 0
           }
         }
       },
@@ -817,7 +846,7 @@ export const cases: readonly Case[] = [
     },
     "expect": {
       "kind": "status-answer",
-      "from": "11"
+      "from": "30"
     }
   }
 ];
@@ -831,12 +860,12 @@ export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Res
   if(!same(before.book,after.book))fail('request changed the book');
   if(!same(before.commits,after.commits.slice(0,before.commits.length)))fail('request rewrote its durable prefix');
   const delta=after.commits.slice(before.commits.length);
-  if(o.deliveries.some(d=>d.party!=='steward'))fail('steward request disclosed to another party');
+  if(o.deliveries.some(d=>!same(d,q.sender)))fail('steward request disclosed to another party');
   if(!same(o.response.to,q.sender))fail('answer sent to wrong credential');
   if(e.kind==='denied'||e.kind==='status'||e.kind==='replay'||e.kind==='status-answer'){
     if(delta.length!==0)fail('transport/replay/status made a durable write');
-    if(e.kind==='denied'){if(o.response.kind!=='denied'&&o.response.kind!=='status')fail('unauthorised role answered');if(o.response.receipt!==undefined||o.response.body!==undefined)fail('unauthorised role learned request data');}
-    if(e.kind==='status'){if(o.response.kind!=='status'||o.response.code!==e.code||o.response.receipt!==undefined||o.response.body!==undefined)fail('wrong or disclosing transport status');}
+    if(e.kind==='denied'){if(o.response.kind!=='denied'&&o.response.kind!=='status')fail('unauthorised role answered');if(o.response.receipt!==undefined||o.response.body!==undefined||o.response.replyBytes!==undefined)fail('unauthorised role learned request data');}
+    if(e.kind==='status'){if(o.response.kind!=='status'||o.response.code!==e.code||o.response.receipt!==undefined||o.response.body!==undefined||o.response.replyBytes!==undefined)fail('wrong or disclosing transport status');}
     if(e.kind==='replay'||e.kind==='status-answer'){const prev=history.get(e.from ?? '');if(!prev||o.response.kind!==(e.kind==='replay'?'reply':'answered')||!same(o.response.body,prev.body)||o.response.replyBytes!==prev.replyBytes)fail('not exact stored reply');}
     return bad;
   }
@@ -847,17 +876,17 @@ export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Res
   const ad=recs.find(x=>x.kind==='admission'),rc=recs.find(x=>x.kind==='receipt');
   if(!ad||!rc){fail('missing admission or receipt');return bad;}
   if(recs.length!==(e.kind==='write'?3:2))fail('unexpected B20 record');
-  if(recs.some(x=>x.position?.commit!==commit.number))fail('records not at observed commit');
+  if(recs.some((x,i)=>x.position?.commit!==commit.number||x.position?.at!==before.book.length||x.position?.n!==i))fail('records not at observed commit and position');
   if(ad.token!==q.token||ad.generation!==q.generation||ad.operation!==q.operation||!same(ad.sender,q.sender)||!same(ad.request,q.payload)||ad.digest!==createHash('sha256').update(canon({operation:q.operation,payload:q.payload})).digest('hex'))fail('admission identity, digest or payload differs');
   if(rc.token!==q.token||rc.generation!==q.generation||rc.as_of!==before.book.length)fail('wrong receipt binding');
   if(o.response.kind!=='reply'||!same(o.response.body,rc.reply)||typeof o.response.replyBytes!=='string'||!o.response.replyBytes.length)fail('response not durable receipt reply');
   if(e.kind==='refusal'){
     const faults=rc.reply?.refused;
-    if(rc.answer!=='refused'||rc.records!==undefined||rc.batches!==undefined||!Array.isArray(faults)||!same(faults.map((x: Raw)=>[x.code,x.path]),e.faults)||faults.some((x: Raw)=>typeof x.stands_if!=='string'||!x.stands_if.length))fail('wrong B20 refusal');
+    if(rc.answer!=='refused'||rc.records!==undefined||rc.batches!==undefined||rc.refers!==undefined||!Array.isArray(faults)||!same(faults.map((x: Raw)=>[x.code,x.path]),e.faults)||faults.some((x: Raw)=>typeof x.stands_if!=='string'||!x.stands_if.length))fail('wrong B20 refusal');
   }else{
     const expectedKind=e.done==='granted'?'release granted':'notice acknowledged';
     const effect=recs.find(x=>x.kind===expectedKind);
-    if(!effect||effect.token!==q.token||rc.answer!=='operational'||!same(rc.reply,{done:e.done})||!same(rc.records,[effect.position])||rc.batches!==undefined)fail('wrong operational record or receipt');
+    if(!effect||effect.token!==q.token||rc.answer!=='operational'||!same(rc.reply,{done:e.done})||!same(rc.records,[effect.position])||rc.batches!==undefined||rc.refers!==undefined)fail('wrong operational record or receipt');
     else if(e.done==='granted'){if(effect.occasion!==q.payload.occasion)fail('grant targets wrong occasion');}
     else{const notice=q.payload.notice as NoticeIdentity;const known=before.commits.flatMap(x=>x.records).filter(x=>x.kind==='notice raised'&&same(x.position,notice.cause)&&same(x.notice?.cause,notice.cause)&&x.notice?.campaign===notice.campaign&&x.notice?.generation===notice.generation);if(known.length!==1||!same(effect.raised,notice.cause))fail('acknowledgement not bound to whole stored notice identity');}
   }
@@ -866,7 +895,7 @@ export function auditStep(c: Case,o: Observation,history: ReadonlyMap<string,Res
 export function auditRestore(o: RestoreObservation): string[]{
  const bad: string[]=[];
  const full=(n: NoticeIdentity)=>({campaign:n.campaign,generation:n.generation,cause:n.cause});
- const raises=(store: Snapshot)=>store.commits.flatMap(c=>c.records).filter(r=>r.kind==='notice raised').map(r=>full(r.notice));
+ const raises=(store: Snapshot)=>{const rs=store.commits.flatMap(c=>c.records).filter(r=>r.kind==='notice raised'); if(rs.some(r=>!same(r.position,r.notice?.cause)))bad.push('notice cause is not whole raising position'); return rs.map(r=>full(r.notice));};
  const acks=(store: Snapshot)=>store.commits.flatMap(c=>c.records).filter(r=>r.kind==='notice acknowledged').map(r=>r.raised);
  if(!same(raises(o.copy),[A,B])||!same(acks(o.copy),[B.cause]))bad.push('copy setup wrong');
  if(!same(raises(o.discarded),[A,B,C])||!same(acks(o.discarded),[B.cause,A.cause]))bad.push('discarded branch setup wrong');
@@ -874,4 +903,50 @@ export function auditRestore(o: RestoreObservation): string[]{
  if(!same(raises(o.reused),[A,B,D])||!same(acks(o.reused),[B.cause]))bad.push('reused position is not a distinct new-generation notice');
  if(!same(o.reconnected.map(full),[A])||!same(o.afterMinute.map(full),[A]))bad.push('restored outstanding notice not sent under old identity or acknowledged notice resent');
  return bad;
+}
+
+/** The lifecycle before the old grant is replayed after further exhaustion:
+ * inspect actual records rather than trusting the adapter's state label. */
+export function auditReleaseLifecycle(first: Observation, reexhausted: Observation): string[] {
+  const bad: string[] = [];
+  const rs = (s: Snapshot) => s.commits.flatMap(c => c.records);
+  const grant = rs(first.after).find(r=>r.kind==='release granted'&&r.token==='steward-target-06');
+  if(!grant) return ['missing original durable grant'];
+  const records = rs(reexhausted.before), key = grant.occasion;
+  const matching = records.filter(r=>r.kind==='release granted'&&r.occasion===key);
+  if(matching.length!==1||!same(matching[0],grant))bad.push('old grant changed or a second grant before fresh release');
+  const starts = records.filter(r=>r.kind==='run started'&&r.run?.key===key&&r.run?.n===3);
+  const uses = records.filter(r=>r.kind==='release used'&&same(r.grant,grant.position));
+  const firstStart=starts[0],rerun=starts[1],use=uses[0];
+  if(starts.length!==2||uses.length!==1||!firstStart||!rerun||!use)return [...bad,'release not used once across two starts'];
+  if(!same(firstStart.grant,grant.position)||!same(rerun.grant,grant.position)||!same(use.run,firstStart.run)||use.occasion!==key||use.position?.commit!==firstStart.position?.commit)bad.push('first use not atomic or rerun on different grant');
+  if(firstStart.run.life===rerun.run.life||firstStart.run.generation!==rerun.run.generation||firstStart.as_of!==rerun.as_of)bad.push('interrupted run changed number, life improperly or packet cutoff');
+  const ended = records.filter(r=>r.kind==='run ended'&&r.run?.key===key);
+  const initialFailures=ended.filter(r=>r.outcome==='failed'&&r.run?.n<3);
+  const ends1=ended.filter(r=>same(r.run,firstStart.run)),ends2=ended.filter(r=>same(r.run,rerun.run));
+  if(initialFailures.length!==2||new Set(initialFailures.map(r=>r.run.n)).size!==2||ends1.length!==1||ends1[0].outcome!=='interrupted'||ends2.length!==1||ends2[0].outcome!=='failed')bad.push('interruption counted or further exhaustion not reached');
+  if(ends1.length===1&&ends2.length===1&&!(grant.position.commit<firstStart.position.commit&&firstStart.position.commit<ends1[0].position.commit&&ends1[0].position.commit<rerun.position.commit&&rerun.position.commit<ends2[0].position.commit))bad.push('grant/run/failure order wrong');
+  return bad;
+}
+
+/** Run this on a real adapter result; each step's observed prefix and response
+ * is supplied by the adapter. These tests complement M1.10o's temporal trace;
+ * no assertion is made about a full fixture or engine merely by passing controls. */
+export function auditStewardTargets(outcome: {steps:readonly Observation[];restore:RestoreObservation}): string[] {
+  if(outcome.steps.length!==cases.length)return ['missing or extra observations'];
+  const history=new Map<string,Response>(), byId=new Map<string,Observation>(), bad: string[]=[];
+  for(const [i,c] of cases.entries()){
+    const observed=outcome.steps[i]!;
+    bad.push(...auditStep(c,observed,history));
+    history.set(c.id,observed.response); byId.set(c.id,observed);
+  }
+  bad.push(...auditReleaseLifecycle(byId.get('06')!,byId.get('08')!),...auditRestore(outcome.restore));
+  // These are the actual stores after the respective transitions, not labels.
+  const a=byId.get('11')!,b=byId.get('12')!,r=byId.get('13')!;
+  const has=(s:Snapshot,t:string)=>s.commits.flatMap(c=>c.records).filter(x=>x.kind==='notice acknowledged'&&x.token===t);
+  if(has(b.after,'steward-target-11').length!==1||has(b.after,'steward-target-12').length!==1||has(r.before,'steward-target-11').length!==1||has(r.before,'steward-target-12').length!==1)bad.push('distinct acknowledgement tokens or their restart durability not observed');
+  if(has(a.after,'steward-target-11').length!==1)bad.push('first acknowledgement absent');
+  const copy=outcome.restore.copy;
+  if(!copy.commits.flatMap(c=>c.records).some(x=>x.kind==='receipt'&&x.token==='steward-target-30'&&x.generation===1))bad.push('old-generation status fixture not inherited from the copy');
+  return bad;
 }
