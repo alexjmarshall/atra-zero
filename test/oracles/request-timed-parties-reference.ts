@@ -245,7 +245,9 @@ export function timedPartiesReference(schedule: TSchedule, faults: readonly TFau
         if (boundary(sender, item.token, 'final')) throw new PartyKilled();
         return 'final';
       } catch (e) {
-        if (e instanceof PartyKilled) { restart(sender); continue; }
+        // Killed at its final boundary, the item is already final: the turn ends there, as it would have, and the
+        // next party's head goes next (M1.23og-r0-F2, the recovery after a downtime of 120 seconds).
+        if (e instanceof PartyKilled) { const done = box[k]!.state === 'taken' || box[k]!.state === 'refused'; restart(sender); if (done) return 'final'; continue; }
         throw e;
       }
     }
@@ -400,17 +402,28 @@ export function judgeTimed(clean: TRun, faulted: TRun, schedule: TSchedule): str
   const raced = faulted.worlds.some((w) => inDown(w.ev)) || canon(faulted.worlds.map((w) => w.releasable)) !== canon(clean.worlds.map((w) => w.releasable));
   let out = judgeParties(asP(clean), asP(faulted));
   if (raced) {
+    // Part 4's G5 compares the whole book and every request record with the clean run's, openings aside. A raced
+    // release may differ from it in one way only: its receipt's outcome, granted or refused, by the world as it stood
+    // when its commit was made (M1.23og-r0-F1). Everything else is still compared, commit by commit: every book entry,
+    // every admission (identity and digest included), every other receipt, and each release receipt's token and
+    // batches. Only part 4's G5 line is replaced, by this stricter comparison.
     out = out.filter((x) => !x.startsWith('G5:'));
     // The world as it stood when the receipt's commit was made, by the run's one order of events.
     const world = (e: number) => faulted.worlds.filter((w) => w.ev < e).at(-1)?.releasable ?? false;
-    const releases = new Set(Object.values(faulted.outboxes).flat().filter((i) => i.operation === 'release').map((i) => i.token));
+    const composed = (r: TRun) => new Set(Object.values(r.outboxes).flat().filter((i) => i.operation === 'release').map((i) => i.token));
+    const releases = new Set([...composed(clean), ...composed(faulted)]);
+    const lawful = (r: Rc) => (r.answer === 'operational' && r.reply === 'granted') || (r.answer === 'refused' && r.reply === 'release-pending');
     for (const c of faulted.store) for (const r of c.records) {
       if (r.kind !== 'receipt' || !releases.has(r.token)) continue;
       const at = faulted.commits.find((x) => x.n === c.n)?.ev ?? Infinity;
-      if ((r.answer === 'operational') !== world(at)) out.push(`G5: ${r.token}'s release judged against another world than at its admission`);
+      if (!lawful(r)) out.push(`G5: ${r.token}'s release answered neither granted nor release-pending`);
+      else if ((r.answer === 'operational') !== world(at)) out.push(`G5: ${r.token}'s release judged against another world than at its admission`);
     }
-    const strip = (r: TRun) => r.store.flatMap((c) => c.records.filter((x) => x.kind !== 'opening' && !('token' in x && releases.has(x.token))).map((x) => canon(x)));
-    if (canon(strip(faulted)) !== canon(strip(clean))) out.push('G5: the book or the request records differ from the clean run beyond the raced releases');
+    // Each commit as part 4 compares it, a release receipt's outcome left out (judged just above).
+    const outcomeless = (x: PRecord) => (x.kind === 'receipt' && releases.has(x.token) ? { kind: x.kind, token: x.token, batches: x.batches } : x);
+    const strip = (r: TRun) => r.store.filter((c) => c.entries.length > 0 || c.records.some((x) => x.kind !== 'opening'))
+      .map((c) => ({ entries: c.entries, records: c.records.filter((x) => x.kind !== 'opening').map(outcomeless) }));
+    if (canon(strip(faulted)) !== canon(strip(clean))) out.push('G5: the book or the request records differ from the clean run beyond the raced releases\' outcomes');
   }
   for (const m of faulted.trace) {
     if (m.delivered && inDown(m.ev)) out.push(`down: ${m.sender}'s ${m.token} ${m.what} delivered while the engine was down`);

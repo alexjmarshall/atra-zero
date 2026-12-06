@@ -31,6 +31,74 @@ const schedules = [lose, hold];
 const order = (r: TRun) => r.store.flatMap((c) => c.records.flatMap((x) => (x.kind === 'admission' ? [x.token] : [])));
 const answers = (r: TRun) => Object.fromEntries(Object.values(r.outboxes).flat().map((i) => [i.token, `${i.state} ${i.receipt?.reply}`]));
 
+// Section 13, *Coverage*: after each single fault, every boundary of its recovery faulted once. The census is derived
+// from the single-fault run's own record, by its one order of events, not from the enumerator: each commit made in the
+// recovery (four engine kills at each downtime, and a failed write), each message the engine could meet (one sent while
+// it was down, and lost, meets none), and each party boundary. A recovery with nothing in it must be a
+// party killed at an item's final boundary with nothing left to take up.
+const downs = [30, 120];
+const key = (f: TFault) => canon(f);
+function censusBreaches(s: TSchedule, first: TFault, seconds: readonly TFault[]): string[] {
+  const out: string[] = [];
+  const run = timedPartiesReference(s, [first]);
+  const rec = run.recovery;
+  const inWindow = (ev: number) => !!rec && ev > rec.from.ev && ev <= rec.to.ev;
+  // A commit the fault caught in the store belongs to the fault, not to its recovery.
+  const atFault = run.engineFaults[0]?.atFault.length ?? 0;
+  const made = run.commits.filter((c) => inWindow(c.ev) && c.n > atFault).sort((x, y) => x.ev - y.ev);
+  const expected: TFault[] = [];
+  if (rec && made.length !== rec.to.calls - rec.from.calls) out.push('a store call in the recovery that made no commit');
+  // A commit made in the recovery is the store call after the recovery's first, in order (no fault falls inside it).
+  made.forEach((_, i) => {
+    const k = rec!.from.calls + i + 1;
+    for (const down of downs) expected.push(
+      { kind: 'killed', commit: k, moment: 'before', down },
+      { kind: 'killed', commit: k, moment: 'in the store', present: true, down },
+      { kind: 'killed', commit: k, moment: 'in the store', present: false, down },
+      { kind: 'killed', commit: k, moment: 'reported', down });
+    expected.push({ kind: 'write failed', commit: k });
+  });
+  const downWindow = (ev: number) => run.downs.some((d) => ev > d.evFrom && (d.evTo === undefined || ev <= d.evTo));
+  for (const m of run.trace.filter((x) => inWindow(x.ev) && !(downWindow(x.ev) && !x.delivered))) {
+    if (m.delivered) expected.push({ kind: 'lost', message: m.n });
+    for (const down of downs) {
+      if (m.way === 'in') expected.push({ kind: 'engine killed', message: m.n, moment: 'arrive', down });
+      else expected.push({ kind: 'engine killed', message: m.n, moment: 'before send', down }, { kind: 'engine killed', message: m.n, moment: 'sent', down });
+    }
+  }
+  for (const b of run.party.filter((x) => inWindow(x.ev))) expected.push({ kind: 'party killed', boundary: b.n });
+  const want = expected.map(key).sort(), got = seconds.map(key).sort();
+  for (const k of want) if (!got.includes(k)) out.push(`missing ${k}`);
+  for (const k of got) if (!want.includes(k)) out.push(`unexpected ${k}`);
+  if (new Set(got).size !== got.length) out.push('a second fault counted twice');
+  if (expected.length === 0) {
+    // Nothing to recover: only a party killed at its item's final boundary, its sender holding nothing open.
+    const b = first.kind === 'party killed' ? run.party[first.boundary - 1] : undefined;
+    // Open: its sender's next boundary takes up an item already on the device, not one submitted later.
+    const next = b && run.party.find((x) => x.ev > b.ev && x.sender === b.sender);
+    const open = !!next && next.moment !== 'durable';
+    if (!b || b.moment !== 'final' || open) out.push(`no recovery to fault after ${key(first)}`);
+  }
+  return out;
+}
+/** The second fault fell, at the boundary it was aimed at. */
+function fellAsAimed(r: TRun, f: TFault): string[] {
+  const hit = r.fell.find((x) => x.fault === f);
+  if (r.fired !== 2 || !hit) return [`${key(f)} never fell`];
+  const at = hit.at;
+  const where = f.kind === 'killed' || f.kind === 'write failed' ? at.calls === f.commit
+    : f.kind === 'party killed' ? at.party === f.boundary
+    : f.kind === 'lost' ? at.messages === f.message
+    : f.kind === 'engine killed' ? at.messages === (f.moment === 'before send' ? f.message - 1 : f.message)
+    : true;
+  return where ? [] : [`${key(f)} fell at ${canon(at)}`];
+}
+function canon(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+  if (v !== null && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`).join(',')}}`;
+  return JSON.stringify(v);
+}
+
 describe('R, part 7: outboxes on the timed transport (M1.23og)', () => {
   it('a clean run takes every item at its instant, in the order made durable', () => {
     for (const s of schedules) {
@@ -78,19 +146,38 @@ describe('R, part 7: outboxes on the timed transport (M1.23og)', () => {
     }
   });
 
-  it('every boundary of each single fault\'s recovery, faulted once, is judged lawful (G1\'s second fault)', () => {
+  it('every boundary of each single fault\'s recovery, after downtimes of 30 and 120 seconds, faulted once where it was aimed and judged lawful (G1\'s second fault; M1.23og-r0-F2)', () => {
     for (const s of schedules) {
       const clean = timedPartiesReference(s);
-      let seconds = 0;
-      for (const first of timedFaults(s, [30])) {
-        for (const second of recoveryTimedFaults(s, first)) {
+      const firsts = timedFaults(s);
+      deepStrictEqual([...new Set(firsts.flatMap((f) => ('down' in f && f.down !== undefined ? [f.down] : [])))].sort((a, b) => a - b), [30, 120], `${s.name}: both downtimes`);
+      let pairs = 0;
+      for (const first of firsts) {
+        const seconds = recoveryTimedFaults(s, first);
+        deepStrictEqual(censusBreaches(s, first, seconds), [], `${s.name} ${JSON.stringify(first)}: census`);
+        for (const second of seconds) {
           const r = timedPartiesReference(s, [first, second]);
+          deepStrictEqual(fellAsAimed(r, second), [], `${s.name} ${JSON.stringify(first)} then ${JSON.stringify(second)}: fell`);
           deepStrictEqual(judgeTimed(clean, r, s), [], `${s.name} ${JSON.stringify(first)} then ${JSON.stringify(second)}`);
-          if (r.fired === 2) seconds += 1;
+          pairs += 1;
         }
       }
-      ok(seconds > 500, `${s.name}: ${seconds} second faults fell`);
+      ok(pairs > 10000, `${s.name}: ${pairs} second faults`);
     }
+  });
+
+  it('the census has teeth: a required second fault left out, one counted twice, or one aimed where nothing falls', () => {
+    const first: TFault = { kind: 'killed at', at: 15, down: 120 };
+    const seconds = recoveryTimedFaults(lose, first);
+    deepStrictEqual(censusBreaches(lose, first, seconds), []);
+    ok(censusBreaches(lose, first, seconds.slice(1)).length > 0, 'one left out');
+    ok(censusBreaches(lose, first, [...seconds, seconds[0]!]).length > 0, 'one counted twice');
+    // A party killed at its last item's final boundary has nothing to take up: no recovery, and none required.
+    const last = timedPartiesReference(lose).party.at(-1)!;
+    deepStrictEqual(censusBreaches(lose, { kind: 'party killed', boundary: last.n }, []), []);
+    ok(censusBreaches(lose, first, []).length > 0, 'an empty census where a recovery exists');
+    const beyond: TFault = { kind: 'killed', commit: 999, moment: 'before', down: 30 };
+    ok(fellAsAimed(timedPartiesReference(lose, [first, beyond]), beyond).length > 0, 'a second fault that never fell');
   });
 
   it('a second engine kill while the first recovery is taken up keeps the engine down again, and the items wait again', () => {
@@ -130,6 +217,19 @@ describe('R, part 7: outboxes on the timed transport (M1.23og)', () => {
     // A held release judged against the clean run's world, not the world at its admission, is a breach.
     const stale = { ...r, store: r.store.map((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 's-1' ? { ...x, answer: 'refused' as const, reply: 'release-pending' } : x)) })) };
     ok(judgeTimed(clean, stale, lose).some((x) => x.startsWith('G5:')));
+    // The race reopens s-1's outcome and nothing else (M1.23og-r0-F1): its admission's digest corrupted, a said entry
+    // added to its commit, another release's outcome turned, an outcome no release has, or another item's receipt
+    // changed are each a breach of G5, though the world changed while the engine was down.
+    type Commit = TRun['store'][number];
+    const edit = (f: (c: Commit) => Commit): TRun => ({ ...r, store: r.store.map(f) });
+    const ofToken = (c: Commit, token: string) => c.records.some((x) => 'token' in x && x.token === token);
+    const breaches = (h: TRun, label: string) => ok(judgeTimed(clean, h, lose).some((x) => x.startsWith('G5:')), `${label}: ${JSON.stringify(judgeTimed(clean, h, lose))}`);
+    deepStrictEqual(judgeTimed(clean, r, lose), [], 'the raced run itself');
+    breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'admission' && x.token === 's-1' ? { ...x, digest: '0'.repeat(64) } : x)) })), 'a corrupt digest');
+    breaches(edit((c) => (ofToken(c, 's-1') ? { ...c, entries: [...c.entries, { seq: 99, kind: 'said' as const, token: 'orphan' }] } : c)), 'an entry injected into the raced commit');
+    breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 's-2' ? { ...x, answer: 'refused' as const, reply: 'release-pending' } : x)) })), 'an unraced release turned');
+    breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 's-1' ? { ...x, reply: 'granted at last' } : x)) })), 'an outcome no release has');
+    breaches(edit((c) => ({ ...c, records: c.records.map((x) => (x.kind === 'receipt' && x.token === 'l-1' ? { ...x, reply: 'paid' } : x)) })), "another item's receipt");
     // Part 4's judge alone, blind to time, would call the raced release a breach of G5: the fault reopened its race.
     ok(judgeParties({ ...clean, fell: [], commits: clean.commits }, { ...r, fell: [], commits: r.commits }).some((x) => x.startsWith('G5:')));
   });
