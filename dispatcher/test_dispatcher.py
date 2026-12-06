@@ -285,6 +285,43 @@ class Leases(Base):
         self.assertNotIn(("RULING", "ruling"), self.picks().values())
 
 
+class Archives(Base):
+    """Merged tasks moved to a milestone archive (QUEUE-M<n>.md) still satisfy `after`."""
+
+    def archive(self, n, *lines):
+        self.w.push_ops(**{f"QUEUE-M{n}.md": f"# M{n}'s merged tasks (archive)\n\n" + "\n".join(lines) + "\n"})
+
+    def test_archived_dependency_counts_as_merged(self):
+        self.w.queue(line(" ", "M1.2", "build", prefer="claude", after="M1.1, M0.3"))
+        self.assertNotIn("claude-a", self.picks())                       # M1.1 and M0.3 exist nowhere
+        self.archive(1, line("x", "M1.1", "build"))
+        self.archive(0, line("x", "M0.3", "build"))
+        self.assertEqual(self.picks()["claude-a"], ("M1.2", "build"))
+
+    def test_only_merged_lines_are_read_and_the_queue_wins(self):
+        self.archive(1, line(" ", "M1.7", "build", prefer="claude"),    # a live line misfiled in the archive
+                     line("x", "M1.1", "build"))
+        self.w.queue(line(" ", "M1.1", "build", prefer="claude"))         # still live in the queue
+        self.assertEqual(self.picks()["claude-a"], ("M1.1", "build"))     # the queue's line, not the archive's
+        ids = [t.id for t in d.parse_queue(self.w.snap(self.w.cfg()).queue)]
+        self.assertNotIn("M1.7", ids)
+        self.assertEqual(ids.count("M1.1"), 1)
+
+    def test_archive_order_and_names(self):
+        self.assertEqual(d.archive_names(["QUEUE-M10.md", "QUEUE.md", "QUEUE-M2.md", "QUEUE-M2.md.bak", "RUN.md"]),
+                         ["QUEUE-M2.md", "QUEUE-M10.md"])
+        self.assertEqual(d.join_queue(HEADER, []), HEADER)
+
+    def test_moving_a_merged_line_is_not_a_change(self):
+        merged = line("x", "M1.1", "build", sha="abc1234")
+        self.w.queue(merged)
+        before = {t.id: t.line for t in d.parse_queue(self.w.snap(self.w.cfg()).queue)}
+        self.w.queue()
+        self.archive(1, merged)
+        after = {t.id: t.line for t in d.parse_queue(self.w.snap(self.w.cfg()).queue)}
+        self.assertEqual(before, after)
+
+
 class Switches(Base):
     def test_stop_hold_and_pauses(self):
         self.w.queue(line(" ", "M1.1", "build"), line(" ", "M1.5", "oracle"))
