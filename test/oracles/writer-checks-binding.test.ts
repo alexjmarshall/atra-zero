@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { BatchRefused, type EntryDraft } from '../../src/core/book.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
 import { ChecksRefused } from '../../src/core/checks.ts';
-import { requestDigest } from '../../src/core/ledger.ts';
+import { requestDigest, type Payload } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import { warrantRefusal } from '../../src/core/warrant.ts';
 import { deathStorageCases, preparedDeath, worldDeath } from './death-identity.ts';
@@ -123,7 +123,7 @@ type FixtureStore = Awaited<ReturnType<typeof registered>>;
 const chars = (p: string) => players.get(p);
 function relay(e: EntryDraft, player = 'alex', token = 'oracle-relay-000001'): WriteOrder {
   const operation = e.kind === 'said' ? 'message' : 'aside';
-  const request = operation === 'message' ? { character: chars(player)!, text: e.payload.text } : { text: e.payload.text };
+  const request: Payload = operation === 'message' ? { character: chars(player)!, text: e.payload.text } : { text: e.payload.text };
   return { entries: [e], request: token, written, records: [
     { kind: 'admission', token, generation: 1, sender: { party: 'relay', campaign: 'p05', player }, operation,
       digest: requestDigest(operation, request), request },
