@@ -5,6 +5,7 @@ import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
 import { checkBook, InvariantFailure, type BookObligations } from '../oracles/book-invariants.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import type { DurableObserver } from './invariant-history.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
 export interface Scenario {
@@ -15,6 +16,8 @@ export interface Scenario {
   readonly store?: () => Store;
   /** Independent schedule-derived book contract; shim self-tests use no real book. */
   readonly bookObligations?: (schedule: Schedule) => BookObligations;
+  /** WIP M1.24oh: per-execution observer; later the full actual-run bundle is compulsory. */
+  readonly durableAudit?: (schedule: Schedule, from?: Checkpoint) => DurableObserver;
 }
 
 export interface Outcome {
@@ -32,7 +35,9 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   const { schedule, engine, parties = {} } = scenario;
   const store = scenario.store?.() ?? new MemoryStore('{}');
   for (const commit of from?.store ?? []) await store.commit(structuredClone(commit));
-  const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }) });
+  const durableAudit = scenario.durableAudit?.(schedule, from);
+  const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }),
+    ...(durableAudit === undefined ? {} : { durableAudit }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
   const { commit } = await store.head();
   const committed = commit === 0 ? [] : await store.commits(1, commit);
