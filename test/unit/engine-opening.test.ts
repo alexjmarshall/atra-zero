@@ -481,16 +481,22 @@ for (const held of [PASS, canonicalJson(['ruling', 'mill'])]) {
 }
 
 /**
- * A clock that, once a reading reaches `back`, steps back 1 ms right after it, so that the writer's next reading
- * finds a timer it selected as due not yet due again (section 8): the loop reads the clock to select, and the
- * serve reads it again before committing (M1.18c-r1-F1).
+ * A clock that, once a reading reaches `back`, lets `skip` more such readings through and then steps back 1 ms
+ * right after the next, so that the writer's next reading finds a timer it selected as due not yet due again
+ * (section 8). The loop reads the clock to select a timer; the serve reads it again (M1.18c-r1-F1, `skip` 0);
+ * the writer reads it once more at the store's hand-in (M1.18c-r2-F1, `skip` 1).
  */
 class SteppingBack extends FakeClock {
   back: number | undefined;
+  skip = 0;
   stepped = 0;
   override now(): number {
     const t = super.now();
     if (this.back !== undefined && t >= this.back) {
+      if (this.skip > 0) {
+        this.skip--;
+        return t;
+      }
       this.set(this.back - 1);
       this.back = undefined;
       this.stepped++;
@@ -503,21 +509,24 @@ const runTimers = (life: Life<Item>): RunTimer[] =>
   life.loop.items.filter((i): i is RunTimer => i.kind === 'timer' && (i as Partial<RunTimer>).run !== undefined);
 const waitTimers = (life: Life<Item>): WaitTimer[] => life.loop.items.filter((i): i is WaitTimer => isWaitTimer(i));
 
-for (const step of [false, true]) {
-  test(`r1-F1: a run's deadline timer ${step ? 'selected as due and then, the clock stepped back, found not yet due is kept as it was and armed for' : 'selected and handled at its deadline (control)'}: one failure, the same-life retry, the pass closed, a stale timer dropped, no stray timer`, async () => {
+for (const step of [undefined, 'serve', 'hand-in'] as const) {
+  test(`r1-F1, r2-F1: a run's deadline timer ${step ? `selected as due and then, the clock stepped back before the ${step}, found not yet due is kept as it was and armed for` : 'selected and handled at its deadline (control)'}: one failure, the same-life retry, the pass closed, a stale timer dropped, no stray timer`, async () => {
     const clock = new SteppingBack(0);
     const { store, life, wakeUps } = await toFirstTimeout(undefined, clock);
     const deadline = clock.now() + RUN_MS;
     const [first] = runTimers(life);
     deepStrictEqual(runTimers(life).map((t) => [t.at, t.run.n]), [[deadline, 1]]);
     const before = (await records(store)).length;
-    if (step) clock.back = deadline;
+    if (step) {
+      clock.back = deadline;
+      clock.skip = step === 'hand-in' ? 1 : 0;
+    }
     clock.set(deadline);
     wakeUps.fire();
     await life.loop.whenIdle();
     await settle();
     if (step) {
-      equal(clock.stepped, 1, 'the clock stepped back between the selection and the serve');
+      equal(clock.stepped, 1, `the clock stepped back before the ${step}`);
       equal((await records(store)).length, before, 'nothing is written for a timer not yet due');
       deepStrictEqual(runTimers(life), [first], 'the same timer, once, with its deadline and position');
       equal(clock.armed, deadline, 'and a wake-up armed for it');
@@ -553,8 +562,8 @@ for (const step of [false, true]) {
   });
 }
 
-for (const step of [false, true]) {
-  test(`r1-F1: a wait's timer ${step ? 'selected as due and then, the clock stepped back, found not yet due is kept and armed for, and settles once due' : 'selected and handled at its deadline settles it (control)'}; a settled wait's timer is stale`, async () => {
+for (const step of [undefined, 'serve', 'hand-in'] as const) {
+  test(`r1-F1, r2-F1: a wait's timer ${step ? `selected as due and then, the clock stepped back before the ${step}, found not yet due is kept and armed for, and settles once due` : 'selected and handled at its deadline settles it (control)'}; a settled wait's timer is stale`, async () => {
     const clock = new SteppingBack(0);
     const { store } = await before(clock);
     // Opened before the glance's wait is due: phase 3 starts the owed pass, and the wait's timer waits.
@@ -569,13 +578,16 @@ for (const step of [false, true]) {
     const [timer] = waitTimers(life);
     deepStrictEqual(waitTimers(life), [{ kind: 'timer', at: deadline, position: timer!.position, wait: GLANCE }]);
     const before_ = (await records(store)).length;
-    if (step) clock.back = deadline;
+    if (step) {
+      clock.back = deadline;
+      clock.skip = step === 'hand-in' ? 1 : 0;
+    }
     clock.set(deadline);
     wakeUps.fire();
     await life.loop.whenIdle();
     await settle();
     if (step) {
-      equal(clock.stepped, 1, 'the clock stepped back between the selection and the serve');
+      equal(clock.stepped, 1, `the clock stepped back before the ${step}`);
       equal((await records(store)).length, before_, 'nothing is written for a timer not yet due');
       deepStrictEqual(waitTimers(life), [timer], 'the same timer, once');
       equal(clock.armed, deadline, 'and a wake-up armed for it');

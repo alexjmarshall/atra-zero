@@ -32,7 +32,7 @@ import { Occasions, RUN_MS, type Failure, type RunTimer } from './occasions.ts';
 import type { Item, Owed } from './order.ts';
 import type { OccasionKind, Run } from './ledger.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
-import type { Clock, WakeUps } from './ports/clock.ts';
+import { NotYetDue, type Clock, type WakeUps } from './ports/clock.ts';
 import type { Store } from './ports/store.ts';
 import { openBook, type BegunStages, type NextStages } from './recovery.ts';
 import type { SchemaSet } from './schema.ts';
@@ -129,9 +129,11 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       occasions.observe(w);
       return w;
     };
-    const fail = async (f: Failure): Promise<void> => {
+    // `due`: the deadline of the run's timer this failure takes, checked again at the hand-in (section 8).
+    const fail = async (f: Failure, due?: number): Promise<void> => {
+      const taking = due === undefined ? {} : { due };
       if (f.closes === undefined) {
-        await write({ records: f.records });
+        await write({ records: f.records, ...taking });
         // The failure is durable: the occasion is owed again, and its next number may start now, in this life
         // (section 7), taken by the same entry, under the loop's hold and order like any owed item.
         const again = occasions.owed().find((o) => o.key === f.run.key);
@@ -140,7 +142,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       }
       const head = writer.head;
       if (f.closes === 'exhausted') {
-        await write({ records: [...f.records, occasions.notice(f, options.campaign, { commit: head.commit + 1, at: head.chain.seq, n: f.records.length })] });
+        await write({ records: [...f.records, occasions.notice(f, options.campaign, { commit: head.commit + 1, at: head.chain.seq, n: f.records.length })], ...taking });
         return;
       }
       if (options.empty === undefined) throw new RangeError(`${f.run.key} closes empty, and this release gives no empty commit`);
@@ -148,7 +150,19 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       await write({
         entries: [options.empty()],
         records: [...f.records, occasions.emptyClose(f, batch), occasions.notice(f, options.campaign, { commit: head.commit + 1, at: batch, n: f.records.length + 1 }, batch)],
+        ...taking,
       });
+    };
+    // A timer's commit refused at its hand-in as not yet due (the clock stepped back after the serve read it)
+    // wrote nothing: the timer goes back to the loop as it was, and is taken once due (M1.18c-r2-F1). A commit
+    // the store was handed is never undone.
+    const timer = async (item: WaitTimer | RunTimer, commit: () => Promise<unknown>): Promise<void> => {
+      try {
+        await commit();
+      } catch (error) {
+        if (!(error instanceof NotYetDue)) throw error;
+        loop.add(item);
+      }
     };
     const loop = new WriterLoop<T | OpeningItem>({
       clock: options.clock,
@@ -165,7 +179,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
             return;
           }
           const order = waits.onTimer(item.wait);
-          if (order !== undefined) await write({ settles: [order] });
+          if (order !== undefined) await timer(item, () => write({ settles: [order], due: item.at }));
           return;
         }
         if (isOwedStart(item)) {
@@ -197,7 +211,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
             return;
           }
           const failure = occasions.onDeadline(item, now);
-          if (failure !== undefined) await fail(failure);
+          if (failure !== undefined) await timer(item, () => fail(failure, item.at));
           return;
         }
         if (options.serve === undefined) throw new RangeError(`no serve for a ${item.kind} item`);

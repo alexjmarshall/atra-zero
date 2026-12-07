@@ -11,7 +11,7 @@ import { conformanceSecrets } from '../../src/core/draw.ts';
 import { requestDigest, type Operation, type RecordDraft } from '../../src/core/ledger.ts';
 import { WriterLoop } from '../../src/core/loop.ts';
 import { holdFor, type Hold, type Item } from '../../src/core/order.ts';
-import { WakeUpLost, type WakeUps } from '../../src/core/ports/clock.ts';
+import { NotYetDue, WakeUpLost, type WakeUps } from '../../src/core/ports/clock.ts';
 import type { CommitPlan, Head, Store } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
@@ -389,6 +389,22 @@ test('a commit opening a wait is refused at its hand-in, writing nothing, when n
   // Nothing was written, so the writer goes on from where it was.
   const w = await writer.write({ ...order, covered: () => true });
   equal(w.head.seq, 1);
+});
+
+test('a commit taking a timer is refused at its hand-in, writing nothing, while the clock read there has not reached it (Part 8, section 8; M1.18c-r2-F1)', async () => {
+  const clock = new FakeClock(5_000);
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets, clock });
+  const order = { entries: [world('waiting')], written: WRITTEN };
+  await writer.write({ ...order, due: 5_001 }).then(
+    () => { throw new Error('accepted'); }, (e: unknown) => ok(e instanceof NotYetDue && e.due === 5_001 && e.now === 5_000, String(e)));
+  equal((await store.head()).seq, 0, 'nothing written');
+  equal(writer.state, 'open', 'a refusal, not a failed write: the writer goes on');
+  const w = await writer.write({ ...order, due: 5_000 });
+  equal(w.head.seq, 1, 'due once the clock read at the hand-in reaches it');
+  const unclocked = await BookWriter.open({ store, schemas, secrets });
+  await unclocked.write({ ...order, due: 0 }).then(
+    () => { throw new Error('accepted'); }, (e: unknown) => ok(e instanceof RangeError));
 });
 
 test('the writer refuses a wait without a clock, a found settlement without its finding, and a wait settled twice in one commit', async () => {
