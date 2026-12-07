@@ -157,7 +157,32 @@ test('actual B1 checkpoint resume observes the restored durable prefix and remai
   const history = checkpoint.durablePoints;
   ok(history, 'audited checkpoint must retain detached physical observations');
   const missing = { ...checkpoint, durablePoints: history.filter(p => p.kind !== 'durable') };
-  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), missing), /P8-I1:/);
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), missing),
+    { name: 'InvariantFailure', message: 'P8-I1: resumed physical prefix or event history differs from checkpoint' });
+
+  // M1.24oi-r0-F1: mutate exactly one reconciliation input at a time on the
+  // actual audited B1 history. Match the reconciliation diagnostic, so a
+  // later traffic check (or an unrelated exception) cannot mask a removed
+  // reconciliation branch. The unchanged history passed just above.
+  const mismatch = { name: 'InvariantFailure', message: 'P8-I1: resumed physical prefix or event history differs from checkpoint' };
+  const misplaced = { name: 'InvariantFailure', message: 'P8-I1: missing or misplaced physical checkpoint observations' };
+  const wrongEvents = resumed.events.map((e, i) => i === 0 ? { ...e, at: e.at + 1 } : e);
+  throws(() => checkActualTraffic(wrongEvents, seen, writtenTraffic(false), checkpoint), mismatch, 'prior event changed');
+  const wrongPrefixStore = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === history.length - 1 ? { ...p, commits: [] } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongPrefixStore), mismatch, 'checkpoint physical commits differ');
+  const wrongResumeStore = seen.map(p => p.kind === 'resume' ? { ...p, commits: [] } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResumeStore, writtenTraffic(false), checkpoint), mismatch, 'resume physical commits differ despite unchanged head');
+  const wrongHead = seen.map(p => p.kind === 'resume' ? { ...p, head: { ...p.head, seq: p.head.seq + 1 } } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongHead, writtenTraffic(false), checkpoint), mismatch, 'resume head differs');
+  const wrongResumeLife = seen.map(p => p.kind === 'resume' ? { ...p, engine: p.engine + 1 } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResumeLife, writtenTraffic(false), checkpoint), misplaced, 'wrong resumed life');
+  const wrongPrefixLife = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === history.length - 1 ? { ...p, engine: p.engine + 1 } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongPrefixLife), misplaced, 'wrong last prefix life');
+  const wrongFirst = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === 0 ? { ...p, kind: 'resume' as const } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongFirst), misplaced, 'prefix does not start with acquisition');
   const changed = { ...checkpoint, durablePoints: history.map(p => p.kind === 'durable' ? { ...p, genesis: 'changed' } : p) };
   throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), changed), /P8-I1: resumed physical prefix/);
   const { durablePoints: _discarded, ...withoutHistory } = checkpoint;
