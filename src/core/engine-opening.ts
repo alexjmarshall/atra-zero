@@ -33,7 +33,10 @@
 // phase 2 has set its hold it is held by the opening; then it is the loop's, under the hold. During phase 2 a
 // submission for an occasion the open work depends on is taken, and anything else waits for phase 3 (P8-L12). An
 // opening sent back to phase 1 (a known failed write) gives the next life every arrival not yet taken, in the order
-// it arrived. The caller's `serve` takes them, and any other item it gives (M1.18e).
+// it arrived: one is taken once its serve begins, whatever the serve then does, so none is given twice. A life whose
+// loop has stopped is given nothing more: what arrives then waits for the next life, and if none follows in this
+// process (a kill, A72, or a failure after phase 3) it stays untaken, for the next process to be delivered again.
+// The caller's `serve` takes them, and any other item it gives (M1.18e).
 //
 // Not here (M1.18f): ruling #27's found settlement and resend; the M1.18o family's binding. What
 // stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
@@ -114,8 +117,13 @@ export interface Life<T extends Item> {
   readonly report: (report: SupervisorReport) => void;
   /** The steward's client reconnected: every unacknowledged notice is sent again at once. */
   readonly reconnected: () => void;
-  /** Hands over what has arrived: taken by section 8's rule, under the opening's hold until phase 3 (P8-L12). */
+  /**
+   * Hands over what has arrived: taken by section 8's rule, under the opening's hold until phase 3 (P8-L12). It never
+   * throws: to a life whose loop has stopped, the arrival is kept for the next life, or untaken if none follows.
+   */
   readonly arrive: (arrival: Arrival<T>) => void;
+  /** What has arrived and is not yet taken, in the order it arrived: an arrival is taken once its serve begins. */
+  readonly untaken: () => readonly T[];
 }
 
 export interface EngineOpening<T extends Item> {
@@ -169,14 +177,14 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
   // hold, the loop isn't given them: a loop given an item before its hold may take it at once.
   let pending: T[] = [];
   let accepting: WriterLoop<T | OpeningItem> | undefined;
-  const handOver = (into: WriterLoop<T | OpeningItem>, a: Arrival<T> | T): T => {
-    const item = { ...a, at: options.clock.now(), arrival: into.arrival() } as unknown as T;
-    into.add(item);
-    return item;
-  };
+  // An arrival is pending before any loop is given it: `add` may serve it at once, and the serve takes it out of
+  // `pending` (M1.18e-r0-F1). A loop that has stopped is given nothing, and nothing is thrown back to the caller:
+  // the arrival stays pending for the next life, or, if none follows in this process, untaken (M1.18e-r0-F2).
   const arrive = (a: Arrival<T>): void => {
-    if (accepting !== undefined) pending.push(handOver(accepting, a));
-    else pending.push({ ...a, at: options.clock.now(), arrival: 0 } as unknown as T);
+    const live = accepting !== undefined && !accepting.stopped ? accepting : undefined;
+    const item = { ...a, at: options.clock.now(), arrival: live?.arrival() ?? 0 } as unknown as T;
+    pending.push(item);
+    live?.add(item);
   };
   options.arrivals?.(arrive);
   await openBook(async () => {
@@ -336,6 +344,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     });
     const base = {
       writer, loop, waits, occasions, opened, checked, notices, write, arrive,
+      untaken: (): readonly T[] => [...pending],
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
       reconnected: (): void => {
         loop.remove(isNoticeTimer);
@@ -363,12 +372,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       // loop's, at the instants it arrived, with this loop's arrival numbers; what arrives from now on goes straight in.
       onPhase: (phase) => {
         if (phase !== 2) return;
-        pending = pending.map((a) => {
-          const item = { ...a, arrival: loop.arrival() } as T;
-          loop.add(item);
-          return item;
-        });
+        const given = pending.map((a) => ({ ...a, arrival: loop.arrival() }) as T);
+        pending = given;
         accepting = loop;
+        // The loop is this life's own and has served nothing yet; a serve's failure stops it only once the serve's
+        // promise settles, after this, so all are given. Any it then never takes stay pending for the next life.
+        loop.add(...given);
       },
       correct: async (c) => {
         await write({ entries: [options.correction(c)] });

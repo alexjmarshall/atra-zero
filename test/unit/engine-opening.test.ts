@@ -830,8 +830,14 @@ async function opening(store: Dying, clock: FakeClock, headSeq: number, plan: {
   readonly gathering?: boolean;
   /** The first opening takes exam-1's submission and then fails, a known failed write; the second has nothing to wait for. */
   readonly failFirst?: boolean;
+  /**
+   * The first opening's serve of exam-1's submission is a known failed write, which stops its loop; something then
+   * arrives in the gap before its finish notices, at its next guard. The second has nothing to wait for (M1.18e-r0-F2).
+   */
+  readonly failServe?: boolean;
 }) {
   const served: Served[] = [];
+  let gapThrew: unknown;
   let arrive: ((a: Arrival<Item>) => void) | undefined;
   let phase: 2 | 3 = 2;
   let openings = 0;
@@ -840,12 +846,18 @@ async function opening(store: Dying, clock: FakeClock, headSeq: number, plan: {
     openings++;
     const n = openings;
     const exam = new Promise<void>((resolve) => { submitted = resolve; });
-    const after = plan.failFirst === true && n === 2;
+    const after = (plan.failFirst === true || plan.failServe === true) && n === 2;
     if (plan.gathering === true) arrive!(arrival(`gathering ${n}`));
     return {
       dependencies: () => (after ? [] : [{ occasion: 'exam-1', ended: false }]),
       finish: async (token, hold, guard) => {
         for (const a of plan.duringPhase2 ?? []) arrive!({ ...a, label: `${labelOf(a as Item)} ${n}` } as Arrival<Item>);
+        if (plan.failServe === true && n === 1) {
+          await settle();
+          ok(life.loop.stopped, 'the failed serve stopped the loop');
+          try { arrive!(arrival('in the gap')); } catch (error) { gapThrew = error; }
+          await guard(async () => undefined);
+        }
         if (!after) await exam;
         if (plan.failFirst === true && n === 1) throw new EngineFault('the next\'s batch was refused');
         hold([]);
@@ -865,12 +877,13 @@ async function opening(store: Dying, clock: FakeClock, headSeq: number, plan: {
     serve: async (item) => {
       const label = labelOf(item);
       served.push({ label, phase, arrival: (item as { arrival: number }).arrival });
+      if (plan.failServe === true && openings === 1 && label.startsWith('exam-1')) throw new EngineFault("the submission's commit was refused");
       if ((item as { occasion?: string }).occasion === 'exam-1') submitted();
     },
   });
   await life.loop.whenIdle();
   await settle();
-  return { life, served, openings };
+  return { life, served, openings, gapThrew };
 }
 
 test('M1.18e, P8-L12: during phase 2 a submission the open next depends on is taken under the hold; requests, catch-ups and other submissions wait for phase 3, then are taken in the order they arrived', async () => {
@@ -915,4 +928,51 @@ test('M1.18e: an opening sent back to phase 1 by a known failed write gives the 
   ]);
   const second = served.slice(1).map((s) => s.arrival);
   deepStrictEqual(second, [...second].sort((x, y) => x - y));
+});
+
+test("M1.18e-r0-F1: a dependency's submission taken at once in phase 2, then a known failed write: the next life is not given it again", async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served, openings: n } = await opening(store, clock, headSeq, {
+    early: [arrival('request')],
+    duringPhase2: [arrival('exam-1 submission', 'exam-1')],
+    failFirst: true,
+  });
+  equal(n, 2);
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  // Life 1 took its submission at once, under the hold, then failed; life 2's own arrives in its phase 2 with
+  // nothing to wait for, and waits for phase 3 with the request.
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [['exam-1 submission 1', 2], ['request', 3], ['exam-1 submission 2', 3]]);
+  deepStrictEqual(life.untaken(), []);
+});
+
+test('M1.18e-r0-F1: arrivals taken at once in phase 3 are not kept as untaken', async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served } = await opening(store, clock, headSeq, { early: [], duringPhase2: [arrival('exam-1 submission', 'exam-1')] });
+  for (const label of ['one', 'two', 'three']) life.arrive(arrival(label));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [['exam-1 submission 1', 2], ['one', 3], ['two', 3], ['three', 3]]);
+  deepStrictEqual(life.untaken(), []);
+});
+
+test("M1.18e-r0-F2: an arrival after a serve's known failed write, before the restart, is not thrown back and reaches the next life once; after the last life stops, one is kept untaken", async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served, openings: n, gapThrew } = await opening(store, clock, headSeq, {
+    early: [arrival('request')],
+    duringPhase2: [arrival('exam-1 submission', 'exam-1')],
+    failServe: true,
+  });
+  equal(gapThrew, undefined, 'arrive never throws to its caller');
+  equal(n, 2);
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  // The failed serve took the submission: it is not given again. The gap's arrival and the early request reach life 2.
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [
+    ['exam-1 submission 1', 2], ['request', 3], ['in the gap', 3], ['exam-1 submission 2', 3],
+  ]);
+  deepStrictEqual(life.untaken(), []);
+  // A life whose loop has stopped, with no opening to follow in this process: kept, untaken, never thrown.
+  life.loop.halt(new Error('the process is ending'));
+  life.arrive(arrival('too late'));
+  deepStrictEqual(life.untaken().map(labelOf), ['too late']);
+  equal(served.length, 4);
 });
