@@ -1,6 +1,6 @@
 // The writer's loop (src/core/loop.ts): M1.5's order joined to the clock's wake-ups and to a
 // serve that writes, and bound to M1.15o's P8-L13 oracle (test/oracles/writer-order-vectors.ts).
-import { deepStrictEqual, equal, ok, rejects, throws } from 'node:assert/strict';
+import { deepStrictEqual, equal, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { holdFor, type Item } from '../../src/core/order.ts';
 import { ArmSpent, LoopStopped, WriterLoop } from '../../src/core/loop.ts';
@@ -634,4 +634,22 @@ test('halt stops the loop with its reason: it takes nothing more', async () => {
   await settle();
   deepStrictEqual(served, []);
   throws(() => loop.add({ kind: 'delivery', at: 0, arrival: 2, label: 'later' }), LoopStopped);
+});
+
+test('M1.18b-r1-F1: work that rejects under exclusive stops the loop with that very rejection before the writer is let go', async () => {
+  const clock = new FakeClock(0);
+  clock.onWake(() => undefined);
+  const served: string[] = [];
+  const loop = new WriterLoop<Labelled>({ clock, wakeUps: new HarnessWakeUps(clock), serve: async (item) => { served.push(item.label); } });
+  const thrown = new Error('the write failed');
+  await rejects(loop.exclusive(async () => {
+    loop.add({ kind: 'delivery', at: 0, arrival: 1, administrative: true, label: 'arrived meanwhile' });
+    await settle();
+    throw thrown;
+  }), (e: unknown) => e === thrown);
+  ok(loop.stopped);
+  strictEqual(loop.stopReason, thrown);
+  await settle();
+  equal(served.length, 0, 'nothing was taken after the failure');
+  await rejects(loop.exclusive(async () => served.push('never')), (e: unknown) => e === thrown);
 });

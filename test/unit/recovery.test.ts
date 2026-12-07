@@ -2,7 +2,7 @@
 // list of what each commit wrote, durable the instant it is begun unless a fault refuses it. Each life
 // reads only that list to find what is owed (as owed.ts reads the real store), so a restart can show that
 // nothing is written twice (P8-L5). The `next`'s real stages, fights' steps and the opening's turn are M3's.
-import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
+import { deepStrictEqual, equal, ok, rejects, strictEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 import { LoopStopped, WriterLoop } from '../../src/core/loop.ts';
 import type { Dependency, Item } from '../../src/core/order.ts';
@@ -109,7 +109,7 @@ function life(store: Store, served: string[], onStop: 'throws' | 'returns' = 'th
     loop,
     next: {
       dependencies: () => deps(),
-      async finish(token, hold) {
+      async finish(token, hold, guard) {
         equal(token, 'next-1');
         // Waits where it would have waited: until its dependency's batch is written.
         while (!store.has('answer-run')) {
@@ -122,14 +122,14 @@ function life(store: Store, served: string[], onStop: 'throws' | 'returns' = 'th
           await settle();
         }
         hold(deps());
-        await store.write('next-end');
+        await guard(() => store.write('next-end'));
       },
     },
     begun: {
       dependencies: () => [],
-      finish: async (b) => {
+      finish: async (b, _hold, guard) => {
         equal(b.token, 'step-1');
-        await store.write('step-end');
+        await guard(() => store.write('step-end'));
       },
     },
     correct: async (c) => {
@@ -290,15 +290,15 @@ test('through the engine: phase 2 writes the open next\'s end, phase 3 the corre
       loop,
       next: {
         dependencies: () => [],
-        async finish(token) {
+        async finish(token, _hold, guard) {
           const headSeq = checked.entries.find((e) => e.kind === 'call')!.seq;
           const seq = writer.head.chain.seq + 1;
-          await writer.write({
+          await guard(() => writer.write({
             entries: [{ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: DAY, answers: headSeq,
               payload: { verb: 'next', part: 'block', fields: { day: { feast: 'St Cornelius', kind: 'a working day', hour: 'terce', weather: 'dry' }, place: 'the press' } } }],
             request: token, written: WRITTEN,
             records: [{ kind: 'receipt', token, generation: 1, as_of: seq, answer: 'wrote', batches: [headSeq, seq] }],
-          });
+          }));
         },
       },
       correct: async (c) => {
@@ -435,4 +435,80 @@ test('M1.18b-r0-F2: an administrative write in flight at the end of phase 2 is d
   await settle();
   deepStrictEqual(store.commits, ['release-changed', 'answer-run', 'opening', 'notice', 'correction', 'pass-run', 'glance-waiting', 'said', 'late-notice']);
   deepStrictEqual(store.begun.slice(0, 2), ['notice', 'correction'], 'the correction was begun only once the administrative write was durable');
+});
+
+// M1.18b-r1-F1: a failed correction stops the failed life's loop with its own rejection before the writer is let
+// go. An administrative record handed over during the correction is never served by that life, and no later
+// failure (here, the record's write refused at once) can stand for the correction's.
+for (const fault of ['known', 'unknown'] as const) {
+  test(`M1.18b-r1-F1: a correction whose write ${fault === 'known' ? 'is known to have failed' : 'has an unknown outcome'}, with an administrative record arriving during it: no old-life serve, the original failure`, async () => {
+    const store = new Store();
+    store.commits.push('release-changed', 'answer-run');
+    // Were the record taken in the failed life, its write would be refused at once, and that would be the failure seen.
+    store.refuse.set('late-notice', () => new WriterClosed('the writer was killed'));
+    const thrown = fault === 'known' ? new EngineFault('correction refused') : new WriterKilled('the store went away mid-correction');
+    const served: string[][] = [];
+    const lives: RecoveryOptions<Labelled>[] = [];
+    const run = openBook(async () => {
+      const log: string[] = [];
+      served.push(log);
+      const l = life(store, log);
+      const n = lives.push(l);
+      return {
+        ...l,
+        correct: async (c) => {
+          l.loop.add({ kind: 'delivery', at: 0, arrival: 9, administrative: true, label: 'late-notice' });
+          await Promise.resolve();
+          if (n === 1) throw thrown;
+          await l.correct!(c);
+        },
+      };
+    });
+    if (fault === 'known') {
+      equal((await run).openings, 2);
+    } else {
+      await rejects(run, (e: unknown) => e === thrown, 'the correction\'s own WriterKilled, not a later failure');
+      equal(lives.length, 1, 'no new phase 1 on the kill path');
+    }
+    await settle();
+    ok(lives[0]!.loop.stopped);
+    strictEqual(lives[0]!.loop.stopReason, thrown, 'the loop stopped with the correction\'s own rejection');
+    ok(!served[0]!.includes('late-notice'), `the failed life served ${JSON.stringify(served[0])}`);
+    if (fault === 'known') {
+      await lives[1]!.loop.whenIdle();
+      await settle();
+      ok(!store.refuse.has('late-notice') && !store.commits.includes('late-notice'), 'the second life took it, and its refusal was the one write refused');
+      deepStrictEqual(store.commits.filter((c) => c !== 'opening'), ['release-changed', 'answer-run', 'notice', 'notice', 'correction', 'pass-run', 'glance-waiting', 'said']);
+    }
+  });
+}
+
+test('M1.18b-r1-F1: a stage\'s own write has the writer alone and, failing, stops the loop before letting it go: an administrative record handed over during it is not served by that life', async () => {
+  const store = new Store();
+  store.commits.push(...before);
+  const thrown = new WriterKilled('the store went away mid-end');
+  const served: string[] = [];
+  const l = life(store, served);
+  const stages = l.next!;
+  await rejects(recover({
+    ...l,
+    next: {
+      ...stages,
+      async finish(token, hold, guard) {
+        while (!store.has('answer-run')) await settle();
+        hold([]);
+        await guard(async () => {
+          l.loop.add({ kind: 'delivery', at: 0, arrival: 9, administrative: true, label: 'late-notice' });
+          await Promise.resolve();
+          throw thrown;
+        }).catch(async (e: unknown) => {
+          // The stage goes on a moment before giving up: the loop must take nothing meanwhile.
+          await settle();
+          throw e;
+        });
+      },
+    },
+  }), (e: unknown) => e === thrown);
+  strictEqual(l.loop.stopReason, thrown);
+  ok(!served.includes('late-notice'), JSON.stringify(served));
 });

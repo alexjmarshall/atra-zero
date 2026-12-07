@@ -128,7 +128,9 @@ export class WriterLoop<T extends Item> {
   /**
    * Gives `work` the writer alone: waits for the serve in flight, takes nothing while `work` runs (an
    * administrative record included), then goes on. A loop stopped before `work` would begin rejects with
-   * its reason, and `work` is not run.
+   * its reason, and `work` is not run. If `work` rejects, its write failed: the loop is stopped with that
+   * very rejection before the writer is let go, so nothing more is taken and no later failure can stand
+   * for it (M1.18b-r1-F1).
    */
   async exclusive<R>(work: () => Promise<R>): Promise<R> {
     if (this.#exclusive) throw new RangeError('the writer is already held exclusively');
@@ -136,7 +138,12 @@ export class WriterLoop<T extends Item> {
     try {
       await this.whenIdle();
       if (this.#isStopped) throw this.#stopped;
-      return await work();
+      try {
+        return await work();
+      } catch (error) {
+        this.#stop(error);
+        throw error;
+      }
     } finally {
       this.#exclusive = false;
       this.#pump();

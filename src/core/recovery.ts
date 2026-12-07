@@ -16,8 +16,9 @@
 //   section 8's rule. The items are given to the loop here, once the hold is set (`items`), so none of
 //   them is taken early: a loop given items before its hold takes them at once.
 //
-// Faults. The opening's failure is the first one: the loop's own (`stopReason`, the serve's rejection)
-// once it has stopped, else what the stage or the correction threw, with `LoopStopped` read through to
+// Faults. The opening's failure is the first one: the loop's own (`stopReason`: a serve's rejection, or a
+// stage's write or the correction that failed, which stop it as soon as the failure is known) once it has
+// stopped, else what the stage threw, with `LoopStopped` read through to
 // its cause. The failed life's loop is halted, so it takes nothing more. A known failed write (`EngineFault`,
 // or `WriterClosed` from a writer left to be reopened) sends the opening back to phase 1 (`openBook`),
 // which reads only the store, so whatever the failed life wrote durably is found done and nothing is
@@ -34,21 +35,29 @@ import { holdFor, type Dependency, type Item } from './order.ts';
 import type { Begun, Owing } from './owed.ts';
 import { EngineFault, WriterClosed, type WriterState } from './writer.ts';
 
+/**
+ * Runs one of a stage's own writes with the writer alone (`WriterLoop.exclusive`): once the serve in flight
+ * is done, and with nothing taken while it runs. If it rejects, the loop is stopped with that rejection
+ * before the writer is let go, and the rejection goes on to the stage (M1.18b-r1-F1). A loop already
+ * stopped rejects with its own reason, and the write is not made.
+ */
+export type Guard = <R>(write: () => Promise<R>) => Promise<R>;
+
 /** The open `next`'s stages, as its release has them (M3). */
 export interface NextStages {
   /** What it waits for, read from the store (section 8's table). */
   dependencies(token: string): readonly Dependency[];
   /**
-   * Writes the rest of its batches and its end, with its receipt. Each time what it waits for changes
-   * (a dependency ended, or one bringing another), it says so through `hold`.
+   * Writes the rest of its batches and its end, with its receipt, each write through `guard`. Each time
+   * what it waits for changes (a dependency ended, or one bringing another), it says so through `hold`.
    */
-  finish(token: string, hold: (dependencies: readonly Dependency[]) => void): Promise<void>;
+  finish(token: string, hold: (dependencies: readonly Dependency[]) => void, guard: Guard): Promise<void>;
 }
 
 /** A fight's step or the opening's turn, as its release has them (M3). */
 export interface BegunStages {
   dependencies(begun: Begun): readonly Dependency[];
-  finish(begun: Begun, hold: (dependencies: readonly Dependency[]) => void): Promise<void>;
+  finish(begun: Begun, hold: (dependencies: readonly Dependency[]) => void, guard: Guard): Promise<void>;
 }
 
 export interface RecoveryOptions<T extends Item> {
@@ -103,6 +112,7 @@ export function restarts(error: unknown, writer?: WriterState): boolean {
 export async function recover<T extends Item>(options: RecoveryOptions<T>): Promise<Recovered> {
   const { owing, loop } = options;
   const hold = (dependencies: readonly Dependency[]): void => loop.setHold(holdFor(dependencies));
+  const guard: Guard = (write) => loop.exclusive(write);
   // Held from the first: nothing but administrative records until phase 2 says otherwise.
   hold([]);
   if (options.items !== undefined && options.items.length > 0) loop.add(...options.items);
@@ -111,19 +121,20 @@ export async function recover<T extends Item>(options: RecoveryOptions<T>): Prom
     if (owing.next !== undefined) {
       const stages = required(options.next, 'the open next');
       hold(stages.dependencies(owing.next.token));
-      await stages.finish(owing.next.token, hold);
+      await stages.finish(owing.next.token, hold, guard);
       hold([]);
       await idle(loop);
     }
     for (const b of owing.begun) {
       const stages = required(options.begun, `the begun ${b.kind} ${b.token}`);
       hold(stages.dependencies(b));
-      await stages.finish(b, hold);
+      await stages.finish(b, hold, guard);
       hold([]);
       await idle(loop);
     }
     // The end of phase 2: the serve in flight finished, and none failed (`exclusive` rejects with the
-    // loop's reason if one did); then the correction alone, and only then everything else.
+    // loop's reason if one did); then the correction alone, and only then everything else. A failed
+    // correction stops the loop with its own rejection before the writer is let go (M1.18b-r1-F1).
     await loop.exclusive(async () => {
       options.onPhase?.(3);
       if (owing.correction !== undefined) await required(options.correct, 'the release correction')(owing.correction);
