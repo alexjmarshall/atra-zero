@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BatchRefused, ChainReader, type EntryDraft } from '../../src/core/book.ts';
-import { canonicalJson } from '../../src/core/canonical.ts';
+import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { RecordRefused, requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
 import { WriteFailed, type CommitPlan, type Head, type Store } from '../../src/core/ports/store.ts';
@@ -258,4 +258,26 @@ test('the checks read the book as committed, across a reopening, and a correctio
   await rejects(two.write({ entries: [narrowing(4, ['barbara'], pair), clarifying(4, pair)], written: WRITTEN }), ChecksRefused);
   const w = await two.write({ entries: [narrowing(4, ['barbara'], pair), clarifying(4, { present: [{ who: 'barbara' }] })], written: WRITTEN });
   deepStrictEqual(w.entries.map((e) => e.seq), [5, 6]);
+});
+
+// M1.9d: the writer refuses a stored death carrying its id before the store, whatever its value; nothing durable
+// moves, the writer goes on, and the same death without its id commits (Part 1, sections 14 and 22; M1.ADI).
+test('M1.9d: a world death carrying an id is refused before the store, writing nothing; without it, it commits', async () => {
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets, registry });
+  await writer.write({ entries: [world('a marker')], written: WRITTEN });
+  const death = (fields: { readonly [k: string]: Json }): EntryDraft => ({
+    kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { what: 'death', fields },
+  });
+  const lawful = { who: 'peter', when: { day: '1495-09-16' }, where: 'strasbourg', how: 'by-mischance', body: 'hidden', writer: 1 };
+  const before = { head: await store.head(), writer: structuredClone(writer.head) };
+  for (const id of [3, 99, 0, -1]) {
+    await rejects(writer.write({ entries: [world('a marker'), death({ ...lawful, id })], written: WRITTEN }),
+      (e: unknown) => e instanceof ChecksRefused && e.problems.length === 1 && e.problems[0]!.index === 1 && e.problems[0]!.check === 'world-dispatch',
+      `id ${id}`);
+    deepStrictEqual({ head: await store.head(), writer: writer.head }, before, `id ${id}: nothing durable moved`);
+    strictEqual(writer.state, 'open');
+  }
+  const written = await writer.write({ entries: [world('a marker'), death(lawful)], written: WRITTEN });
+  deepStrictEqual([written.commit, written.entries[1]!.seq], [2, 3], 'the lawful death follows, where the refused ones would have stood');
 });

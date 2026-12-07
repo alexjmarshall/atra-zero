@@ -3,8 +3,9 @@ import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Reader as BookReader } from '../../src/core/audience.ts';
-import type { EntryDraft } from '../../src/core/book.ts';
-import { canonicalJson } from '../../src/core/canonical.ts';
+import { buildBatch, type EntryDraft } from '../../src/core/book.ts';
+import { commitRow } from '../../src/core/row.ts';
+import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { requestDigest, type Operation, type Payload, type RecordDraft, type Run, type Sender } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
@@ -567,4 +568,27 @@ test('M1.9c-r0-F1: a writer that writes on a damaged store without its opening w
     deepStrictEqual(await (MemoryStore.prototype.head.call(altered)), { commit: 0, seq: 0 }, `${text}: nothing written`);
     await rejects(writer.write({ entries: [shown], written: WRITTEN }), WriterClosed);
   }
+});
+
+// M1.9d: a store holding a world death that carries its id (written by an engine whose checks let it through) is
+// book-damaged (batch) at phase 1, at that entry, by the release's own checks; the same store without the id opens.
+test('M1.9d: a stored world death carrying an id is book-damaged (batch) at the opening; without it the store opens', async () => {
+  const lawful = { who: 'peter', when: { day: '1495-09-16' }, where: 'strasbourg', how: 'by-mischance', body: 'hidden', writer: 1 };
+  const storeHolding = async (fields: { readonly [k: string]: Json }) => {
+    const store = new MemoryStore(genesis);
+    const { writer } = await open(store);
+    await writer.write({ entries: [shownEntry('A marker.')] as EntryDraft[], written: WRITTEN });
+    // Past the writer's checks, as an older or broken engine might have written it: built and committed as the writer would.
+    const head = await store.head();
+    const batch = buildBatch(writer.head.chain, [{ kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, fiction: DAY, payload: { what: 'death', fields } }],
+      { written: WRITTEN, secrets: conformanceSecrets(), schemas });
+    await store.commit({ commit: head.commit + 1, row: commitRow(head.commit + 1, batch.entries, []), entries: batch.entries, records: [] });
+    return { store, seq: batch.entries[0]!.seq };
+  };
+  for (const id of [3, 0]) {
+    const { store, seq } = await storeHolding({ ...lawful, id });
+    await refusedAt(store, seq);
+  }
+  const { store } = await storeHolding(lawful);
+  strictEqual((await open(store)).opened.life, 2);
 });

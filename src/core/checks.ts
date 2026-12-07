@@ -464,8 +464,15 @@ function checkWorld(entry: BookEntry, context: CheckContext, add: Add): void {
     add('world-dispatch', `no world entry is written as ${JSON.stringify(what)}`);
     return;
   }
-  const verdict = context.schemas.validate(schema, entry.payload.fields ?? null);
+  const fields = entry.payload.fields ?? null;
+  const verdict = context.schemas.validate(schema, fields);
   if (!verdict.valid) add('world-dispatch', `the fields do not validate as ${schema}`, verdict.errors);
+  // Part 1, sections 14 and 22 (M1.ADI): a death's id is the entry that first wrote it, read from the book
+  // into the view. The shared record schema allows it for the view; a stored death never carries it, whatever
+  // its value (a prepared death is refused it by preparer:item; M1.9d).
+  if (what === 'death' && typeof fields === 'object' && fields !== null && !Array.isArray(fields) && Object.hasOwn(fields, 'id')) {
+    add('world-dispatch', 'a stored death carries no id: its id is the entry that first wrote it, read from the book');
+  }
   const row = WORLD_VISIBILITY[what as string];
   if (row !== undefined) checkVisibility(entry, row, 'world-dispatch', what as string, add);
   // A close row's audience is his character alone, whichever player the step chose.
