@@ -19,6 +19,7 @@ import type { CommitPlan, Head } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { isWaitTimer, type WaitTimer } from '../../src/core/waits.ts';
 import { WAIT_MS, WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -500,7 +501,7 @@ class SteppingBack extends FakeClock {
 
 const runTimers = (life: Life<Item>): RunTimer[] =>
   life.loop.items.filter((i): i is RunTimer => i.kind === 'timer' && (i as Partial<RunTimer>).run !== undefined);
-const waitTimers = (life: Life<Item>) => life.loop.items.filter((i) => i.kind === 'timer' && (i as { wait?: string }).wait !== undefined);
+const waitTimers = (life: Life<Item>): WaitTimer[] => life.loop.items.filter((i): i is WaitTimer => isWaitTimer(i));
 
 for (const step of [false, true]) {
   test(`r1-F1: a run's deadline timer ${step ? 'selected as due and then, the clock stepped back, found not yet due is kept as it was and armed for' : 'selected and handled at its deadline (control)'}: one failure, the same-life retry, the pass closed, a stale timer dropped, no stray timer`, async () => {
