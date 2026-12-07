@@ -504,3 +504,48 @@ test('a refused correction keeps its refused acknowledgement through a change an
   await s.desk().request(next);
   strictEqual(receiptOf(s.fold(), next.token).answer, 'wrote', 'the next correction is judged and written');
 });
+
+// M1.13b-r2-F1: a narrowing committed after a correction's receipt is no narrowing of it. The steward's
+// first reply is lost; a real B13 narrowing then takes his character out of the cited entry; the engine
+// restarts. His status question and resend, answered by the historical renderer on a fresh desk, never a
+// cached reply, still name the batch, in the bytes M1.AMWo's oracle derives at the receipt's commit. A
+// fresh correction citing that one, judged after the narrowing, names none.
+test('a later narrowing does not reach back: a lost reply, a narrowing, a restart (M1.13b-r2-F1)', async () => {
+  const s = await historicalSetup({ steward: PLAYING, opened: NONE_OPEN });
+  const reader = ackReaderOf(PLAYING);
+  await s.seed(shown('patent', pair()));                                  // #1, Lienhart and Barbara
+  const req = send(clarify([1]));                                         // #2 cites #1; its reply is lost
+  await s.desk().request(req);
+  const receipt = receiptOf(s.fold(), req.token);
+  strictEqual(receipt.answer, 'wrote');
+  deepStrictEqual(receipt.batches, [2]);
+  const narrowing = send(narrow(1, ['barbara']));                         // #3 takes Lienhart out of #1
+  await s.desk().request(narrowing);
+  strictEqual(receiptOf(s.fold(), narrowing.token).answer, 'wrote');
+  const book = await s.entries();
+  strictEqual(book.length, 3);
+  const expected = canonical(acknowledge(receipt as never, historyWith(book, 2, s.snapshot(receipt.position.commit)), reader));
+  deepStrictEqual(JSON.parse(expected).batches, [2], 'at its commit, #2 is his to read');
+  // Were the narrowing read back into #2's commit, the same oracle would name no batch: the case bites.
+  const present: History = { ...historyWith(book, 2, s.snapshot(receipt.position.commit)), narrowings: [{ seq: 1, removes: ['lienhart'] }] };
+  deepStrictEqual(JSON.parse(canonical(acknowledge(receipt as never, present, reader))).batches, []);
+
+  await s.reopen();
+  const head = (await s.store.head()).commit;
+  const status = await s.desk().status({ sender: steward, generation: 1, token: req.token });
+  deepStrictEqual(status, { kind: 'reply', body: expected }, 'the status question gets the bytes its commit fixed');
+  deepStrictEqual(await s.desk().request(req), status, 'and so does the resend');
+  strictEqual((await s.store.head()).commit, head, 'and nothing is written');
+  for (const f of LEDGER_FIELDS) ok(!(f in (JSON.parse(expected) as object)), `no ${f}`);
+
+  // A fresh correction of #2, judged after the narrowing: #2 now cites an entry he is out of.
+  const later = send(clarify([2]));                                       // #4 cites #2, which cites #1
+  const a4 = await s.desk().request(later);
+  const r4 = receiptOf(s.fold(), later.token);
+  strictEqual(r4.answer, 'wrote');
+  deepStrictEqual(r4.batches, [4]);
+  const expected4 = canonical(acknowledge(r4 as never, historyWith(await s.entries(), 4, s.snapshot(r4.position.commit)), reader));
+  deepStrictEqual(a4, { kind: 'reply', body: expected4 });
+  deepStrictEqual(JSON.parse(expected4).batches, [], 'judged after the narrowing, #4 names no batch');
+  ok(expected4 !== expected);
+});
