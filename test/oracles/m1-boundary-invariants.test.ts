@@ -149,6 +149,21 @@ test('actual B1 checkpoint resume observes the restored durable prefix and remai
   deepStrictEqual(resumed, whole);
   deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['resume', 1, 1], ['end', 1, 1]]);
   deepStrictEqual(seen[0]!.commits, checkpoint.store);
+  // Check all traffic, including the message reply from before the checkpoint.
+  // The old commit is supported by the retained physical observation, not by
+  // an observation fabricated from the plan recorded in the event trace.
+  checkActualTraffic(resumed.events, seen, writtenTraffic(false), checkpoint);
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false)), /P8-I1: resume lacks its checkpoint prefix/);
+  const history = checkpoint.durablePoints;
+  ok(history, 'audited checkpoint must retain detached physical observations');
+  const missing = { ...checkpoint, durablePoints: history.filter(p => p.kind !== 'durable') };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), missing), /P8-I1:/);
+  const changed = { ...checkpoint, durablePoints: history.map(p => p.kind === 'durable' ? { ...p, genesis: 'changed' } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), changed), /P8-I1: resumed physical prefix/);
+  const { durablePoints: _discarded, ...withoutHistory } = checkpoint;
+  await rejects(play(scenario(expected), withoutHistory), /P8-I1: audited resume lacks physical checkpoint history/);
+  const wrongResume = seen.map(p => p.kind === 'resume' ? { ...p, events: p.events - 1 } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResume, writtenTraffic(false), checkpoint), /P8-I1: missing or misplaced/);
   // A census that mistakes the checkpoint restoration for a fresh acquisition
   // must fail on the actual resume observation, not merely on an end count.
   await rejects(play(scenario([point('acquire', 1, 1), point('end', 1, 1)]), checkpoint),
