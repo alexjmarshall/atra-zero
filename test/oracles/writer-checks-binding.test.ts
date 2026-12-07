@@ -268,7 +268,7 @@ test('M1.9oa warrant input from durable book: existence, order, kind and actor',
 
 // Part 1 §8. Use an actual staged next head/end and its typed block as the scene
 // anchor; no draw or scene execution is attributed to M1's writer.
-async function withScene() {
+async function withScene(gifts: readonly EntryDraft[] = []) {
   const s = await registered();
   const token = 'oracle-next-00000001';
   const fields = { to: { place: 'steltz' }, company: [{ name: 'lienhart' }, { name: 'veit' }], unentered: 'none' };
@@ -281,10 +281,10 @@ async function withScene() {
   const span = draft(cases.find(c => c.name === 'span fields validate against the dispatched scheduler schema')!.entry);
   const block: EntryDraft = { kind: 'return', writer: 'engine', class: 'sealed', audience: none, fiction: day,
     payload: { verb: 'next', part: 'block', fields: { day: { feast: 'Sunday', kind: 'working day', hour: 'after Prime', weather: 'clear' }, place: 'steltz' } } };
-  const result = await writeOrder(s, { entries: [span, block], request: token, written,
+  const result = await writeOrder(s, { entries: [span, ...gifts, block], request: token, written,
     receipt: { token, generation: 1, answer: 'wrote', earlier: [first] } });
   await assertFold(s);
-  return { s, scene: result.entries[1]!.seq };
+  return { s, scene: result.entries.at(-1)!.seq, giftEntries: result.entries.slice(1, -1).map(e => e.seq) };
 }
 test('M1.9oa commitment order: earlier message in this scene since the last post, not a future or stale one', async () => {
   const { s, scene } = await withScene();
@@ -311,5 +311,52 @@ test('M1.9oa commitment order: earlier message in this scene since the last post
   await writeOrder(s, { entries: [{ ...marker, scene }], written });
   await refuseOrder(s, choose(message));       // now stale
   await writeOrder(s, choose());
+  await assertFold(s);
+});
+
+
+// Part 1 §5 and Part 2 §3: a gift whisper cites a filled slot of its own player.
+// The scripted next supplies the return values (the draws themselves wait for M3).
+const giftPart = (player: 'alex' | 'bea', gift: string): EntryDraft => ({
+  kind: 'return', writer: 'engine', class: { close: player }, audience: player === 'alex' ? one : other,
+  fiction: day, payload: { verb: 'next', part: 'gift', fields: { who: chars(player)!, occasion: 'a sacred time', gift } },
+});
+const voiced = (player: 'alex' | 'bea', voice: 'gift' | 'imagination', voices: number, scene: number): EntryDraft => ({
+  kind: 'whispered', writer: 'narrator', class: { close: player }, audience: player === 'alex' ? one : other,
+  fiction: day, scene, payload: { player, voice, voices, text: 'A sudden compunction.' },
+});
+test('M1.9oa gift whispers: filled own slot, not another player, another kind, an empty slot or a future entry', async () => {
+  const { s, scene, giftEntries: [own, others] } = await withScene([giftPart('alex', 'compunction'), giftPart('bea', 'compunction')]);
+  const prefix = { ...marker, scene };
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'gift', others!, scene)], written });
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'gift', scene, scene)], written });
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'gift', scene + 100, scene)], written });
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'imagination', own!, scene)], written });
+  await writeOrder(s, { entries: [prefix, voiced('alex', 'gift', own!, scene)], written });
+  await assertFold(s);
+  for (const empty of ['nothing', '']) {
+    const { s: fresh, scene: current, giftEntries: [unfilled, filled] } =
+      await withScene([giftPart('alex', empty), giftPart('bea', 'compunction')]);
+    await refuseOrder(fresh, { entries: [{ ...marker, scene: current }, voiced('alex', 'gift', unfilled!, current)], written });
+    await writeOrder(fresh, { entries: [{ ...marker, scene: current }, voiced('bea', 'gift', filled!, current)], written });
+    await assertFold(fresh);
+  }
+});
+
+// Part 1 §4 and the world dispatch tables: a valid fields object is insufficient
+// when the row is unknown, its class or fixed audience is wrong, or a close row
+// is addressed to a different character. Each mutation keeps the other fields.
+test('M1.9oa dispatched world entry: unknown row, fixed class and audience, and close audience refuse atomically', async () => {
+  const s = await registered();
+  const span = draft(cases.find(c => c.name === 'span fields validate against the dispatched scheduler schema')!.entry);
+  await refuseOrder(s, { entries: [marker, { ...span, payload: { ...span.payload, what: 'unlisted' } }], written });
+  await refuseOrder(s, { entries: [marker, { ...span, class: 'patent' }], written });
+  await refuseOrder(s, { entries: [marker, { ...span, audience: one }], written });
+  await writeOrder(s, { entries: [marker, span], written });
+  const cue: EntryDraft = { kind: 'world', writer: 'engine', class: { close: 'alex' }, audience: one, fiction: day,
+    payload: { what: 'cue', fields: { player: 'alex', of: 'a cue', says: 'The hinge is loose.' } } };
+  await refuseOrder(s, { entries: [marker, { ...cue, audience: other }], written });
+  await refuseOrder(s, { entries: [marker, { ...cue, class: 'sealed', audience: none }], written });
+  await writeOrder(s, { entries: [marker, cue], written });
   await assertFold(s);
 });
