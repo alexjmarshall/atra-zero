@@ -172,6 +172,14 @@ export class Occasions {
     }
   }
 
+  /**
+   * The occasions owed now (section 7's table), each with the cutoff its first run fixed, in the order they
+   * were first kept: at an opening, those whose run phase 1 ended *interrupted* among them (M1.18c).
+   */
+  owed(): readonly { readonly key: string; readonly asOf: number }[] {
+    return [...this.#kept.entries()].filter(([key]) => this.state(key) === 'owed').map(([key, k]) => ({ key, asOf: k.asOf }));
+  }
+
   /** The occasion's state (section 7's table). */
   state(key: string): 'owed' | 'running' | 'exhausted' | 'closed' | undefined {
     const k = this.#kept.get(key);
