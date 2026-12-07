@@ -106,6 +106,15 @@ export class Waits {
     return this.#settled.has(token);
   }
 
+  /**
+   * Whether a wait's timer, selected as due, is not yet due again at `now` and still live: its wait still open,
+   * the clock stepped back since the timer was selected (section 8). A settled wait's timer is stale.
+   */
+  notYetDue(token: string, now: number): boolean {
+    const w = this.#open.get(token);
+    return w !== undefined && w.deadline > now;
+  }
+
   /** The timers of the open waits, for the writer's order. */
   timers(): WaitTimer[] {
     return this.open.map((w) => ({ kind: 'timer', at: w.deadline, position: w.position, wait: w.token }));

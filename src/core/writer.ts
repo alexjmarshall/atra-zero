@@ -28,7 +28,7 @@ import { extractNarrowings, type BookEntry, type Narrowing } from './audience.ts
 import { buildBatch, emptyBook, type ChainHead, type EntryDraft } from './book.ts';
 import { checkBatch } from './checks.ts';
 import type { Secrets } from './draw.ts';
-import { WakeUpLost, type Clock } from './ports/clock.ts';
+import { NotYetDue, WakeUpLost, type Clock } from './ports/clock.ts';
 import { sha256, toHex, utf8 } from './hash.ts';
 import { buildRecords, type Position, type RecordDraft, type Receipt } from './ledger.ts';
 import { WriteFailed, type Store, type StoredCommit, type StoredEntry, type StoredRecord } from './ports/store.ts';
@@ -53,6 +53,17 @@ export interface WriteOrder {
    * False refuses the write with `WakeUpLost`, writing nothing (Part 11, section 7).
    */
   readonly covered?: (deadline: number) => boolean;
+  /**
+   * A deadline this commit records, fixed before the call (a run's, Part 8, section 7): with `covered`, it
+   * must be covered at the hand-in as a wait's is, or the write is refused with `WakeUpLost`, writing nothing.
+   */
+  readonly deadline?: number;
+  /**
+   * The instant of the timer this commit takes (a wait's deadline, a run's), if it takes one: the clock read
+   * at the hand-in, in the same synchronous step as the store's call, must have reached it, or the write is
+   * refused with `NotYetDue`, writing nothing (Part 8, section 8). A commit already handed in is not undone.
+   */
+  readonly due?: number;
   /** The waits this commit settles, each with a glance's receipt where it carries one, in this order. */
   readonly settles?: readonly SettleOrder[];
   /** Real time, UTC, in RFC 3339, for the batch's `written`. */
@@ -322,7 +333,7 @@ export class BookWriter {
     // Taken whole at the call: what the caller changes afterwards is not written.
     let taken: WriteOrder;
     try {
-      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, wait: order.wait, settles: order.settles, written: order.written }, '$') as WriteOrder;
+      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, wait: order.wait, settles: order.settles, written: order.written, deadline: order.deadline, due: order.due }, '$') as WriteOrder;
     } catch (error) {
       return Promise.reject(error);
     }
@@ -364,6 +375,7 @@ export class BookWriter {
     if (drafts.length === 0 && given.length === 0 && order.receipt === undefined && order.wait === undefined && settles.length === 0) throw new RangeError('a commit holds a batch, records, or both');
     if (drafts.length === 0 && order.request !== undefined) throw new RangeError('a request token goes on a batch, and there is none');
     if (order.wait !== undefined && this.#clock === undefined) throw new RangeError('a wait is opened by a writer with a clock');
+    if (order.due !== undefined && this.#clock === undefined) throw new RangeError('a timer is taken by a writer with a clock');
     if (order.wait !== undefined && order.wait.step === undefined && drafts.length === 0) throw new RangeError('a wait with no step of its own names its waiting step');
     if (settles.some((s) => s.settled === 'found') && drafts.length === 0) throw new RangeError('a wait is settled found by its finding, and this commit holds none');
     if (new Set(settles.map((s) => s.token)).size !== settles.length) throw new RangeError('a wait is settled once');
@@ -416,7 +428,12 @@ export class BookWriter {
     const records = buildRecords(commit, batch.head.seq, recordDrafts, this.#schemas);
     const plan: StoredCommit = Object.freeze({ commit, row: commitRow(commit, batch.entries, records), entries: batch.entries, records });
 
-    if (order.wait !== undefined && order.covered !== undefined && !order.covered(handed! + WAIT_MS)) throw new WakeUpLost(handed! + WAIT_MS);
+    // A timer stepped back past since it was taken is not yet due again: nothing is handed in (section 8).
+    if (order.due !== undefined && handed! < order.due) throw new NotYetDue(order.due, handed!);
+    if (order.covered !== undefined) {
+      if (order.wait !== undefined && !order.covered(handed! + WAIT_MS)) throw new WakeUpLost(handed! + WAIT_MS);
+      if (order.deadline !== undefined && !order.covered(order.deadline)) throw new WakeUpLost(order.deadline);
+    }
     let reported;
     try {
       reported = await this.#store.commit(plan);

@@ -172,6 +172,14 @@ export class Occasions {
     }
   }
 
+  /**
+   * The occasions owed now (section 7's table), each with the cutoff its first run fixed, in the order they
+   * were first kept: at an opening, those whose run phase 1 ended *interrupted* among them (M1.18c).
+   */
+  owed(): readonly { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }[] {
+    return [...this.#kept.entries()].filter(([key]) => this.state(key) === 'owed').map(([key, k]) => ({ key, kind: k.kind, asOf: k.asOf }));
+  }
+
   /** The occasion's state (section 7's table). */
   state(key: string): 'owed' | 'running' | 'exhausted' | 'closed' | undefined {
     const k = this.#kept.get(key);
@@ -243,6 +251,16 @@ export class Occasions {
    * out*. A run fails *timed out* only here. Nothing if that run has ended, even if another run of the occasion
    * now runs, and nothing if the timer is not due (the clock stepped back since it was: section 8).
    */
+  /**
+   * Whether a run's deadline timer, selected as due, is not yet due again at `now` and still live: its run still
+   * running, the clock stepped back since the timer was selected (section 8). Such a timer is the writer's order's
+   * still, as it was; a stale one (its run ended) is not.
+   */
+  notYetDue(timer: RunTimer, now: number): boolean {
+    const r = this.#kept.get(timer.occasion)?.running;
+    return r !== undefined && sameRun(r.run, timer.run) && r.deadline > now;
+  }
+
   onDeadline(timer: RunTimer, now: number): Failure | undefined {
     const r = this.#kept.get(timer.occasion)?.running;
     return r === undefined || !sameRun(r.run, timer.run) || r.deadline > now ? undefined : this.#fail(timer.occasion, 'timed out');
