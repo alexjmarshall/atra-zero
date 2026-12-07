@@ -57,9 +57,9 @@ class Engine {
   }
 
   async start(key: string): Promise<Run | undefined> {
-    const draft = this.occasions.start(key, 1, this.life, this.clock.now());
-    if (draft === undefined) return undefined;
-    await this.write({ records: [draft], written: WRITTEN });
+    const drafts = this.occasions.starting(key, 1, this.life, this.clock.now());
+    if (drafts === undefined) return undefined;
+    await this.write({ records: drafts, written: WRITTEN });
     return this.occasions.running(key);
   }
 
