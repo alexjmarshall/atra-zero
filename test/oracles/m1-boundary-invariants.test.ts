@@ -83,9 +83,9 @@ test('actual B1 durable prefixes satisfy independent chain, time, warrant, audie
   const outcome = await play(scenario(clean, seen));
   strictEqual(outcome.store.length, 1);
   deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['acquire', 1, 0], ['durable', 1, 1], ['end', 1, 1]]);
-  const replies = outcome.events.filter(e => e.kind === 'delivery');
+  const replies = outcome.events.flatMap(e => e.kind === 'delivery' ? [e.body] : []);
   strictEqual(replies.length, 2);
-  deepStrictEqual(replies.map(e => e.body), [ { kind: 'reply', body: '{"answer":"wrote","batches":[1],"generation":1,"token":"msg-token-00000001"}' },
+  deepStrictEqual(replies, [ { kind: 'reply', body: '{"answer":"wrote","batches":[1],"generation":1,"token":"msg-token-00000001"}' },
     { kind: 'reply', body: '{"answer":"wrote","batches":[1],"generation":1,"token":"msg-token-00000001"}' } ]);
 });
 test('present kill retains old-life durable observation and independently checks fresh acquisition', async () => {
@@ -97,9 +97,9 @@ test('present kill retains old-life durable observation and independently checks
   strictEqual(outcome.store.length, 1);
   deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['acquire', 1, 0], ['durable', 1, 1], ['acquire', 2, 1], ['end', 2, 1]]);
   deepStrictEqual(seen[1]!.commits, seen[2]!.commits);
-  const replies = outcome.events.filter(e => e.kind === 'delivery');
+  const replies = outcome.events.flatMap(e => e.kind === 'delivery' ? [e.body] : []);
   strictEqual(replies.length, 1);
-  deepStrictEqual(replies[0]!.body, { kind: 'reply', body: '{"answer":"wrote","batches":[1],"generation":1,"token":"msg-token-00000001"}' });
+  deepStrictEqual(replies[0]!, { kind: 'reply', body: '{"answer":"wrote","batches":[1],"generation":1,"token":"msg-token-00000001"}' });
 });
 test('an unlisted durable write or restart cannot silently pass the independent prefix census', async () => {
   await rejects(play(scenario([clean[0]!, clean[2]!])), /P9-I1: missing, extra or misplaced/);
