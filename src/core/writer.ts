@@ -13,7 +13,20 @@
 // opened again (`reopen`). Any other failure, or a report the writer can't square
 // with the plan it handed over, has an outcome the engine can't know, and is a kill
 // (A72): the writer stops for good, and its owner must stop the engine.
+//
+// Every batch is checked whole before the store is reached: its envelope and content
+// (`buildBatch`, Part 1, sections 2 and 4), then the writer's checks (`checkBatch`,
+// Part 1, sections 4, 5, 8, 10, 14 and 20), read against the book as this writer has
+// written it (each committed entry, the narrowings in force) and the batch's own
+// earlier entries, and the registry. A refused batch writes nothing, and the writer
+// goes on (M1.9c). There is no unchecked route: a writer given no registry knows no
+// player's character, so every check that needs one refuses. The committed book is
+// read at the writer's first batch, not at `open`, so a damaged store is the opening's
+// to refuse `book-damaged` (Part 8, section 9); an entry the writer can't decode then
+// is a known failed write (`engine-fault`, `reopen`), never a write unchecked.
+import { extractNarrowings, type BookEntry, type Narrowing } from './audience.ts';
 import { buildBatch, emptyBook, type ChainHead, type EntryDraft } from './book.ts';
+import { checkBatch } from './checks.ts';
 import type { Secrets } from './draw.ts';
 import { WakeUpLost, type Clock } from './ports/clock.ts';
 import { sha256, toHex, utf8 } from './hash.ts';
@@ -142,7 +155,21 @@ export interface WriterOptions {
   readonly clock?: Clock;
   /** Called once, when a write's outcome can't be known; the owner stops the engine. */
   readonly onKill?: (reason: WriterKilled) => void;
+  /**
+   * The registry, as the writer's checks read it at each write: the character a player plays, if any
+   * (Part 1, sections 4 and 5). Without one, no player plays a character, so a batch holding an entry
+   * whose check needs his character (a said entry, a whisper, a close world row) is refused.
+   */
+  readonly registry?: WriterRegistry;
 }
+
+/** What the writer's checks read of the registry. */
+export interface WriterRegistry {
+  /** The character a player plays now; undefined if he plays none. */
+  characterOf(player: string): string | undefined;
+}
+
+const NO_REGISTRY: WriterRegistry = { characterOf: () => undefined };
 
 /**
  * A deep copy of an order, every part of which is JSON. An absent field is left out,
@@ -170,6 +197,46 @@ function copyJson(value: unknown, path: string): unknown {
 
 function digestOf(text: string): string {
   return toHex(sha256(utf8(text)));
+}
+
+/** The book a store holds, decoded, for the writer's checks: each entry by its number, and its narrowings. */
+interface CheckedBook {
+  readonly entries: Map<number, BookEntry>;
+  readonly narrowings: Narrowing[];
+}
+
+/**
+ * The committed book, decoded for the writer's checks, read through `commit`. Read when the writer first needs
+ * it, at its first batch, never at `open`: a book is checked at opening (Part 8, section 9, step 2) before
+ * anything is written, and a writer opened on a damaged store must not pre-empt that check's `book-damaged`
+ * refusal with a failure of its own (M1.9c-r0-F1). An entry it can't decode is a known failed write: nothing
+ * is written, and the writer takes nothing until the book is opened again, whose checks name the damage.
+ */
+async function bookOf(store: Store, commit: number): Promise<CheckedBook> {
+  const entries = new Map<number, BookEntry>();
+  const narrowings: Narrowing[] = [];
+  if (commit > 0) {
+    for (const c of await store.commits(1, commit)) {
+      for (const e of c.entries) {
+        try {
+          const entry = JSON.parse(e.text) as BookEntry;
+          narrowings.push(...extractNarrowings([entry]));
+          entries.set(e.seq, entry);
+        } catch (error) {
+          throw new BookUnreadable(e.seq, error);
+        }
+      }
+    }
+  }
+  return { entries, narrowings };
+}
+
+/** A committed entry the writer can't decode for its checks: the store is the opening's to judge. */
+class BookUnreadable extends Error {
+  constructor(seq: number, cause: unknown) {
+    super(`entry ${seq} of the committed book can't be read for the writer's checks: ${String(cause)}`, { cause });
+    this.name = 'BookUnreadable';
+  }
 }
 
 /** The chain head and commit a store stands at, read from its durable commits. */
@@ -211,6 +278,9 @@ export class BookWriter {
   readonly #secrets: Secrets;
   readonly #onKill: ((reason: WriterKilled) => void) | undefined;
   readonly #clock: Clock | undefined;
+  readonly #registry: WriterRegistry;
+  /** The committed book, read at the first batch (`bookOf`), then kept as each commit is durable. */
+  #book: CheckedBook | undefined;
   #commit: number;
   #chain: ChainHead;
   #state: WriterState = 'open';
@@ -222,6 +292,7 @@ export class BookWriter {
     this.#secrets = options.secrets;
     this.#onKill = options.onKill;
     this.#clock = options.clock;
+    this.#registry = options.registry ?? NO_REGISTRY;
     this.#commit = commit;
     this.#chain = chain;
   }
@@ -302,6 +373,29 @@ export class BookWriter {
     const batch = drafts.length === 0
       ? { entries: [] as readonly StoredEntry[], head: this.#chain }
       : buildBatch(this.#chain, drafts, { written: order.written, request: order.request, secrets: this.#secrets, schemas: this.#schemas });
+    // The writer's checks, on the batch as it will be stored, against the book before it (M1.9c).
+    const decoded = batch.entries.map((e) => JSON.parse(e.text) as BookEntry);
+    if (decoded.length > 0) {
+      if (this.#book === undefined) {
+        try {
+          this.#book = await bookOf(this.#store, this.#commit);
+        } catch (error) {
+          if (!(error instanceof BookUnreadable)) throw error;
+          this.#state = 'reopen';
+          throw new EngineFault(`commit ${this.#commit + 1} was not written: ${error.message}`, { cause: error });
+        }
+      }
+      const book = this.#book;
+      checkBatch(decoded, {
+        schemas: this.#schemas,
+        book: {
+          entry: (seq) => book.entries.get(seq),
+          characterOf: (player) => this.#registry.characterOf(player),
+          // In force for a correction: those committed, and those earlier in this batch.
+          narrowings: [...book.narrowings, ...extractNarrowings(decoded)],
+        },
+      });
+    }
     const commit = this.#commit + 1;
     const at = batch.head.seq;
     const first = batch.entries[0]?.seq;
@@ -339,6 +433,11 @@ export class BookWriter {
     // Only now is it durable (pin 2), and only now does anything of it leave.
     this.#commit = commit;
     this.#chain = batch.head;
+    // A book not yet read is read whole, this commit included, when a batch first needs it.
+    if (this.#book !== undefined) {
+      for (const e of decoded) this.#book.entries.set(e.seq, e);
+      this.#book.narrowings.push(...extractNarrowings(decoded));
+    }
     return Object.freeze({ commit, entries: batch.entries, records, head: batch.head, ...(handed === undefined ? {} : { handed }) });
   }
 

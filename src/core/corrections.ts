@@ -19,7 +19,9 @@
 // envelope `cites`, since its `concerns` are the entries it cites; `fiction` its `speaks_of`; `scene`
 // the open scene or null; and when blind, the key Part 4, section 7 gives a correction (ruling #25).
 //
-// Left to others: the readers of corrections at first release (M1.13c), and a fact's `enter` (M2).
+// Left to others: who may read a correction is the reader's (audience.ts, bound to M1.ACNo's release
+// vectors in test/unit/correction-readers.test.ts); its release and the erratum's delivery are M2's
+// streams; and a fact's `enter` is M2's.
 import type { Json } from './canonical.ts';
 import type { EntryDraft } from './book.ts';
 import type { DrawKey } from './draw.ts';
