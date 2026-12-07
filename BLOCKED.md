@@ -3,6 +3,7 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
+- 7 December 2026 · sol · M1.13b · third-round authorisation required. [Round 2 review](reviews/M1.13b-r2-sol.md) at exact `97269e81ab047ce07be507c840c0ff9bf1d0eafe`: r1-F1/F2 repaired; historical identity/opening restart controls added; the lost-reply, later-narrowing, refold/reseed regression remains missing (r2-F1). Authorise a focused round 3 adding this regression, or rule otherwise. M1.12 and M1.13c wait; no specification amendment proposed.
 
 
 
