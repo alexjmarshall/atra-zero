@@ -317,8 +317,8 @@ function checkCorrection(entry: BookEntry, lookup: Lookup, context: CheckContext
   }
   if (cited.length === 0) return;
   const options: CorrectionVisibilityOptions = context.book.narrowings === undefined
-    ? { asOf: entry.seq }
-    : { narrowings: context.book.narrowings, asOf: entry.seq };
+    ? { asOf: entry.seq - 1 }
+    : { narrowings: context.book.narrowings, asOf: entry.seq - 1 };
   const want = correctionVisibility(cited, options);
   if (canonicalJson(want.class as Json) !== canonicalJson(entry.class as Json)) {
     add('correction-visibility', `the correction's class must be ${canonicalJson(want.class as Json)}`);

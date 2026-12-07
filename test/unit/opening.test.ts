@@ -66,7 +66,7 @@ class TailStore extends MemoryStore {
 }
 
 async function open(store: MemoryStore, bundle = both, begun = false) {
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: knowledge() });
   return { writer, opened: await openPhase1({ store, writer, bundle, begun: () => begun, campaign: 'p05', written: WRITTEN }) };
 }
 const kinds = (c: StoredCommit): string[] => c.records.map((r) => JSON.parse(r.text).kind);
@@ -153,7 +153,7 @@ test('F2: a store that gives fewer commits than its head names, a ledger-only co
   const error = await damage(short);
   ok(error instanceof StoreDamaged, String(error));
   strictEqual(error.failed, 'gap');
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: knowledge() });
   await rejects(openPhase1({ store: short, writer, bundle: both, begun: () => false, campaign: 'p05', written: WRITTEN }), StoreDamaged);
   deepStrictEqual(await store.head(), { commit: 2, seq: 0 });
   strictEqual((await checkStore(store, both)).fold.state.commit, 2);
@@ -184,7 +184,7 @@ test('F3: step 2 runs under the latest opening\'s release (its schemas and check
   strictEqual(schemaError.failed, 'schema');
   // A store never opened is checked under the bundle's current release.
   const fresh = new MemoryStore(genesis);
-  const w = await BookWriter.open({ store: fresh, schemas, secrets: conformanceSecrets() });
+  const w = await BookWriter.open({ store: fresh, schemas, secrets: conformanceSecrets(), registry: knowledge() });
   await message(w);
   strictEqual((await damage(fresh, bundleOf(NEW, { [OLD]: real(), [NEW]: { ...real(), checks: refuseAll } })) as StoreDamaged).failed, 'batch');
   strictEqual((await checkStore(fresh, bundleOf(OLD, { [OLD]: real(), [NEW]: { ...real(), checks: refuseAll } }))).checkedUnder, OLD);
@@ -243,7 +243,7 @@ test('a damaged store is refused book-damaged, naming the check, and nothing is 
     strictEqual(error.status, 'book-damaged');
   }
   // R2: refused, the opening writes nothing.
-  const writer2 = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer2 = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: knowledge() });
   const before = await store.head();
   await rejects(openPhase1({ store: new Altered(store, cases[2]![1]), writer: writer2, bundle: both, begun: () => false, campaign: 'p05', written: WRITTEN }), StoreDamaged);
   deepStrictEqual(await store.head(), before);
@@ -345,7 +345,7 @@ test('r1-F2: a speech-headed call batch missing its return is book-damaged (batc
   ok(error instanceof StoreDamaged, String(error));
   strictEqual(error.failed, 'batch');
   strictEqual(error.at, `entry ${first + 1}`);
-  const writer2 = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer2 = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: knowledge() });
   await rejects(openPhase1({ store: torn, writer: writer2, bundle: both, begun: () => false, campaign: 'p05', written: WRITTEN }), StoreDamaged);
   deepStrictEqual(await store.head(), head);
   // Whole, the same store opens.
@@ -391,7 +391,7 @@ async function refusedAt(store: MemoryStore, seq: number) {
   ok(error instanceof StoreDamaged, String(error));
   strictEqual(error.failed, 'batch');
   strictEqual(error.at, `entry ${seq}`);
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: knowledge() });
   await rejects(openPhase1({ store, writer, bundle: both, begun: () => false, campaign: 'p05', written: WRITTEN }), StoreDamaged);
   deepStrictEqual(await store.head(), head);
 }

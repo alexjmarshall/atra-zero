@@ -26,8 +26,10 @@ const secrets = conformanceSecrets();
 const WRITTEN = '2026-12-05T09:00:00Z';
 const RELEASE = 'ab'.repeat(32);
 
+// A lawful entry standing for a step's batch, named for what it stands for (the writer's checks refuse a world entry whose
+// `what` has no row: M1.9c).
 const world = (what: string, fields: Record<string, number> = {}): EntryDraft => ({
-  kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { what, fields },
+  kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { text: JSON.stringify({ what, fields }) },
 });
 const sender = (operation: Operation) =>
   operation === 'call' || operation === 'next' ? { party: 'narrator', campaign: 'f1' } : { party: 'relay', campaign: 'f1', player: 'alex' };
@@ -338,8 +340,8 @@ function bound(): WaitsUnderTest {
           out.push({ r: 'finding', occasion: r.occasion as string });
         } else if (r.kind === 'receipt' && label !== undefined && !label.startsWith('other-')) {
           if (nexts.has(label)) {
-            const last = c.entries.map((x) => JSON.parse(x.text) as { request?: string; payload: { fields: { refers?: number } } }).find((x) => x.request === r.token)!;
-            const end = { refers: last.payload.fields.refers === waitStep.get(nexts.get(label)!.occasion) ? 'waiting' as const : 'found' as const };
+            const last = c.entries.map((x) => JSON.parse(x.text) as { request?: string; payload: { text: string } }).find((x) => x.request === r.token)!;
+            const end = { refers: (JSON.parse(last.payload.text) as { fields: { refers?: number } }).fields.refers === waitStep.get(nexts.get(label)!.occasion) ? 'waiting' as const : 'found' as const };
             out.push({ r: 'end', token: label, refers: end.refers }, { r: 'receipt', token: label, outcome: end.refers });
             endsOut[label] = { refers: end.refers, clock: begun };
             replies[label] = end.refers;

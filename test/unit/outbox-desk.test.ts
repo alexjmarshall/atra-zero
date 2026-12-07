@@ -28,9 +28,11 @@ const genesis = canonicalJson({ campaign: 'a test of the sender boundary' });
 const WRITTEN = '2026-12-06T18:00:00Z';
 const alex = { party: 'relay', campaign: 'p05', player: 'alex' } as const satisfies Sender;
 const bea = { party: 'relay', campaign: 'p05', player: 'bea' } as const satisfies Sender;
+/** The table's registry (M1.9c): Alex plays Lienhart, Bea plays Barbara; each says his own character's words. */
+const PLAYS: Readonly<Record<string, string>> = { alex: 'lienhart', bea: 'barbara' };
 const said = (player: string, text: string): EntryDraft => ({
-  kind: 'said', writer: 'relay', class: { close: player }, audience: { present: [{ who: 'lienhart' }] },
-  fiction: { day: '1495-09-16', minute: 600 }, payload: { player, character: 'lienhart', text },
+  kind: 'said', writer: 'relay', class: { close: player }, audience: { present: [{ who: PLAYS[player]! }] },
+  fiction: { day: '1495-09-16', minute: 600 }, payload: { player, character: PLAYS[player]!, text },
 });
 const faults = [{ code: 'quotation-malformed', path: '/text', stands_if: 'A closing mark for the quotation opened with “.' }];
 
@@ -47,7 +49,7 @@ const message: OperationHandler = {
 
 /** The engine: the real writer and desk over one store, every commit folded as it is made. */
 async function engine(store = new MemoryStore(genesis), generation = 1) {
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: { characterOf: (p: string) => PLAYS[p] } });
   const fold = new LedgerFold(schemas);
   for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), []);
   const watched = { write: async (order: WriteOrder) => {

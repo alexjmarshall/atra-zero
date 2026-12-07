@@ -31,7 +31,8 @@ const CAMPAIGN = 'm1-16';
 const FINDING = canonicalJson(['finding', 'well']);
 const PASS = canonicalJson(['pass', 'summer']);
 
-const empty: EntryDraft = { kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { what: 'the empty commit', fields: {} } };
+// A lawful entry standing for a batch's content (the writer's checks refuse a world entry whose `what` has no row: M1.9c).
+const empty: EntryDraft = { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { text: 'The empty commit.' } };
 
 const STEWARD: Sender = { party: 'steward', campaign: CAMPAIGN };
 const LIENHART: Sender = { party: 'relay', campaign: CAMPAIGN, player: 'lienhart' };

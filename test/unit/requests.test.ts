@@ -41,7 +41,7 @@ function messages(calls: string[] = [], hold?: Promise<void>): OperationHandler 
 }
 
 async function setup(handler: OperationHandler, store = new MemoryStore(genesis)) {
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: { characterOf: (p: string) => (p === 'alex' ? 'lienhart' : undefined) } });
   const fold = new LedgerFold(schemas);
   const watched = { write: async (order: WriteOrder) => {
     const w = await writer.write(order);
@@ -183,7 +183,7 @@ test('a desk seeded from the fold answers a resend from the stored receipt, and 
   await new Promise((r) => setTimeout(r, 10));
   // The engine opens again on the same store.
   const store = first.store;
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: { characterOf: (p: string) => (p === 'alex' ? 'lienhart' : undefined) } });
   const fold = new LedgerFold(schemas);
   for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), []);
   const desk = new RequestDesk({ writer, generation: () => 1, operations: new Map([['message', half]]) });
@@ -235,7 +235,7 @@ async function leftOpen(token: string, handler: OperationHandler) {
   const first = await setup(half);
   await first.desk.request(msg(token));
   const store = first.store;
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: { characterOf: (p: string) => (p === 'alex' ? 'lienhart' : undefined) } });
   const fold = new LedgerFold(schemas);
   for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), []);
   const desk = new RequestDesk({ writer, generation: () => 1, operations: new Map([['message', handler]]) });
