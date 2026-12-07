@@ -36,7 +36,8 @@ const CAMPAIGN = 'p05';
 const FINDING = '["lienhart",["cellar"],"search",9]';
 const PASS = canonicalJson(['pass', 'summer']);
 const STEWARD: Sender = { party: 'steward', campaign: CAMPAIGN };
-const empty: EntryDraft = { kind: 'world', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { what: 'the empty commit', fields: {} } };
+// A lawful entry standing for a batch's content (the writer's checks refuse a world entry whose `what` has no row: M1.9c).
+const empty: EntryDraft = { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { text: 'The empty commit.' } };
 const DEFERRED = new Set(['restored']);
 
 class Device implements OutboxStorage {

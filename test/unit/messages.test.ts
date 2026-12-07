@@ -34,7 +34,7 @@ const PCS: ReadonlyMap<string, string> = new Map([['hans', 'lienhart'], ['greta'
 
 async function setup(pending?: number) {
   const store = new MemoryStore(genesis);
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: { characterOf } });
   const fold = new LedgerFold(schemas);
   let sessions = 0;
   let written: BookEntry[] = [];
@@ -284,7 +284,7 @@ test('a "__proto__" member in a message is refused at its path', async () => {
 // answer after it is rendered again from the store, never a cached reply.
 async function historicalSetup() {
   const store = new MemoryStore(genesis);
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), registry: { characterOf } });
   let fold = new LedgerFold(schemas);
   let book: BookEntry[] = [];
   const entries = async (): Promise<BookEntry[]> =>

@@ -375,7 +375,7 @@ test('a "__proto__" member is refused at its path and kept whole in the admissio
 type Snapshot = { readonly steward: Steward; readonly opened: ReadonlySet<number> };
 async function historicalSetup(first: Snapshot) {
   const store = new MemoryStore(genesis);
-  const writer = await BookWriter.open({ store, schemas, secrets });
+  const writer = await BookWriter.open({ store, schemas, secrets, registry: TABLE });
   let fold = new LedgerFold(schemas);
   let now = first;
   const at = new Map<number, Snapshot>();
@@ -443,9 +443,12 @@ function historyWith(book: readonly BookEntry[], batch: number, s: Snapshot): Hi
 const ackReaderOf = (s: Steward): AckReader => ({ party: 'steward', plays: s.character === undefined ? [] : [s.character] });
 const PLAYING_BARBARA: Steward = { role: 'steward', player: 'alex', character: 'barbara' };
 const AS_PAT: Steward = { role: 'steward', player: 'pat', character: 'veit' };
-/** A close entry, its player's: a whisper to the one character present. */
+/** The table's registry, as the writer's checks read it: Alex plays Lienhart, Pat plays Veit (M1.9c). */
+const PLAYS: Readonly<Record<string, string>> = { alex: 'lienhart', pat: 'veit' };
+const TABLE = { characterOf: (player: string) => PLAYS[player] };
+/** A close entry, its player's: a whisper to his character, the one present. */
 const whispered = (player: string): EntryDraft => ({
-  kind: 'whispered', writer: 'narrator', class: { close: player }, audience: one, fiction: DAY, scene: null,
+  kind: 'whispered', writer: 'narrator', class: { close: player }, audience: { present: [{ who: PLAYS[player]! }] }, fiction: DAY, scene: null,
   payload: { player, voice: 'sense', text: 'A draught.' },
 });
 const NONE_OPEN: ReadonlySet<number> = new Set();
