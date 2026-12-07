@@ -5,12 +5,18 @@
 //
 // Each request's payload is checked in section 5's order, and the reply names every fault the
 // first failing check finds, then stops: 1. its schema (`request-invalid`, one for each path at
-// fault); 2. who it names (`unregistered`, at `/character` or at each `/players/<n>`); 3. for a
+// fault, as section 5's *Which paths a schema fault names* gives them: refusal-paths.ts); 2. who it names (`unregistered`, at `/character` or at each `/players/<n>`); 3. for a
 // message, its quotations (`quotation-malformed`, at the mark at fault). The failing check's
 // refusals are listed by path (section 38). A refusal is its admission and its *refused* receipt
 // in one commit with no batch (B20), and only its sender is answered. Otherwise the message
 // writes its said entry, the aside its aside entry and the session's opening its session entry,
 // each a batch of one entry carrying the request's token, with the receipt (*wrote*).
+//
+// Its sender is answered with his acknowledgement, never the receipt (section 5, *A written request is
+// answered with its acknowledgement*; rulings #85 and #86): for *wrote*, the receipt's token, generation,
+// answer and the batches whose first entry he may read under Part 1, section 6, judged at the receipt's
+// commit; for *refused*, its refusals. A message and an aside are the relay's, a session's opening the
+// steward's (section 4); anyone else's fresh request is refused to its caller (`RequestUnserved`).
 //
 // Left to others, and not settled here: a tap that runs a fight's step, and the stop it answers
 // (M3; a tap alone is refused `not-his-stop` while he has no pending stop, and otherwise not
@@ -18,19 +24,13 @@
 // the session's checked copy and the reply that waits for them (B12's, M1.19); and the moment and
 // scene a new entry is written at, which the engine's book supplies (`MessageBook.now`).
 import type { Json } from './canonical.ts';
-import { canonicalJson } from './canonical.ts';
 import type { EntryDraft } from './book.ts';
 import type { Receipt } from './ledger.ts';
 import type { SchemaSet } from './schema.ts';
+import { canReadEntry, type EntryReadInput, type ReadOptions, type Reader } from './audience.ts';
+import { schemaFaults, type Refusal } from './refusal-paths.ts';
 import { MalformedQuotation, speechSpans } from './speech.ts';
-import { heldReply, WorkerBroken, type Admitted, type OperationHandler, type RequestContext } from './requests.ts';
-
-/** One refusal, in the shape of Part 6's refusals list. */
-export interface Refusal {
-  readonly code: string;
-  readonly path: string;
-  readonly stands_if: string;
-}
+import { acknowledgement, WorkerBroken, type Admitted, type OperationHandler, type RequestContext } from './requests.ts';
 
 /** What these operations read of the book and the registry, as the engine holds it now. */
 export interface MessageBook {
@@ -44,6 +44,15 @@ export interface MessageBook {
   now(): { readonly fiction: Json; readonly scene: number | null };
   /** How many session entries the book holds. */
   sessions(): number;
+  /** The entry with this number, as written, or undefined if the book doesn't hold it. */
+  entry(seq: number): EntryReadInput | undefined;
+  /**
+   * The book as it stood at the commit that wrote `receipt`, as section 5 judges the batches its
+   * acknowledgement may name: its sender as a reader then (a relay's player and the character registered
+   * with him; the steward, and the player and character registered to him if he played one), and what
+   * Part 1 reads by then (narrowings, openings, each cited entry as written). Never the current view.
+   */
+  asAt(receipt: Receipt): { readonly reader: Reader; readonly options: Omit<ReadOptions, 'asOf'> };
 }
 
 export interface MessageOptions {
@@ -59,50 +68,6 @@ const PAYLOADS = {
   session: 'urn:atra:zero:crash:request:session',
 } as const;
 type PayloadOperation = keyof typeof PAYLOADS;
-
-/** The keywords whose failure is an assertion about a value, not a failure passed up from inside it. */
-const ASSERTIONS: ReadonlySet<string> = new Set([
-  'type', 'enum', 'const', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum',
-  'multipleOf', 'minItems', 'maxItems', 'uniqueItems', 'minProperties', 'maxProperties', 'format', 'contains', 'dependentRequired',
-]);
-
-const escapeToken = (name: string): string => name.replaceAll('~', '~0').replaceAll('/', '~1');
-const tokens = (pointer: string): readonly string[] => (pointer === '' ? [] : pointer.slice(1).split('/'));
-
-/**
- * Section 38's order of JSON Pointers: token by token from the left, an array index by its number
- * and a member name by its UTF-16 code units, and a pointer before any that extends it.
- */
-export function comparePointers(a: string, b: string): number {
-  const [x, y] = [tokens(a), tokens(b)];
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const [p, q] = [x[i]!, y[i]!];
-    if (p === q) continue;
-    if (/^(0|[1-9][0-9]*)$/.test(p) && /^(0|[1-9][0-9]*)$/.test(q)) return Number(p) - Number(q);
-    return p < q ? -1 : 1;
-  }
-  return x.length - y.length;
-}
-
-/** Each path a schema refuses in `payload`, once, in section 38's order: what is missing or wrong. */
-export function schemaFaults(schemas: SchemaSet, id: string, payload: Json): readonly string[] {
-  const verdict = schemas.validate(id, payload);
-  if (verdict.valid) return [];
-  const paths = new Set<string>();
-  for (const e of verdict.errors) {
-    const at = e.instanceLocation.replace(/^#/, '');
-    const keyword = e.keywordLocation.split('/').at(-1) ?? '';
-    const named = /property "((?:[^"\\]|\\.)*)"/i.exec(e.error)?.[1];
-    if (keyword === 'required' || keyword === 'additionalProperties') {
-      // A missing member's path is the member's; an extra member's is its own.
-      if (named === undefined) throw new RangeError(`unreadable schema error: ${e.error}`);
-      paths.add(`${at}/${escapeToken(named)}`);
-    } else if (ASSERTIONS.has(keyword)) {
-      paths.add(at);
-    }
-  }
-  return [...paths].sort(comparePointers);
-}
 
 const STANDS = {
   'request-invalid': 'the payload corrected and submitted as a new item',
@@ -137,10 +102,20 @@ export function payloadRefusals(operation: PayloadOperation, payload: Json, play
   return [];
 }
 
-/** A receipt's reply: a refusal held whole; otherwise the answer and the batches it names. */
-function render(receipt: Receipt): string {
-  if (receipt.answer === 'refused') return heldReply(receipt);
-  return canonicalJson({ answer: receipt.answer, batches: receipt.batches ?? [] });
+/**
+ * A receipt's acknowledgement (section 5): a refusal's refusals; a written request's batches whose first
+ * entry its sender may read, judged at the receipt's commit (narrowings committed before each batch,
+ * openings by then), so the same bytes on every resend, status question and restart.
+ */
+function render(book: MessageBook): (receipt: Receipt) => string {
+  return (receipt) => {
+    if (receipt.answer !== 'wrote') return acknowledgement(receipt);
+    const { reader, options } = book.asAt(receipt);
+    return acknowledgement(receipt, (batch) => {
+      const head = book.entry(batch);
+      return head !== undefined && canReadEntry(head, reader, { ...options, asOf: batch - 1 });
+    });
+  };
 }
 
 async function refuse(context: RequestContext, refusals: readonly Refusal[], written: string): Promise<void> {
@@ -151,6 +126,7 @@ const playerOfSender = (request: Admitted): string | undefined => request.sender
 
 function messageHandler(options: MessageOptions): OperationHandler {
   return {
+    parties: ['relay'],
     async serve(context) {
       const { request } = context;
       const player = playerOfSender(request);
@@ -172,12 +148,13 @@ function messageHandler(options: MessageOptions): OperationHandler {
       };
       await context.write({ entries: [entry], settle: { answer: 'wrote' }, written });
     },
-    render,
+    render: render(options.book),
   };
 }
 
 function asideHandler(options: MessageOptions): OperationHandler {
   return {
+    parties: ['relay'],
     async serve(context) {
       const { request } = context;
       const player = playerOfSender(request);
@@ -191,7 +168,7 @@ function asideHandler(options: MessageOptions): OperationHandler {
       };
       await context.write({ entries: [entry], settle: { answer: 'wrote' }, written });
     },
-    render,
+    render: render(options.book),
   };
 }
 
@@ -200,6 +177,7 @@ function sessionHandler(options: MessageOptions): OperationHandler {
   // openings in flight never read the same count.
   let turn: Promise<unknown> = Promise.resolve();
   return {
+    parties: ['steward'],
     async serve(context) {
       const run = turn.then(async () => {
         const { request } = context;
@@ -217,7 +195,7 @@ function sessionHandler(options: MessageOptions): OperationHandler {
       turn = run.catch(() => undefined);
       await run;
     },
-    render,
+    render: render(options.book),
   };
 }
 
