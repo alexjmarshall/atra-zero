@@ -158,7 +158,11 @@ function copyJson(value: unknown, path: string): unknown {
   if (Array.isArray(value)) return value.map((item, i) => copyJson(item, `${path}[${i}]`));
   if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
     const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) if (item !== undefined) out[key] = copyJson(item, `${path}.${key}`);
+    // Defined, not assigned, so a member named "__proto__" stays an ordinary member, as strict JSON
+    // reads it, and no inherited setter runs (M1.13b-r1-F2).
+    for (const [key, item] of Object.entries(value)) {
+      if (item !== undefined) Object.defineProperty(out, key, { value: copyJson(item, `${path}.${key}`), enumerable: true, writable: true, configurable: true });
+    }
     return out;
   }
   throw new TypeError(`${path} is not JSON`);
