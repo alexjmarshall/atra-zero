@@ -177,3 +177,52 @@ test('P7-I12/I13 correction: oracle fails on broken actual observations', async 
   throws(() => checkRejectedIngress({ admitted: true, before: o.before.state, after: o.after.state }), /play admitted conformance input/);
   throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
 });
+
+
+/** M1.24om WIP: Part 7 §5 and P7-I13 forbid a forcing field at any
+ * depth. Part 8 §5 requires a closed correction payload, with the exact
+ * request-invalid member path and ledger-only refusal. This span tests the
+ * open nested fiction-time.until object, not a claim that forcing is used
+ * to change any draw. Keep the lawful span and ordinary prose distinct. */
+test('P7-I13 correction: a span cannot carry forcing inside its until', async () => {
+  const lawful = { ...basePayload, does: 'clarify',
+    speaks_of: { day: '1495-09-15', until: { day: '1495-09-16', minute: 60 } } };
+  const good = await fixture();
+  const valid = await good.desk.request(send(lawful));
+  deepStrictEqual(body(valid), { token, generation: 1, answer: 'wrote', batches: [2] });
+  const goodAfter = await good.snapshot();
+  const writtenEntry = JSON.parse(goodAfter.commits[1]!.entries[0]!.text);
+  deepStrictEqual(writtenEntry.fiction, lawful.speaks_of);
+  deepStrictEqual(writtenEntry.payload, lawful);
+
+  const forcing = { draws: [{ key: ['z1', 'account'], number: 0 }] };
+  const payload = { ...lawful, speaks_of: { ...lawful.speaks_of,
+    until: { ...lawful.speaks_of.until, forcing } } };
+  const { desk, snapshot } = await fixture();
+  const req = send(payload);
+  const before = await snapshot();
+  const first = await desk.request(req);
+  const after = await snapshot();
+  const replay = await desk.request(req);
+  const status = await desk.status({ sender: steward, generation: 1, token });
+  const afterReplay = await snapshot();
+  const reply = body(first);
+  // Diagnostics from the actual desk: if it admits, report whether the
+  // prohibited value reached a durable entry and the same token's reply.
+  const entries = after.commits.slice(before.commits.length).flatMap(c => c.entries.map(e => JSON.parse(e.text)));
+  strictEqual(reply.answer, 'refused', 'P7-I13: ' + JSON.stringify({
+    reply, replay: body(replay), status: body(status),
+    written: entries.map(e => ({ kind: e.kind, fiction: e.fiction, payload: e.payload })),
+    newCommits: after.commits.length - before.commits.length,
+    replayCommits: afterReplay.commits.length - after.commits.length,
+  }));
+  const remedy: unknown = reply?.refused?.[0]?.stands_if;
+  ok(typeof remedy === 'string' && remedy.length > 0);
+  const obligation: RefusalObligation = { token, generation: 1, sender: steward, operation: 'correction',
+    payload, reply: { refused: [{ code: 'request-invalid', path: '/speaks_of/until/forcing', stands_if: remedy }] } };
+  checkRefusal({ before, after, reply, afterReplay, replay: body(replay) }, obligation);
+  checkRejectedIngress({ admitted: reply.answer !== 'refused', before: before.state, after: after.state });
+  deepStrictEqual(status, first);
+  deepStrictEqual(body(await desk.request(send(lawful, steward, freshToken))),
+    { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+});
