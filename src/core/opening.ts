@@ -23,8 +23,9 @@
 // Built on M0's checks, not repeating them: the restore journal's generation, witness
 // and anchor checks and the installed prefix are the platform's (adapters/node,
 // generations.ts and journal.ts), run before this on the store they present. What is
-// begun (section 9's table, phases 2 and 3) is M1.18's: the caller says it through
-// `begun`, so the opening names the release A74 requires.
+// begun (section 9's table) is read by owed.ts (`begunAtOpening`), which the caller
+// gives as `begun`, so the opening names the release A74 requires; phases 2 and 3 are
+// M1.18b's.
 import { canReadEntry, extractNarrowings, type BookEntry, type ReadOptions, type Reader as BookReader } from './audience.ts';
 import { ChainReader, type ChainReport } from './book.ts';
 import { batchProblems, type CheckProblem } from './checks.ts';
