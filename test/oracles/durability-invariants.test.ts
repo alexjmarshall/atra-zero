@@ -13,16 +13,18 @@ const foreign: Sender = { ...sender, player: 'bea' };
 const token = 'oracle-durable-token-01';
 const json = (value: unknown): string => canonicalize(value) ?? '';
 const request = (who = sender, generation = 1, payload = '{}'): Arrival => ({ kind: 'request', sender: who, generation, token, operation: 'message', payload });
-const body = json({ code: 'quotation-malformed' });
+const rawRefusal = { refused: [{ code: 'quotation-malformed', path: '/text/0', stands_if: 'Close the quotation.' }] };
+const receiptBody = json(rawRefusal);
+const body = json({ token, generation: 1, answer: 'refused', refused: rawRefusal.refused });
 const reply: Answer = { kind: 'reply', body };
 const commit: StoredCommit = { commit: 1, row: { text: '{}' }, entries: [], records: [
   { text: json({ position: { commit: 1, at: 0, n: 0 }, kind: 'admission', token, sender, generation: 1, operation: 'message', request: {},
     digest: createHash('sha256').update(json({ operation: 'message', payload: {} })).digest('hex') }) },
-  { text: json({ position: { commit: 1, at: 0, n: 1 }, kind: 'receipt', token, generation: 1, as_of: 0, answer: 'refused', reply: JSON.parse(body) }) },
+  { text: json({ position: { commit: 1, at: 0, n: 1 }, kind: 'receipt', token, generation: 1, as_of: 0, answer: 'refused', reply: rawRefusal }) },
 ] };
 const dep = { commit: 1, kind: 'record', text: commit.records[1]!.text } as const;
 const sent: SendObligation = { to: sender, token, message: 'reply', body: reply, dependencies: [dep] };
-const expected = (sends: readonly SendObligation[]): TrafficObligations => ({ sends, answers: { [token]: { first: body } } });
+const expected = (sends: readonly SendObligation[]): TrafficObligations => ({ sends, answers: { [token]: { first: body, receiptReply: receiptBody } } });
 const evt = <T extends Omit<Extract<Observed, { kind: 'commit' }>, 'at' | 'engine'>>(e: T, engine = 1): Observed => ({ at: 1, engine, ...e });
 const arrival = (a: Arrival = request(), engine = 1): Observed => ({ at: 1, engine, kind: 'arrival', arrival: a });
 const reported = (engine = 1): Observed => ({ at: 1, engine, kind: 'boundary', boundary: { class: 'store', moment: 'reported', ordinal: 1 } });
@@ -102,10 +104,10 @@ test('P8-I1: page, push, preparer request, submission reply, notice, session anc
   }
   const sub = { ...commit, records: [{ text: json({ ...JSON.parse(commit.records[0]!.text), sender: preparer, operation: 'submission',
     digest: createHash('sha256').update(json({ operation: 'submission', payload: {} })).digest('hex') }) }, commit.records[1]!] };
-  const submission: SendObligation = { ...sent, to: preparer, message: 'submission reply',
+  const submission: SendObligation = { ...sent, to: preparer, message: 'submission reply', body: { kind: 'reply', body: receiptBody },
     dependencies: [{ ...dep, text: sub.records[1]!.text }] };
   const subArrival: Arrival = { kind: 'request', sender: preparer, generation: 1, token, operation: 'submission', payload: '{}' };
-  checkTraffic([arrival(subArrival), evt({ kind: 'commit', commit: sub }), reported(), delivery(submission)], expected([submission]));
+  checkTraffic([arrival(subArrival), evt({ kind: 'commit', commit: sub }), reported(), delivery(submission)], { sends: [submission], answers: { [token]: { first: receiptBody, receiptReply: receiptBody } } });
   const empty: SendObligation = { to: sender, message: 'page', body: { kind: 'reply', body: '{"events":[]}' }, dependencies: [] };
   checkTraffic([delivery(empty)], { sends: [empty], answers: {} });
   const session = { ...sent, anchor: { generation: 1, commit: 1 } };
@@ -172,4 +174,28 @@ test('P8-I2: only prior-life interruption and owed stage; damaged store never wr
 test('P8-I4: a request cannot be answered on the status-question route', () => {
   const wrong: SendObligation = { ...sent, message: 'status answer' };
   throws(() => checkTraffic([...positive.slice(0, 3), delivery(wrong)], expected([wrong])), /corresponding arrival on its route/);
+});
+
+test('P8-I4 adopted acknowledgement: raw ledger reply and extra fields cannot be blessed by matching script', () => {
+  for (const wrong of [receiptBody, json({ ...JSON.parse(body), position: { commit: 1 } })]) {
+    const send: SendObligation = { ...sent, body: { kind: 'reply', body: wrong } };
+    throws(() => checkTraffic([...positive.slice(0, 3), delivery(send)],
+      { sends: [send], answers: { [token]: { first: wrong, receiptReply: receiptBody } } }), /wrong wire acknowledgement/);
+  }
+});
+test('P8-I4 steward operational acknowledgement is distinct from the internal done value', () => {
+  const steward: Sender = { party: 'steward', campaign: 'p05' };
+  const a: Arrival = { kind: 'request', sender: steward, generation: 1, token, operation: 'release', payload: '{}' };
+  const raw = { done: 'granted' };
+  const c = { ...commit, records: [
+    { text: json({ ...JSON.parse(commit.records[0]!.text), sender: steward, operation: 'release',
+      digest: createHash('sha256').update(json({ operation: 'release', payload: {} })).digest('hex') }) },
+    { text: json({ ...JSON.parse(commit.records[1]!.text), answer: 'operational', reply: raw }) },
+  ] };
+  const wire = json({ token, generation: 1, answer: 'operational', done: 'granted' });
+  const send: SendObligation = { ...sent, to: steward, body: { kind: 'reply', body: wire },
+    dependencies: [{ ...dep, text: c.records[1]!.text }] };
+  const events = [arrival(a), evt({ kind: 'commit', commit: c }), reported(), delivery(send)];
+  checkTraffic(events, { sends: [send], answers: { [token]: { first: wire, receiptReply: json(raw) } } });
+  throws(() => checkTraffic(events, { sends: [send], answers: { [token]: { first: wire, receiptReply: json({ done: 'acknowledged' }) } } }), /receipt body/);
 });

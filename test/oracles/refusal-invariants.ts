@@ -25,7 +25,7 @@ export interface RefusalObligation {
   readonly sender: Fields;
   readonly operation: string;
   readonly payload: unknown;
-  readonly reply: unknown;
+  readonly reply: unknown; // internal ledger reply (or narrator return)
   // For a narrator's refused call or post, the exact two payloads scripted by the case.
   // A refused preparer submission or malformed relay message writes no book entry.
   readonly book?: { readonly call: Fields; readonly refusal: Fields };
@@ -69,7 +69,10 @@ export function checkRefusal(observed: RefusalObservation, expected: RefusalObli
   const commit = after.commits.at(-1)!;
   const ledger = records(commit);
   const entries = commit.entries.map(e => JSON.parse(e.text) as Fields);
-  equal(reply, expected.reply, id, 'wrong refusal answer');
+  const wire = expected.book === undefined && (expected.sender.party === 'relay' || expected.sender.party === 'steward')
+    ? { token: expected.token, generation: expected.generation, answer: 'refused', refused: fields(expected.reply)?.refused }
+    : expected.reply;
+  equal(reply, wire, id, 'wrong refusal answer');
   equal(after.state, before.state, id, 'refusal changes world or occasion state');
   const first = before.commits.flatMap(c => c.entries).length + 1;
   if (expected.book === undefined) {
@@ -106,7 +109,7 @@ export function checkRefusal(observed: RefusalObservation, expected: RefusalObli
     equal(receipt.batches, [first], id, 'receipt names wrong refusal batch');
   }
   equal(ledger.filter(x => x.kind !== 'admission' && x.kind !== 'receipt'), expected.administrative ?? [], id, 'unexpected ledger effect');
-  equal(replay, expected.reply, id, 'same token changes refusal');
+  equal(replay, wire, id, 'same token changes refusal');
   equal(afterReplay, after, id, 'same token writes or changes state again');
 }
 
