@@ -19,8 +19,9 @@ test('the vectors are pinned to the adopted amendment', () => {
   // correction request's; 320cc32 (M1.AMR) changes prose only. At 1582726 (M1.AMS),
   // independent extraction of all 12 source documents finds changes only to crash:record:notice,
   // crash:record:release and two new steward target schemas. At a0745d9 (M1.AMW, M1.AMX) only
-  // crash:outbox-item changes and three crash:reply schemas are added. Every schema tested here is unchanged.
-  strictEqual(bundle.source.commit, 'a0745d9268cc834509c6ae450bc3d3e5978f245c');
+  // crash:outbox-item changes and three crash:reply schemas are added. M1.AMZ (22559e4)
+  // closes only book:fiction-time's span end; every directly exercised schema here is unchanged.
+  strictEqual(bundle.source.commit, '22559e4eeadcad3ca38385093352e64e3a9712e3');
 });
 
 test('each lawful vector folds to its handwritten projection', () => {

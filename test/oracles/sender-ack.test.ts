@@ -41,7 +41,8 @@ test('AMX schema overlay pins precisely four adopted schemas and preserves ledge
   deepStrictEqual(Object.keys(pinned.schemas).sort(), [I,O,R,root+'reply:wrote'].sort());
   deepStrictEqual(senderAckBundle.schemas[root+'record:receipt'], shared.schemas[root+'record:receipt']);
   strictEqual(Object.keys(senderAckBundle.schemas).length, 225);
-  if (shared.source.commit === PIN) {
+  // M1.AMZ's exact adopted pin changes only book:fiction-time, not the AMX overlay.
+  if (shared.source.commit === PIN || shared.source.commit === '22559e4eeadcad3ca38385093352e64e3a9712e3') {
     for (const [id,s] of Object.entries(pinned.schemas)) deepStrictEqual(shared.schemas[id],s);
   } else strictEqual(shared.source.commit,pinned.source.base);
 });
