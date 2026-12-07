@@ -1,7 +1,7 @@
 // First actual mechanism binding for M1.24oh: real B1 writer/desk, backing
 // store observations at each durable write and physical acquisition. Not yet
 // a full conformance run (the remaining bundle and other mechanisms are WIP).
-import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import canonicalize from 'canonicalize';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
-import type { Ports, Schedule } from '../support/harness.ts';
+import type { Checkpoint, Ports, Schedule } from '../support/harness.ts';
 import { play, trace, type Scenario } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, type DurablePrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal } from './refusal-invariants.ts';
@@ -36,7 +36,12 @@ const schedule: Schedule = {
   ],
 };
 async function engine({ store, transport }: Ports): Promise<void> {
-  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  // The same independent roster supplies both the message book and the
+  // normal writer's semantic checks. A named options object is compatible
+  // with the pre-M1.9c base as well as the repaired writer.
+  const writerOptions = { store, schemas, secrets: conformanceSecrets(),
+    registry: { characterOf: (player: string) => player === 'alex' ? roster.alex : undefined } };
+  const writer = await BookWriter.open(writerOptions);
   const fold = new LedgerFold(schemas);
   const prefix = await store.commits(1, (await store.head()).commit);
   let entries = prefix.flatMap(c => c.entries.map(e => JSON.parse(e.text) as BookEntry));
@@ -120,6 +125,34 @@ test('present kill retains old-life durable observation and independently checks
   const replies = outcome.events.flatMap(e => e.kind === 'delivery' ? [e.body] : []);
   strictEqual(replies.length, 1);
   deepStrictEqual(replies[0]!, { kind: 'reply', body: '{"answer":"wrote","batches":[1],"generation":1,"token":"msg-token-00000001"}' });
+});
+test('actual B1 checkpoint resume observes the restored durable prefix and remaining status', async () => {
+  const checkpoints: Checkpoint[] = [];
+  const whole = await play(scenario(clean), undefined, async h => {
+    const cp = await h.checkpoint();
+    if (cp !== null && cp.input === 1 && cp.store.length === 1) checkpoints.push(cp);
+  });
+  const checkpoint = checkpoints.at(-1);
+  ok(checkpoint, 'a quiescent checkpoint after B1 and before the status input must exist');
+  strictEqual(checkpoint.lives, 1);
+  strictEqual(checkpoint.events.filter(e => e.kind === 'delivery').length, 1);
+  const expected = [point('resume', 1, 1), point('end', 1, 1)];
+  const seen: DurablePoint[] = [];
+  const resumed = await play({
+    ...scenario(expected, seen),
+    durableAudit: (_schedule, from) => {
+      deepStrictEqual(from, checkpoint);
+      const check = durablePrefixObserver(expected);
+      return p => { seen.push(p); return check(p); };
+    },
+  }, checkpoint);
+  deepStrictEqual(resumed, whole);
+  deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['resume', 1, 1], ['end', 1, 1]]);
+  deepStrictEqual(seen[0]!.commits, checkpoint.store);
+  // A census that mistakes the checkpoint restoration for a fresh acquisition
+  // must fail on the actual resume observation, not merely on an end count.
+  await rejects(play(scenario([point('acquire', 1, 1), point('end', 1, 1)]), checkpoint),
+    /P9-I1: missing, extra or misplaced/);
 });
 test('an unlisted durable write or restart cannot silently pass the independent prefix census', async () => {
   await rejects(play(scenario([clean[0]!, clean[2]!])), /P9-I1: missing, extra or misplaced/);
