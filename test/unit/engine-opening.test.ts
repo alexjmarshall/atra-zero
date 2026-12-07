@@ -13,7 +13,7 @@ import { openEngine, type EngineOpening, type Life } from '../../src/core/engine
 import { requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
 import { Occasions, RUN_MS } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
-import type { Item } from '../../src/core/order.ts';
+import { holdFor, type Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
 import type { CommitPlan, Head } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
@@ -49,12 +49,15 @@ class Dying extends MemoryStore {
   #handed = 0;
   #killAt: number | undefined;
   #durable = false;
+  /** Called with each commit as it is handed in, before anything else happens to it. */
+  onCommit: ((plan: CommitPlan) => void) | undefined;
   arm(killAt: number | undefined, durable: boolean): void {
     this.#handed = 0;
     this.#killAt = killAt;
     this.#durable = durable;
   }
   override async commit(plan: CommitPlan): Promise<Head> {
+    this.onCommit?.(plan);
     if (++this.#handed === this.#killAt) {
       if (this.#durable) await super.commit(plan);
       throw new Error('the engine was killed before the store reported');
@@ -73,12 +76,22 @@ const correction = (c: { readonly release: string }): EntryDraft => ({
 
 const PASS = canonicalJson(['pass', 'summer']);
 const CUTOFF = 1;
+/**
+ * The entry that made each occasion owed, as the release's reader of its book would give it (the triggers are M3's).
+ * The pass is owed by entry 2, its packet's cutoff entry 1: they differ, so taking one for the other shows.
+ */
+const SOURCES = new Map<string, number>([[PASS, 2]]);
+const source = (o: { readonly key: string }): number => {
+  const n = SOURCES.get(o.key);
+  if (n === undefined) throw new RangeError(`no source for ${o.key}`);
+  return n;
+};
 
 function options(store: Dying, clock: FakeClock, current: string, wakeUps = new HarnessWakeUps(clock)): EngineOpening<Item> {
   return {
     store, schemas, secrets: conformanceSecrets(), clock, wakeUps, bundle: bundle(current),
     empty: () => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The empty commit.' } }),
-    owed: { changesViews: (from, to) => from === A && to === B }, campaign: 'p05', written: () => '2026-12-07T16:00:00Z', correction,
+    owed: { changesViews: (from, to) => from === A && to === B }, campaign: 'p05', written: () => '2026-12-07T16:00:00Z', correction, source,
   };
 }
 
@@ -90,7 +103,10 @@ async function before(): Promise<{ store: Dying; clock: FakeClock; step: number 
   const store = new Dying(canonicalJson({ campaign: 'an opening that settles a glance' }));
   const clock = new FakeClock(0);
   const life = await openEngine(options(store, clock, A));
-  await life.writer.write({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } }], written: '2026-12-07T16:00:00Z' });
+  await life.writer.write({ entries: [
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } },
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The pass falls due.' } },
+  ], written: '2026-12-07T16:00:00Z' });
   const occasions = Occasions.from(await store.commits(1, (await store.head()).commit));
   occasions.owe(PASS, 'the pass', CUTOFF);
   await life.writer.write({ records: occasions.starting(PASS, 1, life.opened.life, clock.now())!, written: '2026-12-07T16:00:00Z' });
@@ -118,12 +134,13 @@ async function commits(store: MemoryStore) {
 }
 
 /** Opens under B in fresh processes until one finishes, killing the i-th life at its kills[i]-th commit. */
-async function openings(store: Dying, clock: FakeClock, kills: readonly { readonly at: number; readonly durable: boolean }[]): Promise<{ lives: number; killed: number; last: Life<Item>; wakeUps: HarnessWakeUps }> {
+async function openings(store: Dying, clock: FakeClock, kills: readonly { readonly at: number; readonly durable: boolean }[]): Promise<{ lives: number; killed: number; last: Life<Item>; wakeUps: HarnessWakeUps; written: number }> {
   let killed = 0;
   for (let lives = 1; ; lives++) {
     const kill = kills[lives - 1];
     store.arm(kill?.at, kill?.durable ?? false);
     const wakeUps = new HarnessWakeUps(clock);
+    const from = (await store.head()).commit;
     try {
       const life = await openEngine(options(store, clock, B, wakeUps));
       await life.loop.whenIdle();
@@ -133,7 +150,7 @@ async function openings(store: Dying, clock: FakeClock, kills: readonly { readon
         killed++;
         continue;
       }
-      return { lives, killed, last: life, wakeUps };
+      return { lives, killed, last: life, wakeUps, written: (await store.head()).commit - from };
     } catch (error) {
       ok(error instanceof WriterKilled, String(error));
       killed++;
@@ -180,37 +197,64 @@ test("the engine's opening: phase 1 ends the running run; phase 3 writes the cor
     [['opening', 'run ended'], ['correction'], ['wait settled', 'receipt'], ['run started']],
     "phase 1 ends the run interrupted; phase 3: the correction, then by section 8's rule the due wait, then the owed pass");
   await checkOnce(store, step);
-  // The restarted run's deadline, once due, fails it timed out.
+  // The restarted run's deadline, once due, fails it timed out; the failure durable, the pass is owed again and its
+  // second number starts in this same life, with no reopening (section 7; F1).
+  const life = last.opened.life;
   clock.advance(RUN_MS);
   wakeUps.fire();
   await last.loop.whenIdle();
   await settle();
-  const ended = (await commits(store)).at(-1)!.records;
-  deepStrictEqual(ended.map((r) => [r.kind, r.outcome]), [['run ended', 'failed']]);
-  // Opened again: nothing begun or corrected again; the pass, failed once, starts its second run.
+  const first = await commits(store);
+  deepStrictEqual(first.slice(-2).map((c) => c.records.map((r) => [r.kind, r.outcome ?? r.run?.n])), [[['run ended', 'failed']], [['run started', 2]]]);
+  deepStrictEqual([first.at(-1)!.records[0]!.run!.life, first.at(-1)!.records[0]!.as_of], [life, CUTOFF]);
+  // The first run's timer, fired again, is stale: the run it names has ended, and nothing is written.
+  wakeUps.fire();
+  await last.loop.whenIdle();
+  await settle();
+  equal((await commits(store)).length, first.length, 'a stale timer writes nothing');
+  // The second failure closes the pass empty, with its notice, in one commit, and no third run starts.
+  clock.advance(RUN_MS);
+  wakeUps.fire();
+  await last.loop.whenIdle();
+  await settle();
+  const second = await commits(store);
+  equal(second.length, first.length + 1);
+  deepStrictEqual(second.at(-1)!.entries, ['shown']);
+  deepStrictEqual(second.at(-1)!.records.map((r) => r.kind), ['run ended', 'occasion closed', 'notice raised']);
+  ok(!last.loop.stopped);
+  equal(second.flatMap((c) => c.records).filter((r) => r.kind === 'run started' && r.run!.n === 3).length, 0, 'no third run');
+  // Opened again: nothing begun or corrected, and no occasion owed, so nothing is started; only the close's
+  // notice is found to resend (its resending is M1.18d's).
   const head = await store.head();
   const again = await openings(store, clock, []);
-  deepStrictEqual(again.last.owing, { begun: [], notices: [] });
+  deepStrictEqual(again.last.owing, { begun: [], notices: [{ commit: head.commit, at: 5, n: 2 }] });
+  deepStrictEqual(again.last.occasions.owed(), []);
   const after = await commits(store);
-  equal(after.length, head.commit + 2);
-  deepStrictEqual(after.slice(head.commit).map((c) => c.records.map((r) => r.kind)), [['opening'], ['run started']]);
-  deepStrictEqual(after.at(-1)!.records[0]!.run!.n, 2);
+  deepStrictEqual(after.slice(head.commit).map((c) => c.records.map((r) => r.kind)), [['opening']]);
 });
 
 // The opening's own commits under B: 1, the opening; 2, the correction; 3, the settlement; 4, the pass's run started.
+// A recovery's commits are not fixed: what the killed life made durable shortens it. So each first kill is run alone
+// first, and the commits its recovery actually hands to the store are what the second kill is aimed at (F4).
+// Kills here fall at store hand-ins, the commit durable or lost; kills at the opening's reads, at phase 2's hold
+// and at the handoff to the caller's items are the full harness's boundaries, which M1.18d binds with P8-L12.
 const BOUNDARIES = [1, 2, 3, 4] as const;
 for (const at of BOUNDARIES) {
   for (const durable of [false, true]) {
-    test(`P8-L5: killed at the opening's commit ${at} (${durable ? 'durable' : 'lost'}), and the recovery killed at each of its commits too: the correction and the settlement are each written once, and the pass runs once at a time`, async () => {
-      const runs: (readonly { readonly at: number; readonly durable: boolean }[])[] = [
-        [{ at, durable }],
-        ...BOUNDARIES.flatMap((again) => [false, true].map((d) => [{ at, durable }, { at: again, durable: d }])),
-      ];
-      for (const kills of runs) {
-        const { store, clock, step } = await before();
-        const { killed } = await openings(store, clock, kills);
-        ok(killed >= 1, JSON.stringify(kills));
-        await checkOnce(store, step);
+    test(`P8-L5: killed at the opening's commit ${at} (${durable ? 'durable' : 'lost'}), then at each commit its recovery actually makes, durable and lost: each kill happens, and the correction and the settlement are each written once, the pass running once at a time`, async () => {
+      const once = await before();
+      const alone = await openings(once.store, once.clock, [{ at, durable }]);
+      equal(alone.killed, 1, 'the first kill happened');
+      await checkOnce(once.store, once.step);
+      ok(alone.written >= 1, 'the recovery makes at least its opening');
+      for (let again = 1; again <= alone.written; again++) {
+        for (const d of [false, true]) {
+          const kills = [{ at, durable }, { at: again, durable: d }];
+          const { store, clock, step } = await before();
+          const { killed } = await openings(store, clock, kills);
+          equal(killed, 2, `both kills happened: ${JSON.stringify(kills)}`);
+          await checkOnce(store, step);
+        }
       }
     });
   }
@@ -231,3 +275,194 @@ test("the owed pass's run is not started unless a wake-up for its deadline is co
   const records = (await commits(store)).flatMap((c) => c.records);
   equal(records.filter((r) => r.kind === 'run started' && r.run!.life === life.opened.life).length, 0, 'no run started without its wake-up');
 });
+
+/** Wake-ups that refuse every arm for a run's deadline while `refuse` is set. */
+class Refusing extends HarnessWakeUps {
+  refuse = false;
+  readonly #clock: FakeClock;
+  constructor(clock: FakeClock) { super(clock); this.#clock = clock; }
+  override arm(at: number): Promise<void> {
+    return this.refuse && at > this.#clock.now() + WAIT_MS ? Promise.reject(new Error('the platform refused the wake-up')) : super.arm(at);
+  }
+}
+
+/** Opens under B once, with no kill, and lets the restarted pass's first run time out in that life. */
+async function toFirstTimeout(wakeUps?: (clock: FakeClock) => HarnessWakeUps) {
+  const { store, clock } = await before();
+  store.arm(undefined, false);
+  const w = wakeUps?.(clock) ?? new HarnessWakeUps(clock);
+  const life = await openEngine(options(store, clock, B, w));
+  await life.loop.whenIdle();
+  await settle();
+  return { store, clock, life, wakeUps: w };
+}
+
+const records = async (store: MemoryStore) => (await commits(store)).flatMap((c) => c.records);
+
+for (const at of [1, 2] as const) {
+  for (const durable of [false, true]) {
+    test(`F1: killed at the same-life retry's commit ${at} (${at === 1 ? 'the failure' : 'the second run started'}, ${durable ? 'durable' : 'lost'}): the next life finds the failure once and runs the right number`, async () => {
+      const { store, clock, life, wakeUps } = await toFirstTimeout();
+      store.arm(at, durable);
+      clock.advance(RUN_MS);
+      wakeUps.fire();
+      await life.loop.whenIdle();
+      await settle();
+      ok(life.loop.stopped && life.loop.stopReason instanceof WriterKilled, String(life.loop.stopReason));
+      const failed = at === 2 || durable;
+      const again = await openings(store, clock, []);
+      const all = await records(store);
+      equal(all.filter((r) => r.kind === 'run ended' && r.outcome === 'failed').length, failed ? 1 : 0, 'the failure is written once, or not at all');
+      const last = all.filter((r) => r.kind === 'run started').at(-1)!;
+      deepStrictEqual([last.run!.n, last.run!.life, last.as_of], [failed ? 2 : 1, again.last.opened.life, CUTOFF]);
+      equal(all.filter((r) => r.kind === 'run started' && r.run!.n === 3).length, 0);
+      deepStrictEqual(again.last.occasions.running(PASS)?.n, failed ? 2 : 1);
+    });
+  }
+}
+
+test('F1: a refused wake-up for the retry writes the failure but no second run, and stops the loop', async () => {
+  const { store, clock, life, wakeUps } = await toFirstTimeout((c) => new Refusing(c));
+  (wakeUps as Refusing).refuse = true;
+  clock.advance(RUN_MS);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  await settle();
+  const all = await records(store);
+  equal(all.filter((r) => r.kind === 'run ended' && r.outcome === 'failed').length, 1);
+  equal(all.filter((r) => r.kind === 'run started' && r.run!.n === 2).length, 0, 'no start without its wake-up');
+  ok(life.loop.stopped);
+});
+
+/**
+ * A clock whose next reading, once `spend` is set, fires the wake-up first: the writer reads the clock at the
+ * hand-in, so this spends a confirmed wake-up between its confirmation and the store's call (F2).
+ */
+class SpendingClock extends FakeClock {
+  spend: (() => void) | undefined;
+  override now(): number {
+    const spend = this.spend;
+    this.spend = undefined;
+    spend?.();
+    return super.now();
+  }
+}
+
+for (const refuseReplacement of [false, true]) {
+  test(`F2: a confirmed wake-up spent between its confirmation and the start's hand-in ${refuseReplacement ? 'with its replacement refused: no start is written' : 'refuses that hand-in; the start is armed again and written once, covered'}`, async () => {
+    const { store, step: _ } = await before();
+    const clock = new SpendingClock(WAIT_MS + 1_000);
+    const wakeUps = new (class extends HarnessWakeUps {
+      deadlineArms = 0;
+      override arm(at: number): Promise<void> {
+        if (at <= clock.now() + WAIT_MS) return super.arm(at);
+        this.deadlineArms++;
+        if (refuseReplacement && this.deadlineArms > 1) return Promise.reject(new Error('the platform refused the wake-up'));
+        // Confirmed; the very next clock reading (the writer's, at the hand-in) finds it spent.
+        return super.arm(at).then(() => { if (this.deadlineArms === 1) clock.spend = () => this.fire(); });
+      }
+    })(clock);
+    let loop: Life<Item>['loop'] | undefined;
+    const covered: boolean[] = [];
+    store.onCommit = (plan) => {
+      for (const r of plan.records) {
+        const record = JSON.parse(r.text) as { kind: string; deadline?: string };
+        if (record.kind === 'run started') covered.push(loop!.covers(Date.parse(record.deadline!)));
+      }
+    };
+    store.arm(undefined, false);
+    const life = await openEngine({ ...options(store, clock, B, wakeUps), items: (base) => { loop = base.loop; return []; } });
+    await life.loop.whenIdle();
+    await settle();
+    const starts = (await records(store)).filter((r) => r.kind === 'run started' && r.run!.life === life.opened.life);
+    if (refuseReplacement) {
+      equal(starts.length, 0, 'the replacement was refused: nothing is started');
+      ok(life.loop.stopped);
+    } else {
+      equal(starts.length, 1);
+      deepStrictEqual(covered, [true], 'the start reached the store only while its deadline was covered');
+      ok(wakeUps.deadlineArms >= 2, 'armed again after the spent wake-up');
+      ok(!life.loop.stopped);
+    }
+  });
+}
+
+/** A store whose first read after phase 1's commit moves the clock on: time passes during the opening's own reads. */
+class Slow extends Dying {
+  #after: (() => void) | undefined;
+  #opened = false;
+  constructor(genesis: string) {
+    super(genesis);
+    this.onCommit = (plan) => { if (plan.records.some((r) => kinds(r.text) === 'opening')) this.#opened = true; };
+  }
+  afterPhase1(then: () => void): void { this.#after = then; this.#opened = false; }
+  override async commits(from: number, to: number) {
+    if (this.#opened && this.#after !== undefined) { const then = this.#after; this.#after = undefined; then(); }
+    return super.commits(from, to);
+  }
+}
+
+for (const [label, at, during, first] of [
+  ['the glance due only during the opening\'s reads after phase 1: the owed pass, eligible at phase 1\'s end, goes first', WAIT_MS - 1_000, 2_000, 'run started'],
+  ['the glance due exactly at phase 1\'s end (a tie): the owed pass goes first', WAIT_MS, 0, 'run started'],
+  ['the glance already due before phase 1 ended (a control): the glance goes first', WAIT_MS + 1_000, 0, 'wait settled'],
+] as const) {
+  test(`F3: owed work found at opening is eligible from phase 1's one end instant: ${label}`, async () => {
+    const { store: s0, clock } = await before();
+    const store = new Slow(canonicalJson({ campaign: 'an opening that settles a glance' }));
+    for (const c of await s0.commits(1, (await s0.head()).commit)) await store.commit(c);
+    clock.set(at);
+    store.afterPhase1(() => clock.advance(during));
+    store.arm(undefined, false);
+    const life = await openEngine(options(store, clock, B));
+    await life.loop.whenIdle();
+    await settle();
+    const all = await commits(store);
+    const order = all.map((c) => c.records[0]?.kind).filter((k) => k === 'run started' || k === 'wait settled');
+    equal(order[order.length - 2], first, JSON.stringify(order));
+  });
+}
+
+test("F3: two occasions owed in one batch's cutoff are taken by the entries that made them owed, not by their cutoffs or the order first kept", async () => {
+  const store = new Dying(canonicalJson({ campaign: 'two owed at once' }));
+  const clock = new FakeClock(0);
+  const life = await openEngine(options(store, clock, A));
+  await life.writer.write({ entries: ['One.', 'Two.', 'Three.'].map((text): EntryDraft => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text } })), written: '2026-12-07T16:00:00Z' });
+  const [X, Y] = [canonicalJson(['pass', 'autumn']), canonicalJson(['ruling', 'mill'])];
+  const occasions = Occasions.from(await store.commits(1, (await store.head()).commit));
+  occasions.owe(X, 'the pass', 1);
+  occasions.owe(Y, 'a ruling', 1);
+  for (const key of [X, Y]) {
+    const w = await life.writer.write({ records: occasions.starting(key, 1, life.opened.life, clock.now())!, written: '2026-12-07T16:00:00Z' });
+    occasions.observe(w);
+  }
+  life.loop.halt(new Error('the process ends'));
+  // X was kept first, but Y was made owed by the earlier entry.
+  SOURCES.set(X, 3);
+  SOURCES.set(Y, 2);
+  try {
+    store.arm(undefined, false);
+    const again = await openEngine(options(store, clock, A));
+    await again.loop.whenIdle();
+    await settle();
+    const starts = (await records(store)).filter((r) => r.kind === 'run started' && r.run!.life === again.opened.life);
+    deepStrictEqual(starts.map((r) => [r.run!.key, r.as_of]), [[Y, 1], [X, 1]], 'by source entry; each keeps its cutoff');
+  } finally {
+    SOURCES.delete(X);
+    SOURCES.delete(Y);
+  }
+});
+
+for (const held of [PASS, canonicalJson(['ruling', 'mill'])]) {
+  test(`F1: under a next's hold ${held === PASS ? 'that waits on the pass, its timeout and its retry are both taken' : 'that waits on another occasion, the pass\'s timeout and retry wait'}`, async () => {
+    const { store, clock, life, wakeUps } = await toFirstTimeout();
+    const before = (await records(store)).length;
+    life.loop.setHold(holdFor([{ occasion: held, ended: false }]));
+    clock.advance(RUN_MS);
+    wakeUps.fire();
+    await life.loop.whenIdle();
+    await settle();
+    const added = (await records(store)).slice(before).map((r) => [r.kind, r.outcome ?? r.run?.n]);
+    deepStrictEqual(added, held === PASS ? [['run ended', 'failed'], ['run started', 2]] : []);
+  });
+}

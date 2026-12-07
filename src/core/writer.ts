@@ -53,6 +53,11 @@ export interface WriteOrder {
    * False refuses the write with `WakeUpLost`, writing nothing (Part 11, section 7).
    */
   readonly covered?: (deadline: number) => boolean;
+  /**
+   * A deadline this commit records, fixed before the call (a run's, Part 8, section 7): with `covered`, it
+   * must be covered at the hand-in as a wait's is, or the write is refused with `WakeUpLost`, writing nothing.
+   */
+  readonly deadline?: number;
   /** The waits this commit settles, each with a glance's receipt where it carries one, in this order. */
   readonly settles?: readonly SettleOrder[];
   /** Real time, UTC, in RFC 3339, for the batch's `written`. */
@@ -322,7 +327,7 @@ export class BookWriter {
     // Taken whole at the call: what the caller changes afterwards is not written.
     let taken: WriteOrder;
     try {
-      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, wait: order.wait, settles: order.settles, written: order.written }, '$') as WriteOrder;
+      taken = copyJson({ entries: order.entries, request: order.request, records: order.records, receipt: order.receipt, wait: order.wait, settles: order.settles, written: order.written, deadline: order.deadline }, '$') as WriteOrder;
     } catch (error) {
       return Promise.reject(error);
     }
@@ -416,7 +421,10 @@ export class BookWriter {
     const records = buildRecords(commit, batch.head.seq, recordDrafts, this.#schemas);
     const plan: StoredCommit = Object.freeze({ commit, row: commitRow(commit, batch.entries, records), entries: batch.entries, records });
 
-    if (order.wait !== undefined && order.covered !== undefined && !order.covered(handed! + WAIT_MS)) throw new WakeUpLost(handed! + WAIT_MS);
+    if (order.covered !== undefined) {
+      if (order.wait !== undefined && !order.covered(handed! + WAIT_MS)) throw new WakeUpLost(handed! + WAIT_MS);
+      if (order.deadline !== undefined && !order.covered(order.deadline)) throw new WakeUpLost(order.deadline);
+    }
     let reported;
     try {
       reported = await this.#store.commit(plan);

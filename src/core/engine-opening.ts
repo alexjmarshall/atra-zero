@@ -9,12 +9,13 @@
 // already settled when its timer is taken writes nothing: it is settled once.
 //
 // And each occasion owed (occasions.ts): phase 1 ends every running run *interrupted*, so an occasion whose
-// run the last life left running is owed again, and the loop starts its next run in phase 3 (an owed item,
-// taken by the entry that made it owed), with the cutoff its first run fixed. The wake-up for the run's
-// deadline is confirmed before its *run started* is committed (Part 11, section 7); the deadline's timer,
-// once due, commits the run's failure, *timed out*, with its close, empty commit and notice where the
-// failure closes or exhausts the occasion (section 7). The run's request is sent by the caller
-// (`onRunStarted`), once its start is durable.
+// run the last life left running is owed again, and the loop starts its next run in phase 3: an owed item,
+// eligible from phase 1's end and taken by the entry that made it owed (the release's `source` reader; the
+// triggers are M3's), its run keeping the cutoff its first run fixed. The start is handed to the store only
+// while a confirmed wake-up covers the run's deadline (Part 11, section 7). The deadline's timer, once due,
+// commits the run's failure, *timed out*: a first failure makes the occasion owed again, and its next number
+// starts in the same life; a failure that closes or exhausts the occasion commits its close, empty commit and
+// notice with it (section 7). The run's request is sent by the caller (`onRunStarted`), once its start is durable.
 //
 // Every life reads only the store: an opening killed at any boundary (A72) is followed, in the next
 // process, by one that finds done whatever the killed life made durable, and writes nothing twice (P8-L5).
@@ -25,11 +26,11 @@
 // and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
 import type { Secrets } from './draw.ts';
-import { WriterLoop } from './loop.ts';
+import { ArmSpent, WriterLoop } from './loop.ts';
 import { checkStore, openPhase1, type Bundle, type CheckedStore, type Opened } from './opening.ts';
 import { Occasions, RUN_MS, type Failure, type RunTimer } from './occasions.ts';
 import type { Item, Owed } from './order.ts';
-import type { Run } from './ledger.ts';
+import type { OccasionKind, Run } from './ledger.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
 import type { Clock, WakeUps } from './ports/clock.ts';
 import type { Store } from './ports/store.ts';
@@ -38,7 +39,10 @@ import type { SchemaSet } from './schema.ts';
 import { isWaitTimer, Waits, type WaitTimer } from './waits.ts';
 import { BookWriter, type WriteOrder, type WriterKilled, type WriterRegistry, type Written } from './writer.ts';
 
-/** An occasion owed at opening, whose next run the loop starts: taken by the entry that made it owed (its cutoff). */
+/**
+ * An occasion owed, whose next run the loop starts: taken by the entry that made it owed (section 8), never its
+ * packet's cutoff, which the run keeps for its packet. Owed at opening, it is eligible from the end of phase 1.
+ */
 export interface OwedStart extends Owed {
   readonly occasion: string;
   readonly start: true;
@@ -85,6 +89,11 @@ export interface EngineOpening<T extends Item> {
   readonly serve?: (item: T, life: Omit<Life<T>, 'owing'>) => Promise<void>;
   /** The empty commit's entry, when a run's failure closes its occasion empty (Part 4, section 6's: not M1's). */
   readonly empty?: () => EntryDraft;
+  /**
+   * The entry that made an occasion owed (Part 8, section 8: an owed item is taken by it, never by its packet's
+   * cutoff). The triggers that make occasions owed are M3's, so the release gives this reader of its book.
+   */
+  readonly source: (occasion: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }) => number;
   /** Called once a run's start is durable: its request is sent now (section 7). */
   readonly onRunStarted?: (run: Run) => void;
   /** Called once, when a write's outcome can't be known: the engine stops (A72). */
@@ -104,12 +113,16 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       ...(options.onKill === undefined ? {} : { onKill: options.onKill }),
     });
     const opened = await openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written() });
+    // Phase 1 ends here: everything owed found at this opening is eligible from this one instant (section 8).
+    const phase1End = options.clock.now();
     // What is owed is read from the store as phase 1 left it: its own opening names the release whose
     // correction may now be owed (recovery.ts, `RecoveryOptions.owing`).
     const checked = await checkStore(options.store, options.bundle);
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
     const generation = checked.fold.state.generation;
+    const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
+      ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
       const w = await writer.write({ ...order, written: options.written() });
       waits.observe(w);
@@ -119,6 +132,10 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const fail = async (f: Failure): Promise<void> => {
       if (f.closes === undefined) {
         await write({ records: f.records });
+        // The failure is durable: the occasion is owed again, and its next number may start now, in this life
+        // (section 7), taken by the same entry, under the loop's hold and order like any owed item.
+        const again = occasions.owed().find((o) => o.key === f.run.key);
+        if (again !== undefined) loop.add(owedStart(again, options.clock.now()));
         return;
       }
       const head = writer.head;
@@ -143,12 +160,22 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           return;
         }
         if (isOwedStart(item)) {
-          const now = options.clock.now();
-          const drafts = occasions.starting(item.occasion, generation, opened.life, now);
-          if (drafts === undefined) return;
-          // The run's deadline is covered by a confirmed wake-up before its start is committed.
-          await loop.armBy(now + RUN_MS);
-          await write({ records: drafts });
+          // The run's deadline is covered by a confirmed wake-up at the start's hand-in to the store, not merely
+          // before it (Part 11, section 7): a wake-up spent meanwhile refuses the write, which wrote nothing, and
+          // the start is armed and handed in again. If the deadline itself is reached first, the start is made
+          // afresh, with a new deadline; a start not written is never sent.
+          for (;;) {
+            const now = options.clock.now();
+            const drafts = occasions.starting(item.occasion, generation, opened.life, now);
+            if (drafts === undefined) return;
+            const deadline = now + RUN_MS;
+            try {
+              await loop.armFor(deadline, (covered) => write({ records: drafts, deadline, covered }));
+              break;
+            } catch (error) {
+              if (!(error instanceof ArmSpent)) throw error;
+            }
+          }
           const timers = occasions.timers().filter((t) => t.occasion === item.occasion);
           loop.add(...timers);
           for (const t of timers) options.onRunStarted?.(t.run);
@@ -172,7 +199,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       writer,
       items: [
         ...waits.timers(),
-        ...occasions.owed().map(({ key, asOf }): OwedStart => ({ kind: 'owed', at: options.clock.now(), entry: asOf, occasion: key, start: true })),
+        ...occasions.owed().map((o) => owedStart(o, phase1End)),
         ...occasions.timers(),
         ...(options.items?.(base) ?? []),
       ],
