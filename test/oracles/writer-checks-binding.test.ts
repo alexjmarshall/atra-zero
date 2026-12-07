@@ -1,4 +1,4 @@
-// M1.9oa: independent writer-boundary binding, first checkpoint.
+// M1.9oa: independent writer-boundary binding.
 // Part 1 sections 4, 14 and 20. The expected outcomes are the M1.9o fixtures
 // and the designer's strict-before date ruling, not the engine's check helper.
 import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
@@ -80,8 +80,7 @@ async function assertRefused(e: EntryDraft) {
 }
 
 // The four dispatched/record checks need no authenticated relay or registry port.
-// The other five paired fixtures are reserved for the rest of this task, with
-// real registry/request prefixes. A semantic refusal must happen even when an
+// The other five paired fixtures below use real registry/request prefixes. A semantic refusal must happen even when an
 // otherwise valid entry precedes the fault in the same batch.
 for (const c of cases.filter(c => c.entry.kind === 'world' || c.entry.kind === 'prepared')) {
   test('M1.9oa normal writer: ' + c.name, async () => {
@@ -358,5 +357,57 @@ test('M1.9oa dispatched world entry: unknown row, fixed class and audience, and 
   await refuseOrder(s, { entries: [marker, { ...cue, audience: other }], written });
   await refuseOrder(s, { entries: [marker, { ...cue, class: 'sealed', audience: none }], written });
   await writeOrder(s, { entries: [marker, cue], written });
+  await assertFold(s);
+});
+
+
+// Part 1 §5, Part 5 §11. The earlier scene, passage and message are real book
+// entries; the M1 harness supplies the typed outputs of the not-yet-built
+// moment-kept and memory-draw operations. This tests the writer's citation and
+// visibility boundary, not memory selection, draw weights or derived records.
+test('M1.9oa imagination whisper: earlier own memory entry, not another player or its draw row', async () => {
+  const { s, scene } = await withScene();
+  const passage = (await writeOrder(s, { entries: [{ ...marker, scene, audience: pair }], written })).entries[0]!.seq;
+  async function keep(player: 'alex' | 'bea', token: string) {
+    const who = chars(player)!;
+    const said = { ...draft(cases.find(c => c.name === 'said class owns the declaration')!.entry), scene,
+      class: { close: player }, audience: player === 'alex' ? one : other,
+      payload: { player, character: who, text: 'I keep this moment: the cup recalls my father.' } } satisfies EntryDraft;
+    const msg = (await writeOrder(s, relay(said, player, token + '-msg'))).entries[0]!.seq;
+    const fields: Payload = { shape: 'a change in a person', cites: [msg, passage],
+      fields: { person: who, change: 'a moment kept', words: 'The cup recalls my father.', keys: ['cup'], passion: 'grief' } };
+    const call: EntryDraft = { kind: 'call', writer: 'narrator', class: 'sealed', audience: none, scene, fiction: day,
+      key: ['z1', 'enter', msg, fields], cites: [msg, passage], payload: { verb: 'enter', fields } };
+    const memory = s.writer.head.chain.seq + 2;
+    const ret: EntryDraft = { kind: 'return', writer: 'engine', class: 'sealed', audience: none, scene, fiction: day,
+      payload: { verb: 'enter', part: 'written', fields: { named: 'a moment kept', wrote: [memory] } } };
+    await writeOrder(s, { entries: [call, ret], written, request: token, records: [
+      { kind: 'admission', token, generation: 1, sender: { party: 'narrator', campaign: 'p05' }, operation: 'call',
+        digest: requestDigest('call', fields), request: fields },
+    ], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } });
+    return memory;
+  }
+  const a = await keep('alex', 'oracle-memory-keep-a');
+  const b = await keep('bea', 'oracle-memory-keep-b');
+  const stirring: EntryDraft = { ...marker, scene, audience: pair, payload: { text: 'His cup shines.' } };
+  const stirred = s.writer.head.chain.seq + 1;
+  const row = (who: string, memory: number): EntryDraft => ({
+    kind: 'world', writer: 'engine', class: 'sealed', audience: none, fiction: day, scene,
+    payload: { what: 'row', fields: { row: 'a memory surfaces', rule: 'Spiritus and Resistance Zero §3',
+      who, about: memory, drawn: 'surfaces', wrote: [] } },
+  });
+  const memory = (player: 'alex' | 'bea', id: number, draw: number): EntryDraft => ({
+    kind: 'world', writer: 'engine', class: { close: player }, audience: player === 'alex' ? one : other, fiction: day, scene,
+    payload: { what: 'memory', fields: { who: chars(player)!, memory: id, passage, passion: 'grief',
+      scene, draw, by: 'words', word_key: 'cup', stirred_by: stirred } },
+  });
+  const entries = [stirring, row('lienhart', a), memory('alex', a, stirred + 1), row('veit', b), memory('bea', b, stirred + 3)];
+  const result = await writeOrder(s, { entries, written });
+  const [own, otherMemory] = [result.entries[2]!.seq, result.entries[4]!.seq];
+  const prefix = { ...marker, scene };
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'imagination', otherMemory, scene)], written });
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'imagination', stirred + 1, scene)], written });
+  await refuseOrder(s, { entries: [prefix, voiced('alex', 'gift', own, scene)], written });
+  await writeOrder(s, { entries: [prefix, voiced('alex', 'imagination', own, scene)], written });
   await assertFold(s);
 });
