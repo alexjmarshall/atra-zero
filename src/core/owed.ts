@@ -3,7 +3,7 @@
 // (A74, approved with Part 11 on Sol's S202; section 35).
 //
 // Read only from the store: the ledger's fold (its requests, notices and openings) and the book's entries.
-// Nothing here writes, holds the writer or serves anything; phases 2 and 3 take what it finds (M1.18b).
+// Nothing here writes, holds the writer or serves anything; phases 2 and 3 take what it finds (recovery.ts).
 //
 // - **A `next` to finish:** an admitted `next` whose head is written and whose end is not. Its head and end
 //   are batches carrying its token (Part 4, section 4); a refused head is answered in its own commit, and its

@@ -25,7 +25,7 @@
 // generations.ts and journal.ts), run before this on the store they present. What is
 // begun (section 9's table) is read by owed.ts (`begunAtOpening`), which the caller
 // gives as `begun`, so the opening names the release A74 requires; phases 2 and 3 are
-// M1.18b's.
+// recovery.ts's (`recover`, `openBook`), reading what is owed after this commit.
 import { canReadEntry, extractNarrowings, type BookEntry, type ReadOptions, type Reader as BookReader } from './audience.ts';
 import { ChainReader, type ChainReport } from './book.ts';
 import { batchProblems, type CheckProblem } from './checks.ts';
