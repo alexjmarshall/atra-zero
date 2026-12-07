@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { BookEntry } from '../../src/core/audience.ts';
 import { batchProblems, checkBatch, ChecksRefused, WORLD_SCHEMAS, type CheckBook, type CheckContext } from '../../src/core/checks.ts';
+import type { Json } from '../../src/core/canonical.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 
 const schemas = new SchemaSet(JSON.parse(
@@ -359,5 +360,24 @@ test("every world row refuses each class its table doesn't give it", () => {
       const refused = batchProblems([e], ctx()).some((p) => p.check === 'world-dispatch' && p.reason.startsWith(`a ${what} entry is `));
       strictEqual(refused, !allowed.includes(kind as never), `${what} as ${kind}`);
     }
+  }
+});
+
+// M1.9d: a stored death never carries its id (Part 1, sections 14 and 22; M1.ADI), whatever its value; the shared
+// record schema allows an integer id for the view, so the schema alone lets the first four through.
+const storedDeath = { who: 'peter', when: { day: '1495-09-16' }, where: 'strasbourg', how: 'by-mischance', body: 'hidden', writer: 1 };
+const deathEntry = (fields: { readonly [k: string]: Json }) =>
+  entry(2, { kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, payload: { what: 'death', fields } });
+test('M1.9d: a world death carrying an id is refused, whatever the id; without one it stands', () => {
+  deepStrictEqual(batchProblems([deathEntry(storedDeath)], ctx()), []);
+  for (const id of [2, 99, 0, -1]) {
+    strictEqual(schemas.validate('urn:atra:zero:record:death', { ...storedDeath, id }).valid, true, 'the shared schema allows it for the view');
+    const problems = batchProblems([deathEntry({ ...storedDeath, id })], ctx());
+    deepStrictEqual(problems.map((p) => p.check), ['world-dispatch'], `id ${id}`);
+    ok(/carries no id/.test(problems[0]!.reason), problems[0]!.reason);
+  }
+  for (const id of [1.5, '23', null, false]) {
+    const problems = batchProblems([deathEntry({ ...storedDeath, id })], ctx());
+    ok(problems.some((p) => /carries no id/.test(p.reason)) && problems.every((p) => p.check === 'world-dispatch'), `id ${String(id)}`);
   }
 });
