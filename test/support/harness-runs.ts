@@ -5,7 +5,9 @@ import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
 import { checkBook, InvariantFailure, type BookObligations } from '../oracles/book-invariants.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import type { DurableObserver } from './invariant-history.ts';
+import type { DurableObserver, DurablePoint } from './invariant-history.ts';
+import { checkActualTraffic } from '../oracles/m1-boundary-invariants.ts';
+import type { TrafficObligations } from '../oracles/durability-invariants.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
 export interface Scenario {
@@ -18,6 +20,9 @@ export interface Scenario {
   readonly bookObligations?: (schedule: Schedule) => BookObligations;
   /** WIP M1.24oh: per-execution observer; later the full actual-run bundle is compulsory. */
   readonly durableAudit?: (schedule: Schedule, from?: Checkpoint) => DurableObserver;
+  /** Independent full-schedule traffic obligations (including the trusted checkpoint prefix).
+   * Optional during the split invariant integration; never skip the physical audit when supplied. */
+  readonly trafficObligations?: (schedule: Schedule) => TrafficObligations;
 }
 
 export interface Outcome {
@@ -35,7 +40,16 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   const { schedule, engine, parties = {} } = scenario;
   const store = scenario.store?.() ?? new MemoryStore('{}');
   for (const commit of from?.store ?? []) await store.commit(structuredClone(commit));
-  const durableAudit = scenario.durableAudit?.(schedule, from);
+  const observer = scenario.durableAudit?.(schedule, from);
+  const traffic = scenario.trafficObligations?.(schedule);
+  if (scenario.trafficObligations !== undefined && (observer === undefined || traffic === undefined)) {
+    throw new InvariantFailure('P8-I1', 'traffic binding needs independent obligations and a physical audit');
+  }
+  const points: DurablePoint[] = [];
+  const durableAudit: DurableObserver | undefined = observer === undefined ? undefined : async point => {
+    if (traffic !== undefined) points.push(structuredClone(point));
+    await observer(point);
+  };
   const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }),
     ...(durableAudit === undefined ? {} : { durableAudit }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
@@ -44,6 +58,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   if (scenario.bookObligations !== undefined) {
     checkBook(await store.genesis(), committed, scenario.bookObligations(schedule));
   }
+  if (traffic !== undefined) checkActualTraffic(harness.events, points, traffic, from);
   return {
     events: harness.events,
     recorded: harness.recorded,

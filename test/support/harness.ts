@@ -43,7 +43,8 @@ import type { Run, Supervisor, SupervisorReport } from '../../src/core/ports/sup
 import { checkSender, sameSender, senderKey, type Answer, type Arrival, type Sender, type Stream, type Transport, type TransportHandler } from '../../src/core/ports/transport.ts';
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
-import { readDurablePoint, type DurableObserver, type DurablePointKind } from './invariant-history.ts';
+import { InvariantFailure } from '../oracles/book-invariants.ts';
+import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
 /** An input from outside the engine, `at` milliseconds after the run begins. */
 export type Input = { readonly at: number } & (
@@ -182,6 +183,8 @@ export interface Checkpoint {
   readonly devices: readonly (readonly [string, string])[];
   readonly events: readonly Observed[];
   readonly store: readonly StoredCommit[];
+  /** Detached physical history of the checkpoint prefix, when audited. Not reconstructed from events. */
+  readonly durablePoints?: readonly DurablePoint[];
 }
 
 /** One engine process: what it has registered, and what the store hasn't yet reported to it. */
@@ -206,6 +209,7 @@ export class Harness {
   readonly #schedule: Schedule;
   readonly #store: Store;
   readonly #durableAudit: DurableObserver | undefined;
+  readonly #durablePoints: DurablePoint[] = [];
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -282,6 +286,13 @@ export class Harness {
       for (const n of random) this.#bytes(n);
       for (const [name, held] of devices) this.#devices.set(name, held);
       this.events.push(...events);
+      if (this.#durableAudit !== undefined) {
+        const points = this.#resumed.durablePoints;
+        if (points === undefined || points.length === 0) {
+          throw new InvariantFailure('P8-I1', 'audited resume lacks physical checkpoint history');
+        }
+        this.#durablePoints.push(...points);
+      }
     }
     // One handler for every engine, so what the transport holds outlives the one it was sent to.
     const carry = (sender: Sender, deliver: () => void): void => {
@@ -393,6 +404,7 @@ export class Harness {
       devices: [...this.#devices],
       events: this.events,
       store: commit === 0 ? [] : await this.#store.commits(1, commit),
+      ...(this.#durableAudit === undefined ? {} : { durablePoints: this.#durablePoints }),
     });
   }
 
@@ -471,7 +483,10 @@ export class Harness {
   /** A failing independent observer is a failed conformance run, even for a dead life. */
   async #observeDurable(kind: DurablePointKind, engine: number, at: number, reported?: Head): Promise<void> {
     try {
-      await this.#durableAudit!(await readDurablePoint(this.#store, { kind, engine, at, events: this.events.length }, reported));
+      const point = await readDurablePoint(this.#store, { kind, engine, at, events: this.events.length }, reported);
+      // Retain a second detached copy: the auditor may keep or mutate its own observation.
+      this.#durablePoints.push(structuredClone(point));
+      await this.#durableAudit!(point);
     } catch (error) {
       this.#failure ??= { error };
       throw error;

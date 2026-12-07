@@ -16,7 +16,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
 import type { Checkpoint, Ports, Schedule } from '../support/harness.ts';
-import { play, trace, type Scenario } from '../support/harness-runs.ts';
+import { faulted, play, rehearse, trace, type Scenario } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, type DurablePrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal } from './refusal-invariants.ts';
 import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
@@ -149,11 +149,80 @@ test('actual B1 checkpoint resume observes the restored durable prefix and remai
   deepStrictEqual(resumed, whole);
   deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['resume', 1, 1], ['end', 1, 1]]);
   deepStrictEqual(seen[0]!.commits, checkpoint.store);
+  // Check all traffic, including the message reply from before the checkpoint.
+  // The old commit is supported by the retained physical observation, not by
+  // an observation fabricated from the plan recorded in the event trace.
+  checkActualTraffic(resumed.events, seen, writtenTraffic(false), checkpoint);
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false)), /P8-I1: resume lacks its checkpoint prefix/);
+  const history = checkpoint.durablePoints;
+  ok(history, 'audited checkpoint must retain detached physical observations');
+  const missing = { ...checkpoint, durablePoints: history.filter(p => p.kind !== 'durable') };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), missing),
+    { name: 'InvariantFailure', message: 'P8-I1: resumed physical prefix or event history differs from checkpoint' });
+
+  // M1.24oi-r0-F1: mutate exactly one reconciliation input at a time on the
+  // actual audited B1 history. Match the reconciliation diagnostic, so a
+  // later traffic check (or an unrelated exception) cannot mask a removed
+  // reconciliation branch. The unchanged history passed just above.
+  const mismatch = { name: 'InvariantFailure', message: 'P8-I1: resumed physical prefix or event history differs from checkpoint' };
+  const misplaced = { name: 'InvariantFailure', message: 'P8-I1: missing or misplaced physical checkpoint observations' };
+  const wrongEvents = resumed.events.map((e, i) => i === 0 ? { ...e, at: e.at + 1 } : e);
+  throws(() => checkActualTraffic(wrongEvents, seen, writtenTraffic(false), checkpoint), mismatch, 'prior event changed');
+  const wrongPrefixStore = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === history.length - 1 ? { ...p, commits: [] } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongPrefixStore), mismatch, 'checkpoint physical commits differ');
+  const wrongResumeStore = seen.map(p => p.kind === 'resume' ? { ...p, commits: [] } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResumeStore, writtenTraffic(false), checkpoint), mismatch, 'resume physical commits differ despite unchanged head');
+  const wrongHead = seen.map(p => p.kind === 'resume' ? { ...p, head: { ...p.head, seq: p.head.seq + 1 } } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongHead, writtenTraffic(false), checkpoint), mismatch, 'resume head differs');
+  const wrongResumeLife = seen.map(p => p.kind === 'resume' ? { ...p, engine: p.engine + 1 } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResumeLife, writtenTraffic(false), checkpoint), misplaced, 'wrong resumed life');
+  const wrongPrefixLife = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === history.length - 1 ? { ...p, engine: p.engine + 1 } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongPrefixLife), misplaced, 'wrong last prefix life');
+  const wrongFirst = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === 0 ? { ...p, kind: 'resume' as const } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongFirst), misplaced, 'prefix does not start with acquisition');
+  const changed = { ...checkpoint, durablePoints: history.map(p => p.kind === 'durable' ? { ...p, genesis: 'changed' } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), changed), /P8-I1: resumed physical prefix/);
+  const { durablePoints: _discarded, ...withoutHistory } = checkpoint;
+  await rejects(play(scenario(expected), withoutHistory), /P8-I1: audited resume lacks physical checkpoint history/);
+  const wrongResume = seen.map(p => p.kind === 'resume' ? { ...p, events: p.events - 1 } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResume, writtenTraffic(false), checkpoint), /P8-I1: missing or misplaced/);
   // A census that mistakes the checkpoint restoration for a fresh acquisition
   // must fail on the actual resume observation, not merely on an end count.
   await rejects(play(scenario([point('acquire', 1, 1), point('end', 1, 1)]), checkpoint),
     /P9-I1: missing, extra or misplaced/);
 });
+test('actual B1 traffic binding runs on clean, rehearsal and checkpoint-prefixed fault schedules', async () => {
+  const s: Scenario = {
+    ...scenario(clean),
+    durableAudit: (_schedule, from) => {
+      if (from === undefined) return durablePrefixObserver(clean);
+      // A quiescent checkpoint after the message input is processed must have
+      // its one durable commit. Derive the expectation from the schedule's
+      // position, not from the checkpoint store or a held engine view.
+      const written = from.input >= 1;
+      return durablePrefixObserver([point('resume', 1, written ? 1 : 0),
+        ...(written ? [] : [point('durable', 1, 1)]), point('end', 1, 1)]);
+    },
+    trafficObligations: () => writtenTraffic(false),
+  };
+  const rehearsed = await rehearse(s);
+  ok(rehearsed.checkpoints.some(cp => cp.input === 1 && cp.store.length === 1), 'no trusted checkpoint after B1');
+  const statusSent = trace(rehearsed.clean).find(b => b.class === 'send' && b.moment === 'sent' && b.message === 'status answer')!;
+  const cp = rehearsed.checkpoints.filter(c => c.boundaries < statusSent.ordinal).at(-1);
+  ok(cp && cp.input === 1, 'fault must use the post-B1 checkpoint');
+  const outcome = await faulted(s, { boundary: statusSent, verdict: 'lost' }, rehearsed.checkpoints);
+  strictEqual(outcome.events.filter(e => e.kind === 'lost' && e.message === 'status answer').length, 1);
+  // Wrong independent obligations must fail through play/faulted, not merely
+  // when a caller remembers to invoke the checker afterwards.
+  await rejects(faulted({ ...s, trafficObligations: () => ({ ...writtenTraffic(false), sends: [] }) },
+    { boundary: statusSent, verdict: 'lost' }, rehearsed.checkpoints), /P8-I1: unaccounted send/);
+  await rejects(play({ schedule, engine, store: () => new MemoryStore(genesis),
+    trafficObligations: () => writtenTraffic(false) }), /P8-I1: traffic binding needs independent obligations and a physical audit/);
+});
+
 test('an unlisted durable write or restart cannot silently pass the independent prefix census', async () => {
   await rejects(play(scenario([clean[0]!, clean[2]!])), /P9-I1: missing, extra or misplaced/);
   const unfaulted = await play(scenario(clean));
