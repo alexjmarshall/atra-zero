@@ -147,7 +147,7 @@ test('actual B20 refusal and repeated token preserve the book and use the adopte
     { at: 10, kind: 'arrival', arrival: request },
     { at: 40, kind: 'arrival', arrival: request },
   ] };
-  const census = clean.map(p => ({ ...p, book: { genesis, batches: [] }, warrants: { players: roster, entries: [] },
+  const census = clean.map((p): DurablePrefixContract => ({ ...p, book: { genesis, batches: [] }, warrants: { players: roster, entries: [] },
     audiences: { players: roster, written: [] }, readable: p.commit === 0 ? {} : { [token]: [] } }));
   const seen: DurablePoint[] = [];
   const outcome = await play({ ...scenario(census, seen), schedule: refusedSchedule });
