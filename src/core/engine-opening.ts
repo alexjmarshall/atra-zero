@@ -66,6 +66,11 @@ export interface OwedStart extends Owed {
 export interface NoticeTimer extends Timer {
   readonly administrative: true;
   readonly raised: Position;
+  /**
+   * Which scheduling decision for this notice made it. Each decision (raised, found at opening, sent, the steward
+   * reconnected) supersedes every earlier one, so a notice has one next sending however they interleave.
+   */
+  readonly schedule: number;
 }
 
 /**
@@ -78,7 +83,6 @@ const isOwedStart = (item: Item): item is OwedStart => item.kind === 'owed' && (
 const isRunTimer = (item: Item): item is RunTimer => item.kind === 'timer' && (item as Partial<RunTimer>).run !== undefined;
 const isNoticeTimer = (item: Item): item is NoticeTimer => item.kind === 'timer' && (item as Partial<NoticeTimer>).raised !== undefined;
 const isReport = (item: Item): item is ReportDelivery => item.kind === 'delivery' && (item as Partial<ReportDelivery>).report !== undefined;
-const noticeTimer = (raised: Position, at: number): NoticeTimer => ({ kind: 'timer', at, position: raised, administrative: true, raised });
 
 /** One life of the engine, as its opening leaves it. */
 export interface Life<T extends Item> {
@@ -157,6 +161,17 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
     const notices = Notices.from(checked.commits);
+    // One authoritative next sending per notice (section 9): the latest scheduling decision for its position. A
+    // timer from an earlier decision is stale and dropped when taken, so a reconnect that lands inside a send, or
+    // while the opening is gathering its items, never leaves two schedules running side by side (M1.18d-r0-F1).
+    const schedules = new Map<string, number>();
+    let decisions = 0;
+    const noticeKey = (p: Position): string => `${p.commit}/${p.at}/${p.n}`;
+    const noticeTimer = (raised: Position, at: number): NoticeTimer => {
+      const schedule = ++decisions;
+      schedules.set(noticeKey(raised), schedule);
+      return { kind: 'timer', at, position: raised, administrative: true, raised, schedule };
+    };
     const generation = checked.fold.state.generation;
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
@@ -218,15 +233,17 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
         // nothing and is dropped (M1.18c-r1-F1).
         if (isNoticeTimer(item)) {
           // An acknowledged notice is no longer sent, and its timer is dropped; one not yet due goes back.
+          // A timer some later decision has superseded is dropped too.
           const k = notices.get(item.raised);
-          if (k === undefined || k.acknowledged) return;
+          if (k === undefined || k.acknowledged || schedules.get(noticeKey(item.raised)) !== item.schedule) return;
           const now = options.clock.now();
           if (item.at > now) {
             loop.add(item);
             return;
           }
           options.sendNotice?.({ notice: k.notice, position: k.position });
-          loop.add(noticeTimer(item.raised, now + NOTICE_RESEND_MS));
+          // A reconnect during the send has already made the next decision (send again at once): keep it.
+          if (schedules.get(noticeKey(item.raised)) === item.schedule) loop.add(noticeTimer(item.raised, now + NOTICE_RESEND_MS));
           return;
         }
         if (isReport(item)) {

@@ -719,3 +719,76 @@ for (const when of ['before', 'at'] as const) {
 
 const runTimersOf = (life: Life<Item>) =>
   life.loop.items.filter((i): i is RunTimer => i.kind === 'timer' && (i as Partial<RunTimer>).run !== undefined);
+
+// M1.18d-r0-F1: one next sending per notice, however a reconnect interleaves with a send or with the opening.
+
+/** Opens, and closes the pass empty with two timeouts, raising its notice; sends are recorded with the clock. */
+async function withNotice(reconnectInSend: () => boolean) {
+  const sends: number[] = [];
+  const clock = new SteppingBack(0);
+  const { store } = await before(clock);
+  store.arm(undefined, false);
+  const wakeUps = new HarnessWakeUps(clock);
+  let life: Life<Item> | undefined;
+  const sendNotice = (): void => {
+    sends.push(clock.now());
+    // A transport may report the steward's reconnection synchronously, inside the send itself.
+    if (reconnectInSend()) life!.reconnected();
+  };
+  life = await openEngine({ ...options(store, clock, B, wakeUps), sendNotice });
+  await life.loop.whenIdle();
+  await settle();
+  for (let i = 0; i < 2; i++) {
+    clock.advance(RUN_MS);
+    wakeUps.fire();
+    await life.loop.whenIdle();
+    await settle();
+  }
+  equal(sends.length, 1, 'sent once raised');
+  return { store, clock, wakeUps, life, sends, sendNotice };
+}
+const pendingNotices = (life: Life<Item>): number => life.loop.items.filter((i) => (i as { raised?: unknown }).raised !== undefined).length;
+/** Advances a minute at a time, and gives how many sends each minute made. */
+async function minutes(life: Life<Item>, clock: SteppingBack, wakeUps: HarnessWakeUps, sends: number[], n: number): Promise<number[]> {
+  const per: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const before_ = sends.length;
+    clock.advance(NOTICE_RESEND_MS);
+    wakeUps.fire();
+    await life.loop.whenIdle();
+    await settle();
+    per.push(sends.length - before_);
+  }
+  return per;
+}
+
+test('M1.18d-r0-F1: a reconnect reported inside a notice\'s send resends it at once, then leaves one sending each minute, not two', async () => {
+  let once = false;
+  const { clock, wakeUps, life, sends } = await withNotice(() => { const r = once; once = false; return r; });
+  once = true; // the next send reports a reconnection from within
+  // The minute's send, and the reconnect's immediate resend.
+  deepStrictEqual(await minutes(life, clock, wakeUps, sends, 1), [2]);
+  equal(pendingNotices(life), 1, 'one sending pending');
+  // Then exactly one send a minute, for two minutes and more.
+  deepStrictEqual(await minutes(life, clock, wakeUps, sends, 3), [1, 1, 1]);
+  equal(pendingNotices(life), 1);
+  // Acknowledged after the interleaving: no more sends, and nothing pending.
+  const position = life.notices.unacknowledged()[0]!.position;
+  await life.write({ records: [{ kind: 'notice acknowledged', raised: { commit: position.commit, at: position.at, n: position.n }, token: 'steward-ack-0002' }] });
+  deepStrictEqual(await minutes(life, clock, wakeUps, sends, 2), [0, 0]);
+  equal(pendingNotices(life), 0);
+});
+
+test('M1.18d-r0-F1: a reconnect reported while the opening gathers its items sends a found notice once, and then once a minute', async () => {
+  const { store, clock, wakeUps, life, sends, sendNotice } = await withNotice(() => false);
+  life.loop.halt(new Error('the process ends'));
+  const at = sends.length;
+  // The caller's items: registering the steward's client reports him connected, synchronously.
+  const again = await openEngine({ ...options(store, clock, B, wakeUps), sendNotice, items: (base) => { base.reconnected(); return []; } });
+  await again.loop.whenIdle();
+  await settle();
+  equal(sends.length - at, 1, 'sent at once on opening, once: the earlier decision is superseded, not added to');
+  equal(pendingNotices(again), 1);
+  deepStrictEqual(await minutes(again, clock, wakeUps, sends, 3), [1, 1, 1]);
+  equal(pendingNotices(again), 1);
+});
