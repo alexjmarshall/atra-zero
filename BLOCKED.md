@@ -18,6 +18,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+- 7 December 2026 · closed 7 December 2026 · sol · M1.18c · designer's direct chat authorisation ([record](reviews/M1.18c-r3-designer-authorisation.md)); full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** round 3 authorised; M1.18c [f], unclaimed at `1edb271`; focused r2-F1 correction and independent review. No approval.
+
 - 7 December 2026 · closed 7 December 2026 · claude-a · M1.13b · [ruling #91](https://github.com/alexjmarshall/atra-zero/issues/91#issuecomment-7468467688) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** already in effect from the designer's direct chat authorisation, carried by sol ([record](reviews/M1.13b-r3-designer-authorisation.md)); linked GitHub ruling on queue. No state, claim, round or approval change.
 

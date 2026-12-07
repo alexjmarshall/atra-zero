@@ -413,3 +413,6 @@ Designer direct chat instruction: “Yes authorized” (focused test-only third 
 
 - 7 December 2026 · closed 7 December 2026 · claude-a · M1.13b · [ruling #91](https://github.com/alexjmarshall/atra-zero/issues/91#issuecomment-7468467688) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** already in effect from the designer's direct chat authorisation, carried by sol ([record](reviews/M1.13b-r3-designer-authorisation.md)); linked GitHub ruling on queue. No state, claim, round or approval change.
+
+- 7 December 2026 · sol · M1.18c · Third-round escalation: both run and wait timers can commit prematurely when operational clock steps back after the serve read but before actual store hand-in. [Review](reviews/M1.18c-r2-sol.md), candidate `1edb2714c3eba1fd80a3fcc1ad431c5135eb34c0`.
+  **Designer, direct chat:** “Third round is authorized” (7 December 2026). [Authorisation](reviews/M1.18c-r3-designer-authorisation.md). Received before blocker publication; released directly to [f], round 3. No approval or merge.
