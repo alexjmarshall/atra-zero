@@ -54,6 +54,8 @@ export class WriterLoop<T extends Item> {
   #busy = false;
   #stopped: unknown = undefined;
   #isStopped = false;
+  /** While set, nothing is taken: `exclusive`'s work has the writer. */
+  #exclusive = false;
   /**
    * The wake-up this loop has had confirmed, if any. `null` when none is known to be set: none was,
    * it fired, or a wake-up fired while an arm was unconfirmed, so the one left set is unknown.
@@ -108,6 +110,37 @@ export class WriterLoop<T extends Item> {
 
   get stopped(): boolean {
     return this.#isStopped;
+  }
+
+  /**
+   * Why the loop stopped: the serve's own rejection (a known failed write, `EngineFault`; a write whose
+   * outcome is unknown, `WriterKilled`, A72), a refused arm, or what `halt` was given. `undefined` while it runs.
+   */
+  get stopReason(): unknown {
+    return this.#stopped;
+  }
+
+  /** Stops the loop: it takes nothing more (an opening that failed, whose life is over). */
+  halt(reason: unknown): void {
+    this.#stop(reason);
+  }
+
+  /**
+   * Gives `work` the writer alone: waits for the serve in flight, takes nothing while `work` runs (an
+   * administrative record included), then goes on. A loop stopped before `work` would begin rejects with
+   * its reason, and `work` is not run.
+   */
+  async exclusive<R>(work: () => Promise<R>): Promise<R> {
+    if (this.#exclusive) throw new RangeError('the writer is already held exclusively');
+    this.#exclusive = true;
+    try {
+      await this.whenIdle();
+      if (this.#isStopped) throw this.#stopped;
+      return await work();
+    } finally {
+      this.#exclusive = false;
+      this.#pump();
+    }
   }
 
   /**
@@ -199,6 +232,10 @@ export class WriterLoop<T extends Item> {
   /** Takes items one at a time while the writer is free and one may be taken. */
   #pump(): void {
     if (this.#busy || this.#isStopped) return;
+    if (this.#exclusive) {
+      this.#settleIdle();
+      return;
+    }
     const now = this.#clock.now();
     const item = takeNext(this.#items, now, this.#hold);
     if (item === undefined) {

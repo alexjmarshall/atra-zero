@@ -1,6 +1,6 @@
 // The writer's loop (src/core/loop.ts): M1.5's order joined to the clock's wake-ups and to a
 // serve that writes, and bound to M1.15o's P8-L13 oracle (test/oracles/writer-order-vectors.ts).
-import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
+import { deepStrictEqual, equal, ok, rejects, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { holdFor, type Item } from '../../src/core/order.ts';
 import { ArmSpent, LoopStopped, WriterLoop } from '../../src/core/loop.ts';
@@ -577,4 +577,61 @@ test('M1.14-r2-F1: an earlier timer falling due while its arm confirms is served
   await settle();
   deepStrictEqual(served, ['glance', 'wait-50', 'wait-100']);
   deepStrictEqual(stops, []);
+});
+
+// M1.18b-r0-F1 and F2: the loop says why it stopped, gives the writer alone to work that must not be overtaken
+// (an opening's correction), and can be halted.
+test('exclusive waits for the serve in flight, takes nothing while its work runs, then goes on; stopReason is the serve\'s rejection', async () => {
+  const clock = new FakeClock(0);
+  clock.onWake(() => undefined);
+  const served: string[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((r) => { release = r; });
+  const loop = new WriterLoop<Labelled>({
+    clock, wakeUps: new HarnessWakeUps(clock),
+    serve: async (item) => {
+      if (item.label === 'slow') await gate;
+      if (item.label === 'bad') throw new RangeError('refused');
+      served.push(item.label);
+    },
+  });
+  const delivery = (label: string, arrival: number, administrative = false): Labelled => ({ kind: 'delivery', at: 0, arrival, label, ...(administrative ? { administrative } : {}) });
+  loop.add(delivery('slow', 1));
+  const done = loop.exclusive(async () => {
+    served.push('work:start');
+    loop.add(delivery('admin', 2, true));
+    await settle();
+    served.push('work:end');
+    return 7;
+  });
+  await settle();
+  equal(served.length, 0, 'the work waits for the serve in flight');
+  release();
+  equal(await done, 7);
+  await loop.whenIdle();
+  deepStrictEqual(served, ['slow', 'work:start', 'work:end', 'admin'], 'nothing, not even an administrative record, is taken during the work');
+  ok(loop.stopReason === undefined);
+  loop.add(delivery('bad', 3));
+  await loop.whenIdle();
+  ok(loop.stopped);
+  ok((loop.stopReason as unknown) instanceof RangeError);
+  await rejects(loop.exclusive(async () => served.push('never')), RangeError);
+  ok(!served.includes('never'));
+});
+
+test('halt stops the loop with its reason: it takes nothing more', async () => {
+  const clock = new FakeClock(0);
+  clock.onWake(() => undefined);
+  const served: string[] = [];
+  const loop = new WriterLoop<Labelled>({ clock, wakeUps: new HarnessWakeUps(clock), serve: async (item) => { served.push(item.label); } });
+  loop.setHold(holdFor([]));
+  loop.add({ kind: 'delivery', at: 0, arrival: 1, label: 'held' });
+  const reason = new Error('the opening failed');
+  loop.halt(reason);
+  ok(loop.stopped);
+  equal(loop.stopReason, reason);
+  loop.setHold(undefined);
+  await settle();
+  deepStrictEqual(served, []);
+  throws(() => loop.add({ kind: 'delivery', at: 0, arrival: 2, label: 'later' }), LoopStopped);
 });

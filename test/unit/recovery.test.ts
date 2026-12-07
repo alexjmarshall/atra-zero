@@ -4,11 +4,11 @@
 // nothing is written twice (P8-L5). The `next`'s real stages, fights' steps and the opening's turn are M3's.
 import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
 import { test } from 'node:test';
-import { WriterLoop } from '../../src/core/loop.ts';
+import { LoopStopped, WriterLoop } from '../../src/core/loop.ts';
 import type { Dependency, Item } from '../../src/core/order.ts';
 import type { Begun, Owing } from '../../src/core/owed.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import { openBook, recover, type RecoveryOptions } from '../../src/core/recovery.ts';
+import { openBook, recover, restarts, type RecoveryOptions } from '../../src/core/recovery.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { readFileSync } from 'node:fs';
 import { canonicalJson } from '../../src/core/canonical.ts';
@@ -19,7 +19,7 @@ import { begunAtOpening, owing } from '../../src/core/owed.ts';
 import { WriteFailed, type CommitPlan, type Head } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { BookWriter, EngineFault, WriterKilled } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault, WriterClosed, WriterKilled } from '../../src/core/writer.ts';
 
 type Labelled = Item & { readonly label: string };
 
@@ -46,14 +46,19 @@ class Store {
   readonly commits: string[] = [];
   /** Labels whose first write fails, and how. */
   readonly refuse = new Map<string, () => Error>();
-  write(label: string): Promise<void> {
+  /** Labels whose writes take a while to be reported durable. */
+  readonly slow = new Set<string>();
+  /** Every write begun, in order, refused or not. */
+  readonly begun: string[] = [];
+  async write(label: string): Promise<void> {
+    this.begun.push(label);
     const fault = this.refuse.get(label);
     if (fault !== undefined) {
       this.refuse.delete(label);
-      return Promise.reject(fault());
+      throw fault();
     }
+    if (this.slow.has(label)) await settle();
     this.commits.push(label);
-    return Promise.resolve();
   }
   has(label: string): boolean {
     return this.commits.includes(label);
@@ -67,7 +72,7 @@ const at = (commit: number) => ({ commit, at: 0, n: 0 });
  * an open `next` (its head written, its end not) that waits for the occasion `answer` (its run's batch not
  * yet written), a begun step, a correction, an unrelated glance's due timer, an owed pass and a delivery.
  */
-function life(store: Store, served: string[]): RecoveryOptions<Labelled> {
+function life(store: Store, served: string[], onStop: 'throws' | 'returns' = 'throws'): RecoveryOptions<Labelled> {
   const clock = new FakeClock(0);
   const loop = new WriterLoop<Labelled>({
     clock,
@@ -109,7 +114,11 @@ function life(store: Store, served: string[]): RecoveryOptions<Labelled> {
         // Waits where it would have waited: until its dependency's batch is written.
         while (!store.has('answer-run')) {
           await loop.whenIdle();
-          if (loop.stopped) throw new EngineFault('the loop stopped');
+          // A stage that sees the loop stopped gives up, naming why; or simply returns, leaving the opening to see it.
+          if (loop.stopped) {
+            if (onStop === 'throws') throw new LoopStopped('the dependency was not written', { cause: loop.stopReason });
+            return;
+          }
           await settle();
         }
         hold(deps());
@@ -231,8 +240,9 @@ test('something begun with no stages to finish it is refused, not skipped', asyn
   store.commits.push(...before);
   const { owing, loop } = life(store, []);
   await rejects(recover({ owing, loop }), (e: unknown) => e instanceof RangeError && /open next/.test(e.message));
+  ok(loop.stopped, 'the refused opening\'s loop takes nothing more');
   const owingStep: Owing = { begun: [{ kind: 'turn', token: 't', admission: at(4) }], notices: [] };
-  await rejects(recover({ owing: owingStep, loop }), (e: unknown) => e instanceof RangeError && /begun turn t/.test(e.message));
+  await rejects(recover({ owing: owingStep, loop: life(store, []).loop }), (e: unknown) => e instanceof RangeError && /begun turn t/.test(e.message));
 });
 
 // Through the engine's own store, writer, phase 1 and owed reading: the open next's end and the release's
@@ -327,4 +337,102 @@ test('through the engine: phase 2 writes the open next\'s end, phase 3 the corre
   const last = await life(C);
   deepStrictEqual(last.owing, { begun: [], notices: [] });
   deepStrictEqual(releases.at(-1), C);
+});
+
+// M1.18b-r0-F1: a dependency served through the loop whose write's outcome is unknown (A72) stops the engine: no
+// second opening in this process, whether the stage sees the stopped loop and gives up or simply returns. A known
+// failed write of the same dependency still opens again from phase 1, and writes nothing twice.
+for (const onStop of ['throws', 'returns'] as const) {
+  test(`M1.18b-r0-F1: a kill in a loop-served dependency propagates, with one opening (the stage ${onStop === 'throws' ? 'gives up' : 'returns'})`, async () => {
+    const store = new Store();
+    store.commits.push(...before);
+    store.refuse.set('answer-run', () => new WriterKilled('the store went away mid-commit'));
+    let lives = 0;
+    await rejects(openBook(async () => { lives++; return life(store, [], onStop); }), WriterKilled);
+    equal(lives, 1, 'no new phase 1 on the kill path');
+    deepStrictEqual(store.commits, [...before, 'opening', 'notice'], 'nothing after the kill');
+  });
+  test(`M1.18b-r0-F1 control: a known failed write in a loop-served dependency opens again (the stage ${onStop === 'throws' ? 'gives up' : 'returns'})`, async () => {
+    const store = new Store();
+    store.commits.push(...before);
+    store.refuse.set('answer-run', () => new EngineFault('commit refused'));
+    const lives: RecoveryOptions<Labelled>[] = [];
+    const { openings } = await openBook(async () => { const l = life(store, [], onStop); lives.push(l); return l; });
+    equal(openings, 2);
+    await lives.at(-1)!.loop.whenIdle();
+    await settle();
+    deepStrictEqual(store.commits.filter((c) => c !== 'opening' && c !== 'notice' && c !== 'said'),
+      [...before, 'answer-run', 'next-end', 'step-end', 'correction', 'pass-run', 'glance-waiting']);
+  });
+}
+
+test('M1.18b-r0-F1: only a known failed write restarts; WriterClosed only from a writer left to be reopened', () => {
+  ok(restarts(new EngineFault('x')));
+  ok(restarts(new LoopStopped('x', { cause: new EngineFault('x') })));
+  ok(!restarts(new WriterKilled('x')));
+  ok(!restarts(new LoopStopped('x', { cause: new WriterKilled('x') })));
+  ok(restarts(new WriterClosed('x'), 'reopen'));
+  ok(!restarts(new WriterClosed('x'), 'killed'));
+  ok(!restarts(new WriterClosed('x')), 'a writer whose state is not known is not assumed reopenable');
+  ok(!restarts(new RangeError('x')));
+});
+
+test('M1.18b-r0-F1: a writer closed after a kill is not mistaken for a known failed write', async () => {
+  const store = new Store();
+  store.commits.push(...before);
+  const options = life(store, []);
+  const writer = { state: 'killed' as const };
+  const stages = options.next!;
+  await rejects(recover({ ...options, writer, next: { ...stages, finish: async () => { throw new WriterClosed('the writer was killed'); } } }), WriterClosed);
+  const again = life(store, []);
+  deepStrictEqual(await recover({ ...again, writer: { state: 'reopen' }, next: { ...again.next!, finish: async () => { throw new WriterClosed('reopen first'); } } }),
+    { restart: new WriterClosed('reopen first') });
+});
+
+// M1.18b-r0-F2: with nothing begun, an administrative write failing in phase 2 is still phase 2's failed write: the
+// opening goes back to phase 1, never into phase 3, and the correction is not attempted by the failed life.
+for (const correction of [false, true]) {
+  test(`M1.18b-r0-F2: nothing begun, a failed administrative write in phase 2 reopens from phase 1 (${correction ? 'with' : 'no'} correction owed)`, async () => {
+    const store = new Store();
+    store.commits.push(...(correction ? ['release-changed'] : []), 'answer-run');
+    store.refuse.set('notice', () => new EngineFault('commit refused'));
+    const phases: number[][] = [];
+    const corrections: number[] = [];
+    const lives: RecoveryOptions<Labelled>[] = [];
+    const { openings } = await openBook(async () => {
+      const l = life(store, []);
+      const n = lives.push(l);
+      phases.push([]);
+      return { ...l, onPhase: (p) => phases[n - 1]!.push(p), correct: async (c) => { await Promise.resolve(); corrections.push(n); await l.correct!(c); } };
+    });
+    equal(openings, 2);
+    deepStrictEqual(phases, [[2], [2, 3]], 'the failed life never reached phase 3');
+    deepStrictEqual(corrections, correction ? [2] : []);
+    ok(lives[0]!.loop.stopped);
+    await lives[1]!.loop.whenIdle();
+    await settle();
+    deepStrictEqual(store.commits.filter((c) => c !== 'opening'),
+      [...(correction ? ['release-changed'] : []), 'answer-run', 'notice', ...(correction ? ['correction'] : []), 'pass-run', 'glance-waiting', 'said']);
+  });
+}
+
+test('M1.18b-r0-F2: an administrative write in flight at the end of phase 2 is durable before the correction, and one arriving during the correction waits for it', async () => {
+  const store = new Store();
+  store.commits.push('release-changed', 'answer-run');
+  store.slow.add('notice');
+  const options = life(store, []);
+  const recovered = await recover({
+    ...options,
+    correct: async (c) => {
+      // An administrative record handed over while the correction is being written.
+      options.loop.add({ kind: 'delivery', at: 0, arrival: 2, administrative: true, label: 'late-notice' });
+      await settle();
+      await options.correct!(c);
+    },
+  });
+  deepStrictEqual(recovered, { phase: 3 });
+  await options.loop.whenIdle();
+  await settle();
+  deepStrictEqual(store.commits, ['release-changed', 'answer-run', 'opening', 'notice', 'correction', 'pass-run', 'glance-waiting', 'said', 'late-notice']);
+  deepStrictEqual(store.begun.slice(0, 2), ['notice', 'correction'], 'the correction was begun only once the administrative write was durable');
 });
