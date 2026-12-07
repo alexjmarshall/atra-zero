@@ -10,7 +10,8 @@ import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import type { Receipt } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
-import type { BookEntry, Reader } from '../../src/core/audience.ts';
+import { canReadEntry, extractNarrowings, type BookEntry, type Reader } from '../../src/core/audience.ts';
+import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
 import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
@@ -274,4 +275,128 @@ test('a "__proto__" member in a message is refused at its path', async () => {
   const req = send('message', payload);
   await desk.request(req);
   deepStrictEqual(faultsOf(receiptOf(fold, req.token)).map((f) => [f.code, f.path]), [['request-invalid', '/__proto__']]);
+});
+
+// M1.12-r1-F1: a message's acknowledgement is the one its receipt's commit fixes, after a later narrowing and
+// a restart (Part 8, sections 5 and 41; ruling #86). The registry is fixed here (Lienhart plays Hans) and the
+// book has no openings; the narrowing is a real B13, the steward's correction through the same desk. The
+// restart folds the ledger again from the store, reads the book again and seeds a fresh desk, so every
+// answer after it is rendered again from the store, never a cached reply.
+async function historicalSetup() {
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  let fold = new LedgerFold(schemas);
+  let book: BookEntry[] = [];
+  const entries = async (): Promise<BookEntry[]> =>
+    (await store.commits(1, (await store.head()).commit)).flatMap((c) => c.entries.map((e) => JSON.parse(e.text) as BookEntry));
+  const watched = { write: async (order: WriteOrder) => {
+    const w = await writer.write(order);
+    const [stored] = await store.commits(w.commit, w.commit);
+    deepStrictEqual(fold.take(stored!), [], `commit ${w.commit} is lawful`);
+    book = await entries();
+    return w;
+  } };
+  const read = { narrowings: () => extractNarrowings(book), lookupEntry: (seq: number) => book.find((e) => e.seq === seq) };
+  const messages: MessageBook = {
+    playerOf: (c) => PCS.get(c),
+    hasCharacter: (p) => [...PCS.values()].includes(p),
+    pendingStop: () => undefined,
+    now: () => ({ fiction: FICTION, scene: null }),
+    sessions: () => book.filter((e) => (e.payload as { what?: string }).what === 'session').length,
+    entry: (seq) => book.find((e) => e.seq === seq),
+    // Every narrowing in the book is passed; the renderer reads only those before each batch.
+    asAt: (receipt) => ({ reader: readerOf(fold.state.requests.get(receipt.token)!.admission!.sender), options: { narrowings: read.narrowings(), lookupEntry: read.lookupEntry } }),
+  };
+  const corrections: CorrectionBook = {
+    entry: (seq) => book.find((e) => e.seq === seq),
+    hasRecord: () => false,
+    narrowings: read.narrowings,
+    scene: () => null,
+    asAt: () => ({ steward: { role: 'steward' }, options: { narrowings: read.narrowings(), lookupEntry: read.lookupEntry } }),
+  };
+  const deskOf = () => new RequestDesk({ writer: watched, generation: () => 1, operations: new Map([
+    ...messageOperations({ schemas, book: messages, written: () => '2026-12-06T04:00:00Z' }),
+    ['correction', correctionOperation({ schemas, book: corrections, written: () => '2026-12-06T04:00:00Z' })],
+  ]) });
+  let desk = deskOf();
+  return {
+    store, entries,
+    desk: () => desk,
+    fold: () => fold,
+    /** The engine restarted: the ledger folded again from the store, the book read again, a fresh desk seeded from it. */
+    reopen: async () => {
+      fold = new LedgerFold(schemas);
+      for (const c of await store.commits(1, (await store.head()).commit)) deepStrictEqual(fold.take(c), [], `commit ${c.commit} refolds`);
+      book = await entries();
+      desk = deskOf();
+      desk.seed(fold.state);
+    },
+  };
+}
+const narrowTo = (entry: number, to: string[]) => ({ does: 'narrow', concerns: [entry], speaks_of: { day: FICTION.day }, text: 'Only some.', narrows: { entry, to } });
+const statusOf = (sender: Sender, t: string) => ({ sender, generation: 1, token: t });
+
+test('a later narrowing does not reach back: a message, a lost reply, a B13 narrowing, a restart (M1.12-r1-F1)', async () => {
+  const s = await historicalSetup();
+  const req = send('message', { character: 'hans', text: 'I pay "Kirchner".' });   // #1, close, to Hans; the reply is lost
+  await s.desk().request(req);
+  const receipt = receiptOf(s.fold(), req.token);
+  deepStrictEqual(receipt.batches, [1]);
+  // M1.AMWo's acknowledgement at the receipt's commit: no narrowing yet, so his own said entry is his.
+  const expected = await writtenAck(s.store, receipt, AS_LIENHART);
+  deepStrictEqual(JSON.parse(expected.body), { token: req.token, generation: 1, answer: 'wrote', batches: [1] });
+
+  const narrowing = send('correction', narrowTo(1, []), steward);                    // #2 takes Hans out of #1
+  await s.desk().request(narrowing);
+  strictEqual(receiptOf(s.fold(), narrowing.token).answer, 'wrote');
+  const book = await s.entries();
+  deepStrictEqual(book.map((e) => [e.seq, e.kind]), [[1, 'said'], [2, 'correction']]);
+  // At the later cut the reader withholds #1 from him: read at the present, the acknowledgement would name none.
+  const hans = readerOf(lienhart);
+  const options = { narrowings: extractNarrowings(book), lookupEntry: (seq: number) => book.find((e) => e.seq === seq) };
+  strictEqual(canReadEntry(book[0]!, hans, { ...options, asOf: 2 }), false, 'narrowed out at the later cut');
+  strictEqual(canReadEntry(book[0]!, hans, { ...options, asOf: 0 }), true, 'his before it');
+
+  await s.reopen();
+  const head = (await s.store.head()).commit;
+  deepStrictEqual(await s.desk().status(statusOf(lienhart, req.token)), expected, 'the status question gets the bytes its commit fixed');
+  deepStrictEqual(await s.desk().request(req), expected, 'and so does the resend, with its original text');
+  strictEqual((await s.store.head()).commit, head, 'and nothing is written');
+  for (const f of LEDGER_FIELDS) ok(!(f in JSON.parse(expected.body)), `no ${f}`);
+});
+
+test('an aside, a refusal and a session\'s opening keep their acknowledgements through a narrowing and a restart (M1.12-r1-F1)', async () => {
+  const s = await historicalSetup();
+  const said = send('message', { character: 'hans', text: 'I wait.' });              // #1
+  const aside = send('aside', { text: 'Is the shop still open?' });                    // #2, to nobody in the fiction
+  const refused = send('message', { character: 'hans', text: 'I say "unclosed.' });    // refused, no batch
+  const session = send('session', { players: ['lienhart'] });                          // #3, patent, no audience
+  for (const r of [said, aside, refused, session]) await s.desk().request(r);
+  const ra = receiptOf(s.fold(), aside.token);
+  const rr = receiptOf(s.fold(), refused.token);
+  const rs = receiptOf(s.fold(), session.token);
+  deepStrictEqual([ra.batches, rr.answer, rs.batches], [[2], 'refused', [3]]);
+  const expectedAside = await writtenAck(s.store, ra, AS_LIENHART);
+  const expectedRefused = refusedAck(rr);
+  const expectedSession = await writtenAck(s.store, rs, AS_STEWARD);
+  deepStrictEqual(JSON.parse(expectedAside.body).batches, [2], 'his own aside is his');
+  deepStrictEqual(JSON.parse(expectedSession.body).batches, [], 'the steward may read none of the session entry');
+
+  // Hans narrowed out of #1, then a restart.
+  await s.desk().request(send('correction', narrowTo(1, []), steward));               // #4
+  await s.reopen();
+  const head = (await s.store.head()).commit;
+  for (const [sender, req, expected, what] of [
+    [lienhart, aside, expectedAside, 'the aside'],
+    [lienhart, refused, expectedRefused, 'the refusal'],
+    // B12: the session's acknowledgement, rebuilt from the store; its anchor and the reply that waits for it are M1.19's.
+    [steward, session, expectedSession, 'the session\'s opening'],
+  ] as const) {
+    deepStrictEqual(await s.desk().status(statusOf(sender, req.token)), expected, `${what}: the status question`);
+    deepStrictEqual(await s.desk().request(req), expected, `${what}: the resend`);
+  }
+  strictEqual((await s.store.head()).commit, head, 'nothing is written');
+  // A narrowing takes from a written audience only: his aside has none, so it stays his to read.
+  const book = await s.entries();
+  ok(canReadEntry(book[1]!, readerOf(lienhart), { narrowings: extractNarrowings(book), asOf: 4 }), 'his aside, at the later cut');
 });
