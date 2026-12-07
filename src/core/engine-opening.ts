@@ -20,17 +20,27 @@
 // Every life reads only the store: an opening killed at any boundary (A72) is followed, in the next
 // process, by one that finds done whatever the killed life made durable, and writes nothing twice (P8-L5).
 //
-// Not here (M1.18d): notices to resend (notices.ts), held requests and submissions, catch-ups, a supervisor's
-// reports, and arrivals during phase 2 (P8-L12); the caller's `serve` takes any other item it gives. What
+// The steward's notices (notices.ts; section 9): each is sent once its raising commit is durable, every minute
+// while it is unacknowledged, and at once when his client reconnects (`reconnected`), never waiting for an
+// opening: those the store holds unacknowledged are sent as phase 2 begins. A sending is an administrative timer
+// (section 8), which no `next` holds, and writes nothing. A supervisor's report (`report`) is a delivery in
+// section 8's order, taken after a run's deadline due no later than its arrival (ruling #22); a confirmed exit
+// of the running run fails it *preparer died*, and anything else writes nothing. The caller's own commits go
+// through `write`, so that the waits, occasions and notices see them (M1.18d).
+//
+// Not here (M1.18e): held requests and submissions, catch-ups, and arrivals during phase 2 (P8-L12); ruling
+// #27's found settlement and resend; the M1.18o family's binding. The caller's `serve` takes any other item it gives. What
 // stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
 // and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
 import type { Secrets } from './draw.ts';
 import { ArmSpent, WriterLoop } from './loop.ts';
 import { checkStore, openPhase1, type Bundle, type CheckedStore, type Opened } from './opening.ts';
-import { Occasions, RUN_MS, type Failure, type RunTimer } from './occasions.ts';
-import type { Item, Owed } from './order.ts';
-import type { OccasionKind, Run } from './ledger.ts';
+import { deliver, Occasions, RUN_MS, type Failure, type ReportDelivery, type RunTimer } from './occasions.ts';
+import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
+import type { SupervisorReport } from './ports/supervisor.ts';
+import type { Item, Owed, Timer } from './order.ts';
+import type { OccasionKind, Position, Run } from './ledger.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
 import { NotYetDue, type Clock, type WakeUps } from './ports/clock.ts';
 import type { Store } from './ports/store.ts';
@@ -48,11 +58,27 @@ export interface OwedStart extends Owed {
   readonly start: true;
 }
 
-/** What the opening's loop takes of its own: waits' timers, owed occasions' starts and their runs' deadlines. */
-export type OpeningItem = WaitTimer | OwedStart | RunTimer;
+/**
+ * A notice's next sending (section 9, *The steward's notices*): an administrative timer (section 8), which no
+ * `next` holds, at its raising record's position. A notice is sent once its raising commit is durable, every
+ * minute while it is unacknowledged, and at once whenever the steward's client reconnects; it writes nothing.
+ */
+export interface NoticeTimer extends Timer {
+  readonly administrative: true;
+  readonly raised: Position;
+}
+
+/**
+ * What the opening's loop takes of its own: waits' timers, owed occasions' starts, their runs' deadlines, notices'
+ * sendings and a supervisor's reports.
+ */
+export type OpeningItem = WaitTimer | OwedStart | RunTimer | NoticeTimer | ReportDelivery;
 
 const isOwedStart = (item: Item): item is OwedStart => item.kind === 'owed' && (item as Partial<OwedStart>).start === true;
 const isRunTimer = (item: Item): item is RunTimer => item.kind === 'timer' && (item as Partial<RunTimer>).run !== undefined;
+const isNoticeTimer = (item: Item): item is NoticeTimer => item.kind === 'timer' && (item as Partial<NoticeTimer>).raised !== undefined;
+const isReport = (item: Item): item is ReportDelivery => item.kind === 'delivery' && (item as Partial<ReportDelivery>).report !== undefined;
+const noticeTimer = (raised: Position, at: number): NoticeTimer => ({ kind: 'timer', at, position: raised, administrative: true, raised });
 
 /** One life of the engine, as its opening leaves it. */
 export interface Life<T extends Item> {
@@ -64,6 +90,14 @@ export interface Life<T extends Item> {
   /** The store as phase 1 left it. */
   readonly checked: CheckedStore;
   readonly owing: Owing;
+  /** The store's notices, as this life has seen them durable. */
+  readonly notices: Notices;
+  /** Writes through the opening's views (waits, occasions, notices), which see each commit once it is durable. */
+  readonly write: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
+  /** A supervisor's report, handed over now: a delivery in section 8's order (ruling #22). */
+  readonly report: (report: SupervisorReport) => void;
+  /** The steward's client reconnected: every unacknowledged notice is sent again at once. */
+  readonly reconnected: () => void;
 }
 
 export interface EngineOpening<T extends Item> {
@@ -96,6 +130,8 @@ export interface EngineOpening<T extends Item> {
   readonly source: (occasion: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }) => number;
   /** Called once a run's start is durable: its request is sent now (section 7). */
   readonly onRunStarted?: (run: Run) => void;
+  /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
+  readonly sendNotice?: (raised: Raised) => void;
   /** Called once, when a write's outcome can't be known: the engine stops (A72). */
   readonly onKill?: (reason: WriterKilled) => void;
   /** At most this many openings in one process after known failed writes. */
@@ -120,6 +156,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const checked = await checkStore(options.store, options.bundle);
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
+    const notices = Notices.from(checked.commits);
     const generation = checked.fold.state.generation;
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
@@ -127,6 +164,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       const w = await writer.write({ ...order, written: options.written() });
       waits.observe(w);
       occasions.observe(w);
+      notices.observe(w);
+      // A notice it raised is sent now, its commit durable (section 9).
+      for (const { text } of w.records) {
+        const r = JSON.parse(text) as { kind: string; position: Position };
+        if (r.kind === 'notice raised') loop.add(noticeTimer({ commit: r.position.commit, at: r.position.at, n: r.position.n }, options.clock.now()));
+      }
       return w;
     };
     // `due`: the deadline of the run's timer this failure takes, checked again at the hand-in (section 8).
@@ -173,6 +216,26 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
         // it again. A live timer no longer due goes back to the loop as it was, the same item with its deadline
         // and position, and the loop arms a wake-up for it; a stale one (its wait settled, its run ended) writes
         // nothing and is dropped (M1.18c-r1-F1).
+        if (isNoticeTimer(item)) {
+          // An acknowledged notice is no longer sent, and its timer is dropped; one not yet due goes back.
+          const k = notices.get(item.raised);
+          if (k === undefined || k.acknowledged) return;
+          const now = options.clock.now();
+          if (item.at > now) {
+            loop.add(item);
+            return;
+          }
+          options.sendNotice?.({ notice: k.notice, position: k.position });
+          loop.add(noticeTimer(item.raised, now + NOTICE_RESEND_MS));
+          return;
+        }
+        if (isReport(item)) {
+          // Taken in section 8's order: a deadline due no later than the report's arrival was taken first and
+          // ended the run, leaving the report nothing to do (ruling #22).
+          const failure = occasions.onReport(item);
+          if (failure !== undefined) await fail(failure);
+          return;
+        }
         if (isWaitTimer(item)) {
           if (waits.notYetDue(item.wait, options.clock.now())) {
             loop.add(item);
@@ -218,7 +281,15 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
         await options.serve(item as T, base);
       },
     });
-    const base = { writer, loop, waits, occasions, opened, checked };
+    const base = {
+      writer, loop, waits, occasions, opened, checked, notices, write,
+      report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
+      reconnected: (): void => {
+        loop.remove(isNoticeTimer);
+        const now = options.clock.now();
+        loop.add(...notices.unacknowledged().map((r) => noticeTimer(r.position, now)));
+      },
+    };
     const owed = owing(checked.fold.state, checked, options.owed);
     life = { ...base, owing: owed };
     return {
@@ -229,6 +300,8 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
         ...waits.timers(),
         ...occasions.owed().map((o) => owedStart(o, phase1End)),
         ...occasions.timers(),
+        // Notices found unacknowledged are sent at once, never waiting for the opening to end (section 9).
+        ...notices.unacknowledged().map((r) => noticeTimer(r.position, phase1End)),
         ...(options.items?.(base) ?? []),
       ],
       ...(options.next === undefined ? {} : { next: options.next(base) }),
