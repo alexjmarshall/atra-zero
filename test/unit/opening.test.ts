@@ -15,7 +15,8 @@ import {
 import type { StoredCommit, TailReport } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { BookWriter } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault, WriterClosed } from '../../src/core/writer.ts';
+import { ChecksRefused } from '../../src/core/checks.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const genesis = canonicalJson({ campaign: 'a test of opening' });
@@ -502,4 +503,68 @@ test('r3-F2: a matching return does not excuse a return of another verb, nor doe
   // A standing post's parts, then an ask's refusal: a post that stands has no return at all.
   const postMasked = await storeWith([callEntry('post', DRAFT_POST), shownEntry('The press creaks.'), asideEntry('Say them now?'), refusedEntry('ask')], 'post', DRAFT_POST);
   await refusedAt(postMasked.store, postMasked.first + 3);
+});
+
+// M1.9c-r0-F1: the writer reads the committed book at its first batch, not when it is opened, so a store whose earlier
+// entry is damaged (its later entries and head intact) is refused book-damaged by the opening, naming the check and
+// the entry, as before the writer's checks were joined to it; and a writer that goes on without opening writes nothing.
+const heard = { present: [{ who: 'lienhart' }, { who: 'veit' }] };
+const shown: EntryDraft = { kind: 'shown', writer: 'narrator', class: 'patent', audience: heard, fiction: DAY, payload: { text: 'A sack.' } };
+const narrowTo = (entry: number, to: string[]): EntryDraft => ({
+  kind: 'correction', writer: 'steward', class: 'patent', audience: heard, fiction: DAY,
+  payload: { does: 'narrow', concerns: [entry], speaks_of: DAY, text: 'Only Lienhart.', narrows: { entry, to } },
+});
+const clarify = (entry: number, audience: EntryDraft['audience']): EntryDraft => ({
+  kind: 'correction', writer: 'steward', class: 'patent', audience, fiction: DAY, payload: { does: 'clarify', concerns: [entry], speaks_of: DAY, text: 'One sack.' },
+});
+/** A store opened once, then #1 shown to Lienhart and Veit, #2 narrowing #1 to Lienhart, #3 a message. */
+async function narrowedBook(): Promise<MemoryStore> {
+  const store = new MemoryStore(genesis);
+  const { writer } = await open(store);
+  await writer.write({ entries: [shown], written: WRITTEN });
+  await writer.write({ entries: [narrowTo(1, ['lienhart'])], written: WRITTEN });
+  await message(writer);
+  return store;
+}
+const damagedFirst = (store: MemoryStore, text: string) =>
+  new Altered(store, (c) => (c.entries[0]?.seq === 1 ? { ...c, entries: [{ ...c.entries[0]!, text }, ...c.entries.slice(1)] } : c));
+const DAMAGED = ['{"seq":1,', 'null', '{"seq":1,"kind":"correction"}'];
+
+test('M1.9c-r0-F1: a writer opened on a store whose earlier entry is damaged lets the opening refuse it book-damaged, naming it; nothing is written', async () => {
+  const store = await narrowedBook();
+  const head = await store.head();
+  for (const text of DAMAGED) {
+    const altered = damagedFirst(store, text);
+    // Opened on the damaged store itself, as the engine opens it: the writer reads only its standing (its last entry).
+    const writer = await BookWriter.open({ store: altered, schemas, secrets: conformanceSecrets(), registry: knowledge() });
+    const error = await openPhase1({ store: altered, writer, bundle: both, begun: () => false, campaign: 'p05', written: WRITTEN }).then(() => undefined, (e: unknown) => e);
+    ok(error instanceof StoreDamaged, `${text}: ${String(error)}`);
+    strictEqual(error.status, 'book-damaged', text);
+    // The first failing record: entry 1, in commit 2, refused by the schema check that reads it first, as before M1.9c.
+    strictEqual(error.commit, 2, text);
+    strictEqual(error.failed, 'schema', text);
+    strictEqual(error.at, 'entry 1', text);
+    deepStrictEqual(await store.head(), head, text);
+    deepStrictEqual(await (MemoryStore.prototype.head.call(altered)), { commit: 0, seq: 0 }, `${text}: nothing written beneath`);
+    deepStrictEqual(writer.head, { commit: head.commit, chain: writer.head.chain }, text);
+  }
+  // The lawful book opens, and its writer goes on under the narrowing committed before it.
+  const { writer, opened } = await open(store);
+  strictEqual(opened.life, 2);
+  await rejects(writer.write({ entries: [clarify(1, heard)], written: WRITTEN }), (e: unknown) => e instanceof ChecksRefused && e.problems[0]!.check === 'correction-visibility');
+  strictEqual((await writer.write({ entries: [clarify(1, { present: [{ who: 'lienhart' }] })], written: WRITTEN })).entries[0]!.seq, 4);
+});
+
+test('M1.9c-r0-F1: a writer that writes on a damaged store without its opening writes nothing: engine-fault, and it takes nothing until opened again', async () => {
+  const store = await narrowedBook();
+  for (const text of DAMAGED) {
+    const altered = damagedFirst(store, text);
+    const writer = await BookWriter.open({ store: altered, schemas, secrets: conformanceSecrets(), registry: knowledge() });
+    const before = writer.head;
+    await rejects(writer.write({ entries: [shown], written: WRITTEN }), (e: unknown) => e instanceof EngineFault && /entry 1 of the committed book/.test(e.message));
+    strictEqual(writer.state, 'reopen', text);
+    deepStrictEqual(writer.head, before, text);
+    deepStrictEqual(await (MemoryStore.prototype.head.call(altered)), { commit: 0, seq: 0 }, `${text}: nothing written`);
+    await rejects(writer.write({ entries: [shown], written: WRITTEN }), WriterClosed);
+  }
 });
