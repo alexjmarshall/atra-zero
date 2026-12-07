@@ -1,0 +1,179 @@
+// M1.24ol: P7-I13, P7-I12 at the actual typed correction request boundary.
+// Part 7 §§5–7; Part 8 §5, B13/B20, §§37,39,42–43.
+// A synthetic book/registry supplies the ports; the desk, correction handler,
+// writer and store are real. This is not a packaged play build or full case.
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { BookEntry } from '../../src/core/audience.ts';
+import { extractNarrowings } from '../../src/core/audience.ts';
+import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
+import { playSecrets } from '../../src/core/genesis.ts';
+import { LedgerFold } from '../../src/core/ledger-fold.ts';
+import type { Answer, Sender } from '../../src/core/ports/transport.ts';
+import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { canonical } from './written-ack-vectors.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const day = { day: '1495-09-16' };
+const written = '2026-12-07T20:54:00Z';
+const steward = { party: 'steward', campaign: 'p05' } as const;
+const token = 'correction-forcing-00000001';
+const freshToken = 'correction-forcing-00000002';
+const basePayload = { concerns: [1], speaks_of: day, text: 'The forcing of the door was heard.' };
+const cases = [
+  { name: 'clarification', payload: { ...basePayload, does: 'clarify' }, paths: ['', '/speaks_of'] },
+  { name: 'fault', payload: { ...basePayload, does: 'fault', remedy: 'stands' }, paths: ['', '/speaks_of'] },
+  { name: 'narrowing', payload: { ...basePayload, does: 'narrow', narrows: { entry: 1, to: ['lienhart'] } }, paths: ['', '/speaks_of', '/narrows'] },
+  { name: 'void amendment', payload: { ...basePayload, does: 'amend', voids: [{ record: 'bond-1', why: 'Entered twice.' }] }, paths: ['', '/speaks_of', '/voids/0'] },
+] as const;
+
+// Deliberately fixed, nonpublished secrets; play admission checks them. Fresh
+// generation and forbidden genesis secrets are covered by M1.24oc's own tests.
+const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
+
+async function fixture() {
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis) });
+  const fold = new LedgerFold(schemas);
+  let held: BookEntry[] = [];
+  const watched = { write: async (order: WriteOrder) => {
+    const result = await writer.write(order);
+    const [commit] = await store.commits(result.commit, result.commit);
+    deepStrictEqual(fold.take(commit!), []);
+    held.push(...commit!.entries.map(e => JSON.parse(e.text) as BookEntry));
+    return result;
+  } };
+  const book: CorrectionBook = {
+    entry: seq => held.find(e => e.seq === seq),
+    hasRecord: id => id === 'bond-1',
+    narrowings: () => extractNarrowings(held),
+    scene: () => null,
+    asAt: () => ({
+      steward: { role: 'steward', player: 'alex', character: 'lienhart' },
+      options: { narrowings: extractNarrowings(held), lookupEntry: (seq: number) => held.find(e => e.seq === seq) },
+    }),
+  };
+  await watched.write({ written, entries: [{
+    kind: 'shown', writer: 'narrator', class: 'patent',
+    audience: { present: [{ who: 'lienhart' }, { who: 'barbara' }] },
+    fiction: day, scene: null, payload: { text: 'A sack.' },
+  }] });
+  const desk = new RequestDesk({ writer: watched, generation: () => 1,
+    operations: new Map([['correction', correctionOperation({ schemas, book, written: () => written })]]) });
+  const snapshot = async () => {
+    const head = await store.head();
+    // Commit number is ledger position, not fiction; retain it in commits.
+    return structuredClone({ commits: await store.commits(1, head.commit),
+      state: { seq: head.seq, writerChain: writer.head.chain, held, narrowings: [...book.narrowings()], scene: book.scene() } });
+  };
+  return { desk, snapshot };
+}
+
+function send(payload: unknown, sender: Sender = steward, t = token) {
+  return { sender, generation: 1, operation: 'correction', token: t, payload: canonical(payload) };
+}
+
+function body(answer: Answer) {
+  if (answer.kind !== 'reply') throw new Error('expected reply, got ' + answer.kind);
+  const decoded = JSON.parse(answer.body);
+  strictEqual(answer.body, canonical(decoded), 'canonical wire bytes');
+  return decoded;
+}
+
+// The expected paths are literal fixture obligations, not validator output.
+// Prove that the mutation generator visits exactly these object locations and
+// changes nothing else, before letting any mutated payload near the engine.
+function variants(c: typeof cases[number]) {
+  const generated = forcingMutations(c.payload);
+  strictEqual(generated.length, c.paths.length);
+  return generated.map((payload, i) => {
+    const path = c.paths[i]!;
+    const repaired = structuredClone(payload) as Record<string, unknown>;
+    let target = repaired;
+    for (const part of path.split('/').slice(1)) target = target[part] as Record<string, unknown>;
+    deepStrictEqual(target.forcing, { draws: [{ key: ['z1', 'account'], number: 0 }] });
+    delete target.forcing;
+    deepStrictEqual(repaired, c.payload);
+    return { path: path + '/forcing', payload };
+  });
+}
+
+async function observe(payload: unknown, path: string) {
+  const { desk, snapshot } = await fixture();
+  const req = send(payload);
+  const before = await snapshot();
+  const answer = await desk.request(req);
+  const after = await snapshot();
+  const replay = await desk.request(req);
+  const afterReplay = await snapshot();
+  const decoded = body(answer);
+  // The prose remedy is not fixed in Part 8. Code, pointer, cardinality and
+  // every other field are independently constrained; preserve the actual
+  // nonempty remedy byte-for-byte in the receipt and on replay.
+  const remedy: unknown = decoded?.refused?.[0]?.stands_if;
+  ok(typeof remedy === 'string' && remedy.length > 0);
+  const obligation: RefusalObligation = { token, generation: 1, sender: steward,
+    operation: 'correction', payload, reply: { refused: [{ code: 'request-invalid', path, stands_if: remedy }] } };
+  const observation: RefusalObservation = { before, after, reply: decoded, afterReplay, replay: body(replay) };
+  checkRefusal(observation, obligation);
+  checkRejectedIngress({ admitted: decoded.answer !== 'refused', before: before.state, after: after.state });
+  deepStrictEqual(replay, answer);
+  deepStrictEqual(await desk.status({ sender: steward, generation: 1, token }), answer);
+  deepStrictEqual(await snapshot(), afterReplay);
+  return { observation, obligation, desk, snapshot };
+}
+
+for (const c of cases) {
+  test('P7-I13 typed correction: ' + c.name + ' rejects forcing at each object depth', async () => {
+    // Standalone valid counterpart, including the word "forcing" in prose.
+    const good = await fixture();
+    const answer = await good.desk.request(send(c.payload));
+    deepStrictEqual(body(answer), { token, generation: 1, answer: 'wrote', batches: [2] });
+    const original = await good.snapshot();
+    strictEqual(original.commits.length, 2);
+    deepStrictEqual(JSON.parse(original.commits[1]!.entries[0]!.text).payload, c.payload);
+    for (const { payload, path } of variants(c)) {
+      const { desk, snapshot } = await observe(payload, path);
+      // Removing the forbidden member requires a fresh token, not a modified
+      // retry. The original correction still stands after the refusal.
+      const fixed = await desk.request(send(c.payload, steward, freshToken));
+      deepStrictEqual(body(fixed), { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+      const final = await snapshot();
+      strictEqual(final.commits.length, 3);
+      deepStrictEqual(JSON.parse(final.commits[2]!.entries[0]!.text).payload, c.payload);
+    }
+  });
+}
+
+test('P7-I13 correction: a foreign role cannot use even a forced payload', async () => {
+  for (const sender of [
+    { party: 'relay', campaign: 'p05', player: 'alex' },
+    { party: 'narrator', campaign: 'p05' },
+    { party: 'preparer', campaign: 'p05' },
+  ] as const) {
+    const { desk, snapshot } = await fixture();
+    const before = await snapshot();
+    for (const payload of [cases[0].payload, variants(cases[0])[0]!.payload]) {
+      await rejects(desk.request(send(payload, sender)), RequestUnserved);
+      deepStrictEqual(await snapshot(), before);
+    }
+    deepStrictEqual(body(await desk.request(send(cases[0].payload))),
+      { token, generation: 1, answer: 'wrote', batches: [2] });
+  }
+});
+
+test('P7-I12/I13 correction: oracle fails on broken actual observations', async () => {
+  const { payload, path } = variants(cases[2])[2]!;
+  const { observation: o, obligation: e } = await observe(payload, path);
+  throws(() => checkRefusal({ ...o, after: { ...o.after, state: { changed: true } } }, e), /refusal changes world or occasion state/);
+  throws(() => checkRefusal({ ...o, reply: { answer: 'wrote' } }, e), /wrong refusal answer/);
+  throws(() => checkRefusal({ ...o, afterReplay: { ...o.afterReplay, commits: o.before.commits } }, e), /same token writes or changes state again/);
+  throws(() => checkRefusal(o, { ...e, payload: cases[2].payload }), /wrong admitted payload/);
+  throws(() => checkRejectedIngress({ admitted: true, before: o.before.state, after: o.after.state }), /play admitted conformance input/);
+  throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
+});
