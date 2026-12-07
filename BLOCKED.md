@@ -3,7 +3,6 @@
 Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8); a workflow notifies the designer whenever this file changes. When he has dealt with one, he (or the next run, on his word) moves it to *Closed* with the date.
 
 ## Open
-- 7 December 2026 · sol · M1.13b · third-round authorisation required. [Round 2 review](reviews/M1.13b-r2-sol.md) at exact `97269e81ab047ce07be507c840c0ff9bf1d0eafe`: r1-F1/F2 repaired; historical identity/opening restart controls added; the lost-reply, later-narrowing, refold/reseed regression remains missing (r2-F1). Authorise a focused round 3 adding this regression, or rule otherwise. M1.12 and M1.13c wait; no specification amendment proposed.
 
 
 
@@ -19,6 +18,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+- 7 December 2026 · closed 7 December 2026 · sol · M1.13b · designer's direct chat authorisation ([record](reviews/M1.13b-r3-designer-authorisation.md)); full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.13b to [f], round 3, unclaimed, at `97269e8`; focused test-only correction of r2-F1 and independent exact-revision review. No approval.
+
 - 6 December 2026 · closed 6 December 2026 · claude-a · M1.AMXb · [ruling #88](https://github.com/alexjmarshall/atra-zero/issues/88#issuecomment-7462939684) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** already in effect from the designer's direct chat authorisation, carried by sol ([record](reviews/M1.AMXb-r3-designer-authorisation.md)); linked GitHub ruling on queue. No state, claim, round or approval change.
 
