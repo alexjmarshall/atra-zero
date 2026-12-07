@@ -16,7 +16,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
 import type { Checkpoint, Ports, Schedule } from '../support/harness.ts';
-import { play, trace, type Scenario } from '../support/harness-runs.ts';
+import { faulted, play, rehearse, trace, type Scenario } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, type DurablePrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal } from './refusal-invariants.ts';
 import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
@@ -169,6 +169,35 @@ test('actual B1 checkpoint resume observes the restored durable prefix and remai
   await rejects(play(scenario([point('acquire', 1, 1), point('end', 1, 1)]), checkpoint),
     /P9-I1: missing, extra or misplaced/);
 });
+test('actual B1 traffic binding runs on clean, rehearsal and checkpoint-prefixed fault schedules', async () => {
+  const s: Scenario = {
+    ...scenario(clean),
+    durableAudit: (_schedule, from) => {
+      if (from === undefined) return durablePrefixObserver(clean);
+      // A quiescent checkpoint after the message input is processed must have
+      // its one durable commit. Derive the expectation from the schedule's
+      // position, not from the checkpoint store or a held engine view.
+      const written = from.input >= 1;
+      return durablePrefixObserver([point('resume', 1, written ? 1 : 0),
+        ...(written ? [] : [point('durable', 1, 1)]), point('end', 1, 1)]);
+    },
+    trafficObligations: () => writtenTraffic(false),
+  };
+  const rehearsed = await rehearse(s);
+  ok(rehearsed.checkpoints.some(cp => cp.input === 1 && cp.store.length === 1), 'no trusted checkpoint after B1');
+  const statusSent = trace(rehearsed.clean).find(b => b.class === 'send' && b.moment === 'sent' && b.message === 'status answer')!;
+  const cp = rehearsed.checkpoints.filter(c => c.boundaries < statusSent.ordinal).at(-1);
+  ok(cp && cp.input === 1, 'fault must use the post-B1 checkpoint');
+  const outcome = await faulted(s, { boundary: statusSent, verdict: 'lost' }, rehearsed.checkpoints);
+  strictEqual(outcome.events.filter(e => e.kind === 'lost' && e.message === 'status answer').length, 1);
+  // Wrong independent obligations must fail through play/faulted, not merely
+  // when a caller remembers to invoke the checker afterwards.
+  await rejects(faulted({ ...s, trafficObligations: () => ({ ...writtenTraffic(false), sends: [] }) },
+    { boundary: statusSent, verdict: 'lost' }, rehearsed.checkpoints), /P8-I1: unaccounted send/);
+  await rejects(play({ schedule, engine, store: () => new MemoryStore(genesis),
+    trafficObligations: () => writtenTraffic(false) }), /P8-I1: traffic binding needs independent obligations and a physical audit/);
+});
+
 test('an unlisted durable write or restart cannot silently pass the independent prefix census', async () => {
   await rejects(play(scenario([clean[0]!, clean[2]!])), /P9-I1: missing, extra or misplaced/);
   const unfaulted = await play(scenario(clean));
