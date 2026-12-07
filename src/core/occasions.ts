@@ -251,6 +251,16 @@ export class Occasions {
    * out*. A run fails *timed out* only here. Nothing if that run has ended, even if another run of the occasion
    * now runs, and nothing if the timer is not due (the clock stepped back since it was: section 8).
    */
+  /**
+   * Whether a run's deadline timer, selected as due, is not yet due again at `now` and still live: its run still
+   * running, the clock stepped back since the timer was selected (section 8). Such a timer is the writer's order's
+   * still, as it was; a stale one (its run ended) is not.
+   */
+  notYetDue(timer: RunTimer, now: number): boolean {
+    const r = this.#kept.get(timer.occasion)?.running;
+    return r !== undefined && sameRun(r.run, timer.run) && r.deadline > now;
+  }
+
   onDeadline(timer: RunTimer, now: number): Failure | undefined {
     const r = this.#kept.get(timer.occasion)?.running;
     return r === undefined || !sameRun(r.run, timer.run) || r.deadline > now ? undefined : this.#fail(timer.occasion, 'timed out');

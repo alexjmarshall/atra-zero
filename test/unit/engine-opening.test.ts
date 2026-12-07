@@ -11,7 +11,7 @@ import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
 import { requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
-import { Occasions, RUN_MS } from '../../src/core/occasions.ts';
+import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import { holdFor, type Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
@@ -99,9 +99,8 @@ function options(store: Dying, clock: FakeClock, current: string, wakeUps = new 
  * Life 1 under A: the opening; then the pass, owed and its first run started (its cutoff entry 1); then a glance
  * that waits on an examination, its wait's deadline WAIT_MS on. The process dies with both open.
  */
-async function before(): Promise<{ store: Dying; clock: FakeClock; step: number }> {
+async function before(clock: FakeClock = new FakeClock(0)): Promise<{ store: Dying; clock: FakeClock; step: number }> {
   const store = new Dying(canonicalJson({ campaign: 'an opening that settles a glance' }));
-  const clock = new FakeClock(0);
   const life = await openEngine(options(store, clock, A));
   await life.writer.write({ entries: [
     { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } },
@@ -268,10 +267,12 @@ test("the owed pass's run is not started unless a wake-up for its deadline is co
     }
   })(clock);
   store.arm(undefined, false);
-  const life = await openEngine(options(store, clock, B, refusing));
+  const sent: number[] = [];
+  const life = await openEngine({ ...options(store, clock, B, refusing), onRunStarted: (run) => sent.push(run.n) });
   await life.loop.whenIdle();
   await settle();
   ok(life.loop.stopped);
+  deepStrictEqual(sent, [], 'no request is sent for a start not written (M1.18c-r1 N2)');
   const records = (await commits(store)).flatMap((c) => c.records);
   equal(records.filter((r) => r.kind === 'run started' && r.run!.life === life.opened.life).length, 0, 'no run started without its wake-up');
 });
@@ -287,8 +288,8 @@ class Refusing extends HarnessWakeUps {
 }
 
 /** Opens under B once, with no kill, and lets the restarted pass's first run time out in that life. */
-async function toFirstTimeout(wakeUps?: (clock: FakeClock) => HarnessWakeUps) {
-  const { store, clock } = await before();
+async function toFirstTimeout(wakeUps?: (clock: FakeClock) => HarnessWakeUps, at?: FakeClock) {
+  const { store, clock } = await before(at);
   store.arm(undefined, false);
   const w = wakeUps?.(clock) ?? new HarnessWakeUps(clock);
   const life = await openEngine(options(store, clock, B, w));
@@ -370,17 +371,28 @@ for (const refuseReplacement of [false, true]) {
         if (record.kind === 'run started') covered.push(loop!.covers(Date.parse(record.deadline!)));
       }
     };
+    // Each request sent (`onRunStarted`) records how many starts the store had then reported durable (r1 N2).
+    let durable = 0;
+    const sent: number[] = [];
+    const commit = store.commit.bind(store);
+    store.commit = async (plan: CommitPlan): Promise<Head> => {
+      const head = await commit(plan);
+      if (plan.records.some((r) => kinds(r.text) === 'run started')) durable++;
+      return head;
+    };
     store.arm(undefined, false);
-    const life = await openEngine({ ...options(store, clock, B, wakeUps), items: (base) => { loop = base.loop; return []; } });
+    const life = await openEngine({ ...options(store, clock, B, wakeUps), items: (base) => { loop = base.loop; return []; }, onRunStarted: () => sent.push(durable) });
     await life.loop.whenIdle();
     await settle();
     const starts = (await records(store)).filter((r) => r.kind === 'run started' && r.run!.life === life.opened.life);
     if (refuseReplacement) {
       equal(starts.length, 0, 'the replacement was refused: nothing is started');
+      deepStrictEqual(sent, [], 'and no request is sent');
       ok(life.loop.stopped);
     } else {
       equal(starts.length, 1);
       deepStrictEqual(covered, [true], 'the start reached the store only while its deadline was covered');
+      deepStrictEqual(sent, [1], 'its request is sent once, only once its start is durable');
       ok(wakeUps.deadlineArms >= 2, 'armed again after the spent wake-up');
       ok(!life.loop.stopped);
     }
@@ -464,5 +476,127 @@ for (const held of [PASS, canonicalJson(['ruling', 'mill'])]) {
     await settle();
     const added = (await records(store)).slice(before).map((r) => [r.kind, r.outcome ?? r.run?.n]);
     deepStrictEqual(added, held === PASS ? [['run ended', 'failed'], ['run started', 2]] : []);
+  });
+}
+
+/**
+ * A clock that, once a reading reaches `back`, steps back 1 ms right after it, so that the writer's next reading
+ * finds a timer it selected as due not yet due again (section 8): the loop reads the clock to select, and the
+ * serve reads it again before committing (M1.18c-r1-F1).
+ */
+class SteppingBack extends FakeClock {
+  back: number | undefined;
+  stepped = 0;
+  override now(): number {
+    const t = super.now();
+    if (this.back !== undefined && t >= this.back) {
+      this.set(this.back - 1);
+      this.back = undefined;
+      this.stepped++;
+    }
+    return t;
+  }
+}
+
+const runTimers = (life: Life<Item>): RunTimer[] =>
+  life.loop.items.filter((i): i is RunTimer => i.kind === 'timer' && (i as Partial<RunTimer>).run !== undefined);
+const waitTimers = (life: Life<Item>) => life.loop.items.filter((i) => i.kind === 'timer' && (i as { wait?: string }).wait !== undefined);
+
+for (const step of [false, true]) {
+  test(`r1-F1: a run's deadline timer ${step ? 'selected as due and then, the clock stepped back, found not yet due is kept as it was and armed for' : 'selected and handled at its deadline (control)'}: one failure, the same-life retry, the pass closed, a stale timer dropped, no stray timer`, async () => {
+    const clock = new SteppingBack(0);
+    const { store, life, wakeUps } = await toFirstTimeout(undefined, clock);
+    const deadline = clock.now() + RUN_MS;
+    const [first] = runTimers(life);
+    deepStrictEqual(runTimers(life).map((t) => [t.at, t.run.n]), [[deadline, 1]]);
+    const before = (await records(store)).length;
+    if (step) clock.back = deadline;
+    clock.set(deadline);
+    wakeUps.fire();
+    await life.loop.whenIdle();
+    await settle();
+    if (step) {
+      equal(clock.stepped, 1, 'the clock stepped back between the selection and the serve');
+      equal((await records(store)).length, before, 'nothing is written for a timer not yet due');
+      deepStrictEqual(runTimers(life), [first], 'the same timer, once, with its deadline and position');
+      equal(clock.armed, deadline, 'and a wake-up armed for it');
+      ok(life.occasions.running(PASS)?.n === 1 && !life.loop.stopped, 'its run still live');
+      clock.set(deadline);
+      wakeUps.fire();
+      await life.loop.whenIdle();
+      await settle();
+    }
+    deepStrictEqual((await records(store)).slice(before).map((r) => [r.kind, r.outcome ?? r.run?.n]), [['run ended', 'failed'], ['run started', 2]],
+      'one failure, timed out, and the same-life retry');
+    const second = deadline + RUN_MS;
+    deepStrictEqual(runTimers(life).map((t) => [t.at, t.run.n]), [[second, 2]], 'only the retry\'s timer');
+    clock.set(second);
+    wakeUps.fire();
+    await life.loop.whenIdle();
+    await settle();
+    deepStrictEqual((await commits(store)).at(-1)!.records.map((r) => r.kind), ['run ended', 'occasion closed', 'notice raised'], 'the pass closed');
+    equal(life.occasions.running(PASS), undefined);
+    deepStrictEqual(runTimers(life), [], 'no stray timer');
+    // The first run's actual timer, given back and selected while due, then found not yet due: it is stale (its
+    // run ended), so it writes nothing and is dropped, not kept.
+    const closed = (await records(store)).length;
+    clock.back = second;
+    life.loop.add({ ...first!, at: second });
+    await life.loop.whenIdle();
+    await settle();
+    equal(clock.stepped, step ? 2 : 1);
+    equal((await records(store)).length, closed, 'a stale timer writes nothing');
+    deepStrictEqual(runTimers(life), [], 'and is dropped');
+    equal(clock.armed, null, 'nothing armed for it');
+    ok(!life.loop.stopped);
+  });
+}
+
+for (const step of [false, true]) {
+  test(`r1-F1: a wait's timer ${step ? 'selected as due and then, the clock stepped back, found not yet due is kept and armed for, and settles once due' : 'selected and handled at its deadline settles it (control)'}; a settled wait's timer is stale`, async () => {
+    const clock = new SteppingBack(0);
+    const { store } = await before(clock);
+    // Opened before the glance's wait is due: phase 3 starts the owed pass, and the wait's timer waits.
+    clock.set(WAIT_MS - 1_000);
+    store.arm(undefined, false);
+    const wakeUps = new HarnessWakeUps(clock);
+    const life = await openEngine(options(store, clock, B, wakeUps));
+    await life.loop.whenIdle();
+    await settle();
+    const deadline = life.waits.open.find((w) => w.token === GLANCE)!.deadline;
+    ok(deadline > clock.now());
+    const [timer] = waitTimers(life);
+    deepStrictEqual(waitTimers(life), [{ kind: 'timer', at: deadline, position: timer!.position, wait: GLANCE }]);
+    const before_ = (await records(store)).length;
+    if (step) clock.back = deadline;
+    clock.set(deadline);
+    wakeUps.fire();
+    await life.loop.whenIdle();
+    await settle();
+    if (step) {
+      equal(clock.stepped, 1, 'the clock stepped back between the selection and the serve');
+      equal((await records(store)).length, before_, 'nothing is written for a timer not yet due');
+      deepStrictEqual(waitTimers(life), [timer], 'the same timer, once');
+      equal(clock.armed, deadline, 'and a wake-up armed for it');
+      ok(!life.waits.isSettled(GLANCE));
+      clock.set(deadline);
+      wakeUps.fire();
+      await life.loop.whenIdle();
+      await settle();
+    }
+    deepStrictEqual((await records(store)).slice(before_).map((r) => r.kind), ['wait settled', 'receipt'], 'settled waiting once, with its receipt');
+    ok(life.waits.isSettled(GLANCE));
+    deepStrictEqual(waitTimers(life), []);
+    // The settled wait's timer, given back and found not yet due: stale, so dropped with nothing written.
+    const settled = (await records(store)).length;
+    const at = clock.now();
+    clock.back = at;
+    life.loop.add({ ...timer!, at });
+    await life.loop.whenIdle();
+    await settle();
+    equal(clock.stepped, step ? 2 : 1);
+    equal((await records(store)).length, settled, 'a stale timer writes nothing');
+    deepStrictEqual(waitTimers(life), [], 'and is dropped');
+    ok(!life.loop.stopped);
   });
 }

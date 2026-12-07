@@ -154,7 +154,16 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       clock: options.clock,
       wakeUps: options.wakeUps,
       serve: async (item) => {
+        // A timer is due when the clock the writer reads reaches it, and a clock stepped back before it is
+        // committed makes it not yet due again (section 8): the loop read the clock to select it, and this reads
+        // it again. A live timer no longer due goes back to the loop as it was, the same item with its deadline
+        // and position, and the loop arms a wake-up for it; a stale one (its wait settled, its run ended) writes
+        // nothing and is dropped (M1.18c-r1-F1).
         if (isWaitTimer(item)) {
+          if (waits.notYetDue(item.wait, options.clock.now())) {
+            loop.add(item);
+            return;
+          }
           const order = waits.onTimer(item.wait);
           if (order !== undefined) await write({ settles: [order] });
           return;
@@ -182,7 +191,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           return;
         }
         if (isRunTimer(item)) {
-          const failure = occasions.onDeadline(item, options.clock.now());
+          const now = options.clock.now();
+          if (occasions.notYetDue(item, now)) {
+            loop.add(item);
+            return;
+          }
+          const failure = occasions.onDeadline(item, now);
           if (failure !== undefined) await fail(failure);
           return;
         }
