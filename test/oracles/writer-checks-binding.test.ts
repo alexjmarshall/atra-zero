@@ -220,12 +220,16 @@ const datedSource: EntryDraft = { kind: 'prepared', writer: 'preparer', class: '
   payload: { what: 'dated-entry', record: { kind: 'act', when: day, who: 'peter', prose: 'The old man falls ill.',
     options: [{ act: 'He lies ill.', weights: { default: 1 }, effect: { nothing: true } }] } } };
 for (const kind of ['prepared', 'world'] as const) {
-  for (const c of deathStorageCases(kind === 'prepared' ? preparedDeath : worldDeath, 7)) {
+  for (const c of deathStorageCases(kind === 'prepared' ? preparedDeath : worldDeath, 8)) {
     test('M1.9oa death ' + kind + ' storage id: ' + c.name, async () => {
       const s = await registered();
+      const npc = (handle: string): EntryDraft => ({ kind: 'prepared', writer: 'preparer', class: 'sealed', audience: none, fiction: day,
+        payload: { what: 'person', record: { handle, names: [handle], sex: 'man', estate: 'burgher', home: 'steltz', household: handle + '-house' } } });
+      await writeOrder(s, { entries: [npc('hans'), npc('peter')], written });
       const source = (await writeOrder(s, { entries: [datedSource], written })).entries[0]!.seq;
       const seq = s.writer.head.chain.seq + 2;
-      const fields = { ...c.fields, writer: kind === 'prepared' ? seq : source } as EntryDraft['payload'];
+      strictEqual(seq, 8, 'independent first-entry id in this fixture');
+      const fields = { ...c.fields, when: kind === 'prepared' ? { day: '1495-09-15' } : day, writer: kind === 'prepared' ? seq : source } as EntryDraft['payload'];
       const entry: EntryDraft = kind === 'prepared'
         ? { kind, writer: 'preparer', class: 'sealed', audience: none, fiction: day, payload: { what: 'death', record: fields } }
         : { kind, writer: 'engine', class: 'patent', audience: one, fiction: day, payload: { what: 'death', fields } };
@@ -259,5 +263,53 @@ test('M1.9oa warrant input from durable book: existence, order, kind and actor',
   for (const n of [b, shown, shown + 100]) strictEqual(warrantRefusal(act, shown + 1, [n], lookup)?.why, 'no-warrant');
   strictEqual(warrantRefusal(act, a, [a], lookup)?.why, 'no-warrant');
   strictEqual(warrantRefusal(act, a - 1, [a], lookup)?.why, 'no-warrant');
+  await assertFold(s);
+});
+
+// Part 1 §8. Use an actual staged next head/end and its typed block as the scene
+// anchor; no draw or scene execution is attributed to M1's writer.
+async function withScene() {
+  const s = await registered();
+  const token = 'oracle-next-00000001';
+  const fields = { to: { place: 'steltz' }, company: [{ name: 'lienhart' }, { name: 'veit' }], unentered: 'none' };
+  const head: EntryDraft = { kind: 'call', writer: 'narrator', class: 'sealed', audience: none, fiction: day,
+    key: ['z1', 'next', 0], payload: { verb: 'next', fields } };
+  const first = (await writeOrder(s, { entries: [head], request: token, written, records: [
+    { kind: 'admission', token, sender: { party: 'narrator', campaign: 'p05' }, generation: 1, operation: 'next',
+      digest: requestDigest('next', fields), request: fields },
+  ] })).entries[0]!.seq;
+  const span = draft(cases.find(c => c.name === 'span fields validate against the dispatched scheduler schema')!.entry);
+  const block: EntryDraft = { kind: 'return', writer: 'engine', class: 'sealed', audience: none, fiction: day,
+    payload: { verb: 'next', part: 'block', fields: { day: { feast: 'Sunday', kind: 'working day', hour: 'after Prime', weather: 'clear' }, place: 'steltz' } } };
+  const result = await writeOrder(s, { entries: [span, block], request: token, written,
+    receipt: { token, generation: 1, answer: 'wrote', earlier: [first] } });
+  await assertFold(s);
+  return { s, scene: result.entries[1]!.seq };
+}
+test('M1.9oa commitment order: earlier message in this scene since the last post, not a future or stale one', async () => {
+  const { s, scene } = await withScene();
+  let ordinal = 0;
+  const choose = (answers?: number): WriteOrder => {
+    const token = 'oracle-choose-' + String(++ordinal).padStart(8, '0');
+    const fields: Payload = { person: 'veit', options: [{ act: 'He offers a day.', weight: 1 }, { act: 'He insists.', weight: 1 }], ...(answers === undefined ? {} : { answers }) };
+    const call: EntryDraft = { kind: 'call', writer: 'narrator', class: 'sealed', audience: none, fiction: day, scene,
+      key: ['z1', 'choose', scene, ordinal], payload: { verb: 'choose', fields } };
+    const result: EntryDraft = { kind: 'return', writer: 'engine', class: 'sealed', audience: none, fiction: day, scene,
+      ...(answers === undefined ? {} : { answers }), payload: { verb: 'choose', part: 'drawn', fields: { person: 'veit', act: 'He offers a day.', by: 'your weights' } } };
+    return { entries: [call, result], request: token, written, records: [
+      { kind: 'admission', token, generation: 1, sender: { party: 'narrator', campaign: 'p05' }, operation: 'call',
+        digest: requestDigest('call', fields), request: fields },
+    ], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } };
+  };
+  await writeOrder(s, choose());
+  const said = { ...draft(cases.find(c => c.name === 'said class owns the declaration')!.entry), scene };
+  const message = (await writeOrder(s, relay(said))).entries[0]!.seq;
+  await refuseOrder(s, choose());             // not ahead after the message
+  await refuseOrder(s, choose(message + 100)); // not received
+  await refuseOrder(s, choose(scene));         // not a message
+  await writeOrder(s, choose(message));
+  await writeOrder(s, { entries: [{ ...marker, scene }], written });
+  await refuseOrder(s, choose(message));       // now stale
+  await writeOrder(s, choose());
   await assertFold(s);
 });
