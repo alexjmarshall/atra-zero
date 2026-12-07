@@ -28,8 +28,11 @@ function fixture(expected: RefusalObligation): RefusalObservation {
     ...(expected.administrative ?? []),
   ];
   const commits: StoredCommit[] = [{ commit: 1, row: { text: '{}' }, entries, records: ledger.map(r => ({ text: JSON.stringify(r) })) }];
-  return { before: { commits: [], state }, after: { commits, state }, reply: expected.reply,
-    afterReplay: { commits: structuredClone(commits), state: structuredClone(state) }, replay: expected.reply };
+  const reply = expected.sender.party === 'relay' || expected.sender.party === 'steward'
+    ? { token, generation: 1, answer: 'refused', ...(expected.reply as object) }
+    : expected.reply;
+  return { before: { commits: [], state }, after: { commits, state }, reply,
+    afterReplay: { commits: structuredClone(commits), state: structuredClone(state) }, replay: reply };
 }
 test('P7-I12 narrator refusal: exactly call/refusal, unchanged state and idempotent token', () => {
   checkRefusal(fixture(obligation), obligation);
@@ -41,6 +44,9 @@ const relay: RefusalObligation = { ...submission, sender: { party: 'relay', camp
 test('P7-I12 preparer and relay refusals: durable ledger-only answer, nothing in book', () => {
   checkRefusal(fixture(submission), submission);
   checkRefusal(fixture(relay), relay);
+  const f = fixture(relay);
+  throws(() => checkRefusal({ ...f, reply: relay.reply }, relay), /wrong refusal answer/);
+  throws(() => checkRefusal({ ...f, replay: { ...(f.replay as object), position: 1 } }, relay), /same token changes refusal/);
 });
 test('P7-I12 refusal gold is lawful by adopted shape; malformed gold cannot make a false positive', () => {
   const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);

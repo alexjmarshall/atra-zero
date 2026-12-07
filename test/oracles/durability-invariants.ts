@@ -51,7 +51,7 @@ export interface TrafficObligations {
   readonly anchors?: readonly AnchorObservation[];
   // Independent canonical answer for every token admitted and answered in this script.
   // Replays may use only the separately scripted allowed marking, not a changed payload.
-  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string }>>;
+  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string; readonly receiptReply?: string }>>;
 }
 type IndexedArrival = Extract<Arrival, { kind: 'request' | 'status' }>;
 
@@ -85,7 +85,18 @@ export function checkTraffic(events: readonly Observed[], expected: TrafficOblig
           demand(Object.hasOwn(expected.answers, token), 'P8-I4', 'missing independent answer obligation');
           if (rec.answer === 'refused' || rec.answer === 'operational') {
             const wanted = expected.answers[token]!;
-            equal(json(rec.reply), wanted.first, 'P8-I4', 'durable receipt body differs');
+            demand(wanted.receiptReply !== undefined, 'P8-I4', 'missing independent receipt body');
+            equal(json(rec.reply), wanted.receiptReply, 'P8-I4', 'durable receipt body differs');
+            const party = (admitted.sender as Sender).party;
+            // Part 8 §5/42: the relay and steward see closed acknowledgements,
+            // not the ledger's internal reply; preparer refusals remain raw.
+            const internal = rec.reply as Fields;
+            const wire = party === 'relay' || party === 'steward'
+              ? json({ token, generation: rec.generation, answer: rec.answer,
+                  ...(rec.answer === 'refused' ? { refused: internal.refused } : { done: internal.done }) })
+              : json(rec.reply);
+            equal(wanted.first, wire, 'P8-I4', 'wrong wire acknowledgement obligation');
+            demand(wanted.replay === undefined || wanted.replay === wire, 'P8-I4', 'changed acknowledgement on replay');
           }
           receipts.set(token, rec);
         }

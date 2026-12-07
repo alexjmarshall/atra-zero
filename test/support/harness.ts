@@ -43,6 +43,7 @@ import type { Run, Supervisor, SupervisorReport } from '../../src/core/ports/sup
 import { checkSender, sameSender, senderKey, type Answer, type Arrival, type Sender, type Stream, type Transport, type TransportHandler } from '../../src/core/ports/transport.ts';
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
+import { readDurablePoint, type DurableObserver, type DurablePointKind } from './invariant-history.ts';
 
 /** An input from outside the engine, `at` milliseconds after the run begins. */
 export type Input = { readonly at: number } & (
@@ -204,6 +205,7 @@ export class Harness {
   readonly events: Observed[] = [];
   readonly #schedule: Schedule;
   readonly #store: Store;
+  readonly #durableAudit: DurableObserver | undefined;
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -258,6 +260,8 @@ export class Harness {
     readonly parties?: { readonly [name: string]: Party };
     /** Goes on from here. The store must hold what the checkpoint's did. */
     readonly from?: Checkpoint;
+    /** Independent observer of backing-store bytes, not the engine's proposed plans. */
+    readonly durableAudit?: DurableObserver;
   }) {
     this.#schedule = JSON.parse(canonicalJson(of.schedule)) as Schedule; // what runs is what is recorded
     const { inputs, ties, latency, until } = this.#schedule;
@@ -265,6 +269,7 @@ export class Harness {
     if (new Set(ties).size !== 3) throw new RangeError('ties name each of store, time and input once');
     if (latency.some((ms) => !Number.isSafeInteger(ms) || ms < 0)) throw new RangeError('a latency is a whole number of milliseconds');
     this.#store = of.store;
+    this.#durableAudit = of.durableAudit;
     this.#engine = of.engine;
     this.#decide = of.decide ?? (() => 'go');
     this.#randomness = new SeededRandomness(BigInt(this.#schedule.seed));
@@ -318,6 +323,7 @@ export class Harness {
     this.#resumed = this.#restart = null;
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
     this.#life = life;
+    if (this.#durableAudit !== undefined) await this.#observeDurable(resumed === null ? 'acquire' : 'resume', life.number, this.now);
     this.#watch(life, (async () => this.#engine(this.#ports(life)))());
     await this.#settle();
   }
@@ -330,10 +336,10 @@ export class Harness {
     if (this.#life === null && this.#restart === null) await this.start();
     for (;;) {
       if (this.#life !== null) {
-        if (!(await this.#step())) return;
+        if (!(await this.#step())) break;
         await this.#settle();
       } else {
-        if (this.#restart === null) return;
+        if (this.#restart === null) break;
         const { down = 0, step = 0 } = this.#restart;
         const restartAt = this.#elapsed + down;
         this.#until += down;
@@ -348,6 +354,7 @@ export class Harness {
       }
       await between?.();
     }
+    if (this.#durableAudit !== undefined) await this.#observeDurable('end', this.#lives, this.now);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
@@ -457,7 +464,18 @@ export class Harness {
       throw new Error(`inconclusive: the store didn't say whether commit ${plan.commit} is durable`, { cause: error });
     }
     this.#observe({ kind: 'commit', commit: plan }, engine, at);
+    if (this.#durableAudit !== undefined) await this.#observeDurable('durable', engine, at, head);
     return head;
+  }
+
+  /** A failing independent observer is a failed conformance run, even for a dead life. */
+  async #observeDurable(kind: DurablePointKind, engine: number, at: number, reported?: Head): Promise<void> {
+    try {
+      await this.#durableAudit!(await readDurablePoint(this.#store, { kind, engine, at, events: this.events.length }, reported));
+    } catch (error) {
+      this.#failure ??= { error };
+      throw error;
+    }
   }
 
   /** An engine's own failure ends the run; a dead engine's is nothing. */
