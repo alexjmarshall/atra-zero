@@ -1,7 +1,8 @@
 // First actual mechanism binding for M1.24oh: real B1 writer/desk, backing
 // store observations at each durable write and physical acquisition. Not yet
 // a full conformance run (the remaining bundle and other mechanisms are WIP).
-import { deepStrictEqual, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert/strict';
+import canonicalize from 'canonicalize';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canonicalJson } from '../../src/core/canonical.ts';
@@ -16,7 +17,9 @@ import type { BookEntry } from '../../src/core/audience.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
 import type { Ports, Schedule } from '../support/harness.ts';
 import { play, trace, type Scenario } from '../support/harness-runs.ts';
-import { durablePrefixObserver, type DurablePrefixContract } from './m1-boundary-invariants.ts';
+import { checkActualTraffic, durablePrefixObserver, type DurablePrefixContract } from './m1-boundary-invariants.ts';
+import { checkRefusal } from './refusal-invariants.ts';
+import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -78,10 +81,26 @@ function scenario(expected: readonly DurablePrefixContract[], observed: DurableP
     return p => { observed.push(p); return check(p); };
   } };
 }
+// Independent exact B1 receipt and wire bytes, from Part 8 §§4–5 and
+// the scheduled first and only message (not a clean engine run).
+const json = (value: unknown): string => canonicalize(value) ?? '';
+const wrote = json({ token, generation: 1, answer: 'wrote', batches: [1] });
+const wroteReceipt = json({ kind: 'receipt', token, generation: 1, answer: 'wrote', batches: [1], as_of: 1,
+  position: { commit: 1, at: 1, n: 1 } });
+const send = (message: string, body: string, receipt: string): SendObligation => ({
+  to: sender, token, message, body: { kind: 'reply', body },
+  dependencies: [{ kind: 'record', commit: 1, text: receipt }],
+});
+const writtenTraffic = (restart: boolean): TrafficObligations => ({
+  sends: [...(restart ? [] : [send('reply', wrote, wroteReceipt)]), send('status answer', wrote, wroteReceipt)],
+  answers: { [token]: { first: wrote } },
+});
 test('actual B1 durable prefixes satisfy independent chain, time, warrant, audience, ledger and stored schemas', async () => {
   const seen: DurablePoint[] = [];
   const outcome = await play(scenario(clean, seen));
   strictEqual(outcome.store.length, 1);
+  checkActualTraffic(outcome.events, seen, writtenTraffic(false));
+  throws(() => checkActualTraffic(outcome.events, seen.filter(p => p.kind !== 'durable'), writtenTraffic(false)), /missing actual durable/);
   deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['acquire', 1, 0], ['durable', 1, 1], ['end', 1, 1]]);
   const replies = outcome.events.flatMap(e => e.kind === 'delivery' ? [e.body] : []);
   strictEqual(replies.length, 2);
@@ -95,6 +114,7 @@ test('present kill retains old-life durable observation and independently checks
   const s = scenario(recovered, seen);
   const outcome = await play({ ...s, schedule: { ...schedule, faults: [{ boundary: inStore, verdict: { killed: true, present: true, down: 5 } }] } });
   strictEqual(outcome.store.length, 1);
+  checkActualTraffic(outcome.events, seen, writtenTraffic(true));
   deepStrictEqual(seen.map(p => [p.kind, p.engine, p.head.commit]), [['acquire', 1, 0], ['durable', 1, 1], ['acquire', 2, 1], ['end', 2, 1]]);
   deepStrictEqual(seen[1]!.commits, seen[2]!.commits);
   const replies = outcome.events.flatMap(e => e.kind === 'delivery' ? [e.body] : []);
@@ -117,4 +137,46 @@ test('observer reads the backing bytes, not the valid proposed commit', async ()
     }
   }
   await rejects(play(scenario(clean, [], () => new WrongBytes(genesis))), /P7-I1: wrong predecessor/);
+});
+
+test('actual B20 refusal and repeated token preserve the book and use the adopted acknowledgement', async () => {
+  // Schema rejection of a missing text, without an act or a world fact.
+  const payload = { character: 'hans' };
+  const request = { kind: 'request', sender, generation: 1, token, operation: 'message', payload: json(payload) } as const;
+  const refusedSchedule: Schedule = { ...schedule, inputs: [
+    { at: 10, kind: 'arrival', arrival: request },
+    { at: 40, kind: 'arrival', arrival: request },
+  ] };
+  const census = clean.map(p => ({ ...p, book: { genesis, batches: [] }, warrants: { players: roster, entries: [] },
+    audiences: { players: roster, written: [] }, readable: {} }));
+  const seen: DurablePoint[] = [];
+  const outcome = await play({ ...scenario(census, seen), schedule: refusedSchedule });
+  const committed = outcome.store[0]!;
+  strictEqual(outcome.store.length, 1);
+  strictEqual(committed.entries.length, 0);
+  const receipt = JSON.parse(committed.records[1]!.text);
+  // The adopted schema requires a prose stands_if; the specification does not
+  // freeze its exact wording. Independently fix the code and path, require the
+  // actual nonempty remedy, then demand the same remedy on the wire.
+  const remedy = receipt.reply?.refused?.[0]?.stands_if;
+  if (typeof remedy !== 'string' || remedy.trim() === '') throw new Error('missing refusal remedy');
+  const reply = { refused: [{ code: 'request-invalid', path: '/text', stands_if: remedy }] };
+  const wire = json({ token, generation: 1, answer: 'refused', ...reply });
+  const rawReceipt = json({ kind: 'receipt', token, generation: 1, answer: 'refused', reply, as_of: 0,
+    position: { commit: 1, at: 0, n: 1 } });
+  const expected = { sends: [send('reply', wire, rawReceipt), send('reply', wire, rawReceipt)],
+    answers: { [token]: { first: wire, receiptReply: json(reply) } } };
+  checkActualTraffic(outcome.events, seen, expected);
+  // The actual wire must not be reconstructed from the receipt for observation.
+  const bodies = outcome.events.flatMap(e => e.kind === 'delivery' && typeof e.body === 'object' && e.body.kind === 'reply'
+    ? [JSON.parse(e.body.body)] : []);
+  strictEqual(bodies.length, 2);
+  // This slice directly observes unchanged persisted fiction, not all held
+  // world/occasion state; the held-state binding is still outstanding.
+  const before = seen[0]!, after = seen[1]!, replayed = seen.at(-1)!;
+  const bookState = (p: DurablePoint) => p.commits.flatMap(c => c.entries);
+  checkRefusal({ before: { commits: before.commits, state: bookState(before) },
+    after: { commits: after.commits, state: bookState(after) }, reply: bodies[0],
+    afterReplay: { commits: replayed.commits, state: bookState(replayed) }, replay: bodies[1] },
+    { token, generation: 1, sender, operation: 'message', payload, reply });
 });

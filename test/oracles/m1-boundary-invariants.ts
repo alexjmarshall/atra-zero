@@ -2,11 +2,14 @@
 // ledger-fold and stored-schema checkers at actual durable prefix observations.
 // This does NOT yet bind held views, deliveries, opening/restore or full traffic;
 // no milestone or manifest coverage follows from this slice alone.
+import { deepStrictEqual } from 'node:assert/strict';
+import { checkTraffic, type TrafficObligations } from './durability-invariants.ts';
+import type { Observed } from '../support/harness.ts';
 import { checkBook, InvariantFailure, type BookObligations } from './book-invariants.ts';
 import { checkWarrants, checkAudiences, type WarrantObligations, type AudienceObligations } from './warrant-audience-invariants.ts';
 import { decodeLedger, foldLedger } from './ledger-invariants.ts';
 import { SchemaInvariant, checkSchemaBoundary } from './schema-invariants.ts';
-import type { DurableObserver, DurablePointKind } from '../support/invariant-history.ts';
+import type { DurableObserver, DurablePointKind, DurablePoint } from '../support/invariant-history.ts';
 
 /** From the independent script/schedule, before running the engine. Never made
  * by filtering the observed book or using the engine's fold. Each named point
@@ -46,4 +49,20 @@ export function durablePrefixObserver(expected: readonly DurablePrefixContract[]
       readable: want.readable,
     });
   };
+}
+
+/** Traffic for a single append-only run, including crash/restart. Cross-check
+ * every commit event with the actual durable store before using the event trace.
+ * Restored generations and checkpoint-prefixed runs require further binding. */
+export function checkActualTraffic(events: readonly Observed[], points: readonly DurablePoint[], expected: TrafficObligations): void {
+  const commits = events.flatMap((e, i) => e.kind === 'commit' ? [{ e, i }] : []);
+  const writes = points.filter(p => p.kind === 'durable');
+  if (commits.length !== writes.length) throw new InvariantFailure('P8-I1', 'missing actual durable write observation');
+  for (const [i, { e, i: at }] of commits.entries()) {
+    const p = writes[i]!;
+    try {
+      deepStrictEqual([p.engine, p.events, p.head.commit, p.commits.at(-1)], [e.engine, at + 1, e.commit.commit, e.commit]);
+    } catch { throw new InvariantFailure('P8-I1', 'commit event differs from actual durable bytes or boundary'); }
+  }
+  checkTraffic(events, expected);
 }
