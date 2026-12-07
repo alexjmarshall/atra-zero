@@ -185,6 +185,22 @@ test('actual B1 checkpoint resume observes the restored durable prefix and remai
   const wrongFirst = { ...checkpoint, durablePoints: history.map((p, i) =>
     i === 0 ? { ...p, kind: 'resume' as const } : p) };
   throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), wrongFirst), misplaced, 'prefix does not start with acquisition');
+
+  // M1.24oi-r1 N1: isolate all remaining physical checkpoint shape guards.
+  strictEqual(history.length, 2);
+  ok(history[1]!.events < checkpoint.events.length);
+  const prematureEnd = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === 1 ? { ...p, kind: 'end' as const } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), prematureEnd), misplaced, 'end inside checkpoint prefix');
+  const futurePoint = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === 1 ? { ...p, events: checkpoint.events.length + 1 } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), futurePoint), misplaced, 'point beyond checkpoint events');
+  const reversedPoints = { ...checkpoint, durablePoints: history.map((p, i) =>
+    i === 0 ? { ...p, events: history[1]!.events + 1 } : p) };
+  throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), reversedPoints), misplaced, 'nonmonotonic event positions');
+  const wrongResumeKind = seen.map((p, i) => i === 0 ? { ...p, kind: 'acquire' as const } : p);
+  throws(() => checkActualTraffic(resumed.events, wrongResumeKind, writtenTraffic(false), checkpoint), misplaced, 'fresh acquisition instead of resume');
+
   const changed = { ...checkpoint, durablePoints: history.map(p => p.kind === 'durable' ? { ...p, genesis: 'changed' } : p) };
   throws(() => checkActualTraffic(resumed.events, seen, writtenTraffic(false), changed), /P8-I1: resumed physical prefix/);
   const { durablePoints: _discarded, ...withoutHistory } = checkpoint;
@@ -499,4 +515,25 @@ test('r0-F2: mutating the auditor event after observe cannot change either traff
   strictEqual(mutated, 2, 'both actual reply observations must be mutated');
   deepStrictEqual(h.events, whole.events, 'the harness history must not alias the auditor argument');
   checkActualTraffic(h.events, points, writtenTraffic(false));
+});
+
+test('a checkpoint taken after actual B1 resumption retains the original physical history', async () => {
+  const s = auditedB1();
+  const { clean: whole, checkpoints } = await rehearse(s);
+  const first = checkpoints.find(cp => cp.boundaries === 6);
+  ok(first?.durablePoints);
+  const second: Checkpoint[] = [];
+  deepStrictEqual(await play(s, first, async h => {
+    const cp = await h.checkpoint();
+    if (cp !== null && cp.boundaries === 9) second.push(cp);
+  }), whole);
+  const later = second.at(-1);
+  ok(later?.durablePoints, 'the resumed run must itself yield a physical checkpoint');
+  deepStrictEqual(later.durablePoints.map(p => [p.kind, p.engine, p.head.commit]),
+    [['acquire', 1, 0], ['durable', 1, 1], ['resume', 1, 1]]);
+  deepStrictEqual(later.durablePoints.slice(0, first.durablePoints.length), first.durablePoints);
+  strictEqual(later.durablePoints[2]!.events, first.events.length);
+  // A second resume must reconcile the original commit and both acquisitions,
+  // not rely on a manufactured durable observation or a new empty history.
+  deepStrictEqual(await play(s, later), whole);
 });
