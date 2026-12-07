@@ -7,7 +7,9 @@
 //
 // - **A `next` to finish:** an admitted `next` whose head is written and whose end is not. Its head and end
 //   are batches carrying its token (Part 4, section 4); a refused head is answered in its own commit, and its
-//   end with its receipt (P8-I5), so a `next` with a batch and no receipt is the one open `next`.
+//   end with its receipt (P8-I5), so a `next` with a batch and no receipt is the open `next`. There is at most
+//   one: the fold refuses a `next`'s head while another is in progress (section 8; M1.18-r0-F1), so a store
+//   holding two is refused `book-damaged` (ledger) at phase 1, step 2, before this is read.
 // - **A release's correction:** the latest opening names a release that changes a view of this campaign from
 //   the release in force before it (the one the latest earlier opening naming a different release names), and
 //   no correction names it. With no earlier opening naming another release, nothing is owed (section 35).
@@ -97,6 +99,7 @@ export function owing(state: LedgerState, reading: { readonly commits: readonly 
   let next: Owing['next'];
   for (const [token, r] of state.requests) {
     if (r.admission.operation === 'next' && r.batches.length > 0 && r.receipt === undefined) {
+      // Unreachable from a store phase 1 accepts; never a choice between them.
       if (next !== undefined) throw new RangeError(`two open nexts, ${next.token} and ${token}: the fold admits one at a time`);
       next = { token, admission: r.admission.position };
     }

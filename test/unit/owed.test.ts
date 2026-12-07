@@ -1,5 +1,5 @@
 // M1.18, part 1: what an opening finds owed (Part 8, section 9's table) and whether anything is begun (A74).
-import { deepStrictEqual, strictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { BookEntry } from '../../src/core/audience.ts';
@@ -7,7 +7,7 @@ import { canonicalJson } from '../../src/core/canonical.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import { buildRecords, requestDigest, type Operation, type Position, type RecordDraft, type Sender } from '../../src/core/ledger.ts';
 import { begunAtOpening, isBegun, owedCorrection, owing, type Begun, type BegunReader, type OwedOptions } from '../../src/core/owed.ts';
-import { buildRelease, openPhase1, type Bundle } from '../../src/core/opening.ts';
+import { buildRelease, checkStore, openPhase1, StoreDamaged, type Bundle } from '../../src/core/opening.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter } from '../../src/core/writer.ts';
@@ -164,4 +164,92 @@ test('through the opening: a release whose correction is owed is named again unt
     written: '2026-12-07T12:00:00Z',
   });
   strictEqual(await open(C), C);        // written: nothing begun, so the bundle's release is installed
+});
+
+// M1.18-r0-F1: a second next's head while one is in progress (Part 8, section 8) is refused by the fold, so a store
+// holding two open nexts is book-damaged at phase 1 and never reaches the owed reading; served one after another, both lawful.
+const NEXT2 = 'narr-next-00000002';
+const DAY = { day: '1495-09-16' };
+const NEXT_FIELDS = { to: { place: 'the press' }, company: [], unentered: 'none' };
+const narrator: Sender = { party: 'narrator', campaign: 'p05' };
+const nextRequest = { verb: 'next', fields: NEXT_FIELDS };
+async function writeHead(writer: BookWriter, token: string) {
+  await writer.write({
+    entries: [{ kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true }, fiction: DAY, key: ['z1', 'next', 0], payload: nextRequest }],
+    request: token, written: '2026-12-07T12:00:00Z',
+    records: [{ kind: 'admission', token, sender: narrator, generation: 1, operation: 'next', digest: requestDigest('next', nextRequest), request: nextRequest }],
+  });
+}
+async function writeEnd(writer: BookWriter, token: string, headSeq: number) {
+  const block = { day: { feast: 'St Cornelius', kind: 'a working day', hour: 'terce', weather: 'dry' }, place: 'the press' };
+  const seq = writer.head.chain.seq + 1;
+  await writer.write({
+    entries: [{ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: DAY, answers: headSeq, payload: { verb: 'next', part: 'block', fields: block } }],
+    request: token, written: '2026-12-07T12:00:00Z',
+    records: [{ kind: 'receipt', token, generation: 1, as_of: seq, answer: 'wrote', batches: [headSeq, seq] }],
+  });
+}
+
+test('M1.18-r0-F1: a second next\'s head while one is in progress is book-damaged (ledger) at the opening, naming its commit; nothing is written', async () => {
+  const store = new MemoryStore(canonicalJson({ campaign: 'two nexts' }));
+  const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) };
+  const bundle: Bundle = { current: A, release: (id) => (id === A ? buildRelease(schemas, knowledge) : undefined) };
+  const begun = begunAtOpening({ changesViews: () => false });
+  const open = async () => openPhase1({ store, writer: await BookWriter.open({ store, schemas, secrets: conformanceSecrets() }), bundle, begun, campaign: 'p05', written: '2026-12-07T12:00:00Z' });
+  await open();                                                   // commit 1
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  await writeHead(writer, NEXT);                                  // commit 2: NEXT's head, its end not written
+  strictEqual((await open()).release, A);                         // commit 3: one open next is lawful, and begun
+  const w2 = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  await writeHead(w2, NEXT2);                                     // commit 4: a second head while NEXT is in progress
+  const head = await store.head();
+  const error = await open().then(() => undefined, (e: unknown) => e);
+  ok(error instanceof StoreDamaged, String(error));
+  strictEqual(error.failed, 'ledger');
+  strictEqual(error.commit, 4);
+  ok(error.faults.some((f) => f.rule === 'a next head while another next is in progress' && f.what === NEXT2), JSON.stringify(error.faults));
+  deepStrictEqual(await store.head(), head);
+});
+
+test('M1.18-r0-F1 control: a next ended, then another next\'s head, is lawful, and only the second is open', async () => {
+  const store = new MemoryStore(canonicalJson({ campaign: 'nexts in turn' }));
+  const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) };
+  const bundle: Bundle = { current: A, release: (id) => (id === A ? buildRelease(schemas, knowledge) : undefined) };
+  const begun = begunAtOpening({ changesViews: () => false });
+  const writerOf = () => BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  await openPhase1({ store, writer: await writerOf(), bundle, begun, campaign: 'p05', written: '2026-12-07T12:00:00Z' });
+  const writer = await writerOf();
+  await writeHead(writer, NEXT);
+  await writeEnd(writer, NEXT, 1);
+  await writeHead(writer, NEXT2);
+  const checked = await checkStore(store, bundle);
+  deepStrictEqual(owing(checked.fold.state, checked, { changesViews: () => false }).next?.token, NEXT2);
+  strictEqual((await openPhase1({ store, writer: await writerOf(), bundle, begun, campaign: 'p05', written: '2026-12-07T12:00:00Z' })).life, 2);
+});
+
+test('M1.18-r0-F2: an acknowledged notice is not to send, though acknowledged twice; the other stays; neither is begun', () => {
+  const raised = (p: Position, report: string): RecordDraft => ({ kind: 'notice raised', notice: { campaign: 'p05', generation: 1, kind: 'tail-dropped', cause: p, bytes: 3, report } });
+  const first = { commit: 1, at: 0, n: 1 };
+  const second = { commit: 1, at: 0, n: 2 };
+  const acknowledges = (token: string): Writes => (_, p) => {
+    const request = { notice: { campaign: 'p05', generation: 1, cause: first } };
+    return [
+      { kind: 'admission', token, sender: { party: 'steward', campaign: 'p05' }, generation: 1, operation: 'acknowledgement', digest: requestDigest('acknowledgement', request), request },
+      { kind: 'notice acknowledged', raised: first, token },
+      { kind: 'receipt', token, generation: 1, as_of: p(0).at, answer: 'operational', records: [p(1)], reply: { done: 'acknowledged' } },
+    ];
+  };
+  const log = new Log().take((_, p) => [
+    { kind: 'opening', generation: 1, life: 1, release: A, tails: [{ report: 'log-1@00000001', bytes: 3 }, { report: 'log-1@00000002', bytes: 3 }] },
+    raised(p(1), 'log-1@00000001'),
+    raised(p(2), 'log-1@00000002'),
+  ]);
+  deepStrictEqual(log.owing().notices, [first, second]);
+  log.take(acknowledges('stew-acknowledge-1'));
+  deepStrictEqual(log.owing().notices, [second]);
+  strictEqual(isBegun(log.owing()), false);
+  // A second acknowledgement of the same notice, by its own request, doesn't bring it back (ruling #22).
+  log.take(acknowledges('stew-acknowledge-2'));
+  deepStrictEqual(log.owing().notices, [second]);
+  strictEqual(isBegun(log.owing()), false);
 });

@@ -78,6 +78,9 @@ export type Rule =
   | "a next's head committed apart from its admission"
   | 'a next admitted without its head'
   | 'a next ended without its own accepted head before it'
+  // Section 8, *While a next is in progress*: from its head to its end only its dependencies and administrative
+  // records are committed, so no other next's head, accepted or refused, comes between (M1.18-r0-F1).
+  | 'a next head while another next is in progress'
   | "a next's last batch without its receipt"
   | "a next answered outside its last batch's commit"
   | "a fifth refusal without its run's failure in its commit"
@@ -424,6 +427,7 @@ export class LedgerFold {
         if ((kinds.includes('next head') && !first) || heads > 1) bad('a second head for one next', token);
         if (first && heads > 0 && this.#requests.has(token)) bad("a next's head committed apart from its admission", token);
         if (kinds.includes('next end') && !this.#heads.has(token)) bad('a next ended without its own accepted head before it', token);
+        if (first && heads > 0 && [...this.#heads].some((open) => open !== token)) bad('a next head while another next is in progress', token);
         if (next.last && receiptHere(token) === undefined) bad("a next's last batch without its receipt", token);
       }
     }
