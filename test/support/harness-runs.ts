@@ -6,7 +6,7 @@ import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
 import { checkBook, InvariantFailure, type BookObligations } from '../oracles/book-invariants.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { DurableObserver, DurablePoint } from './invariant-history.ts';
-import { checkActualTraffic } from '../oracles/m1-boundary-invariants.ts';
+import { checkActualTraffic, trafficPrefixAudit, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
 import type { TrafficObligations } from '../oracles/durability-invariants.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
@@ -23,6 +23,9 @@ export interface Scenario {
   /** Independent full-schedule traffic obligations (including the trusted checkpoint prefix).
    * Optional during the split invariant integration; never skip the physical audit when supplied. */
   readonly trafficObligations?: (schedule: Schedule) => TrafficObligations;
+  /** Independently authored append-only event-prefix census for the whole schedule,
+   * including any resumed prefix. Optional until the full invariant gate is bound. */
+  readonly trafficPrefixes?: (schedule: Schedule) => readonly TrafficPrefixContract[];
 }
 
 export interface Outcome {
@@ -45,14 +48,22 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   if (scenario.trafficObligations !== undefined && (observer === undefined || traffic === undefined)) {
     throw new InvariantFailure('P8-I1', 'traffic binding needs independent obligations and a physical audit');
   }
+  const prefixes = scenario.trafficPrefixes?.(schedule);
+  if (scenario.trafficPrefixes !== undefined && (prefixes === undefined || traffic === undefined || observer === undefined)) {
+    throw new InvariantFailure('P8-I1', 'traffic prefixes need independent obligations and a physical audit');
+  }
+  const eventTraffic = prefixes === undefined || traffic === undefined ? undefined : trafficPrefixAudit(prefixes, traffic);
   const points: DurablePoint[] = [];
   const durableAudit: DurableObserver | undefined = observer === undefined ? undefined : async point => {
     if (traffic !== undefined) points.push(structuredClone(point));
+    eventTraffic?.physical(points, from);
     await observer(point);
   };
   const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }),
-    ...(durableAudit === undefined ? {} : { durableAudit }) });
+    ...(durableAudit === undefined ? {} : { durableAudit }),
+    ...(eventTraffic === undefined ? {} : { eventAudit: eventTraffic.observe }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
+  eventTraffic?.finish();
   const { commit } = await store.head();
   const committed = commit === 0 ? [] : await store.commits(1, commit);
   if (scenario.bookObligations !== undefined) {

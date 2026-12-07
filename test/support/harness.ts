@@ -209,6 +209,7 @@ export class Harness {
   readonly #schedule: Schedule;
   readonly #store: Store;
   readonly #durableAudit: DurableObserver | undefined;
+  readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
@@ -266,6 +267,8 @@ export class Harness {
     readonly from?: Checkpoint;
     /** Independent observer of backing-store bytes, not the engine's proposed plans. */
     readonly durableAudit?: DurableObserver;
+    /** Independent synchronous check on each observed event, including a resumed prefix. */
+    readonly eventAudit?: (event: Observed) => void;
   }) {
     this.#schedule = JSON.parse(canonicalJson(of.schedule)) as Schedule; // what runs is what is recorded
     const { inputs, ties, latency, until } = this.#schedule;
@@ -274,6 +277,7 @@ export class Harness {
     if (latency.some((ms) => !Number.isSafeInteger(ms) || ms < 0)) throw new RangeError('a latency is a whole number of milliseconds');
     this.#store = of.store;
     this.#durableAudit = of.durableAudit;
+    this.#eventAudit = of.eventAudit;
     this.#engine = of.engine;
     this.#decide = of.decide ?? (() => 'go');
     this.#randomness = new SeededRandomness(BigInt(this.#schedule.seed));
@@ -286,6 +290,7 @@ export class Harness {
       for (const n of random) this.#bytes(n);
       for (const [name, held] of devices) this.#devices.set(name, held);
       this.events.push(...events);
+      for (const event of events) this.#auditEvent(event);
       if (this.#durableAudit !== undefined) {
         const points = this.#resumed.durablePoints;
         if (points === undefined || points.length === 0) {
@@ -431,7 +436,18 @@ export class Harness {
   }
 
   #observe(what: Observed extends infer O ? (O extends Observed ? Omit<O, 'at' | 'engine'> : never) : never, engine = this.#lives, at = this.now): void {
-    this.events.push({ at, engine, ...what } as Observed);
+    const event = { at, engine, ...what } as Observed;
+    this.events.push(event);
+    this.#auditEvent(event);
+  }
+
+  #auditEvent(event: Observed): void {
+    if (this.#eventAudit === undefined) return;
+    try { this.#eventAudit(structuredClone(event)); }
+    catch (error) {
+      this.#failure ??= { error }; // even if an engine or dead life catches the refusal
+      throw error;
+    }
   }
 
   #kill(killed: Killed): void {

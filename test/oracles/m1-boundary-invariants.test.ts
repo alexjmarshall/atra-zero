@@ -15,9 +15,11 @@ import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
-import type { Checkpoint, Ports, Schedule } from '../support/harness.ts';
+import { InvariantFailure } from './book-invariants.ts';
+import { readDurablePoint } from '../support/invariant-history.ts';
+import { Harness, type Boundary, type Checkpoint, type Ports, type Schedule } from '../support/harness.ts';
 import { faulted, play, rehearse, trace, type Scenario } from '../support/harness-runs.ts';
-import { checkActualTraffic, durablePrefixObserver, type DurablePrefixContract } from './m1-boundary-invariants.ts';
+import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal } from './refusal-invariants.ts';
 import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
@@ -281,4 +283,220 @@ test('actual B20 refusal and repeated token preserve the book and use the adopte
     after: { commits: after.commits, state: bookState(after) }, reply: bodies[0],
     afterReplay: { commits: replayed.commits, state: bookState(replayed) }, replay: bodies[1] },
     { token, generation: 1, sender, operation: 'message', payload, reply });
+});
+
+// M1.24oj: this is a reference script, not a transcript of a clean run.
+// Part 8 §§3,5,13,15: arrival, commit hand-in, durable/report and send,
+// then the independent status input. The two supported faults are deliberately
+// enumerated from their specified boundary, not discovered in engine output.
+function b1Fault(s: Schedule): 'clean' | 'lost' | 'present' {
+  if (s.faults.length === 0) return 'clean';
+  const f = s.faults[0]!;
+  if (s.faults.length === 1 && f.boundary.ordinal === 9 && f.boundary.class === 'send' &&
+      f.boundary.moment === 'sent' && f.boundary.message === 'status answer' && f.verdict === 'lost') return 'lost';
+  if (s.faults.length === 1 && f.boundary.ordinal === 3 && f.boundary.class === 'store' &&
+      f.boundary.moment === 'in the store' && typeof f.verdict === 'object' &&
+      f.verdict.present && f.verdict.down === 5 && (f.verdict.step ?? 0) === 0) return 'present';
+  throw new InvariantFailure('P8-I1', 'no independent traffic script for this fault');
+}
+function b1Prefixes(s: Schedule): readonly TrafficPrefixContract[] {
+  const fault = b1Fault(s);
+  let life = 1, ordinal = 0, sends = 0;
+  let receipts: readonly string[] = [];
+  const result: TrafficPrefixContract[] = [];
+  const event = (kind: TrafficPrefixContract['kind'], boundary?: Boundary) => {
+    if (kind === 'commit') receipts = [token]; // this script's sole B1 commit
+    if (kind === 'delivery' || kind === 'lost') sends++;
+    result.push({ kind, engine: life, sends, receipts, ...(boundary === undefined ? {} : { boundary }) });
+  };
+  const boundary = (cls: Boundary['class'], moment: string, message?: string) =>
+    event('boundary', { class: cls, ordinal: ++ordinal, moment, ...(message === undefined ? {} : { message }) });
+  event('arrival'); boundary('arrive', 'arrived', 'request');
+  boundary('store', 'before call'); boundary('store', 'in the store'); event('commit');
+  if (fault === 'present') life = 2; // lost report and original reply
+  else {
+    boundary('store', 'reported');
+    boundary('send', 'before send', 'reply'); boundary('send', 'sent', 'reply'); event('delivery');
+  }
+  event('arrival'); boundary('arrive', 'arrived', 'status question');
+  boundary('send', 'before send', 'status answer'); boundary('send', 'sent', 'status answer');
+  event(fault === 'lost' ? 'lost' : 'delivery');
+  return result;
+}
+function auditedB1(): Scenario {
+  return {
+    ...scenario(clean),
+    trafficObligations: s => writtenTraffic(b1Fault(s) === 'present'),
+    trafficPrefixes: b1Prefixes,
+    durableAudit: (s, from) => {
+      const fault = b1Fault(s);
+      if (from === undefined) return durablePrefixObserver(fault === 'present' ? recovered : clean);
+      // The only quiescent checkpoints of this script are after the first
+      // reply (boundary 6) or the status answer (9). The independent plan
+      // names their durable census; from.input/store/lives are not its oracle.
+      if (fault === 'present' || ![6, 9].includes(from.boundaries))
+        throw new InvariantFailure('P9-I1', 'unlisted independent checkpoint boundary');
+      return durablePrefixObserver([point('resume', 1, 1), point('end', 1, 1)]);
+    },
+  };
+}
+
+test('actual B1 checks each traffic prefix online: clean, rehearsed, lost status and present kill', async () => {
+  const s = auditedB1();
+  const rehearsed = await rehearse(s);
+  const checkpoint = rehearsed.checkpoints.find(cp => cp.boundaries === 6);
+  ok(checkpoint, 'independent post-reply checkpoint must be trusted');
+  const lost: Boundary = { class: 'send', ordinal: 9, moment: 'sent', message: 'status answer' };
+  const outcome = await faulted(s, { boundary: lost, verdict: 'lost' }, rehearsed.checkpoints);
+  strictEqual(outcome.events.filter(e => e.kind === 'lost').length, 1);
+  const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
+  const restarted = await faulted(s, { boundary: present, verdict: { killed: true, present: true, down: 5 } });
+  strictEqual(restarted.events.filter(e => e.kind === 'delivery').length, 1);
+  strictEqual(restarted.store.length, 1);
+});
+
+test('actual B1 prefix checks fail closed on omitted, extra, wrong boundary, receipt and send obligations', async () => {
+  const s = auditedB1();
+  const alter = (f: (p: readonly TrafficPrefixContract[]) => readonly TrafficPrefixContract[]): Scenario =>
+    ({ ...s, trafficPrefixes: schedule => f(b1Prefixes(schedule)) });
+  await rejects(play(alter(p => p.slice(1))), /P8-I1: missing, extra or misplaced independent traffic prefix/);
+  await rejects(play(alter(p => [...p, p.at(-1)!])), /P8-I1: unreached independent traffic prefix/);
+  await rejects(play(alter(p => p.map((x, i) => i === 1 ? { ...x, boundary: { ...x.boundary!, ordinal: 99 } } : x))),
+    /P8-I1: traffic prefix boundary differs/);
+  await rejects(play(alter(p => p.map(x => x.kind === 'commit' ? { ...x, receipts: [] } : x))),
+    /P8-I4: missing independent answer obligation/);
+  await rejects(play(alter(p => p.map(x => x.kind === 'delivery' && x.sends === 1 ? { ...x, sends: 0 } : x))),
+    /P8-I1: unaccounted send/);
+  const { trafficObligations: _absent, ...noTraffic } = s;
+  await rejects(play(noTraffic), /P8-I1: traffic prefixes need independent obligations and a physical audit/);
+  // A bad checkpoint prefix must be rejected before the new life starts.
+  const { checkpoints } = await rehearse(s);
+  const cp = checkpoints.find(c => c.boundaries === 6)!;
+  await rejects(play(s, { ...cp, events: cp.events.map((e, i) => i === 0 ? { ...e, engine: 9 } : e) }),
+    /P8-I1: missing, extra or misplaced independent traffic prefix/);
+});
+
+test('actual physical prefix reconciliation runs before a wrong store write can be reported', async () => {
+  class WrongBytes extends MemoryStore {
+    override async commit(plan: CommitPlan) {
+      return super.commit({ ...plan, entries: plan.entries.map(e => ({ ...e, text: e.text + ' ' })) });
+    }
+  }
+  await rejects(play({ ...auditedB1(), store: () => new WrongBytes(genesis) }),
+    /P8-I1: commit event differs from actual durable bytes or boundary/);
+});
+
+test('physical observations are detached from an aliasing store and auditor mutation cannot rewrite checkpoint history', async () => {
+  // A store adapter is allowed to expose references; the observer owns the
+  // detachment. Mutate the actual nested entry and head after observing.
+  const whole = await play(auditedB1());
+  const raw = whole.store[0]!;
+  const entry = { ...raw.entries[0]! };
+  const mutable = { ...raw, entries: [entry] };
+  const head = { commit: 1, seq: 1 };
+  class AliasingStore extends MemoryStore {
+    override async head() { return head; }
+    override async commits(_from: number, _to: number) { return [mutable]; }
+  }
+  const observed = await readDurablePoint(new AliasingStore(genesis), { kind: 'durable', engine: 1, at: 0, events: 5 });
+  const original = structuredClone(observed);
+  entry.text = 'displaced branch';
+  head.seq = 99;
+  deepStrictEqual(observed, original, 'later store mutation must not change the observed prefix');
+
+  const s = auditedB1();
+  const checkpoints: Checkpoint[] = [];
+  await play({ ...s, durableAudit: (schedule, from) => {
+    const audit = s.durableAudit!(schedule, from);
+    return async p => {
+      await audit(p);
+      if (p.kind === 'durable') (p.commits[0]!.entries[0]! as { text: string }).text = 'auditor mutation';
+    };
+  } }, undefined, async h => {
+    const cp = await h.checkpoint();
+    if (cp !== null && cp.boundaries === 6) checkpoints.push(cp);
+  });
+  const cp = checkpoints.at(-1);
+  ok(cp?.durablePoints);
+  deepStrictEqual(cp.durablePoints.find(p => p.kind === 'durable')!.commits, whole.store);
+  deepStrictEqual(await play(s, cp), whole);
+});
+
+test('r0-F1: each malformed independent B1 traffic prefix guard rejects at its own diagnostic', async () => {
+  const s = auditedB1();
+  const baseline = b1Prefixes(schedule);
+  const cases: readonly [string, (x: TrafficPrefixContract, i: number, p: readonly TrafficPrefixContract[]) => TrafficPrefixContract][] = [
+    ['send count decreases after the first reply', (x, i, p) =>
+      p[i - 1]?.kind === 'delivery' && p[i - 1]!.sends === 1 ? { ...x, sends: 0 } : x],
+    ['send count exceeds the complete script', (x, i, p) =>
+      i === p.length - 1 ? { ...x, sends: writtenTraffic(false).sends.length + 1 } : x],
+    ['duplicate receipt token', x => x.kind === 'commit' ? { ...x, receipts: [token, token] } : x],
+    ['unknown receipt token', x => x.kind === 'commit' ? { ...x, receipts: [token, 'unknown-token-00001'] } : x],
+    ['receipt disappears after its commit', (x, i, p) =>
+      p[i - 1]?.kind === 'commit' ? { ...x, receipts: [] } : x],
+  ];
+  for (const [label, mutate] of cases) {
+    const script = baseline.map((x, i, p) => mutate(x, i, p));
+    strictEqual(script.filter((x, i) => x !== baseline[i]).length, 1, label);
+    await rejects(play({ ...s, trafficPrefixes: () => script }),
+      { name: 'InvariantFailure', message: 'P8-I4: invalid independent traffic prefix obligations' }, label);
+  }
+});
+
+test('r0-F2: play propagates the exact traffic audit failure even when the engine catches it', async () => {
+  // The actual B1 engine opens normally. A minimally wrapped engine then
+  // attempts an unplanned notice before the first scheduled arrival.
+  const s = auditedB1();
+  let caught: unknown;
+  let continued = false;
+  await rejects(play({ ...s, engine: async ports => {
+    await engine(ports);
+    try {
+      ports.transport.send({ party: 'steward', campaign: 'p05' }, 'unexpected notice');
+    } catch (error) {
+      caught = error;
+    }
+    continued = true; // the engine did not propagate the failure
+  } }), (error: unknown) => {
+    ok(continued, 'the wrapped engine must have caught the failure and continued');
+    ok(caught instanceof InvariantFailure);
+    strictEqual(caught.message, 'P8-I1: missing, extra or misplaced independent traffic prefix at event 1');
+    // A later mismatch is not evidence that the original audit refusal was
+    // latched; compare the actual error identity rather than a broad regex.
+    strictEqual(error, caught, 'play must report the swallowed audit error itself');
+    return true;
+  });
+});
+
+test('r0-F2: mutating the auditor event after observe cannot change either traffic history', async () => {
+  const whole = await play(auditedB1());
+  const audit = trafficPrefixAudit(b1Prefixes(schedule), writtenTraffic(false));
+  const durable = durablePrefixObserver(clean);
+  const points: DurablePoint[] = [];
+  let mutated = 0;
+  // Use the actual B1 engine and both real observers, with an intervening
+  // auditor that deliberately mutates its own detached event after observe.
+  const h = new Harness({
+    schedule, engine, store: new MemoryStore(genesis),
+    durableAudit: async p => {
+      points.push(structuredClone(p));
+      audit.physical(points);
+      await durable(p);
+    },
+    eventAudit: event => {
+      audit.observe(event);
+      if (event.kind === 'delivery') {
+        ok(typeof event.body === 'object' && event.body.kind === 'reply');
+        (event.body as { body: string }).body = 'auditor mutation';
+        mutated++;
+      }
+    },
+  });
+  await h.run();
+  // Mutating the first reply tests the oracle's retained prefix at the next
+  // event; mutating the last also tests its physical/end checks and finish.
+  audit.finish();
+  strictEqual(mutated, 2, 'both actual reply observations must be mutated');
+  deepStrictEqual(h.events, whole.events, 'the harness history must not alias the auditor argument');
+  checkActualTraffic(h.events, points, writtenTraffic(false));
 });

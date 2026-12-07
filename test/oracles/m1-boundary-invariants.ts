@@ -4,7 +4,7 @@
 // no milestone or manifest coverage follows from this slice alone.
 import { deepStrictEqual } from 'node:assert/strict';
 import { checkTraffic, type TrafficObligations } from './durability-invariants.ts';
-import type { Checkpoint, Observed } from '../support/harness.ts';
+import type { Boundary, Checkpoint, Observed } from '../support/harness.ts';
 import { checkBook, InvariantFailure, type BookObligations } from './book-invariants.ts';
 import { checkWarrants, checkAudiences, type WarrantObligations, type AudienceObligations } from './warrant-audience-invariants.ts';
 import { decodeLedger, foldLedger } from './ledger-invariants.ts';
@@ -99,4 +99,58 @@ export function checkActualTraffic(events: readonly Observed[], points: readonly
     } catch { throw new InvariantFailure('P8-I1', 'commit event differs from actual durable bytes or boundary'); }
   }
   checkTraffic(events, expected);
+}
+
+// M1.24oj slice: independent append-only traffic obligations at every observer
+// event, including every fault boundary. Expectations are scripted before a
+// run, never computed from its deliveries, receipt census or checkpoint.
+export interface TrafficPrefixContract {
+  readonly kind: Observed['kind'];
+  readonly engine: number;
+  readonly boundary?: Boundary;
+  /** Cumulative number of attempted sends, including lost ones. */
+  readonly sends: number;
+  /** Tokens whose receipts must already be physically committed. */
+  readonly receipts: readonly string[];
+}
+
+/** One instance per execution. A resumed run first replays its detached event
+ * prefix through the same independent whole-schedule contracts. Physical
+ * observations are reconciled at acquisition, each write, and end, not
+ * manufactured from the event trace. This is still append-only: restore,
+ * journal observations, and the complete mandatory invariant gate are separate. */
+export function trafficPrefixAudit(contracts: readonly TrafficPrefixContract[], full: TrafficObligations) {
+  const script = structuredClone(contracts);
+  const obligations = structuredClone(full);
+  const events: Observed[] = [];
+  let wanted: TrafficObligations = { sends: [], answers: {}, ...(obligations.anchors === undefined ? {} : { anchors: obligations.anchors }) };
+  return {
+    observe(event: Observed): void {
+      const want = script[events.length];
+      if (want === undefined || want.engine !== event.engine || want.kind !== event.kind)
+        throw new InvariantFailure('P8-I1', 'missing, extra or misplaced independent traffic prefix at event ' + (events.length + 1));
+      try { deepStrictEqual(event.kind === 'boundary' ? event.boundary : undefined, want.boundary); }
+      catch { throw new InvariantFailure('P8-I1', 'traffic prefix boundary differs from independent schedule'); }
+      if (!Number.isSafeInteger(want.sends) || want.sends < wanted.sends.length || want.sends > obligations.sends.length ||
+          new Set(want.receipts).size !== want.receipts.length ||
+          want.receipts.some(t => !Object.hasOwn(obligations.answers, t)) ||
+          Object.keys(wanted.answers).some(t => !want.receipts.includes(t))) {
+        throw new InvariantFailure('P8-I4', 'invalid independent traffic prefix obligations');
+      }
+      wanted = {
+        ...wanted, sends: obligations.sends.slice(0, want.sends),
+        answers: Object.fromEntries(want.receipts.map(t => [t, obligations.answers[t]!])),
+      };
+      events.push(structuredClone(event));
+      checkTraffic(events, wanted);
+    },
+    physical(points: readonly DurablePoint[], from?: Checkpoint): void {
+      checkActualTraffic(events, points, wanted, from);
+    },
+    finish(): void {
+      if (events.length !== script.length)
+        throw new InvariantFailure('P8-I1', 'unreached independent traffic prefix obligations');
+      checkTraffic(events, obligations);
+    },
+  };
 }
