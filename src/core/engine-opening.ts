@@ -28,8 +28,14 @@
 // of the running run fails it *preparer died*, and anything else writes nothing. The caller's own commits go
 // through `write`, so that the waits, occasions and notices see them (M1.18d).
 //
-// Not here (M1.18e): held requests and submissions, catch-ups, and arrivals during phase 2 (P8-L12); ruling
-// #27's found settlement and resend; the M1.18o family's binding. The caller's `serve` takes any other item it gives. What
+// What arrives from outside (`arrive`, or the function `arrivals` is given): a request, a preparer's submission or a
+// catch-up, a delivery numbered as it is handed over (section 8), from the first instant of the opening on. Until
+// phase 2 has set its hold it is held by the opening; then it is the loop's, under the hold. During phase 2 a
+// submission for an occasion the open work depends on is taken, and anything else waits for phase 3 (P8-L12). An
+// opening sent back to phase 1 (a known failed write) gives the next life every arrival not yet taken, in the order
+// it arrived. The caller's `serve` takes them, and any other item it gives (M1.18e).
+//
+// Not here (M1.18f): ruling #27's found settlement and resend; the M1.18o family's binding. What
 // stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
 // and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
@@ -39,7 +45,7 @@ import { checkStore, openPhase1, type Bundle, type CheckedStore, type Opened } f
 import { deliver, Occasions, RUN_MS, type Failure, type ReportDelivery, type RunTimer } from './occasions.ts';
 import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
 import type { SupervisorReport } from './ports/supervisor.ts';
-import type { Item, Owed, Timer } from './order.ts';
+import type { Delivery, Item, Owed, Timer } from './order.ts';
 import type { OccasionKind, Position, Run } from './ledger.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
 import { NotYetDue, type Clock, type WakeUps } from './ports/clock.ts';
@@ -84,6 +90,12 @@ const isRunTimer = (item: Item): item is RunTimer => item.kind === 'timer' && (i
 const isNoticeTimer = (item: Item): item is NoticeTimer => item.kind === 'timer' && (item as Partial<NoticeTimer>).raised !== undefined;
 const isReport = (item: Item): item is ReportDelivery => item.kind === 'delivery' && (item as Partial<ReportDelivery>).report !== undefined;
 
+/**
+ * What arrives from outside while the engine runs (section 8): a request, a preparer's submission (with its
+ * `occasion`) or a catch-up, one of the caller's own deliveries. The opening gives it its instant and its arrival number.
+ */
+export type Arrival<T extends Item> = T extends Delivery ? Omit<T, 'at' | 'arrival'> : never;
+
 /** One life of the engine, as its opening leaves it. */
 export interface Life<T extends Item> {
   readonly writer: BookWriter;
@@ -102,6 +114,8 @@ export interface Life<T extends Item> {
   readonly report: (report: SupervisorReport) => void;
   /** The steward's client reconnected: every unacknowledged notice is sent again at once. */
   readonly reconnected: () => void;
+  /** Hands over what has arrived: taken by section 8's rule, under the opening's hold until phase 3 (P8-L12). */
+  readonly arrive: (arrival: Arrival<T>) => void;
 }
 
 export interface EngineOpening<T extends Item> {
@@ -132,6 +146,11 @@ export interface EngineOpening<T extends Item> {
    * cutoff). The triggers that make occasions owed are M3's, so the release gives this reader of its book.
    */
   readonly source: (occasion: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }) => number;
+  /**
+   * Given, once and before phase 1, the function that hands over what arrives (`Life.arrive`): a transport may
+   * deliver while the opening runs, and what arrives then is held for its phase (P8-L12).
+   */
+  readonly arrivals?: (arrive: (arrival: Arrival<T>) => void) => void;
   /** Called once a run's start is durable: its request is sent now (section 7). */
   readonly onRunStarted?: (run: Run) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
@@ -146,7 +165,22 @@ export interface EngineOpening<T extends Item> {
 export async function openEngine<T extends Item>(options: EngineOpening<T>): Promise<Life<T>> {
   let life: Life<T> | undefined;
   const begun = begunAtOpening(options.owed);
+  // What has arrived and is not yet taken, in the order it arrived. Until the current life's phase 2 has set its
+  // hold, the loop isn't given them: a loop given an item before its hold may take it at once.
+  let pending: T[] = [];
+  let accepting: WriterLoop<T | OpeningItem> | undefined;
+  const handOver = (into: WriterLoop<T | OpeningItem>, a: Arrival<T> | T): T => {
+    const item = { ...a, at: options.clock.now(), arrival: into.arrival() } as unknown as T;
+    into.add(item);
+    return item;
+  };
+  const arrive = (a: Arrival<T>): void => {
+    if (accepting !== undefined) pending.push(handOver(accepting, a));
+    else pending.push({ ...a, at: options.clock.now(), arrival: 0 } as unknown as T);
+  };
+  options.arrivals?.(arrive);
   await openBook(async () => {
+    accepting = undefined;
     const writer = await BookWriter.open({
       store: options.store, schemas: options.schemas, secrets: options.secrets, clock: options.clock,
       ...(options.registry === undefined ? {} : { registry: options.registry }),
@@ -226,6 +260,8 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       clock: options.clock,
       wakeUps: options.wakeUps,
       serve: async (item) => {
+        const taken = pending.indexOf(item as T);
+        if (taken >= 0) pending.splice(taken, 1);
         // A timer is due when the clock the writer reads reaches it, and a clock stepped back before it is
         // committed makes it not yet due again (section 8): the loop read the clock to select it, and this reads
         // it again. A live timer no longer due goes back to the loop as it was, the same item with its deadline
@@ -299,7 +335,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       },
     });
     const base = {
-      writer, loop, waits, occasions, opened, checked, notices, write,
+      writer, loop, waits, occasions, opened, checked, notices, write, arrive,
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
       reconnected: (): void => {
         loop.remove(isNoticeTimer);
@@ -323,6 +359,17 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       ],
       ...(options.next === undefined ? {} : { next: options.next(base) }),
       ...(options.begun === undefined ? {} : { begun: options.begun(base) }),
+      // The hold is set and the opening's items given: what has arrived and not been taken, in order, is now the
+      // loop's, at the instants it arrived, with this loop's arrival numbers; what arrives from now on goes straight in.
+      onPhase: (phase) => {
+        if (phase !== 2) return;
+        pending = pending.map((a) => {
+          const item = { ...a, arrival: loop.arrival() } as T;
+          loop.add(item);
+          return item;
+        });
+        accepting = loop;
+      },
       correct: async (c) => {
         await write({ entries: [options.correction(c)] });
       },
