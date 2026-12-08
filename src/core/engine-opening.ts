@@ -179,6 +179,11 @@ export interface EngineOpening<T extends Item> {
   readonly owed: OwedOptions;
   /** The campaign's name, as the platform knows it. */
   readonly campaign: string;
+  /**
+   * The platform's admission of the store's genesis record (a play campaign's, A71), checked at phase 1 and again
+   * where the opening reads the store as phase 1 left it, as `openPhase1` and `checkStore` take it (M1.18h).
+   */
+  readonly admitGenesis?: (record: string) => void;
   /** Real time, UTC, RFC 3339, read for each commit. */
   readonly written: () => string;
   /** The release's correction entry for a release that changes a view (Part 1, section 10; M1.13, M1.20). */
@@ -242,12 +247,13 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       ...(options.registry === undefined ? {} : { registry: options.registry }),
       ...(options.onKill === undefined ? {} : { onKill: options.onKill }),
     });
-    const opened = await openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written() });
+    const genesis = options.admitGenesis === undefined ? {} : { admitGenesis: options.admitGenesis };
+    const opened = await openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written(), ...genesis });
     // Phase 1 ends here: everything owed found at this opening is eligible from this one instant (section 8).
     const phase1End = options.clock.now();
     // What is owed is read from the store as phase 1 left it: its own opening names the release whose
     // correction may now be owed (recovery.ts, `RecoveryOptions.owing`).
-    const checked = await checkStore(options.store, options.bundle);
+    const checked = await checkStore(options.store, options.bundle, genesis);
     options.requests?.seed(checked.fold.state);
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
