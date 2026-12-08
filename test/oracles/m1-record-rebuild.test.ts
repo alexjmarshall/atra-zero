@@ -1,0 +1,233 @@
+// M1.24op: actual records/cache and ledger rebuild at an M1 B13/B20 desk.
+// Part 1 §§6,10,13,14,22; Part 7 §7; Part 8 §§4,5,11,15,19,37,42; Part 9 I1.
+// A scripted prepared entry supplies the initial record; registration, the full
+// opening, model deliveries and restored generations are NOT exercised here.
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { extractNarrowings, type BookEntry } from '../../src/core/audience.ts';
+import { ChainReader } from '../../src/core/book.ts';
+import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
+import { playSecrets } from '../../src/core/genesis.ts';
+import type { Receipt } from '../../src/core/ledger.ts';
+import { LedgerFold, type LedgerState } from '../../src/core/ledger-fold.ts';
+import type { StoredCommit, StoredEntry } from '../../src/core/ports/store.ts';
+import type { Answer } from '../../src/core/ports/transport.ts';
+import { buildRecordsView, cachedRecordsView, lookupRecord, type RecordsView } from '../../src/core/records.ts';
+import { RequestDesk } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { ViewCache } from '../../src/core/views.ts';
+import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { checkRebuild, type HeldRebuild, type RebuildInput, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
+import { checkSchemaBoundary, SchemaInvariant } from './schema-invariants.ts';
+import { canonical } from './written-ack-vectors.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
+const release = 'm1-record-fixture';
+const day = { day: '1495-09-16' };
+const written = '2026-12-08T02:53:00Z';
+const steward = { party: 'steward', campaign: 'p05' } as const;
+const invalid = 'record-rebuild-token-b20';
+const amendment = 'record-rebuild-token-b13';
+const reason = 'Entered in error.';
+const death = { who: 'hans', when: { day: '1495-09-15' }, where: 'strasbourg',
+  how: 'of-sickness', body: 'carried-home', writer: 1 } as const;
+const correction = { does: 'amend', concerns: [1], speaks_of: day, text: reason, voids: [{ record: '1', why: reason }] };
+const refusedPayload = { ...correction, voids: [{ record: '99', why: reason }] };
+const send = (token: string, payload: unknown) => ({ sender: steward, generation: 1, token, operation: 'correction', payload: canonical(payload) });
+const status = (token: string) => ({ sender: steward, generation: 1, token });
+const decode = (answer: Answer): unknown => {
+  if (answer.kind !== 'reply') throw new Error('expected durable reply');
+  const value: unknown = JSON.parse(answer.body);
+  strictEqual(answer.body, canonical(value));
+  return value;
+};
+const entriesOf = (cs: readonly StoredCommit[]) => cs.flatMap(c => c.entries);
+const parse = (es: readonly StoredEntry[]) => es.map(e => JSON.parse(e.text) as BookEntry);
+const foldOf = (cs: readonly StoredCommit[]) => {
+  const fold = new LedgerFold(schemas);
+  for (const c of cs) deepStrictEqual(fold.take(c), [], 'fresh fold accepts durable commit ' + c.commit);
+  return fold;
+};
+function bookFor(entries: readonly BookEntry[], records: () => RecordsView): CorrectionBook {
+  return {
+    entry: seq => entries.find(e => e.seq === seq),
+    hasRecord: id => lookupRecord(records(), id) !== undefined,
+    narrowings: () => extractNarrowings(entries),
+    scene: () => null,
+    asAt: receipt => {
+      const prefix = entries.filter(e => e.seq <= receipt.as_of);
+      return { steward: { role: 'steward' },
+        options: { narrowings: extractNarrowings(prefix), lookupEntry: seq => prefix.find(e => e.seq === seq) } };
+    },
+  };
+}
+function operational(s: LedgerState) {
+  return {
+    commit: s.commit, seq: s.seq, generation: s.generation, life: s.life, opened: s.opened,
+    requests: [...s.requests].map(([token, r]) => ({ token, batches: [...r.batches],
+      answer: r.receipt?.answer, as_of: r.receipt?.as_of, position: r.receipt?.position })),
+    occasions: [...s.occasions], frontiers: [...s.frontiers], notices: [...s.notices], tails: [...s.tails],
+  };
+}
+async function read(store: MemoryStore) {
+  const { commit } = await store.head();
+  return commit === 0 ? [] : await store.commits(1, commit);
+}
+async function acquire(store: MemoryStore) {
+  const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis) });
+  const before = await read(store);
+  const fold = foldOf(before);
+  const stored = entriesOf(before);
+  const entries = parse(stored);
+  const cache = new ViewCache<RecordsView>();
+  let held = cachedRecordsView(cache, { generation: 1, lastSeq: stored.length, release }, stored, { schemas }).value;
+  const book = bookFor(entries, () => held);
+  const watched = { write: async (order: WriteOrder) => {
+    const result = await writer.write(order);
+    const [c] = await store.commits(result.commit, result.commit);
+    deepStrictEqual(fold.take(c!), []);
+    stored.push(...c!.entries);
+    entries.push(...parse(c!.entries));
+    held = cachedRecordsView(cache, { generation: 1, lastSeq: result.head.seq, release }, stored, { schemas }).value;
+    return result;
+  } };
+  const desk = new RequestDesk({ writer: watched, generation: () => 1,
+    operations: new Map([['correction', correctionOperation({ schemas, book, written: () => written })]]) });
+  desk.seed(fold.state);
+  return { writer, fold, watched, desk, held: () => held };
+}
+
+// Independent script, not read from the view or a clean engine result. The
+// record starts at entry 1, its withdrawal at entry 2, with a ledger-only
+// refusal between them. A sealed correction has no permitted batch for a
+// steward playing nobody and with no opening.
+const worldRecords = (commit: number) => ({
+  lastSeq: commit === 0 ? 0 : commit < 3 ? 1 : 2,
+  people: {}, households: {}, places: {}, communities: {}, things: {}, affairs: {},
+  datedEntries: {}, unknowns: {}, bonds: {},
+  deaths: commit === 0 ? {} : { '1': { kind: 'death', key: '1', seq: 1,
+    record: { ...death, id: 1 }, ...(commit === 3 ? { voided: { seq: 2, why: reason } } : {}) } },
+});
+function expectedOperational(commit: number) {
+  return {
+    commit, seq: commit === 0 ? 0 : commit < 3 ? 1 : 2, generation: 1, life: 0, opened: false,
+    requests: [
+      ...(commit >= 2 ? [{ token: invalid, batches: [], answer: 'refused', as_of: 1, position: { commit: 2, at: 1, n: 1 } }] : []),
+      ...(commit >= 3 ? [{ token: amendment, batches: [2], answer: 'wrote', as_of: 2, position: { commit: 3, at: 2, n: 1 } }] : []),
+    ],
+    occasions: [], frontiers: [], notices: [], tails: [],
+  };
+}
+function probeFor(commits: readonly StoredCommit[], live: Awaited<ReturnType<typeof acquire>>): RebuildProbe {
+  return {
+    world: input => ({
+      records: buildRecordsView(input.entries, { schemas }),
+      chain: new ChainReader(input.genesis, schemas).read(input.entries),
+    }),
+    operational: input => {
+      // The physical commit census supplies only boundaries. Reconstruct each
+      // commit's input entries and ledger bytes from the input under test.
+      const cs = commits.map(c => ({ ...c,
+        entries: input.entries.filter(e => c.entries.some(old => old.seq === e.seq)),
+        records: input.ledger.filter(r => (r.position as { commit?: number } | undefined)?.commit === c.commit)
+          .map(r => ({ text: canonical(r) })),
+      }));
+      deepStrictEqual(entriesOf(cs), input.entries);
+      deepStrictEqual(cs.flatMap(c => c.records.map(r => JSON.parse(r.text))), input.ledger);
+      return operational(foldOf(cs).state);
+    },
+    released: () => { throw new Error('no reader-release mechanism in this fixture'); },
+    reply: (input, token) => {
+      const a = live.fold.state.requests.get(token)!.admission;
+      const book = bookFor(parse(input.entries), () => buildRecordsView(input.entries, { schemas }));
+      const operation = correctionOperation({ schemas, book, written: () => written });
+      return JSON.parse(operation.render(input.receipt as unknown as Receipt, {
+        token, sender: a.sender, generation: a.generation, operation: a.operation, digest: a.digest, payload: a.request,
+      }));
+    },
+  };
+}
+async function verify(store: MemoryStore, live: Awaited<ReturnType<typeof acquire>>,
+    commit: number, actualReplies: Readonly<Record<string, unknown>>, expectedReplies: Readonly<Record<string, unknown>>) {
+  const commits = await read(store);
+  strictEqual(commits.length, commit);
+  const entries = entriesOf(commits);
+  const seq = worldRecords(commit).lastSeq;
+  // Compute the chain digest independently over the canonical durable bytes.
+  const digest = createHash('sha256').update(entries.at(-1)?.text ?? genesis).digest('hex');
+  const input: RebuildInput = { genesis: await store.genesis(), release, entries,
+    ledger: commits.flatMap(c => c.records.map(r => JSON.parse(r.text))) };
+  const expected: RebuildObligations = {
+    world: { records: worldRecords(commit), chain: { match: true, head: { seq, digest } } },
+    operational: expectedOperational(commit), released: {}, replies: expectedReplies,
+    modelDeliveries: [], ledgerCanaries: [invalid, amendment],
+  };
+  const held: HeldRebuild = {
+    world: { records: live.held(), chain: { match: true, head: live.writer.head.chain } },
+    operational: operational(live.fold.state), released: {}, replies: actualReplies, modelDeliveries: [],
+  };
+  const probe = probeFor(commits, live);
+  checkRebuild(input, held, probe, expected);
+  const id = 'record-prefix-' + commit;
+  const actual = { id, commits, views: commit === 0 ? {} : { 'death/1': live.held().deaths['1']!.record } };
+  const obligation = { id, commit, views: commit === 0 ? {} : { 'death/1': 'urn:atra:zero:record:death' } };
+  checkSchemaBoundary(new SchemaInvariant(), actual, obligation);
+  return { input, held, probe, expected, actual, obligation };
+}
+
+test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B13 withdraws forward; reopening the desk replays', async () => {
+  const store = new MemoryStore(genesis);
+  const live = await acquire(store);
+  await verify(store, live, 0, {}, {});
+  await live.watched.write({ written, entries: [{ kind: 'prepared', writer: 'preparer', class: 'sealed',
+    audience: { none: true }, fiction: day, scene: null, payload: { what: 'death', record: death } }] });
+  const before = await verify(store, live, 1, {}, {});
+  const denied = decode(await live.desk.request(send(invalid, refusedPayload))) as { refused?: { stands_if?: string }[] };
+  // Part 8 fixes the code, path and meaning of its prose remedy. Compare the
+  // actual nonempty remedy byte-for-byte across the receipt, status and rebuild,
+  // without assuming a particular capitalization or paraphrase.
+  const remedy = denied.refused?.[0]?.stands_if;
+  ok(typeof remedy === 'string' && remedy.trim().length > 0);
+  const refused = { token: invalid, generation: 1, answer: 'refused',
+    refused: [{ code: 'not-in-book', path: '/voids/0/record', stands_if: remedy }] };
+  const after = await verify(store, live, 2, { [invalid]: denied }, { [invalid]: refused });
+  deepStrictEqual(after.held.world, before.held.world);
+  deepStrictEqual(after.input.entries, before.input.entries);
+  const wrote = { token: amendment, generation: 1, answer: 'wrote', batches: [] };
+  const accepted = decode(await live.desk.request(send(amendment, correction)));
+  const expectedReplies = { [invalid]: refused, [amendment]: wrote };
+  const heldReplies = { [invalid]: denied, [amendment]: accepted };
+  const end = await verify(store, live, 3, heldReplies, expectedReplies);
+  // A historic view still contains the unvoided record, and the physical
+  // prefix remains exactly as written; no rewrite to make the new view agree.
+  deepStrictEqual(end.input.entries.slice(0, 1), before.input.entries);
+  deepStrictEqual(buildRecordsView(end.input.entries, { schemas, asOf: 1 }), worldRecords(1));
+  strictEqual(Object.hasOwn(JSON.parse(end.input.entries[0]!.text).payload.record, 'id'), false);
+  const fresh = await acquire(store);
+  const reopened = {
+    [invalid]: decode(await fresh.desk.status(status(invalid))),
+    [amendment]: decode(await fresh.desk.status(status(amendment))),
+  };
+  await verify(store, fresh, 3, reopened, expectedReplies);
+  deepStrictEqual(decode(await fresh.desk.request(send(invalid, refusedPayload))), refused);
+  deepStrictEqual(decode(await fresh.desk.request(send(amendment, correction))), wrote);
+  strictEqual((await store.head()).commit, 3);
+
+  // Mutate one real observed/probed value at a time. In particular identical
+  // wrong held/rebuilt views must not pass their independent obligation.
+  throws(() => checkRebuild(end.input, { ...end.held, world: before.held.world }, end.probe, end.expected), /P7-I11: held world/);
+  throws(() => checkRebuild(end.input, end.held, { ...end.probe, world: x =>
+    'ledger' in x ? before.held.world : end.probe.world(x) }, end.expected), /P8-I3: world rebuilt with ledger/);
+  throws(() => checkRebuild(end.input, { ...end.held, operational: after.held.operational }, end.probe, end.expected), /P7-I11: held operational/);
+  throws(() => checkRebuild(end.input, end.held, { ...end.probe, operational: () => after.held.operational }, end.expected), /P7-I11: rebuilt operational/);
+  throws(() => checkRebuild(end.input, end.held, { ...end.probe, reply: () => refused }, end.expected), /P8-I3: reply rebuilt/);
+  throws(() => checkRebuild(end.input, { ...end.held, replies: {} }, end.probe, end.expected), /P8-I3: held replies/);
+  const schema = new SchemaInvariant();
+  throws(() => checkSchemaBoundary(schema, { ...end.actual, views: {} }, end.obligation), /missing or extraneous held view/);
+  const { id: _id, ...noId } = { ...death, id: 1 };
+  throws(() => checkSchemaBoundary(schema, { ...end.actual, views: { 'death/1': noId } }, end.obligation), /held death view missing computed id/);
+});
