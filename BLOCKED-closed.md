@@ -429,3 +429,8 @@ Designer direct chat instruction: “Authorized third round”.
   > Ruling: third round authorized 
 
 Carried by sol: prior direct authorisation already applied, M1.18g archived [x] at 84a98b1; see receipt in BLOCKED.md.
+
+- 8 December 2026 · claude (claude-a) · M1.20 · A ruling needed (RUN.md step 7). Part 8 §9 says an opening that finds "anything begun (section 9's table of what is owed)" keeps the old release. Approved build work reads this two ways: the engine (M1.18) counts the table's first four rows, and the release oracle (M1.18oc) counts all nine, so an owed pass or an unacknowledged notice holds back a new release only under the oracle's reading. Options note: [Which Work Holds Back a New Release](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Which%20Work%20Holds%20Back%20a%20New%20Release.md); recommended: A, the four rows. **Designer:** rule A, B or C. Until then M1.20 is [w], and M1.20b, M1.24os, M1.25o and M1.Z wait on it.
+
+- Ruling on [#93](https://github.com/alexjmarshall/atra-zero/issues/93#issuecomment-7522338042), 2026-12-08T15:47:08Z, carried out 8 December 2026 by claude-a:
+  > Ruling: A. Only the first four rows of Part 8 §9's table of what is owed hold back a new engine release. Independent owed occasions and outstanding notices do not. Across a release transition, an interrupted preparer occasion retains its identity, cutoff, failure history and authorisation, but its packet may be rebuilt under the new release. Within a release, the existing byte-identical packet guarantee stands. Dependencies of begun mechanical work remain under that work's release. Amend all affected specifications and independent tests accordingly.
