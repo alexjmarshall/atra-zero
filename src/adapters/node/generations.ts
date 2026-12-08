@@ -40,6 +40,7 @@ import {
 import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { commitRow } from '../../core/row.ts';
+import type { CopyTaken, SessionCopy } from '../../core/copies.ts';
 import { osRandomness } from './randomness.ts';
 import { NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -158,6 +159,23 @@ export async function exportStorePrefix(store: NodeStore, upTo: number): Promise
 }
 
 export { anchorDigest, copyIdentity };
+
+/**
+ * The engine's copy port (`EngineOpening.copy`) bound to an opened generation (Part 8, section 10; B21): a session's
+ * checked copy, taken and verified through the commit holding its receipt under the held lock, and catalogued in the
+ * restore journal once verified. A copy that fails its check (`BookDamaged`) is reported failed, for the engine to
+ * raise *copy-failed*; any other error is a fault, thrown on, which writes nothing (the next opening takes it again).
+ */
+export function copyPort(o: OpenedGeneration, options?: CopyOptions): (session: SessionCopy) => Promise<CopyTaken> {
+  return async (session) => {
+    try {
+      return { verified: (await o.takeCheckedCopy(session.commit, options)).identity };
+    } catch (error) {
+      if (error instanceof BookDamaged) return { failed: error.message };
+      throw error;
+    }
+  };
+}
 
 export interface ParsedPrefix {
   readonly genesisText: string;
