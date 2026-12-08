@@ -214,6 +214,7 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
     { id: 'refused', kind: 'durable', engine: 1, commit: 2 },
     { id: 'amended', kind: 'durable', engine: 1, commit: 3 },
     { id: 'reacquired', kind: 'acquire', engine: 2, commit: 3 },
+    { id: 'end', kind: 'end', engine: 2, commit: 3 },
   ];
   const audit = m1StateAudit(census);
   const store = new MemoryStore(genesis);
@@ -249,13 +250,17 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
     [amendment]: decode(await fresh.desk.status(status(amendment))),
   };
   const reacquired = await verify(store, fresh, 3, reopened, expectedReplies, census[4]!, audit);
-  deepStrictEqual(decode(await fresh.desk.request(send(invalid, refusedPayload))), refused);
-  deepStrictEqual(decode(await fresh.desk.request(send(amendment, correction))), wrote);
+  const replayed = {
+    [invalid]: decode(await fresh.desk.request(send(invalid, refusedPayload))),
+    [amendment]: decode(await fresh.desk.request(send(amendment, correction))),
+  };
+  deepStrictEqual(replayed, expectedReplies);
   strictEqual((await store.head()).commit, 3);
 
   // The combined gate consumes every real settled boundary, including the
   // repeated prefix at reacquisition, rather than a final view alone.
-  const history = [initial, before, after, end, reacquired];
+  const ended = await verify(store, fresh, 3, replayed, expectedReplies, census[5]!, audit);
+  const history = [initial, before, after, end, reacquired, ended];
   audit.finish();
   const omitted = m1StateAudit(census);
   for (const x of history.slice(0, -1)) omitted.observe(x.observed, x.contract);
@@ -307,6 +312,11 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
     physical: { ...end.observed.physical, commits: wrongLedger } }, end.contract), /P8-I5: record-position/);
   const { reads: _absentReads, ...noReads } = end.observed;
   throws(() => checkM1StatePrefix(noReads as M1StateObservation, end.contract), /P9-I1: missing combined state observation/);
+  const mutablePlan = [{ ...census[3]! }];
+  const detachedPlan = m1StateAudit(mutablePlan);
+  mutablePlan[0]!.id = 'altered-after-start';
+  detachedPlan.observe(end.observed, end.contract);
+  detachedPlan.finish();
   const finished = m1StateAudit([census[3]!]); finished.observe(end.observed, end.contract); finished.finish();
   throws(() => finished.observe(end.observed, end.contract), /P9-I1: unlisted combined state observation/);
 
