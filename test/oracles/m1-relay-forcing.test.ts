@@ -1,0 +1,216 @@
+// M1.24on: P7-I12/P7-I13 at the actual message, aside and session desks.
+// Part 7 §§5,7; Part 8 §§4,5,11,33,36,38,41–43; Part 3 §4.2.
+// A synthetic registry drives real request/writer/store code, with play secrets.
+// No M2 hand-off, M3 fight execution, session anchor or packaged play claim.
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { BookEntry, Reader } from '../../src/core/audience.ts';
+import { playSecrets } from '../../src/core/genesis.ts';
+import { LedgerFold } from '../../src/core/ledger-fold.ts';
+import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
+import type { Answer, Sender } from '../../src/core/ports/transport.ts';
+import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { canonical } from './written-ack-vectors.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
+const fiction = { day: '1495-09-16', minute: 600 };
+const written = '2026-12-08T01:18:00Z';
+const relay = { party: 'relay', campaign: 'p05', player: 'lienhart' } as const;
+const steward = { party: 'steward', campaign: 'p05' } as const;
+const pcs = new Map([['hans', 'lienhart'], ['greta', 'barbara']]);
+const characterOf = (p: string) => [...pcs].find(([, player]) => player === p)?.[0];
+const first = 'relay-forcing-token-00001';
+const fresh = 'relay-forcing-token-00002';
+const forcingTable = { draws: [{ key: ['z1', 'account'], number: 0 }] };
+const forbiddenValues = [null, false, 0, 'forcing', [], {}, forcingTable] as const;
+
+async function fixture() {
+  const store = new MemoryStore(genesis);
+  const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis), registry: { characterOf } });
+  const fold = new LedgerFold(schemas);
+  let held: BookEntry[] = [];
+  let sessions = 0;
+  function reader(sender: Sender): Reader {
+    return sender.party === 'steward' ? { role: 'steward' } :
+      { role: 'player', player: sender.player!, character: characterOf(sender.player!)! };
+  }
+  const book: MessageBook = {
+    playerOf: c => pcs.get(c),
+    hasCharacter: p => characterOf(p) !== undefined,
+    pendingStop: () => undefined,
+    now: () => ({ fiction, scene: null }),
+    sessions: () => sessions,
+    entry: seq => held.find(e => e.seq === seq),
+    asAt: receipt => ({ reader: reader(fold.state.requests.get(receipt.token)!.admission!.sender), options: {} }),
+  };
+  const watched = { write: async (order: WriteOrder) => {
+    const result = await writer.write(order);
+    const [stored] = await store.commits(result.commit, result.commit);
+    deepStrictEqual(fold.take(stored!), []);
+    for (const e of stored!.entries) {
+      const entry = JSON.parse(e.text) as BookEntry;
+      held.push(entry);
+      if ((entry.payload as { what?: string }).what === 'session') sessions++;
+    }
+    return result;
+  } };
+  const desk = new RequestDesk({ writer: watched, generation: () => 1,
+    operations: messageOperations({ schemas, book, written: () => written }) });
+  const snapshot = async () => {
+    const head = await store.head();
+    return structuredClone({ commits: head.commit === 0 ? [] : await store.commits(1, head.commit),
+      state: { seq: head.seq, chain: writer.head.chain, held, sessions, moment: book.now() } });
+  };
+  return { desk, snapshot };
+}
+
+type Operation = 'message' | 'aside' | 'session';
+type Case = { name: string; operation: Operation; payload: unknown; paths: readonly string[] };
+const cases: readonly Case[] = [
+  { name: 'message without tap', operation: 'message', payload: { character: 'hans', text: 'The forcing of the door.' }, paths: [''] },
+  { name: 'message pass', operation: 'message', payload: { character: 'hans', text: 'I wait.', declares: { stop: 7, pass: true } }, paths: ['', '/declares'] },
+  { name: 'message feint', operation: 'message', payload: { character: 'hans', text: 'I feint.',
+    declares: { stop: 7, do: 'Feint', target: 'greta', opening: { height: 'low', side: 'other side' },
+      feint_shows: { height: 'high', side: 'weapon side' } } }, paths: ['', '/declares', '/declares/opening', '/declares/feint_shows'] },
+  { name: 'message words and sign', operation: 'message', payload: { character: 'hans', text: 'I offer terms.',
+    declares: { stop: 7, words: [{ says: 'terms', bonds: [1] }, { says: 'the peace' }],
+      sign: { offers: 'a yield', by: 'the hilt held out', to: 'greta' } } }, paths: ['', '/declares', '/declares/words/0', '/declares/words/1', '/declares/sign'] },
+  { name: 'message care', operation: 'message', payload: { character: 'hans', text: 'I tend her.',
+    declares: { stop: 7, do: 'Other', other: 'tend', care: { patient: 'greta', procedures: ['Bind'] } } }, paths: ['', '/declares', '/declares/care'] },
+  { name: 'message standing', operation: 'message', payload: { character: 'hans', text: 'I keep fighting.',
+    declares: { stop: 7, standing: { until: 'he is down', force: 'full' } } }, paths: ['', '/declares', '/declares/standing'] },
+  { name: 'aside', operation: 'aside', payload: { text: 'What does forcing mean?' }, paths: [''] },
+  { name: 'session', operation: 'session', payload: { players: ['lienhart', 'barbara'] }, paths: [''] },
+];
+const senderOf = (op: Operation): Sender => op === 'session' ? steward : relay;
+const send = (operation: Operation, payload: unknown, token = first, sender = senderOf(operation)) =>
+  ({ sender, generation: 1, operation, token, payload: canonical(payload) });
+function body(answer: Answer) {
+  if (answer.kind !== 'reply') throw new Error('expected reply, got ' + answer.kind);
+  const parsed = JSON.parse(answer.body);
+  strictEqual(answer.body, canonical(parsed));
+  return parsed;
+}
+function at(payload: unknown, pointer: string): Record<string, unknown> {
+  let target = payload as Record<string, unknown>;
+  for (const p of pointer.split('/').slice(1)) target = target[p] as Record<string, unknown>;
+  return target;
+}
+// §43 names a value union's own path, not one of its alternatives.
+const rejectedPath = (p: string) => p === '/declares/standing' ? p : p + '/forcing';
+
+async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: string) {
+  const payload = c.payload as { text?: string; players?: string[] };
+  deepStrictEqual(body(await f.desk.request(send(c.operation, c.payload, token))),
+    { token, generation: 1, answer: 'wrote', batches: c.operation === 'session' ? [] : [1] });
+  const s = await f.snapshot();
+  strictEqual(s.state.held.length, 1);
+  const entry = s.state.held[0]!;
+  strictEqual(entry.request, token);
+  if (c.operation === 'message') {
+    deepStrictEqual([entry.kind, entry.writer, entry.payload], ['said', 'relay', { player: 'lienhart', character: 'hans', text: payload.text }]);
+  } else if (c.operation === 'aside') {
+    deepStrictEqual([entry.kind, entry.writer, entry.payload], ['aside', 'relay', { from: 'player', player: 'lienhart', text: payload.text }]);
+  } else {
+    deepStrictEqual([entry.kind, entry.writer, entry.payload], ['world', 'engine', { what: 'session', fields: { session: 1, players: payload.players } }]);
+    strictEqual(s.state.sessions, 1);
+  }
+  return s;
+}
+
+async function refused(c: Case, payload: unknown, paths: readonly string[]) {
+  const f = await fixture();
+  const request = send(c.operation, payload);
+  const before = await f.snapshot();
+  const answer = await f.desk.request(request);
+  const after = await f.snapshot();
+  const replay = await f.desk.request(request);
+  const status = await f.desk.status({ sender: request.sender, generation: 1, token: first });
+  const afterReplay = await f.snapshot();
+  const reply = body(answer);
+  strictEqual(reply.answer, 'refused');
+  strictEqual(reply.refused.length, paths.length);
+  const refused = paths.map((path, i) => {
+    const remedy: unknown = reply.refused[i]?.stands_if;
+    ok(typeof remedy === 'string' && remedy.length > 0);
+    return { code: 'request-invalid', path, stands_if: remedy };
+  });
+  const expected: RefusalObligation = { token: first, generation: 1, sender: { ...request.sender },
+    operation: c.operation, payload, reply: { refused } };
+  const observed: RefusalObservation = { before, after, reply, afterReplay, replay: body(replay) };
+  checkRefusal(observed, expected);
+  checkRejectedIngress({ admitted: reply.answer !== 'refused', before: before.state, after: after.state });
+  deepStrictEqual(replay, answer);
+  deepStrictEqual(status, answer);
+  const fixed = await valid(c, f, fresh);
+  strictEqual(fixed.commits.length, 2);
+  return { observed, expected };
+}
+
+for (const c of cases) {
+  test('M1.24on P7-I13 actual ' + c.name + ': forcing at every fixture object', async () => {
+    strictEqual((await valid(c, await fixture(), first)).commits.length, 1);
+    const generated = forcingMutations(c.payload);
+    strictEqual(generated.length, c.paths.length);
+    for (const [i, p] of c.paths.entries()) {
+      // Confirm exactly one inserted member; never let the engine enumerate paths.
+      const repaired = structuredClone(generated[i]);
+      deepStrictEqual(at(repaired, p).forcing, forcingTable);
+      delete at(repaired, p).forcing;
+      deepStrictEqual(repaired, c.payload);
+      for (const value of forbiddenValues) {
+        const mutant = structuredClone(c.payload);
+        at(mutant, p).forcing = value;
+        await refused(c, mutant, [rejectedPath(p)]);
+      }
+    }
+  });
+}
+
+test('M1.24on schema check wins over registration and malformed quotation; all paths in order', async () => {
+  const c = cases[2]!;
+  const mutant = structuredClone(c.payload) as Record<string, unknown>;
+  mutant.character = 'unknown';
+  mutant.text = 'I say "unclosed';
+  for (const p of c.paths) at(mutant, p).forcing = false;
+  await refused(c, mutant, ['/declares/feint_shows/forcing', '/declares/forcing', '/declares/opening/forcing', '/forcing']);
+});
+
+test('M1.24on actual foreign credentials cannot admit forced or lawful messages, asides or sessions', async () => {
+  for (const c of [cases[0]!, cases[6]!, cases[7]!]) {
+    const f = await fixture();
+    const before = await f.snapshot();
+    const mutant = structuredClone(c.payload);
+    at(mutant, '').forcing = forcingTable;
+    const others: Sender[] = [c.operation === 'session' ? relay : steward,
+      { party: 'narrator', campaign: 'p05' }, { party: 'preparer', campaign: 'p05' },
+      { party: 'author', campaign: 'p05' }];
+    for (const other of others) {
+      for (const payload of [c.payload, mutant]) {
+        await rejects(f.desk.request(send(c.operation, payload, first, other)), RequestUnserved);
+        deepStrictEqual(await f.snapshot(), before);
+      }
+    }
+    // Same token can still be used by the proper credential.
+    await valid(c, f, first);
+  }
+});
+
+test('M1.24on broken actual refusal observations do not pass either oracle', async () => {
+  const c = cases[0]!;
+  const mutant = structuredClone(c.payload);
+  at(mutant, '').forcing = forcingTable;
+  const { observed: o, expected: e } = await refused(c, mutant, ['/forcing']);
+  throws(() => checkRefusal({ ...o, after: { ...o.after, state: { changed: true } } }, e), /refusal changes world or occasion state/);
+  throws(() => checkRefusal({ ...o, reply: { answer: 'wrote' } }, e), /wrong refusal answer/);
+  throws(() => checkRefusal({ ...o, afterReplay: o.before }, e), /same token writes or changes state again/);
+  throws(() => checkRefusal(o, { ...e, payload: c.payload }), /wrong admitted payload/);
+  throws(() => checkRejectedIngress({ admitted: true, before: o.before.state, after: o.after.state }), /play admitted conformance input/);
+  throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
+});
