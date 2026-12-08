@@ -31,7 +31,13 @@ const TOKEN = 'session-copy-00000001';
 const session = { sender: STEWARD, generation: 1, token: TOKEN, operation: 'session', payload: canonicalJson({ players: ['lienhart'] }) };
 
 /** The engine opened on the active generation, its desk serving a session's opening, anchored, its copy port the given one. */
-async function engineOn(o: OpenedGeneration, copy: EngineOpening<Item>['copy'], sendNotice?: EngineOpening<Item>['sendNotice']): Promise<{ life: Life<Item>; desk: RequestDesk }> {
+async function engineOn(
+  o: OpenedGeneration,
+  copy: EngineOpening<Item>['copy'],
+  sendNotice?: EngineOpening<Item>['sendNotice'],
+  // The anchor port: the generation's `anchorSession` unless another is given, or none (`null`).
+  anchor?: EngineOpening<Item>['anchor'] | null,
+): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
   let sessions = 0;
   const book: MessageBook = {
@@ -61,7 +67,7 @@ async function engineOn(o: OpenedGeneration, copy: EngineOpening<Item>['copy'], 
     source: () => 1,
     damaged: { generation: 1, report: (n) => `session-copy-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
     requests: desk,
-    anchor: (commit) => o.anchorSession(commit),
+    ...(anchor === null ? {} : { anchor: anchor ?? ((commit: number) => o.anchorSession(commit)) }),
     copy,
     ...(sendNotice === undefined ? {} : { sendNotice }),
   };
@@ -222,6 +228,80 @@ test('M1.19b, node: a fault after the copy is catalogued, before its copy record
       deepStrictEqual(copies[0]!.holds, (await receiptOf(o)).receipt.position);
       strictEqual(o.journal.lookupCopy(identity!)?.at, commit, 'catalogued once, through the session\'s commit');
       deepStrictEqual(copyFiles(root), kept, 'the kept copy stands, and no other is published');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+  });
+});
+
+// M1.19b-r1-F1: a copy is only ever of a session anchored (section 10, *The anchor*). A copy port given without an anchor
+// port is refused at opening, before anything is written or published; a session whose anchor fails is not copied, and
+// the next opening writes the anchor it owes before the copy is taken.
+test('M1.19b-r1-F1, node: an engine given a copy port without an anchor port is refused before anything is written, copied or catalogued', async () => {
+  await withCampaign(async (root) => {
+    const o = await openActive(root, genesis);
+    try {
+      const before = await o.store.head();
+      let asked = 0;
+      let refused: unknown;
+      try {
+        await engineOn(o, async (s) => { asked++; return copyPort(o)(s); }, undefined, null);
+      } catch (error) {
+        refused = error;
+      }
+      ok(refused instanceof RangeError && /anchor/.test(refused.message), `the opening is refused: ${String(refused)}`);
+      deepStrictEqual(await o.store.head(), before, 'nothing is written');
+      strictEqual(asked, 0, 'nothing is copied');
+      deepStrictEqual(copyFiles(root), [], 'nor kept');
+      strictEqual(o.journal.latestAnchor(1)?.commit ?? 0, 0, 'and no anchor is claimed');
+      // The control: the same engine with its anchor port opens, and copies a session only once it is anchored.
+      const anchoredAt: (number | undefined)[] = [];
+      const { life, desk } = await engineOn(o, async (s) => { anchoredAt.push(o.journal.latestAnchor(1)?.commit); return copyPort(o)(s); });
+      ok(wrote(await desk.request(session)));
+      await life.loop.whenIdle();
+      const { commit } = await receiptOf(o);
+      deepStrictEqual(anchoredAt, [commit], 'the copy is taken with the session\'s anchor durable');
+      strictEqual((await copiesIn(o)).length, 1);
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+  });
+});
+
+test('M1.19b-r1-F1, node: a session whose anchor fails is not copied; the next opening writes the anchor it owes, then takes the copy', async () => {
+  await withCampaign(async (root) => {
+    const failure = new Error('the journal refused the anchor');
+    let commit: number;
+    {
+      const o = await openActive(root, genesis);
+      try {
+        let asked = 0;
+        const { life, desk } = await engineOn(o, async (s) => { asked++; return copyPort(o)(s); }, undefined, async () => { throw failure; });
+        const answer = await desk.request(session);
+        ok(!wrote(answer), `no reply that it was written: ${JSON.stringify(answer)}`);
+        await life.loop.whenIdle();
+        ok(life.loop.stopped && life.loop.stopReason === failure, 'the anchor\'s failure stops the life');
+        commit = (await receiptOf(o)).commit;
+        strictEqual(asked, 0, 'the session is not copied');
+        deepStrictEqual(copyFiles(root), [], 'nothing is kept');
+        strictEqual((await copiesIn(o)).length, 0, 'no copy record');
+        strictEqual(o.journal.latestAnchor(1)?.commit ?? 0, 0, 'no anchor');
+      } finally {
+        close(o);
+      }
+    }
+    const o = await openActive(root, genesis);
+    try {
+      strictEqual(o.anchor?.commit, commit, 'the next opening writes the anchor it owes');
+      const anchoredAt: (number | undefined)[] = [];
+      const { life } = await engineOn(o, async (s) => { anchoredAt.push(o.journal.latestAnchor(1)?.commit); return copyPort(o)(s); });
+      await life.loop.whenIdle();
+      deepStrictEqual(anchoredAt, [commit], 'then the copy is taken, the anchor durable');
+      const copies = await copiesIn(o);
+      strictEqual(copies.length, 1, 'and recorded');
+      strictEqual(o.journal.lookupCopy(copies[0]!.copy!)?.at, commit, 'through the session\'s commit');
       life.loop.halt(new Error('the process ends'));
     } finally {
       close(o);

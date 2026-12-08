@@ -273,7 +273,9 @@ export interface EngineOpening<T extends Item> {
    * commit, after its anchor is durable, and reports it verified, with its identity, or failed its check. The engine
    * then commits its *copy* record, or *copy-failed* (a notice raised, concerning the session's entry), in one commit.
    * A throw is a fault: nothing is written, the life stops as a failed write stops it, and the next opening takes the
-   * copy again at the same position. Without it, nothing is copied (the node adapter's `copyPort` binds it).
+   * copy again at the same position. Without it, nothing is copied (the node adapter's `copyPort` binds it). Given
+   * without `anchor`, the opening is refused before anything is read or written: a copy is only ever of a session
+   * anchored (M1.19b-r1-F1).
    */
   readonly copy?: (session: SessionCopy) => Promise<CopyTaken>;
   /** Called once a run's start is durable: its request is sent now (section 7). */
@@ -290,6 +292,11 @@ export interface EngineOpening<T extends Item> {
 
 /** Opens the book from phase 1 to phase 3, and gives the life that took phase 3. */
 export async function openEngine<T extends Item>(options: EngineOpening<T>): Promise<Life<T>> {
+  // A copy is taken only of a session anchored (section 10, *The anchor*): a copy port without an anchor port would
+  // copy, and expose, a session no anchor holds. Refused before anything is read or written (M1.19b-r1-F1).
+  if (options.copy !== undefined && options.anchor === undefined) {
+    throw new RangeError('a copy port needs an anchor port: a session is copied only once its anchor is durable (Part 8, section 10)');
+  }
   let life: Life<T> | undefined;
   const begun = begunAtOpening(options.owed);
   // What has arrived and is not yet taken, in the order it arrived. Until the current life's phase 2 has set its

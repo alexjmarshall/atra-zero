@@ -2024,6 +2024,48 @@ for (const durable of [true, false]) {
   });
 }
 
+// M1.19b-r1-F1: a copy is only ever of a session anchored (section 10, *The anchor*). The copy port is refused without
+// the anchor port, before the store is touched; with both, a session whose anchor fails is not copied.
+test('M1.19b-r1-F1: an opening given a copy port without an anchor port is refused before the store is read or written', async () => {
+  const clock = new FakeClock(0);
+  const store = new Dying(canonicalJson({ campaign: 'a copy with no anchor' }));
+  const touched: string[] = [];
+  const watched = new Proxy(store, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target) as unknown;
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => { touched.push(String(key)); return (value as (...a: unknown[]) => unknown).apply(target, args); };
+    },
+  });
+  let asked = 0;
+  let refused: unknown;
+  try {
+    await openEngine({ ...options(watched, clock, A), copy: async () => { asked++; return { verified: COPY_ID }; } });
+  } catch (error) {
+    refused = error;
+  }
+  ok(refused instanceof RangeError && /anchor/.test(refused.message), `the opening is refused: ${String(refused)}`);
+  deepStrictEqual(touched, [], 'the store is neither read nor written');
+  equal(asked, 0, 'nothing is copied');
+  // The controls: the anchor port alone, and both ports, open on the same store.
+  const alone = await openEngine({ ...options(store, clock, A), anchor: async () => {} });
+  alone.loop.halt(new Error('the process ends'));
+  const both = await openEngine({ ...options(store, clock, A), anchor: async () => {}, copy: async () => ({ verified: COPY_ID }) });
+  both.loop.halt(new Error('the process ends'));
+});
+
+test('M1.19b-r1-F1: a session whose anchor fails is not copied: the life stops before its copy is owed', async () => {
+  const failure = new Error('the journal refused the anchor');
+  const asked: SessionCopy[] = [];
+  const { store, life, open } = await sessionLife(async () => { throw failure; }, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
+  ok(!wrote(await open(['lienhart'])), 'no reply that it was written');
+  await life.loop.whenIdle();
+  await settle();
+  ok(life.loop.stopped && life.loop.stopReason === failure, 'the anchor\'s failure stops the life');
+  deepStrictEqual(asked, [], 'the session is not copied');
+  equal((await copiesIn(store)).length, 0, 'no copy record');
+});
+
 test('M1.19b: a session refused in the ledger alone is not copied, nor is a message; a session that opens is', async () => {
   const asked: SessionCopy[] = [];
   const { store, life, open, send } = await sessionLife(async () => {}, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
