@@ -101,6 +101,8 @@ function options(store: Dying, clock: FakeClock, current: string, wakeUps = new 
     store, schemas, secrets: conformanceSecrets(), clock, wakeUps, bundle: bundle(current),
     empty: () => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The empty commit.' } }),
     owed: { changesViews: (from, to) => from === A && to === B }, campaign: 'p05', written: () => '2026-12-07T16:00:00Z', correction, source,
+    // These stores are whole: a book-damaged notice would be a failure of the test (opening-damage-binding.test.ts sends them).
+    damaged: { generation: 1, report: (n) => `p05-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
   };
 }
 
