@@ -64,8 +64,8 @@ export interface Step {
   readonly records?: WriteOrder['records'];
   readonly settle?: Settlement;
   /**
-   * The wait this commit opens for the request (Part 8, section 5): on its occasion, its step by default the last
-   * entry of this commit's batch. Never with `settle`. Once it is durable the worker may end with the request open,
+   * The wait this commit opens for a glance (a `call`; Part 8, section 5): on its occasion, its step by default the
+   * last entry of this commit's batch. Never with `settle`, and never for another operation (a `next`'s is its own). Once it is durable the worker may end with the request open,
    * to be answered by the receipt its settlement writes (`RequestDesk.observe`).
    */
   readonly wait?: { readonly occasion: string; readonly step?: number };
@@ -207,8 +207,8 @@ export class RequestDesk {
       const claim = this.#claims.get(token) ?? this.#claim({ token, sender: a.sender, generation: a.generation, operation: a.operation, digest: a.digest, payload: a.request });
       claim.admitted = true;
       claim.batches = [...r.batches];
-      // A glance whose wait is open is answered by its settlement, never served again (a `next`'s later stages are).
-      if (r.receipt === undefined && r.wait !== undefined && r.wait.settled === undefined && a.operation !== 'next') claim.waiting = true;
+      // A glance whose wait is open is answered by its settlement, never served again (a `next`'s later stages are its own).
+      if (r.receipt === undefined && r.wait !== undefined && r.wait.settled === undefined && a.operation === 'call') claim.waiting = true;
       if (r.receipt !== undefined && claim.receipt === undefined) this.#answered(claim, r.receipt);
     }
   }
@@ -383,6 +383,12 @@ export class RequestDesk {
     if (claim.receipt !== undefined) throw new WorkerBroken(`${claim.request.token} is already answered`);
     if (claim.waiting === true) throw new WorkerBroken(`${claim.request.token} waits: its settlement writes its receipt, not its worker`);
     if (step.wait !== undefined && step.settle !== undefined) throw new WorkerBroken(`${claim.request.token}: a commit that opens a wait does not settle it`);
+    // Only a glance (a `call`) waits here, answered by its settlement's receipt. A `next`'s wait is settled without
+    // one, and its last batch and receipt follow (Part 2, section 6; ruling #27): its stages are its own (M3), so
+    // the desk refuses it before anything is written (M1.18g-r0-F2).
+    if (step.wait !== undefined && claim.request.operation !== 'call') {
+      throw new WorkerBroken(`${claim.request.token}: only a glance waits through the desk, and this is a ${claim.request.operation}`);
+    }
     const { request } = claim;
     const admission: Omit<Admission, 'position'> | undefined = claim.admitted
       ? undefined

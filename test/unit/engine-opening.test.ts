@@ -1433,3 +1433,170 @@ test('M1.18g: a glance still open at a reopening is finished by waiting for its 
   deepStrictEqual(JSON.parse(body), { token: RESENT, generation: 1, answer: 'waiting', batches: [step], refers: [step] });
   equal(replyOf(await glanceAt(desk, 'exam-1')), body);
 });
+
+// M1.18g-r0-F1: a glance opened while the life runs is timed in that life, in section 8's order with what is
+// delivered, its wait's commit handed in only under a confirmed wake-up covering its deadline (Part 11, section 7).
+async function liveGlance(opts: { readonly wakeUps?: (clock: FakeClock) => HarnessWakeUps; readonly gate?: Promise<void>; readonly clock?: FakeClock } = {}) {
+  const clock = opts.clock ?? new FakeClock(0);
+  const wakeUps = opts.wakeUps?.(clock) ?? new HarnessWakeUps(clock);
+  const store = new Dying(canonicalJson({ campaign: 'a glance timed in its own life' }));
+  let life: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: ({ written: _written, ...order }) => life!.write(order) },
+    generation: () => 1,
+    operations: new Map([['call', glanceOperation]]),
+  });
+  const served: string[] = [];
+  life = await openEngine({
+    ...options(store, clock, A, wakeUps), requests: desk,
+    serve: async (item) => {
+      const label = labelOf(item);
+      served.push(label);
+      if (label === 'slow') await opts.gate;
+      if (label === 'finding') await commitFinding(life!);
+    },
+  });
+  await life.write({ entries: [
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } },
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The pass falls due.' } },
+  ] });
+  life.occasions.owe(PASS, 'the pass', CUTOFF);
+  await life.write({ records: life.occasions.starting(PASS, 1, life.opened.life, clock.now())! });
+  return { clock, wakeUps, store, life, desk, served };
+}
+
+const answerOf = (body: string): string => (JSON.parse(body) as { answer: string }).answer;
+
+test('M1.18g-r0-F1: a glance opened in the life is settled waiting at its deadline in that same life, with no reopening: its caller, a resend and a status question get one reply, and a finding delivered after it changes nothing', async () => {
+  const { clock, wakeUps, store, life, desk, served } = await liveGlance();
+  const first = glanceAt(desk, PASS);
+  await settle();
+  const [wait] = life.waits.open;
+  ok(wait !== undefined && wait.deadline === WAIT_MS, 'its deadline is stamped at the hand-in, ninety seconds on');
+  ok(life.loop.items.some((i) => isWaitTimer(i) && i.wait === RESENT), 'its timer is the loop\'s');
+  const resent = glanceAt(desk, PASS);
+  const asked = desk.status({ sender: narrator, generation: 1, token: RESENT });
+  clock.set(WAIT_MS - 1);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  ok(!(await settled(first)), 'open until its deadline');
+  clock.set(WAIT_MS + 1);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  ok(await settled(first), 'its deadline answers it in this life');
+  const body = replyOf(await first);
+  deepStrictEqual(JSON.parse(body), { token: RESENT, generation: 1, answer: 'waiting', batches: [wait.step], refers: [wait.step] });
+  equal(replyOf(await resent), body);
+  equal(replyOf(await asked), body);
+  const once = await settlementsFor(store, RESENT);
+  deepStrictEqual(once.map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'waiting'], ['receipt', 'waiting']]);
+  equal(once[0]!.commit, once[1]!.commit, 'the settlement and its receipt in one commit');
+  // The finding, delivered at 91 seconds, commits and settles nothing of the glance.
+  clock.set(91_000);
+  life.arrive(arrival('finding', PASS));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served, ['finding']);
+  equal(replyOf(await glanceAt(desk, PASS)), body);
+  deepStrictEqual(await settlementsFor(store, RESENT), once);
+});
+
+test('M1.18g-r0-F1, P8-L7: a finding delivered at 91 seconds, before the deadline\'s timer is taken, is behind it: the glance is answered waiting', async () => {
+  const { clock, store, life, desk, served } = await liveGlance();
+  const first = glanceAt(desk, PASS);
+  await settle();
+  clock.set(91_000);
+  life.arrive(arrival('finding', PASS));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served, ['finding'], 'the finding is committed after the timer');
+  equal(answerOf(replyOf(await first)), 'waiting');
+  deepStrictEqual((await settlementsFor(store, RESENT)).map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'waiting'], ['receipt', 'waiting']]);
+});
+
+test('M1.18g-r0-F1, P8-L7: a finding delivered at 89 seconds behind a slow commit, and not begun until 92, was eligible first: the glance is answered found', async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => { open = resolve; });
+  const { clock, wakeUps, store, life, desk, served } = await liveGlance({ gate });
+  const first = glanceAt(desk, PASS);
+  await settle();
+  clock.set(88_000);
+  life.arrive(arrival('slow'));
+  await settle();
+  clock.set(89_000);
+  life.arrive(arrival('finding', PASS));
+  await settle();
+  clock.set(92_000);
+  wakeUps.fire();
+  await settle();
+  open();
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served, ['slow', 'finding']);
+  equal(answerOf(replyOf(await first)), 'found');
+  deepStrictEqual((await settlementsFor(store, RESENT)).map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'found'], ['receipt', 'found']]);
+  // Its timer, taken after, writes nothing: the wait is settled once.
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  equal((await settlementsFor(store, RESENT)).length, 2);
+});
+
+test('M1.18g-r0-F1: a glance whose wait no confirmed wake-up covers is not written: no uncovered deadline, and its caller gets engine-fault', async () => {
+  const { store, desk, life } = await liveGlance({
+    wakeUps: (clock) => new (class extends HarnessWakeUps {
+      override arm(at: number): Promise<void> {
+        return at >= clock.now() + WAIT_MS ? Promise.reject(new Error('the platform refused the wake-up')) : super.arm(at);
+      }
+    })(clock),
+  });
+  const head = (await store.head()).commit;
+  const pending = glanceAt(desk, PASS);
+  ok(await settled(pending), 'answered at once, not left waiting on a wait never written');
+  deepStrictEqual(await pending, { kind: 'status', status: 'engine-fault' });
+  equal((await store.head()).commit, head, 'nothing is written');
+  ok(!(await commits(store)).flatMap((c) => c.records).some((r) => r.kind === 'wait opened'), 'no wait is opened without its wake-up');
+  deepStrictEqual(life.waits.open, []);
+});
+
+test('M1.18g-r0-F2: only a glance waits through the desk; a next asking to open its wait there is refused before anything is written', async () => {
+  const { store, life } = await liveGlance();
+  const desk = new RequestDesk({
+    writer: { write: ({ written: _written, ...order }) => life.write(order) },
+    generation: () => 1,
+    operations: new Map([['next', glanceOperation]]),
+  });
+  const head = (await store.head()).commit;
+  const pending = desk.request({ sender: narrator, generation: 1, token: 'narr-next-wait-0001', operation: 'next', payload: canonicalJson({ occasion: PASS }) });
+  ok(await settled(pending), 'answered at once, not left open');
+  deepStrictEqual(await pending, { kind: 'status', status: 'engine-fault' });
+  equal((await store.head()).commit, head, 'nothing is written');
+  ok(desk.failures.some((e) => e instanceof WorkerBroken && /only a glance waits/.test(e.message)), String(desk.failures));
+});
+
+test("M1.18g-r0-F1: a glance's confirmed wake-up spent between its confirmation and the hand-in refuses that hand-in; the wait is armed again and written once, covered", async () => {
+  const clock = new SpendingClock(0);
+  let deadlineArms = 0;
+  const { store, life, desk } = await liveGlance({
+    clock,
+    wakeUps: (c) => new (class extends HarnessWakeUps {
+      override arm(at: number): Promise<void> {
+        if (at < c.now() + WAIT_MS) return super.arm(at);
+        deadlineArms++;
+        // Confirmed; the very next clock reading (the writer's, at the hand-in) finds it spent.
+        return super.arm(at).then(() => { if (deadlineArms === 1) clock.spend = () => this.fire(); });
+      }
+    })(c),
+  });
+  const covered: boolean[] = [];
+  store.onCommit = (plan) => {
+    for (const r of plan.records) {
+      const record = JSON.parse(r.text) as { kind: string; deadline?: string };
+      if (record.kind === 'wait opened') covered.push(life.loop.covers(Date.parse(record.deadline!)));
+    }
+  };
+  void glanceAt(desk, PASS);
+  await settle();
+  deepStrictEqual(covered, [true], 'the wait reached the store only while its deadline was covered');
+  ok(deadlineArms >= 2, 'armed again after the spent wake-up');
+  equal((await commits(store)).flatMap((c) => c.records).filter((r) => r.kind === 'wait opened').length, 1, 'written once');
+});

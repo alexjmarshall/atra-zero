@@ -42,6 +42,12 @@
 // *found*, each glance's or `ask`'s receipt in the same commit, referring to the finding's entries (ruling #27). An
 // opening after a kill at that commit finds it done or not done whole, and the wait is settled once (M1.18f).
 //
+// A wait opened while the life runs (a glance's, through `write`) is timed in that life as one found at opening is
+// (section 5, *Waits*; ruling #27): its commit is handed to the store only while a confirmed wake-up covers the
+// deadline the writer stamps at that hand-in (Part 11, section 7), and once durable its timer is the loop's, taken
+// in section 8's order with what is delivered, so the deadline settles it *waiting* unless its finding came first
+// (M1.18g-r0-F1).
+//
 // The requests the store holds are given to the caller's desk (`requests`, requests.ts) as phase 1 left them, and
 // every commit this life writes once durable: a glance settled by its finding or its deadline, its receipt in that
 // commit, is answered from that receipt, so its token's resend gets the same reply before and after any reopening
@@ -61,12 +67,12 @@ import type { Delivery, Item, Owed, Timer } from './order.ts';
 import type { OccasionKind, Position, Run } from './ledger.ts';
 import type { LedgerState } from './ledger-fold.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
-import { NotYetDue, type Clock, type WakeUps } from './ports/clock.ts';
+import { NotYetDue, WakeUpLost, type Clock, type WakeUps } from './ports/clock.ts';
 import type { Store } from './ports/store.ts';
 import { openBook, type BegunStages, type NextStages } from './recovery.ts';
 import type { SchemaSet } from './schema.ts';
 import { isWaitTimer, Waits, type WaitTimer } from './waits.ts';
-import { BookWriter, type WriteOrder, type WriterKilled, type WriterRegistry, type Written } from './writer.ts';
+import { BookWriter, WAIT_MS, type WriteOrder, type WriterKilled, type WriterRegistry, type Written } from './writer.ts';
 
 /**
  * An occasion owed, whose next run the loop starts: taken by the entry that made it owed (section 8), never its
@@ -251,17 +257,33 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       }
       const given = new Set((order.settles ?? []).map((s) => s.token));
       const settles = [...(order.settles ?? []), ...found.filter((s) => !given.has(s.token))];
-      const w = await writer.write({ ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() });
+      const full = { ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() };
+      const w = order.wait === undefined ? await writer.write(full) : await openingWait(full);
       waits.observe(w);
       occasions.observe(w);
       notices.observe(w);
       options.requests?.observe(w);
+      // A wait it opened is the loop's to time from now on, as one found at opening is.
+      if (order.wait !== undefined) loop.add(...waits.timers().filter((t) => t.wait === order.wait!.token));
       // A notice it raised is sent now, its commit durable (section 9).
       for (const { text } of w.records) {
         const r = JSON.parse(text) as { kind: string; position: Position };
         if (r.kind === 'notice raised') loop.add(noticeTimer({ commit: r.position.commit, at: r.position.at, n: r.position.n }, options.clock.now()));
       }
       return w;
+    };
+    // A commit that opens a wait: its deadline is stamped at the hand-in, so a wake-up is confirmed by the earliest it
+    // can be (now, plus the wait) and must still cover the stamped deadline at the hand-in, or nothing is written and
+    // it is armed again from the clock as it then reads (a clock stepped back makes the deadline earlier).
+    const openingWait = async (order: WriteOrder): Promise<Written> => {
+      for (;;) {
+        await loop.armBy(options.clock.now() + WAIT_MS);
+        try {
+          return await writer.write({ ...order, covered: (deadline) => loop.covers(deadline) });
+        } catch (error) {
+          if (!(error instanceof WakeUpLost)) throw error;
+        }
+      }
     };
     // `due`: the deadline of the run's timer this failure takes, checked again at the hand-in (section 8).
     const fail = async (f: Failure, due?: number): Promise<void> => {
