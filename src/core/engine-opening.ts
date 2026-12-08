@@ -129,6 +129,15 @@ export interface Life<T extends Item> {
   readonly notices: Notices;
   /** Writes through the opening's views (waits, occasions, notices), which see each commit once it is durable. */
   readonly write: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
+  /**
+   * Writes a request's commit as the loop takes what it serves (the request desk's writer): once the serve in flight
+   * is durable and seen, with nothing taken meanwhile until this commit is durable and seen too, a timer or a finding
+   * included (section 8; Part 11, sections 7 and 8). So a finding delivered while a glance's wait is being written is
+   * taken after it, and settles it (M1.18g-r1-F1). Only the commit is held, never the reply that waits on its
+   * settlement. A commit that fails stops the loop, as a serve's does (`WriterLoop.exclusive`). Never called from a
+   * serve, which already has the writer.
+   */
+  readonly request: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
   /** A supervisor's report, handed over now: a delivery in section 8's order (ruling #22). */
   readonly report: (report: SupervisorReport) => void;
   /** The steward's client reconnected: every unacknowledged notice is sent again at once. */
@@ -400,6 +409,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     });
     const base = {
       writer, loop, waits, occasions, opened, checked, notices, write, arrive,
+      request: (order: Omit<WriteOrder, 'written'>): Promise<Written> => loop.exclusive(() => write(order)),
       untaken: (): readonly T[] => [...pending],
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
       reconnected: (): void => {

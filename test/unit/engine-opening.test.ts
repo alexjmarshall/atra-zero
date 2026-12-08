@@ -56,6 +56,8 @@ class Dying extends MemoryStore {
   #durable = false;
   /** Called with each commit as it is handed in, before anything else happens to it. */
   onCommit: ((plan: CommitPlan) => void) | undefined;
+  /** Awaited once a commit is durable, before the store reports it: a slow report. */
+  report: ((plan: CommitPlan) => Promise<void> | undefined) | undefined;
   arm(killAt: number | undefined, durable: boolean): void {
     this.#handed = 0;
     this.#killAt = killAt;
@@ -67,7 +69,9 @@ class Dying extends MemoryStore {
       if (this.#durable) await super.commit(plan);
       throw new Error('the engine was killed before the store reported');
     }
-    return super.commit(plan);
+    const head = await super.commit(plan);
+    await this.report?.(plan);
+    return head;
   }
 }
 
@@ -1228,7 +1232,7 @@ const glanceOperation: OperationHandler = {
 async function withDesk(store: Dying, clock: FakeClock): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.write(order) },
+    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1357,7 +1361,7 @@ test('M1.18g: a glance\'s worker writes nothing after its wait is durable, and a
     render: () => '{}',
   });
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.write(order) },
+    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
     generation: () => 1,
     operations: new Map([
       ['call', broken({ settle: { answer: 'waiting', refers: [1] }, written: '2026-12-07T16:00:00Z' })],
@@ -1383,7 +1387,7 @@ test('M1.18g: an opening sent back to phase 1 by a known failed write seeds its 
   // The next process opens under B: phase 1's commit, then the release's correction, refused once (a known failed write).
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => current!.write(order) },
+    writer: { write: ({ written: _written, ...order }) => current!.request(order) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1413,7 +1417,7 @@ test('M1.18g: a glance still open at a reopening is finished by waiting for its 
   const wakeUps = new HarnessWakeUps(clock);
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => current!.write(order) },
+    writer: { write: ({ written: _written, ...order }) => current!.request(order) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1436,15 +1440,19 @@ test('M1.18g: a glance still open at a reopening is finished by waiting for its 
 
 // M1.18g-r0-F1: a glance opened while the life runs is timed in that life, in section 8's order with what is
 // delivered, its wait's commit handed in only under a confirmed wake-up covering its deadline (Part 11, section 7).
-async function liveGlance(opts: { readonly wakeUps?: (clock: FakeClock) => HarnessWakeUps; readonly gate?: Promise<void>; readonly clock?: FakeClock } = {}) {
+async function liveGlance(opts: {
+  readonly wakeUps?: (clock: FakeClock) => HarnessWakeUps; readonly gate?: Promise<void>; readonly clock?: FakeClock;
+  readonly operation?: (life: () => Life<Item>) => OperationHandler;
+} = {}) {
   const clock = opts.clock ?? new FakeClock(0);
   const wakeUps = opts.wakeUps?.(clock) ?? new HarnessWakeUps(clock);
   const store = new Dying(canonicalJson({ campaign: 'a glance timed in its own life' }));
   let life: Life<Item> | undefined;
+  // The desk writes as the loop takes what it serves (`Life.request`; M1.18g-r1-F1).
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.write(order) },
+    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
     generation: () => 1,
-    operations: new Map([['call', glanceOperation]]),
+    operations: new Map([['call', opts.operation?.(() => life!) ?? glanceOperation]]),
   });
   const served: string[] = [];
   life = await openEngine({
@@ -1561,7 +1569,7 @@ test('M1.18g-r0-F1: a glance whose wait no confirmed wake-up covers is not writt
 test('M1.18g-r0-F2: only a glance waits through the desk; a next asking to open its wait there is refused before anything is written', async () => {
   const { store, life } = await liveGlance();
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life.write(order) },
+    writer: { write: ({ written: _written, ...order }) => life.request(order) },
     generation: () => 1,
     operations: new Map([['next', glanceOperation]]),
   });
@@ -1599,4 +1607,89 @@ test("M1.18g-r0-F1: a glance's confirmed wake-up spent between its confirmation 
   deepStrictEqual(covered, [true], 'the wait reached the store only while its deadline was covered');
   ok(deadlineArms >= 2, 'armed again after the spent wake-up');
   equal((await commits(store)).flatMap((c) => c.records).filter((r) => r.kind === 'wait opened').length, 1, 'written once');
+});
+
+// M1.18g-r1-F1: the desk's commit has the writer through its durable report and its observation, as a serve does
+// (section 8; Part 11, sections 7 and 8), so a finding delivered meanwhile is taken after it and derives its commit
+// from the wait then open (ruling #27).
+test('M1.18g-r1-F1: a finding delivered while a glance\'s wait commit is handed in and unreported is not begun until that commit is durable and seen; it then settles the wait found, the receipt in its own commit, once', async () => {
+  const { clock, wakeUps, store, life, desk, served } = await liveGlance();
+  let report!: () => void;
+  const reported = new Promise<void>((resolve) => { report = resolve; });
+  let handed = false;
+  store.report = (plan) => (plan.records.some((r) => kinds(r.text) === 'wait opened') ? ((handed = true), reported) : undefined);
+  const first = glanceAt(desk, PASS);
+  await settle();
+  ok(handed, 'the wait\'s commit is handed in');
+  deepStrictEqual(life.waits.open, [], 'and not yet seen');
+  clock.set(1_000);
+  life.arrive(arrival('finding', PASS));
+  await settle();
+  deepStrictEqual(served, [], 'the finding is not begun while the wait\'s commit is unreported');
+  store.report = undefined;
+  report();
+  await settle();
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served, ['finding']);
+  ok(await settled(first), 'the glance is answered by the finding');
+  const body = replyOf(await first);
+  equal(answerOf(body), 'found');
+  const once = await settlementsFor(store, RESENT);
+  deepStrictEqual(once.map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'found'], ['receipt', 'found']]);
+  equal(once[0]!.commit, once[1]!.commit, 'the settlement and its receipt in one commit');
+  const all = await commits(store);
+  ok(all[once[0]!.commit - 1]!.records.some((r) => r.kind === 'occasion closed' && r.outcome === 'committed'), 'the finding\'s own commit');
+  equal(replyOf(await glanceAt(desk, PASS)), body, 'a resend gets the same bytes');
+  equal(replyOf(await desk.status({ sender: narrator, generation: 1, token: RESENT })), body, 'and a status question');
+  deepStrictEqual(life.waits.open, []);
+  // Its timer, once due, writes nothing.
+  const head = (await store.head()).commit;
+  clock.set(WAIT_MS + 60_000);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  await settle();
+  equal((await store.head()).commit, head, 'no later timer write');
+  deepStrictEqual(await settlementsFor(store, RESENT), once);
+  // The book reopens: its history is whole.
+  life.loop.halt(new Error('the process ends'));
+  const again = await openEngine(options(store, clock, A));
+  deepStrictEqual(again.waits.open, []);
+  again.loop.halt(new Error('the process ends'));
+});
+
+test('M1.18g-r1-F1: a fresh ask taken once its occasion\'s finding is durable sees it closed: no wait is opened or timed, nothing more is written, and the book reopens', async () => {
+  const FRESH = 'glance-fresh-00000001';
+  // A made-up glance that decides when it is served whether to wait: never on an occasion already closed.
+  const scripted = (life: () => Life<Item>): OperationHandler => ({
+    serve: async (context) => {
+      const { occasion } = context.request.payload as { occasion: string };
+      const entries: EntryDraft[] = [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: `A glance, ${context.request.token}.` } }];
+      if (life().occasions.state(occasion) === 'closed') await context.write({ entries, settle: { answer: 'wrote' }, written: '2026-12-07T16:00:00Z' });
+      else await context.write({ entries, wait: { occasion }, written: '2026-12-07T16:00:00Z' });
+    },
+    render: glanceOperation.render,
+  });
+  const { clock, wakeUps, store, life, desk, served } = await liveGlance({ operation: scripted });
+  clock.set(1_000);
+  life.arrive(arrival('finding', PASS));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served, ['finding']);
+  equal(life.occasions.state(PASS), 'closed', 'the finding is durable and seen');
+  const fresh = await desk.request({ sender: narrator, generation: 1, token: FRESH, operation: 'call', payload: canonicalJson({ occasion: PASS }) });
+  equal(answerOf(replyOf(fresh)), 'wrote');
+  ok(!(await commits(store)).flatMap((c) => c.records).some((r) => r.kind === 'wait opened' && r.token === FRESH), 'no stale wait is opened');
+  ok(!life.loop.items.some((i) => isWaitTimer(i) && i.wait === FRESH), 'and none is timed');
+  deepStrictEqual(life.waits.open, []);
+  const head = (await store.head()).commit;
+  clock.set(WAIT_MS + 60_000);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  await settle();
+  equal((await store.head()).commit, head, 'nothing more is written');
+  life.loop.halt(new Error('the process ends'));
+  const again = await openEngine(options(store, clock, A));
+  deepStrictEqual(again.waits.open, []);
+  again.loop.halt(new Error('the process ends'));
 });
