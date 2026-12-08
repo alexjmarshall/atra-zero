@@ -206,7 +206,11 @@ test('F4: a batch the writer\'s checks refuse, though chain-valid, is book-damag
   strictEqual((await open(store)).opened.life, 2);
 });
 
-test('F4, r1-F1: a receipt naming an entry its sender may not read is book-damaged (ledger, a lawful notice category) before any write; its lawful counterpart opens', async () => {
+// M1.19, after M1.AMW (Part 8, sections 5 and 9, adopted 6 December 2026): a receipt names every batch its request
+// wrote, whatever their class; what bounds it is ownership, not its sender's reading, since it is never sent. So a
+// receipt naming its own batch opens even read as a sender who may not read that batch (here alex's close entry, read
+// as bea). M1.17-r0-F4 refused it, before the amendment.
+test('M1.19: a receipt naming its own batch opens, though its sender may not read it (owned, whatever its class)', async () => {
   const store = new MemoryStore(genesis);
   const { writer } = await open(store);
   const request = { text: 'I look up.' };
@@ -217,15 +221,9 @@ test('F4, r1-F1: a receipt naming an entry its sender may not read is book-damag
       { kind: 'receipt', token: TOKEN, generation: 1, as_of: 1, answer: 'wrote', batches: [1] },
     ],
   });
-  const head = await store.head();
   // Read as bea, who plays Veit, alex's close entry is not his.
   const bea = real(knowledge(undefined, { role: 'player', player: 'bea', character: 'veit' }));
-  const error = await open(store, bundleOf(NEW, { [NEW]: bea })).then(() => undefined, (e: unknown) => e);
-  ok(error instanceof StoreDamaged, String(error));
-  strictEqual(error.failed, 'ledger');
-  strictEqual(error.at, `receipt ${TOKEN}`);
-  deepStrictEqual(await store.head(), head);
-  strictEqual((await open(store)).opened.life, 2);
+  strictEqual((await open(store, bundleOf(NEW, { [NEW]: bea }))).opened.life, 2);
 });
 
 test('a damaged store is refused book-damaged, naming the check, and nothing is written', async () => {
@@ -270,8 +268,17 @@ test('a cache stands only if its generation, last entry and release all match', 
   strictEqual(cacheUsable({ ...now, release: OLD }, now), false);
 });
 
-test('r1-F1: the refusal of a receipt its sender may not read gives a crash:notice its schema admits', async () => {
-  const store = new MemoryStore(genesis);
+// A receipt's ledger damage (here its admission's generation not its own; M1.19 moved this off a receipt's unreadable
+// batch, which is lawful since M1.AMW) gives a crash:notice its schema admits.
+test('r1-F1: the refusal of a damaged receipt gives a crash:notice its schema admits', async () => {
+  // The store as read back once damaged: the receipt's generation no longer its admission's.
+  const store = new (class extends MemoryStore {
+    damaged = false;
+    override async commits(from: number, to: number): Promise<StoredCommit[]> {
+      const commits = await super.commits(from, to);
+      return this.damaged ? commits.map((c) => ({ ...c, records: c.records.map((r) => ({ text: r.text.replace('"generation":1,"kind":"receipt"', '"generation":2,"kind":"receipt"') })) })) : commits;
+    }
+  })(genesis);
   const { writer } = await open(store);
   const request = { text: 'I look up.' };
   await writer.write({
@@ -282,8 +289,8 @@ test('r1-F1: the refusal of a receipt its sender may not read gives a crash:noti
     ],
   });
   const head = await store.head();
-  const bea = real(knowledge(undefined, { role: 'player', player: 'bea', character: 'veit' }));
-  const error = await open(store, bundleOf(NEW, { [NEW]: bea })).then(() => undefined, (e: unknown) => e);
+  store.damaged = true;
+  const error = await open(store).then(() => undefined, (e: unknown) => e);
   ok(error instanceof StoreDamaged, String(error));
   const notice = { campaign: 'p05', generation: 1, kind: 'book-damaged', cause: { report: `p05-log-1@${error.commit}` }, failed: error.failed };
   strictEqual(schemas.validate('urn:atra:zero:crash:notice', notice).valid, true);
