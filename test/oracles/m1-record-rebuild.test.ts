@@ -23,6 +23,7 @@ import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRebuild, type HeldRebuild, type RebuildInput, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
 import { checkSchemaBoundary, SchemaInvariant, type SchemaBoundaryObligation } from './schema-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
+import { checkM1StatePrefix, m1StateAudit, readStatePrefix, type M1StateObservation, type M1StateContract, type M1StateBoundaryIdentity } from './m1-invariant-gate.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
@@ -152,7 +153,8 @@ function probeFor(commits: readonly StoredCommit[], live: Awaited<ReturnType<typ
   };
 }
 async function verify(store: MemoryStore, live: Awaited<ReturnType<typeof acquire>>,
-    commit: number, actualReplies: Readonly<Record<string, unknown>>, expectedReplies: Readonly<Record<string, unknown>>) {
+    commit: number, actualReplies: Readonly<Record<string, unknown>>, expectedReplies: Readonly<Record<string, unknown>>,
+    boundary: M1StateBoundaryIdentity, audit: ReturnType<typeof m1StateAudit>) {
   const commits = await read(store);
   strictEqual(commits.length, commit);
   const entries = entriesOf(commits);
@@ -176,16 +178,51 @@ async function verify(store: MemoryStore, live: Awaited<ReturnType<typeof acquir
   const actual = { id, commits, views: commit === 0 ? {} : { 'death/1': live.held().deaths['1']!.record } };
   const obligation: SchemaBoundaryObligation = { id, commit, views: commit === 0 ? {} : { 'death/1': 'urn:atra:zero:record:death' } };
   checkSchemaBoundary(new SchemaInvariant(), actual, obligation);
-  return { input, held, probe, expected, actual, obligation };
+  // Read the physical backing store independently at the held boundary.
+  const physical = await readStatePrefix(store);
+  const observed: M1StateObservation = { id: boundary.id, kind: boundary.kind, engine: boundary.engine, physical, release, held, views: actual.views, reads: [], probe };
+  const contract: M1StateContract = {
+    id: boundary.id, release, rebuild: expected, viewSchemas: obligation.views, reads: [],
+    prefix: {
+      kind: boundary.kind, engine: boundary.engine, commit,
+      book: { genesis, batches: [
+        ...(commit >= 1 ? [{ commit: 1, entries: ['prepared:death'], moment: { ...day, minute: 0 } }] : []),
+        ...(commit >= 3 ? [{ commit: 3, entries: ['correction:amend'], moment: { ...day, minute: 0 } }] : []),
+      ] },
+      warrants: { players: {}, entries: [
+        ...(commit >= 1 ? [{ seq: 1, signature: 'prepared:death', acts: [] }] : []),
+        ...(commit >= 3 ? [{ seq: 2, signature: 'correction:amend', acts: [] }] : []),
+      ] },
+      audiences: { players: {}, written: [
+        ...(commit >= 1 ? [{ seq: 1, audience: { none: true as const } }] : []),
+        ...(commit >= 3 ? [{ seq: 2, audience: { none: true as const } }] : []),
+      ] },
+      readable: { ...(commit >= 2 ? { [invalid]: [] } : {}), ...(commit >= 3 ? { [amendment]: [] } : {}) },
+    },
+  };
+  audit.observe(observed, contract);
+  return { input, held, probe, expected, actual, obligation, observed, contract };
 }
 
 test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B13 withdraws forward; reopening the desk replays', async () => {
+  // The script, before any engine or store is opened, fixes the required
+  // identity of each settled observation. These are desk acquisition/write
+  // labels, NOT harness life, event or clock observations.
+  const census: readonly M1StateBoundaryIdentity[] = [
+    { id: 'initial', kind: 'acquire', engine: 1, commit: 0 },
+    { id: 'prepared', kind: 'durable', engine: 1, commit: 1 },
+    { id: 'refused', kind: 'durable', engine: 1, commit: 2 },
+    { id: 'amended', kind: 'durable', engine: 1, commit: 3 },
+    { id: 'reacquired', kind: 'acquire', engine: 2, commit: 3 },
+    { id: 'end', kind: 'end', engine: 2, commit: 3 },
+  ];
+  const audit = m1StateAudit(census);
   const store = new MemoryStore(genesis);
   const live = await acquire(store);
-  await verify(store, live, 0, {}, {});
+  const initial = await verify(store, live, 0, {}, {}, census[0]!, audit);
   await live.watched.write({ written, entries: [{ kind: 'prepared', writer: 'preparer', class: 'sealed',
     audience: { none: true }, fiction: day, scene: null, payload: { what: 'death', record: death } }] });
-  const before = await verify(store, live, 1, {}, {});
+  const before = await verify(store, live, 1, {}, {}, census[1]!, audit);
   const denied = decode(await live.desk.request(send(invalid, refusedPayload))) as { refused?: { stands_if?: string }[] };
   // Part 8 fixes the code, path and meaning of its prose remedy. Compare the
   // actual nonempty remedy byte-for-byte across the receipt, status and rebuild,
@@ -194,14 +231,14 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
   ok(typeof remedy === 'string' && remedy.trim().length > 0);
   const refused = { token: invalid, generation: 1, answer: 'refused',
     refused: [{ code: 'not-in-book', path: '/voids/0/record', stands_if: remedy }] };
-  const after = await verify(store, live, 2, { [invalid]: denied }, { [invalid]: refused });
+  const after = await verify(store, live, 2, { [invalid]: denied }, { [invalid]: refused }, census[2]!, audit);
   deepStrictEqual(after.held.world, before.held.world);
   deepStrictEqual(after.input.entries, before.input.entries);
   const wrote = { token: amendment, generation: 1, answer: 'wrote', batches: [] };
   const accepted = decode(await live.desk.request(send(amendment, correction)));
   const expectedReplies = { [invalid]: refused, [amendment]: wrote };
   const heldReplies = { [invalid]: denied, [amendment]: accepted };
-  const end = await verify(store, live, 3, heldReplies, expectedReplies);
+  const end = await verify(store, live, 3, heldReplies, expectedReplies, census[3]!, audit);
   // A historic view still contains the unvoided record, and the physical
   // prefix remains exactly as written; no rewrite to make the new view agree.
   deepStrictEqual(end.input.entries.slice(0, 1), before.input.entries);
@@ -212,10 +249,76 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
     [invalid]: decode(await fresh.desk.status(status(invalid))),
     [amendment]: decode(await fresh.desk.status(status(amendment))),
   };
-  await verify(store, fresh, 3, reopened, expectedReplies);
-  deepStrictEqual(decode(await fresh.desk.request(send(invalid, refusedPayload))), refused);
-  deepStrictEqual(decode(await fresh.desk.request(send(amendment, correction))), wrote);
+  const reacquired = await verify(store, fresh, 3, reopened, expectedReplies, census[4]!, audit);
+  const replayed = {
+    [invalid]: decode(await fresh.desk.request(send(invalid, refusedPayload))),
+    [amendment]: decode(await fresh.desk.request(send(amendment, correction))),
+  };
+  deepStrictEqual(replayed, expectedReplies);
   strictEqual((await store.head()).commit, 3);
+
+  // The combined gate consumes every real settled boundary, including the
+  // repeated prefix at reacquisition, rather than a final view alone.
+  const ended = await verify(store, fresh, 3, replayed, expectedReplies, census[5]!, audit);
+  const history = [initial, before, after, end, reacquired, ended];
+  audit.finish();
+  const omitted = m1StateAudit(census);
+  for (const x of history.slice(0, -1)) omitted.observe(x.observed, x.contract);
+  throws(() => omitted.finish(), /P9-I1: unreached combined state obligations/);
+  const wrongOrder = m1StateAudit(census);
+  wrongOrder.observe(initial.observed, initial.contract);
+  throws(() => wrongOrder.observe(after.observed, before.contract), /P9-I1: wrong combined state boundary identity/);
+  const wrongContract = m1StateAudit(census);
+  wrongContract.observe(initial.observed, initial.contract);
+  throws(() => wrongContract.observe(after.observed, after.contract), /P9-I1: combined state contract differs from precommitted census/);
+  // A caught failure cannot be erased by later submitting the right point.
+  let latched: unknown;
+  try { wrongOrder.observe(before.observed, before.contract); } catch (error) { latched = error; }
+  ok(latched instanceof Error);
+  strictEqual(latched.message, 'P9-I1: wrong combined state boundary identity');
+  throws(() => wrongOrder.finish(), error => error === latched);
+  throws(() => m1StateAudit([]), /P9-I1: empty or malformed independent state census/);
+  throws(() => m1StateAudit([census[3]!, census[3]!]), /P9-I1: duplicate independent state census/);
+  throws(() => m1StateAudit([{ ...census[0]!, engine: 0 }]), /P9-I1: empty or malformed independent state census/);
+  // Negative controls on the combined gate itself, from actual physical and
+  // held evidence, not merely isolated checker self-tests.
+  const { views: _missingViews, ...noViews } = end.observed;
+  throws(() => checkM1StatePrefix(noViews as M1StateObservation, end.contract), /P9-I1: missing combined state observation/);
+  const { readable: _missingReadable, ...noReadable } = end.contract.prefix;
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: noReadable as M1StateContract['prefix'] }), /P9-I1: missing physical prefix/);
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, release: 'another-release' }), /P7-I11: wrong or missing rules release/);
+  throws(() => checkM1StatePrefix({ ...end.observed, held: { ...end.held, world: before.held.world } }, end.contract), /P7-I11: held world/);
+  throws(() => checkM1StatePrefix({ ...end.observed, views: {} }, end.contract), /P9-I1: missing or extraneous held view/);
+  throws(() => checkM1StatePrefix({ ...end.observed, held: { ...end.held, replies: {} } }, end.contract), /P8-I3: held replies/);
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: { ...end.contract.prefix,
+    warrants: { players: {}, entries: [] } } }), /P7-I3: unclassified entry/);
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: { ...end.contract.prefix,
+    audiences: { players: {}, written: [] } } }), /P7-I8: missing or duplicate written audience/);
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: { ...end.contract.prefix,
+    book: { genesis, batches: [] } } }), /P7-I1: no independent obligation/);
+  // A lawful chain with the wrong independently expected fiction moment fails
+  // the time invariant through the combined gate, not just the chain checker.
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: { ...end.contract.prefix,
+    book: { genesis, batches: end.contract.prefix.book.batches.map((b, i) =>
+      i === 0 ? { ...b, moment: { day: '1495-09-14', minute: 0 } } : b) } } }), /P4-T17: entry 1 is later/);
+  // Retain a schema-valid ledger record with an incorrect physical position.
+  // The whole-commit fold, not the schema or chain, must reject it.
+  const wrongLedger = end.observed.physical.commits.map(c => c.commit !== 2 ? c : {
+    ...c, records: c.records.map((r, i) => i !== 1 ? r : {
+      text: canonical({ ...JSON.parse(r.text), position: { commit: 2, at: 1, n: 9 } }),
+    }),
+  });
+  throws(() => checkM1StatePrefix({ ...end.observed,
+    physical: { ...end.observed.physical, commits: wrongLedger } }, end.contract), /P8-I5: record-position/);
+  const { reads: _absentReads, ...noReads } = end.observed;
+  throws(() => checkM1StatePrefix(noReads as M1StateObservation, end.contract), /P9-I1: missing combined state observation/);
+  const mutablePlan = [{ ...census[3]! }];
+  const detachedPlan = m1StateAudit(mutablePlan);
+  mutablePlan[0]!.id = 'altered-after-start';
+  detachedPlan.observe(end.observed, end.contract);
+  detachedPlan.finish();
+  const finished = m1StateAudit([census[3]!]); finished.observe(end.observed, end.contract); finished.finish();
+  throws(() => finished.observe(end.observed, end.contract), /P9-I1: unlisted combined state observation/);
 
   // Mutate one real observed/probed value at a time. In particular identical
   // wrong held/rebuilt views must not pass their independent obligation.
