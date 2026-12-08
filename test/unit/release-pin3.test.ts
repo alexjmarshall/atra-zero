@@ -7,9 +7,14 @@
 // A `next` is M3's (this build's fold can't yet admit one), so it stands in as a begun step: the release's own reader
 // (`BegunReader`) finds a marker entry written when the step begins and not yet followed by its finish, and the
 // opening's phase 2 (`BegunStages.finish`) writes the finish (the brief's *Second scope split*, as M1.20 does).
+// The stand-in's stages are each release's own, given by the platform's dispatcher for the release the engine names
+// (`EngineOpening.begun`'s second argument): r1's finish and r2's write different entries and each is traced, so which
+// release's code finished the begun work is observed, not inferred from the opening's record (M1.20c-r0-F1). A control
+// dispatches the bundle's current release's stages instead, the opening's record still r1, and is refused.
+//
 // "Delivered" is what the book holds: M2's streams aren't built, so what was delivered before the correction is the
 // durable store before it, every commit's row, entries and records, compared byte for byte.
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,7 +45,9 @@ const DAY = { day: '1495-09-16' };
 const WRITTEN = '2026-12-08T21:00:00Z';
 const CAMPAIGN = 'pin-3';
 const BEGUN = 'begun: the stand-in next';
-const FINISHED = 'finished: the stand-in next';
+/** The finish each release's stages write: the release's own entry. */
+const finishedBy = (release: string): string => `finished: the stand-in next, under ${release.slice(0, 2)}`;
+const isFinish = (text: string | undefined): boolean => text !== undefined && text.startsWith('finished: the stand-in next');
 
 const shown = (text: string): EntryDraft => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text } });
 /** The release's correction entry (Part 1, section 10). */
@@ -54,7 +61,7 @@ const textOf = (e: BookEntry): string | undefined => (e.kind === 'shown' && type
 const reader: BegunReader = {
   begun: (entries) => {
     const begun = entries.findLast((e) => textOf(e) === BEGUN);
-    if (begun === undefined || entries.some((e) => e.seq > begun.seq && textOf(e) === FINISHED)) return [];
+    if (begun === undefined || entries.some((e) => e.seq > begun.seq && isFinish(textOf(e)))) return [];
     return [{ kind: 'step', token: 'stand-in-next', admission: { commit: begun.batch, at: begun.seq, n: 0 } } satisfies Begun];
   },
 };
@@ -103,18 +110,36 @@ const records = (c: StoredCommit): { kind: string; release?: string }[] => c.rec
 const entries = (c: StoredCommit): BookEntry[] => c.entries.map((e) => JSON.parse(e.text) as BookEntry);
 const isCorrection = (e: BookEntry): boolean => e.kind === 'correction' && e.payload['does'] === 'release';
 
+/** Which release's stages finished begun work, in order, across a life: the dispatcher's trace. */
+type Finished = string[];
+
+/**
+ * The platform's dispatcher: each release's own stages, the finish writing that release's entry and tracing it. It
+ * gives the stages of the release the engine names; the control's broken one gives the bundle's current release's.
+ */
+function dispatch(current: () => Life<Item>, finished: Finished, bundle: Bundle, broken: boolean): (base: unknown, release: string) => BegunStages {
+  return (_base, named) => {
+    const release = broken ? bundle.current : named;
+    return {
+      dependencies: () => [],
+      finish: async (_begun, _hold, guard) => {
+        finished.push(release);
+        await guard(() => current().writer.write({ entries: [shown(finishedBy(release))], written: WRITTEN }));
+      },
+    };
+  };
+}
+
 /** One process: an opening by the engine of the held store under `bundle`; `then` runs in its life before it ends. */
-async function life(adapter: Adapter, clock: FakeClock, bundle: Bundle, then?: (life: Life<Item>) => Promise<void>): Promise<{ error?: unknown; written: readonly StoredCommit[] }> {
+async function life(
+  adapter: Adapter, clock: FakeClock, bundle: Bundle, then?: (life: Life<Item>) => Promise<void>, broken = false,
+): Promise<{ error?: unknown; written: readonly StoredCommit[]; finished: Finished }> {
   const held = await adapter.open();
+  const finished: Finished = [];
   try {
     const before = await held.store.head();
     let current: Life<Item> | undefined;
-    const stages: BegunStages = {
-      dependencies: () => [],
-      finish: async (_begun, _hold, guard) => {
-        await guard(() => current!.writer.write({ entries: [shown(FINISHED)], written: WRITTEN }));
-      },
-    };
+    const stagesOf = dispatch(() => current!, finished, bundle, broken);
     let opened: Life<Item>;
     try {
       opened = await openEngine<Item>({
@@ -123,15 +148,15 @@ async function life(adapter: Adapter, clock: FakeClock, bundle: Bundle, then?: (
         empty: () => shown('The empty commit.'),
         owed: { changesViews: (from, to) => from === R1 && to === R2, reader },
         campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => 1,
-        begun: (base) => {
+        begun: (base, release) => {
           current = base as Life<Item>;
-          return stages;
+          return stagesOf(base, release);
         },
         damaged: { generation: 1, report: (n) => `pin-3@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
       });
     } catch (error) {
       await settle();
-      return { error, written: [] };
+      return { error, written: [], finished };
     }
     await opened.loop.whenIdle();
     if (then !== undefined) await then(opened);
@@ -139,7 +164,7 @@ async function life(adapter: Adapter, clock: FakeClock, bundle: Bundle, then?: (
     opened.loop.halt(new Error('the process ends'));
     await settle();
     const head = await held.store.head();
-    return { written: head.commit > before.commit ? await held.store.commits(before.commit + 1, head.commit) : [] };
+    return { written: head.commit > before.commit ? await held.store.commits(before.commit + 1, head.commit) : [], finished };
   } finally {
     held.close();
   }
@@ -147,8 +172,40 @@ async function life(adapter: Adapter, clock: FakeClock, bundle: Bundle, then?: (
 
 const carrying = (current: string, ...carried: string[]): Bundle => ({ current, release: (id) => (carried.includes(id) ? release : undefined) });
 
-for (const make of [memory, node]) {
-  test(`pin 3 on ${make().name}: begun work finishes under its release; the new release's correction later, changing nothing delivered earlier; a missing release refused`, { timeout: 30_000 }, async () => {
+/**
+ * Life 2 of pin 3, as observed: the opening names r1, the release the work began under; r1's own stages finished the
+ * begun work, writing r1's finish and no other release's; no correction is written while anything is begun.
+ */
+function finishedUnderItsRelease(second: { readonly written: readonly StoredCommit[]; readonly finished: Finished }): void {
+  deepStrictEqual(records(second.written[0]!).filter((r) => r.kind === 'opening').map((r) => r.release), [R1], 'begun work: the opening names the release it began under');
+  deepStrictEqual(second.finished, [R1], 'r1\'s own stages, and no other release\'s, finished the begun work');
+  const finishes = second.written.flatMap((c) => entries(c).map(textOf).filter(isFinish));
+  deepStrictEqual(finishes, [finishedBy(R1)], 'the finish written is r1\'s');
+  ok(!second.written.some((c) => entries(c).some(isCorrection)), 'no correction while anything is begun');
+}
+
+const ADAPTERS: readonly [string, () => Adapter][] = [['the memory store', memory], ['the Node store', node]];
+
+for (const [name, make] of ADAPTERS) {
+  test(`pin 3, control on ${name}: a dispatcher finishing begun work with the current release's stages, the opening still r1, is refused`, { timeout: 30_000 }, async () => {
+    const adapter = make();
+    const clock = new FakeClock(Date.parse(WRITTEN));
+    try {
+      await life(adapter, clock, carrying(R1, R1), async (l) => {
+        await l.writer.write({ entries: [shown(BEGUN)], written: WRITTEN });
+      });
+      const second = await life(adapter, clock, carrying(R2, R1, R2), undefined, true);
+      strictEqual(second.error, undefined, String(second.error));
+      deepStrictEqual(records(second.written[0]!).filter((r) => r.kind === 'opening').map((r) => r.release), [R1], 'the opening\'s record still names r1');
+      throws(() => finishedUnderItsRelease(second), /r1's own stages/, 'r2\'s stages finishing r1\'s work are refused');
+    } finally {
+      adapter.dispose();
+    }
+  });
+}
+
+for (const [name, make] of ADAPTERS) {
+  test(`pin 3 on ${name}: begun work finishes under its release; the new release's correction later, changing nothing delivered earlier; a missing release refused`, { timeout: 30_000 }, async () => {
     const adapter = make();
     const clock = new FakeClock(Date.parse(WRITTEN));
     try {
@@ -166,9 +223,7 @@ for (const make of [memory, node]) {
       const newBundle = carrying(R2, R1, R2);
       const second = await life(adapter, clock, newBundle);
       strictEqual(second.error, undefined, String(second.error));
-      deepStrictEqual(records(second.written[0]!).filter((r) => r.kind === 'opening').map((r) => r.release), [R1], 'begun work: the opening names the release it began under');
-      ok(second.written.some((c) => entries(c).some((e) => textOf(e) === FINISHED)), 'phase 2 finished the begun work');
-      ok(!second.written.some((c) => entries(c).some(isCorrection)), 'no correction while anything is begun');
+      finishedUnderItsRelease(second);
       const afterSecond = await snapshot(adapter);
       deepStrictEqual(afterSecond.commits.slice(0, afterFirst.commits.length), afterFirst.commits, 'life 2 changed nothing life 1 made durable');
 
@@ -189,6 +244,7 @@ for (const make of [memory, node]) {
       const fourth = await life(adapter, clock, newBundle);
       strictEqual(fourth.error, undefined, String(fourth.error));
       deepStrictEqual(records(fourth.written[0]!).filter((r) => r.kind === 'opening').map((r) => r.release), [R2], 'the release stays r2');
+      deepStrictEqual([third.finished, fourth.finished], [[], []], 'nothing begun after life 2: no release\'s stages ran');
       ok(!fourth.written.some((c) => entries(c).some(isCorrection)), 'the correction is not written twice');
       const afterFourth = await snapshot(adapter);
 
