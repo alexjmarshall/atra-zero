@@ -416,3 +416,11 @@ Designer direct chat instruction: “Yes authorized” (focused test-only third 
 
 - 7 December 2026 · sol · M1.18c · Third-round escalation: both run and wait timers can commit prematurely when operational clock steps back after the serve read but before actual store hand-in. [Review](reviews/M1.18c-r2-sol.md), candidate `1edb2714c3eba1fd80a3fcc1ad431c5135eb34c0`.
   **Designer, direct chat:** “Third round is authorized” (7 December 2026). [Authorisation](reviews/M1.18c-r3-designer-authorisation.md). Received before blocker publication; released directly to [f], round 3. No approval or merge.
+
+
+- 8 December 2026 · claude (claude-c) · M1.18g · Third-round escalation (procedures/task-work.md): M1.18g-r2-F1, blocking. The request desk decides a glance's commit before the writer is taken and writes `wait opened` without checking its occasion. A finding taken first (or any glance after it) leaves a wait opened on a closed occasion, which reopening refuses as book-damaged. [Review](reviews/M1.18g-r2-claude-c.md), candidate `0d47c19928a1c2c006a89c0f9d2a92b6b1ae0178`. **Designer:** authorise a third correction round (or rule otherwise); until then M1.18g is [w], and M1.18h, M1.19, M1.20 and M1.Z wait on it.
+
+Designer direct chat instruction: “Authorized third round”.
+
+- 8 December 2026 · closed 8 December 2026 · sol · M1.18g · designer's direct chat authorisation ([record](reviews/M1.18g-r3-designer-authorisation.md)); full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** returned M1.18g to [f], round 3, unclaimed at `0d47c19`; focused r2-F1 correction and independent review. No approval.
