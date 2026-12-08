@@ -46,6 +46,9 @@ async function engineOn(
   sendNotice?: EngineOpening<Item>['sendNotice'],
   // The anchor port: the generation's `anchorSession` unless another is given, or none (`null`).
   anchor?: EngineOpening<Item>['anchor'] | null,
+  // The desk superseded once a restore fences the generation (M1.19c-r0-F3); `false` leaves only the writer's fence,
+  // for the tests that show that fence through the engine's own write.
+  gated = true,
 ): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   const generation = o.generation;
   const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
@@ -68,6 +71,7 @@ async function engineOn(
     } },
     generation: () => generation,
     operations: messageOperations({ schemas, book, written: () => '2026-12-08T12:00:00Z' }),
+    ...(gated ? { superseded: () => o.superseded() } : {}),
   });
   const options: EngineOpening<Item> = {
     store: o.store, schemas, secrets: playSecrets(genesis), clock, wakeUps: { arm: (at) => clock.arm(at), disarm: () => clock.disarm(), onWake: () => {} },
@@ -331,9 +335,9 @@ async function sessionCopyOf(o: OpenedGeneration): Promise<RestoreCopy> {
 }
 
 /** A generation opened through the engine with one session written and copied; its life still live. */
-async function liveWithCopy(root: string): Promise<{ o: OpenedGeneration; life: Life<Item>; desk: RequestDesk; copy: RestoreCopy }> {
+async function liveWithCopy(root: string, gated = true): Promise<{ o: OpenedGeneration; life: Life<Item>; desk: RequestDesk; copy: RestoreCopy }> {
   const o = await openActive(root, genesis);
-  const { life, desk } = await engineOn(o, copyPort(o));
+  const { life, desk } = await engineOn(o, copyPort(o), undefined, undefined, gated);
   ok(wrote(await desk.request(session)));
   await life.loop.whenIdle();
   return { o, life, desk, copy: await sessionCopyOf(o) };
@@ -345,7 +349,8 @@ const fencedStop = (reason: unknown): boolean => reason instanceof EngineFault &
 
 test('M1.19c, node: a restore while the old engine is live fences it: once the intent is recorded it writes nothing more, its next write refused', async () => {
   await withCampaign(async (root) => {
-    const { o, life, desk, copy } = await liveWithCopy(root);
+    // The desk ungated, so the request reaches the engine's writer: the store's own fence refuses it.
+    const { o, life, desk, copy } = await liveWithCopy(root, false);
     try {
       const before = await o.store.head();
       const seen: { step: RestoreStep; fenced: boolean; counter: number }[] = [];
@@ -423,7 +428,7 @@ test('M1.19c, node: two restores of one copy give two intents, two reservations 
 
 test('M1.19c, node: a restore killed after its intent leaves the old generation fenced in that process; reopened, it opens in its old generation, the reservation spent', async () => {
   await withCampaign(async (root) => {
-    const { o, life, desk, copy } = await liveWithCopy(root);
+    const { o, life, desk, copy } = await liveWithCopy(root, false);
     const kill = new Error('the platform is killed after the intent');
     try {
       await rejects(o.restore(copy, (step) => { if (step === 'after-intent') throw kill; }), kill);
@@ -464,6 +469,150 @@ test('M1.19c, node: a restore given a copy that fails its check records no inten
       life.loop.halt(new Error('the process ends'));
     } finally {
       close(o);
+    }
+  });
+});
+
+// M1.19c round 1: nothing of the superseded generation completes after its restore's intent.
+
+const GC = { kind: 'status', status: 'generation-changed' } as const;
+const statusOf = (token: string, generation = 1) => ({ sender: STEWARD, generation, token });
+
+test('M1.19c-r0-F1, node: a restore recorded while a session\'s anchor is read refuses the anchor at the journal; the session\'s reply is never published', async () => {
+  await withCampaign(async (root) => {
+    const o = await openActive(root, genesis);
+    let interpose: (() => void) | undefined;
+    // The engine's anchor port, through the writer's boundary: the anchor's digest is in flight when a restore runs.
+    const anchor = (commit: number) => {
+      const anchored = o.anchorSession(commit);
+      interpose?.();
+      return anchored;
+    };
+    const { life, desk } = await engineOn(o, copyPort(o), undefined, anchor);
+    let restoring: Promise<unknown> | undefined;
+    try {
+      ok(wrote(await desk.request(session)));
+      await life.loop.whenIdle();
+      const copy = await sessionCopyOf(o);
+      const anchoredBefore = o.journal.latestAnchor(1);
+      const head = await o.store.head();
+      interpose = () => {
+        interpose = undefined;
+        restoring = o.restore(copy);
+      };
+      // The second session's commit is durable; its anchor is read when the restore's intent is recorded.
+      deepStrictEqual(await desk.request(second), GC, 'no reply of the discarded session is published');
+      ok(o.superseded(), 'the restore superseded the generation');
+      strictEqual((await restoring)?.constructor, Object, 'and the restore completed');
+      await life.loop.whenIdle();
+      ok(life.loop.stopped && life.loop.stopReason instanceof GenerationFenced, `the refused anchor stops the life: ${String(life.loop.stopReason)}`);
+      deepStrictEqual(o.journal.latestAnchor(1), anchoredBefore, 'no anchor of the second session is written after the intent');
+      strictEqual((await o.store.head()).commit, head.commit + 1, 'its commit was durable before the restore; nothing after it');
+      deepStrictEqual(await desk.status(statusOf(second.token)), GC, 'nor is it answered to a status question');
+    } finally {
+      await restoring?.catch(() => {});
+      close(o);
+    }
+  });
+});
+
+test('M1.19c-r0-F1, node: a restore recorded during a session\'s copy, between its publication and its read-back, leaves nothing kept or catalogued', async () => {
+  await withCampaign(async (root) => {
+    const o = await openActive(root, genesis);
+    let interpose: (() => void) | undefined;
+    const { life, desk } = await engineOn(o, copyPort(o, { onStep: (step) => { if (step === 'published') interpose?.(); } }));
+    let restoring: Promise<unknown> | undefined;
+    try {
+      ok(wrote(await desk.request(session)));
+      await life.loop.whenIdle();
+      const copy = await sessionCopyOf(o);
+      const kept = copyFiles(root);
+      interpose = () => {
+        interpose = undefined;
+        restoring = o.restore(copy);
+      };
+      // The session's copy is taken once its anchor is durable, under the writer; its reply may still be in flight
+      // when the restore runs, and is then withheld. Either way, nothing of the copy is kept.
+      const answer = await desk.request(second);
+      ok(wrote(answer) || (answer.kind === 'status' && answer.status === 'generation-changed'), JSON.stringify(answer));
+      await life.loop.whenIdle();
+      ok(o.superseded(), 'the restore ran while the second session\'s copy was in flight');
+      await restoring;
+      ok(life.loop.stopped && life.loop.stopReason instanceof GenerationFenced, `the refused copy stops the life: ${String(life.loop.stopReason)}`);
+      deepStrictEqual(copyFiles(root), kept, 'the copy in flight is not kept');
+      deepStrictEqual((await copiesIn(o)).map((c) => c.copy), [copy.identity], 'nor recorded');
+      ok(o.journal.lookupCopy(copy.identity) !== null, 'the restored copy stays catalogued');
+      deepStrictEqual(kept.map((f) => f.slice(5, 21)), [copy.identity.slice(0, 16)], 'and is the only copy kept');
+    } finally {
+      await restoring?.catch(() => {});
+      close(o);
+    }
+  });
+});
+
+test('M1.19c-r0-F2, node: a plan whose getter records a restore\'s intent is refused after it is read; nothing of the old generation is written', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, copy } = await liveWithCopy(root);
+    let restoring: Promise<unknown> | undefined;
+    try {
+      const before = await o.store.head();
+      const n = before.commit + 1;
+      const entries = [{ seq: before.seq + 1, text: canonicalJson({ kind: 'note', n }) }];
+      const row = commitRow(n, entries, []);
+      const plan = {
+        commit: n,
+        row,
+        // The getter runs as the store reads the plan, before its transaction: it starts the live restore.
+        get entries() {
+          restoring ??= o.restore(copy);
+          return entries;
+        },
+        records: [],
+      };
+      await rejects(o.store.commit(plan), GenerationFenced, 'refused once the plan is read');
+      ok(o.superseded());
+      await restoring;
+      deepStrictEqual(await o.store.head(), before, 'nothing written after the intent');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      await restoring?.catch(() => {});
+      close(o);
+    }
+  });
+});
+
+test('M1.19c-r0-F3, node: once a restore supersedes it, the old desk answers no resend or status question; the restored owner\'s status is answered on the restored ledger, and the new generation writes', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, desk, copy } = await liveWithCopy(root);
+    let resent: Answer;
+    try {
+      // A second session, written and answered in the old generation: the copy restored doesn't hold it.
+      resent = await desk.request(second);
+      ok(wrote(resent));
+      await life.loop.whenIdle();
+      deepStrictEqual(await desk.status(statusOf(second.token)), resent, 'before the restore, the status question is answered');
+      await o.restore(copy);
+      // On the old route: the cached reply, its status and the restored owner's status are the successor's to answer.
+      deepStrictEqual(await desk.request(second), GC, 'no cached reply of the discarded session');
+      deepStrictEqual(await desk.status(statusOf(second.token)), GC, 'no status of it');
+      deepStrictEqual(await desk.status(statusOf(TOKEN)), GC, 'nor of the restored session, on the old desk');
+      deepStrictEqual(await desk.request({ ...second, token: 'session-copy-00000003' }), GC, 'and a new request is refused');
+      ok(!life.loop.stopped, 'refused at the desk: nothing reached the writer');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+    const o2 = await openActive(root, genesis);
+    try {
+      strictEqual(o2.generation, 2);
+      const { life: life2, desk: desk2 } = await engineOn(o2, copyPort(o2));
+      ok(wrote(await desk2.status(statusOf(TOKEN))), 'the restored owner\'s status question, of its own generation, is answered from the restored ledger');
+      deepStrictEqual(await desk2.status(statusOf(second.token)), GC, 'the discarded session is not in it');
+      ok(wrote(await desk2.request({ ...second, generation: 2 })), 'the new generation writes');
+      await life2.loop.whenIdle();
+      life2.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o2);
     }
   });
 });

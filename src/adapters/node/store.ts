@@ -314,6 +314,10 @@ export class NodeStore implements Store {
       if (error instanceof WriteFailed) return Promise.reject(error);
       return Promise.reject(new WriteFailed(`the plan could not be read and nothing was written: ${String(error)}`));
     }
+    // Read again once the plan is taken: reading it runs caller code (a getter), which may have recorded a restore's
+    // intent and fenced this store; nothing written after that (M1.19c-r0-F2). Nothing yields between here and the
+    // transaction, so no fence can fall between this check and the commit.
+    if (this.#fenced !== null) return Promise.reject(new GenerationFenced(this.#fenced));
     let before: Head;
     try {
       this.#writable();

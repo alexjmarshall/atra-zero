@@ -112,6 +112,13 @@ export interface DeskOptions {
   /** The generation the engine runs in now. */
   readonly generation: () => number;
   readonly operations: ReadonlyMap<string, OperationHandler>;
+  /**
+   * Whether a restore has superseded the generation this desk serves (Part 8, section 10; M1.19c-r0-F3): once true,
+   * every request and status question is answered `generation-changed`, a cached reply and an open request's answer
+   * alike, and an answer in flight is withheld for it, so no discarded generation's reply is published. Its successor's
+   * desk, opened on the restored store, answers what the copy holds. Without it, the desk is never superseded.
+   */
+  readonly superseded?: () => boolean;
 }
 
 /** An arrival the desk can't take: no operation of that name is served, or the payload is not a JSON object. */
@@ -180,6 +187,7 @@ export class RequestDesk {
   readonly #writer: DeskWriter;
   readonly #generation: () => number;
   readonly #operations: ReadonlyMap<string, OperationHandler>;
+  readonly #superseded: () => boolean;
   /** Every claim this desk knows of, by token: open, answered, or in flight. */
   readonly #claims = new Map<string, Claim>();
   readonly #failures: unknown[] = [];
@@ -188,6 +196,14 @@ export class RequestDesk {
     this.#writer = options.writer;
     this.#generation = options.generation;
     this.#operations = options.operations;
+    this.#superseded = options.superseded ?? (() => false);
+  }
+
+  /** An answer, withheld once the desk is superseded: what was in flight then is the discarded generation's. */
+  async #published(answer: Promise<Answer>): Promise<Answer> {
+    if (this.#superseded()) return status('generation-changed');
+    const a = await answer;
+    return this.#superseded() ? status('generation-changed') : a;
   }
 
   /** What workers failed with, oldest first, for the engine's owner to read. */
@@ -231,12 +247,18 @@ export class RequestDesk {
   resume(token: string): Promise<Answer> {
     const claim = this.#claims.get(token);
     if (claim === undefined || !claim.admitted) return Promise.reject(new RangeError(`no open request ${token}`));
+    if (this.#superseded()) return Promise.resolve(status('generation-changed'));
     this.#start(claim);
-    return this.#answerOf(claim);
+    return this.#published(this.#answerOf(claim));
   }
 
-  /** A request, checked in section 5's order. */
-  async request(arrival: { readonly sender: Sender; readonly generation: number; readonly token: string; readonly operation: string; readonly payload: string }): Promise<Answer> {
+  /** A request, checked in section 5's order; once the desk is superseded, refused `generation-changed`. */
+  request(arrival: { readonly sender: Sender; readonly generation: number; readonly token: string; readonly operation: string; readonly payload: string }): Promise<Answer> {
+    if (this.#superseded()) return Promise.resolve(status('generation-changed'));
+    return this.#published(this.#request(arrival));
+  }
+
+  async #request(arrival: { readonly sender: Sender; readonly generation: number; readonly token: string; readonly operation: string; readonly payload: string }): Promise<Answer> {
     const sender = checkSender(arrival.sender);
     if (arrival.generation !== this.#generation()) return status('generation-changed');
     const known = this.#claims.get(arrival.token);
@@ -280,7 +302,13 @@ export class RequestDesk {
    * if open, it waits for the answer; `unknown` if the store holds no admission for
    * that token from that sender. It writes nothing, and can't name another sender.
    */
-  async status(question: { readonly sender: Sender; readonly generation: number; readonly token: string }): Promise<Answer> {
+  status(question: { readonly sender: Sender; readonly generation: number; readonly token: string }): Promise<Answer> {
+    // A superseded desk answers no status question, its restored owner's included: that is its successor's to answer.
+    if (this.#superseded()) return Promise.resolve(status('generation-changed'));
+    return this.#published(this.#status(question));
+  }
+
+  async #status(question: { readonly sender: Sender; readonly generation: number; readonly token: string }): Promise<Answer> {
     const sender = checkSender(question.sender);
     const claim = this.#claims.get(question.token);
     const own = claim !== undefined && sameSender(claim.request.sender, sender);

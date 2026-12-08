@@ -100,6 +100,12 @@ export interface OpenedGeneration {
   /** Takes and verifies a checked copy through `at` under the held lock (S6, G4). */
   takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy>;
   /**
+   * Whether a restore has superseded this generation: its intent recorded, the store fenced (M1.19c). The desk this
+   * generation's engine serves through takes it as `superseded` (requests.ts), so once it is true the old desk answers
+   * nothing more, not a cached reply nor a status question, and an answer in flight is withheld (M1.19c-r0-F3).
+   */
+  superseded(): boolean;
+  /**
    * Restores a checked copy while this generation is open, its engine perhaps still writing (Part 8, section 10; S7;
    * M1.19c): the intent is recorded in the held journal and, in the same synchronous step, this generation's store is
    * fenced, so its engine writes nothing more (its next write is refused `GenerationFenced`, and so are its anchors and
@@ -734,12 +740,18 @@ async function openVerifiedGeneration(
         ensureOpen();
         ensureUnfenced();
         const digest = await computeAnchorDigest(store, generation, commit);
+        // Checked again at the journal hand-in: a restore recorded while the digest was read has superseded this
+        // generation, and its anchor is not written (M1.19c-r0-F1). The check and the write are one synchronous step.
+        ensureUnfenced();
         return journal.recordAnchor(generation, commit, digest);
       },
       async takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy> {
         ensureOpen();
         ensureUnfenced();
-        return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options);
+        return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options, ensureUnfenced);
+      },
+      superseded(): boolean {
+        return store.fenced;
       },
       async restore(copy: RestoreCopy, onStep?: (step: RestoreStep) => void): Promise<IntentRecord> {
         ensureOpen();
@@ -928,6 +940,9 @@ async function verifyAndWriteCheckedCopy(
   sourceGeneration: number,
   at: number,
   options: CopyOptions = {},
+  // Throws once a restore has superseded the generation copied: checked before the copy is published and again at
+  // its catalogue, so a copy in flight when a restore is recorded is neither kept nor catalogued (M1.19c-r0-F1).
+  ensureUnfenced: () => void = () => {},
 ): Promise<CheckedCopy> {
   const chunkCommits = chunkBound(options.chunkCommits, COPY_CHUNK_COMMITS, 'chunkCommits');
   const chunkBytes = chunkBound(options.chunkBytes, COPY_CHUNK_BYTES, 'chunkBytes');
@@ -968,6 +983,7 @@ async function verifyAndWriteCheckedCopy(
         prior = false;
       }
     }
+    ensureUnfenced();
     if (!prior) {
       // 3. Published where copies are kept: directly as `copyFile` when none exists,
       //    or as a distinct sibling in `copies/` when a prior file already stands at
@@ -1003,7 +1019,14 @@ async function verifyAndWriteCheckedCopy(
         }
       }
     }
-    // 5. Catalogued only once verified where it is kept.
+    // 5. Catalogued only once verified where it is kept, and only while the generation copied is not superseded: the
+    //    check and the catalogue are one synchronous step. A copy this attempt published is removed; a prior one stays.
+    try {
+      ensureUnfenced();
+    } catch (error) {
+      if (!prior) rmSync(copyFile, { force: true });
+      throw error;
+    }
     journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
     return { identity, file: copyFile, at, sourceGeneration };
   } finally {
