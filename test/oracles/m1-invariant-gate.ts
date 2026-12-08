@@ -1,0 +1,110 @@
+// M1.24or: fixed composition of the already independent state invariants.
+// A physical prefix and the live view of that prefix are distinct observations.
+// The caller must take the held observation after the report/observation of the
+// commit (or after acquisition), not while a durable write is still unreported.
+// Part 7 §§6–7, Part 8 §§12–15, Part 9 I1. No engine fold or renderer is used
+// by the gate itself. This is not yet the full M1 run/restore gate.
+import { deepStrictEqual } from 'node:assert/strict';
+import { checkBook, InvariantFailure } from './book-invariants.ts';
+import { checkWarrants, checkAudiences, type AudienceObservation } from './warrant-audience-invariants.ts';
+import { decodeLedger, foldLedger } from './ledger-invariants.ts';
+import { checkRebuild, type HeldRebuild, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
+import { SchemaInvariant, checkSchemaBoundary } from './schema-invariants.ts';
+import type { DurablePoint } from '../support/invariant-history.ts';
+import type { DurablePrefixContract } from './m1-boundary-invariants.ts';
+
+export interface M1StateObservation {
+  readonly id: string;
+  readonly physical: DurablePoint;
+  readonly release: string;
+  readonly held: HeldRebuild;
+  readonly views: Readonly<Record<string, unknown>>;
+  readonly reads: readonly AudienceObservation[];
+  readonly probe: RebuildProbe;
+}
+export interface M1StateContract {
+  readonly id: string;
+  readonly prefix: DurablePrefixContract;
+  readonly release: string;
+  readonly rebuild: RebuildObligations;
+  readonly viewSchemas: Readonly<Record<string, string>>;
+  /** Independently scripted read/release/delivery census, not a filtered engine result. */
+  readonly reads: readonly AudienceObservation[];
+}
+function demand(ok: unknown, id: string, detail: string): asserts ok {
+  if (!ok) throw new InvariantFailure(id, detail);
+}
+function equal(a: unknown, b: unknown, id: string, detail: string): void {
+  try { deepStrictEqual(a, b); } catch { throw new InvariantFailure(id, detail); }
+}
+const present = (x: unknown): boolean => x !== undefined && x !== null;
+function members(x: unknown, keys: readonly string[]): boolean {
+  return typeof x === 'object' && x !== null && keys.every(k =>
+    Object.hasOwn(x, k) && present((x as Record<string, unknown>)[k]));
+}
+
+/** Run all eight state IDs against the same physical prefix. Required evidence
+ * and independent obligations cannot be omitted in JS or at a cast boundary.
+ * This never uses a rebuilt view as the live view or silently supplies {} or []
+ * for missing schema, release, receipt, or reader observations. */
+export function checkM1StatePrefix(actual: M1StateObservation, expected: M1StateContract, schema = new SchemaInvariant()): void {
+  demand(members(actual, ['id','physical','release','held','views','reads','probe']) &&
+    members(expected, ['id','prefix','release','rebuild','viewSchemas','reads']),
+    'P9-I1', 'missing combined state observation or obligation');
+  const p = actual.physical, w = expected.prefix;
+  demand(members(p, ['kind','engine','at','events','head','genesis','commits']) &&
+    members(w, ['kind','engine','commit','book','warrants','audiences','readable']),
+    'P9-I1', 'missing physical prefix or independent contract');
+  demand(members(p.head, ['commit','seq']) && Array.isArray(p.commits) &&
+    p.commits.length === p.head.commit &&
+    p.commits.reduce((n,c) => n + c.entries.length, 0) === p.head.seq,
+    'P7-I1', 'inconsistent physical prefix');
+  demand(actual.id === expected.id && p.kind === w.kind && p.engine === w.engine &&
+    p.head.commit === w.commit, 'P9-I1', 'wrong combined state boundary identity');
+  demand(members(actual.held, ['world','operational','released','replies','modelDeliveries']) &&
+    members(expected.rebuild, ['world','operational','released','replies','modelDeliveries','ledgerCanaries']) &&
+    ['world','operational','released','reply'].every(k =>
+      typeof (actual.probe as unknown as Record<string, unknown>)[k] === 'function'),
+    'P7-I11', 'missing held state or independent rebuild evidence');
+  demand(Array.isArray(actual.reads) && Array.isArray(expected.reads),
+    'P7-I8', 'missing actual read census or independent obligation');
+  demand(typeof actual.release === 'string' && actual.release.length > 0 &&
+    actual.release === expected.release, 'P7-I11', 'wrong or missing rules release');
+  checkBook(p.genesis, p.commits, w.book);
+  checkWarrants(p.commits, w.warrants);
+  equal(actual.reads, expected.reads, 'P7-I8', 'read census differs from independent contract');
+  checkAudiences(p.commits, w.audiences, actual.reads);
+  checkSchemaBoundary(schema, { id: actual.id, commits: p.commits, views: actual.views },
+    { id: expected.id, commit: w.commit, views: expected.viewSchemas });
+  const ledger = decodeLedger(p.commits);
+  foldLedger(ledger, { validRecord: r => schema.validate('urn:atra:zero:crash:record', r).valid,
+    readable: w.readable });
+  checkRebuild({ genesis: p.genesis, release: actual.release,
+    entries: p.commits.flatMap(c => c.entries),
+    ledger: p.commits.flatMap(c => c.records.map(r => JSON.parse(r.text))) },
+    actual.held, actual.probe, expected.rebuild);
+}
+
+/** A mandatory census for the settled-state part of one execution. The
+ * independent plan is authored before the run. Each observation is checked
+ * immediately; omitted trailing observations fail at finish. Acquisition,
+ * repeated views of one commit, and reacquisition have distinct labels.
+ * Physical unreported writes are checked separately by the durable observer. */
+export function m1StateAudit(expected: readonly M1StateContract[]) {
+  const plan = structuredClone(expected);
+  demand(plan.length > 0 && new Set(plan.map(p => p.id)).size === plan.length,
+    'P9-I1', 'empty or duplicate independent state census');
+  const schema = new SchemaInvariant();
+  let at = 0;
+  return {
+    observe(actual: M1StateObservation): void {
+      const w = plan[at];
+      demand(w !== undefined, 'P9-I1', 'unlisted combined state observation');
+      checkM1StatePrefix(actual, w, schema);
+      at++;
+    },
+    finish(): void {
+      demand(at === plan.length, 'P9-I1', 'unreached combined state obligations');
+    },
+  };
+}
