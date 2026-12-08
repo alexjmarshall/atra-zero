@@ -325,7 +325,8 @@
       "restore-window-installed": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
       "restore-installation-b22": {"milestone":"M1","needs":["M1's restore oracle covering B22 atomic installation, witness and opening (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
       "copy-unrecorded": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
-      "copy-interrupted": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]}
+      "copy-interrupted": {"milestone":"M1","needs":["M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"],"status":"waiting","tests":[]},
+      "release-missing": {"milestone":"M1","needs":["P8-L2 missing-release case: bind independent M1.AMVo fixture and oracle at actual engine opening, check, transport and admission boundaries (M1.20b); two refused attempts and positive recovery"],"status":"waiting","tests":[]}
     }},
     {"id": "P8-L3", "mechanism": {"due":"M1","tests":[]}, "members": {
       "ordered-messages-table-kills": {"milestone":"M1","needs":["M1's outbox and request tests: Lienhart's two messages, the second submitted while the first is in flight, the table killed after each is durable, before and after each is sent (M1.10o)"],"status":"waiting","tests":[]},

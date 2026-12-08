@@ -1,6 +1,6 @@
 {
   "repository": "alexjmarshall/atra-rpg",
-  "commit": "b52209c7cfa0564850f7db0c89cc4edb4937b727",
+  "commit": "6469e18de03183f45d0d61e1d8ca97b1d8b93919",
   "checks": [
     {"id":"P1-B1","title":"A typed correction","kind":"case","fixture":"F1"},
     {"id":"P1-B2","title":"A whisper with the wrong class","kind":"case","fixture":"F1"},
@@ -176,7 +176,7 @@
     {"id":"P8-I5","title":"The ledger's transitions are lawful","kind":"invariant","fixture":"every"},
     {"id":"P8-I6","title":"Nothing unrelated inside a `next`","kind":"invariant","fixture":"every"},
     {"id":"P8-L1","title":"A torn close","kind":"case","fixture":"F3"},
-    {"id":"P8-L2","title":"A damaged store, and restores","kind":"family","fixture":"each","members":["damage-mid-book-byte","damage-entry-removed","damage-batch-missing-entry","damage-gap","damage-genesis-changed","damage-receipt-names-batch-without-token","damage-batch-token-missing-from-receipt","damage-run-ended-without-start","damage-release-used-twice","damage-fifth-refusal-split","damage-glance-deadline-receipt-missing","damage-glance-deadline-receipt-later-commit","damage-glance-finding-receipt-missing","damage-glance-finding-receipt-later-commit","damage-waiting-receipt-wrong-step","damage-generation-not-increasing","restore-table-events-and-outbox","restore-open-wait","restore-same-copy-twice","restore-old-generation-submission","restore-window-intent-only","restore-window-installed","restore-installation-b22","copy-unrecorded","copy-interrupted"]},
+    {"id":"P8-L2","title":"A damaged store, and restores","kind":"family","fixture":"each","members":["damage-mid-book-byte","damage-entry-removed","damage-batch-missing-entry","damage-gap","damage-genesis-changed","damage-receipt-names-batch-without-token","damage-batch-token-missing-from-receipt","damage-run-ended-without-start","damage-release-used-twice","damage-fifth-refusal-split","damage-glance-deadline-receipt-missing","damage-glance-deadline-receipt-later-commit","damage-glance-finding-receipt-missing","damage-glance-finding-receipt-later-commit","damage-waiting-receipt-wrong-step","damage-generation-not-increasing","restore-table-events-and-outbox","restore-open-wait","restore-same-copy-twice","restore-old-generation-submission","restore-window-intent-only","restore-window-installed","restore-installation-b22","copy-unrecorded","copy-interrupted","release-missing"]},
     {"id":"P8-L3","title":"The player's outbox","kind":"family","fixture":"each","members":["ordered-messages-table-kills","table-killed-after-reply-before-final","relay-killed-holding-item","engine-killed-around-first-message","racing-resends","same-words-new-item","mixed-operations-same-words","refused-tap-reply-lost","malformed-message-refused-and-corrected"]},
     {"id":"P8-L4","title":"The steward's outbox","kind":"family","fixture":"each","members":["correction-outbox","session-opening-outbox","release-outbox-and-crash","notice-acknowledgement-outbox","notice-acknowledged-twice","session-opening-fresh-item"]},
     {"id":"P8-L5","title":"A fault while a book is opened","kind":"case","fixture":"F4"},
