@@ -30,6 +30,8 @@ test('the manifest has a row for every check in the pinned index, lists every fa
   strictEqual(p8l2.includes('damage-receipt-names-batch-without-token'), true);
   strictEqual(p8l2.includes('damage-batch-token-missing-from-receipt'), true);
   strictEqual(p8l2.includes('restore-installation-b22'), true);
+  strictEqual(p8l2.includes('release-missing'), true, 'Part 8 §44 is its own complete case');
+  strictEqual(p8m.includes('release-missing'), false, 'the missing-release case is outside the base matrix');
   strictEqual(p8l2.includes('damage-waiting-receipt-wrong-step'), true);
   strictEqual(p8l2.includes('damage-glance-receipt-missing-or-late'), false, 'the four glance-receipt stores are separate members');
   strictEqual(index.find((c) => c.id === 'P8-L3')?.members?.includes('malformed-message-refused-and-corrected'), true);
@@ -60,6 +62,7 @@ test('leaving out a refusal code of P7-RF or P6-T2, a Part 8 fork or matrix obli
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-receipt-names-batch-without-token'), realFiles), ['P8-L2: missing member damage-receipt-names-batch-without-token']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-batch-token-missing-from-receipt'), realFiles), ['P8-L2: missing member damage-batch-token-missing-from-receipt']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'restore-installation-b22'), realFiles), ['P8-L2: missing member restore-installation-b22']);
+  deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'release-missing'), realFiles), ['P8-L2: missing member release-missing']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L13', 'opening-priority-order'), realFiles), ['P8-L13: missing member opening-priority-order']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L2', 'damage-waiting-receipt-wrong-step'), realFiles), ['P8-L2: missing member damage-waiting-receipt-wrong-step']);
   deepStrictEqual(coverageProblems(realIndex, omitMember('P8-L3', 'malformed-message-refused-and-corrected'), realFiles), ['P8-L3: missing member malformed-message-refused-and-corrected']);
