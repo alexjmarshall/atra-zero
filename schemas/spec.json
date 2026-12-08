@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "22559e4eeadcad3ca38385093352e64e3a9712e3",
+    "commit": "6469e18de03183f45d0d61e1d8ca97b1d8b93919",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -2578,7 +2578,7 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "urn:atra:zero:crash:notice",
       "title": "A notice to the steward, out of band",
-      "description": "Its identity is its campaign, generation and cause: the position of the ledger record that raised it, or, for book-damaged, the store's report. Never in the book, never delivered to a model.",
+      "description": "Its identity is its campaign, generation and cause: the position of the ledger record that raised it, or, for book-damaged and release-missing, the store's report. Never in the book, never delivered to a model.",
       "type": "object",
       "required": [
         "campaign",
@@ -2599,6 +2599,7 @@
           "enum": [
             "tail-dropped",
             "book-damaged",
+            "release-missing",
             "preparer-exhausted",
             "committed-empty",
             "copy-failed"
@@ -2623,7 +2624,7 @@
               "additionalProperties": false
             }
           ],
-          "description": "The record that raised it; for book-damaged, the store's report."
+          "description": "The record that raised it; for book-damaged, the store's report; for release-missing, the store's report of its latest opening record (section 44)."
         },
         "concerns": {
           "type": "object",
@@ -2668,6 +2669,11 @@
           "type": "string",
           "minLength": 8,
           "description": "For tail-dropped: the report identity, one notice for each that its opening records (A71)."
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "For release-missing: the release the store's latest opening names, which the bundle doesn't carry (A74; section 44)."
         }
       },
       "allOf": [
@@ -2675,14 +2681,14 @@
           "if": {
             "properties": {
               "kind": {
-                "const": "book-damaged"
+                "enum": [
+                  "book-damaged",
+                  "release-missing"
+                ]
               }
             }
           },
           "then": {
-            "required": [
-              "failed"
-            ],
             "properties": {
               "cause": {
                 "required": [
@@ -2699,8 +2705,45 @@
                   "at",
                   "n"
                 ]
-              },
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "book-damaged"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "failed"
+            ]
+          },
+          "else": {
+            "properties": {
               "failed": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "release-missing"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "release"
+            ]
+          },
+          "else": {
+            "properties": {
+              "release": false
             }
           }
         },
