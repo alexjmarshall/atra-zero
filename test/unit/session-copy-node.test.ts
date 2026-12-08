@@ -3,12 +3,18 @@
 // and verifies a copy of the store through the commit holding the session's receipt and catalogues it in the restore
 // journal once verified. The engine then commits the session's *copy* record. A copy whose read-back fails its check
 // raises *copy-failed*; a fault writes nothing, and the next opening takes the copy again.
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+//
+// M1.19c: restores of that copy, joined to the writer (Part 8, section 10; S7; B22). A restore made while the old
+// generation's engine is live records its intent in the journal the generation holds and, in the same synchronous step,
+// fences the generation's store: the engine writes nothing more, and its next write is refused. The installation is then
+// witnessed, the old generation never opens again, and a request naming it is refused `generation-changed`.
+import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { canonicalJson } from '../../src/core/canonical.ts';
+import { commitRow } from '../../src/core/row.ts';
 import { holdsSessionOpening, openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
 import { admitGenesis, playSecrets } from '../../src/core/genesis.ts';
 import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
@@ -16,9 +22,12 @@ import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import type { Item } from '../../src/core/order.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk } from '../../src/core/requests.ts';
+import { EngineFault } from '../../src/core/writer.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
-import { copyPort, createCampaign, openActive, type OpenedGeneration } from '../../src/adapters/node/generations.ts';
+import { copyPort, createCampaign, openActive, openGeneration, type OpenedGeneration, type RestoreCopy, type RestoreStep } from '../../src/adapters/node/generations.ts';
+import { BookDamaged } from '../../src/adapters/node/journal.ts';
+import { GenerationFenced } from '../../src/adapters/node/store.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -38,6 +47,7 @@ async function engineOn(
   // The anchor port: the generation's `anchorSession` unless another is given, or none (`null`).
   anchor?: EngineOpening<Item>['anchor'] | null,
 ): Promise<{ life: Life<Item>; desk: RequestDesk }> {
+  const generation = o.generation;
   const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
   let sessions = 0;
   const book: MessageBook = {
@@ -56,7 +66,7 @@ async function engineOn(
       if (holdsSessionOpening(w)) sessions++;
       return w;
     } },
-    generation: () => 1,
+    generation: () => generation,
     operations: messageOperations({ schemas, book, written: () => '2026-12-08T12:00:00Z' }),
   });
   const options: EngineOpening<Item> = {
@@ -65,7 +75,7 @@ async function engineOn(
     admitGenesis: (record) => void admitGenesis(record),
     correction: () => { throw new RangeError('no release correction is owed here'); },
     source: () => 1,
-    damaged: { generation: 1, report: (n) => `session-copy-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
+    damaged: { generation, report: (n) => `session-copy-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
     requests: desk,
     ...(anchor === null ? {} : { anchor: anchor ?? ((commit: number) => o.anchorSession(commit)) }),
     copy,
@@ -302,6 +312,155 @@ test('M1.19b-r1-F1, node: a session whose anchor fails is not copied; the next o
       const copies = await copiesIn(o);
       strictEqual(copies.length, 1, 'and recorded');
       strictEqual(o.journal.lookupCopy(copies[0]!.copy!)?.at, commit, 'through the session\'s commit');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+  });
+});
+
+// M1.19c: restores of the session's copy, joined to the writer.
+
+/** The session's copy, as the engine took and catalogued it: what a restore is given. */
+async function sessionCopyOf(o: OpenedGeneration): Promise<RestoreCopy> {
+  const [copy] = await copiesIn(o);
+  ok(copy !== undefined, 'the session was copied');
+  const entry = o.journal.lookupCopy(copy.copy!);
+  ok(entry !== null, 'and its copy catalogued');
+  return { identity: copy.copy!, file: entry.file, at: entry.at, sourceGeneration: entry.sourceGeneration };
+}
+
+/** A generation opened through the engine with one session written and copied; its life still live. */
+async function liveWithCopy(root: string): Promise<{ o: OpenedGeneration; life: Life<Item>; desk: RequestDesk; copy: RestoreCopy }> {
+  const o = await openActive(root, genesis);
+  const { life, desk } = await engineOn(o, copyPort(o));
+  ok(wrote(await desk.request(session)));
+  await life.loop.whenIdle();
+  return { o, life, desk, copy: await sessionCopyOf(o) };
+}
+
+const second = { ...session, token: 'session-copy-00000002' };
+/** A life stopped by a fenced write: the writer's `engine-fault`, caused by the store's refusal. */
+const fencedStop = (reason: unknown): boolean => reason instanceof EngineFault && reason.cause instanceof GenerationFenced;
+
+test('M1.19c, node: a restore while the old engine is live fences it: once the intent is recorded it writes nothing more, its next write refused', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, desk, copy } = await liveWithCopy(root);
+    try {
+      const before = await o.store.head();
+      const seen: { step: RestoreStep; fenced: boolean; counter: number }[] = [];
+      const intent = await o.restore(copy, (step) => { seen.push({ step, fenced: o.store.fenced, counter: o.journal.state().counter }); });
+      strictEqual(intent.generation, 2, 'the restore reserves generation 2');
+      deepStrictEqual(seen[0], { step: 'after-intent', fenced: true, counter: 2 }, 'the store is fenced as soon as the intent is recorded');
+      deepStrictEqual(seen.map((s) => s.step), ['after-intent', 'mid-build', 'before-rename', 'after-rename', 'after-witness']);
+      strictEqual(o.journal.state().latestWitness?.generation, 2, 'and the installation witnessed');
+      // The old engine, still live, is asked to write: its write is refused and its life stops; nothing is written.
+      const answer = await desk.request(second);
+      ok(!wrote(answer), `no reply that it was written: ${JSON.stringify(answer)}`);
+      await life.loop.whenIdle();
+      ok(life.loop.stopped && fencedStop(life.loop.stopReason), `the fenced write stops the life: ${String(life.loop.stopReason)}`);
+      deepStrictEqual(await o.store.head(), before, 'the old generation\'s store is unchanged');
+      await rejects(o.store.commit({ commit: before.commit + 1, row: commitRow(before.commit + 1, [], []), entries: [], records: [] }), GenerationFenced, 'and any direct write is refused');
+      await rejects(o.anchorSession(before.commit), GenerationFenced, 'it takes no anchor');
+      await rejects(o.takeCheckedCopy(before.commit), GenerationFenced, 'nor a copy');
+      await rejects(o.restore(copy), GenerationFenced, 'nor a second restore');
+      strictEqual(o.journal.state().counter, 2, 'the refused restore reserved nothing');
+    } finally {
+      close(o);
+    }
+    // The old generation never opens once its successor is witnessed; the active one is the restore's.
+    await rejects(openGeneration(root, genesis, 1), (e: unknown) => e instanceof BookDamaged && /behind latest witness 2/.test(e.message));
+    const o2 = await openActive(root, genesis);
+    try {
+      strictEqual(o2.generation, 2);
+      const { life, desk } = await engineOn(o2, copyPort(o2));
+      // A request naming the old generation is refused at the desk, writing nothing.
+      const head = await o2.store.head();
+      deepStrictEqual(await desk.request(second), { kind: 'status', status: 'generation-changed' });
+      deepStrictEqual(await o2.store.head(), head, 'nothing written');
+      // The same request in the new generation is taken.
+      ok(wrote(await desk.request({ ...second, generation: 2 })), 'the new generation writes');
+      await life.loop.whenIdle();
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o2);
+    }
+  });
+});
+
+test('M1.19c, node: two restores of one copy give two intents, two reservations and two generations; neither earlier one opens', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, copy } = await liveWithCopy(root);
+    let first: number;
+    try {
+      first = (await o.restore(copy)).generation;
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+    const o2 = await openActive(root, genesis);
+    let again: number;
+    try {
+      strictEqual(o2.generation, first);
+      again = (await o2.restore(copy)).generation;
+      ok(o2.store.fenced, 'the second restore fences the first restore\'s generation');
+    } finally {
+      close(o2);
+    }
+    deepStrictEqual([first, again], [2, 3], 'two different generations, the second greater');
+    const o3 = await openActive(root, genesis);
+    try {
+      strictEqual(o3.generation, 3);
+      const intents = [o3.journal.intentFor(2), o3.journal.intentFor(3)];
+      deepStrictEqual(intents.map((i) => i?.copy), [copy.identity, copy.identity], 'both intents name the same copy');
+      ok(intents[0]!.intent !== intents[1]!.intent, 'as two intents');
+    } finally {
+      close(o3);
+    }
+    for (const g of [1, 2]) await rejects(openGeneration(root, genesis, g), BookDamaged, `generation ${g} never opens again`);
+  });
+});
+
+test('M1.19c, node: a restore killed after its intent leaves the old generation fenced in that process; reopened, it opens in its old generation, the reservation spent', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, desk, copy } = await liveWithCopy(root);
+    const kill = new Error('the platform is killed after the intent');
+    try {
+      await rejects(o.restore(copy, (step) => { if (step === 'after-intent') throw kill; }), kill);
+      ok(o.store.fenced, 'the intent is recorded, so the old engine writes nothing more');
+      ok(!wrote(await desk.request(second)), 'its next write is refused');
+      await life.loop.whenIdle();
+      ok(life.loop.stopped && fencedStop(life.loop.stopReason), `the fenced write stops the life: ${String(life.loop.stopReason)}`);
+    } finally {
+      close(o);
+    }
+    const o2 = await openActive(root, genesis);
+    try {
+      strictEqual(o2.generation, 1, 'nothing was installed: the old store opens in its old generation');
+      strictEqual(o2.journal.state().counter, 2, 'the reservation spent');
+      ok(!o2.store.fenced, 'and it writes again');
+      const { life: life2, desk: desk2 } = await engineOn(o2, copyPort(o2));
+      ok(wrote(await desk2.request(second)));
+      await life2.loop.whenIdle();
+      strictEqual((await o2.restore(copy)).generation, 3, 'the next restore reserves a greater generation');
+      life2.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o2);
+    }
+  });
+});
+
+test('M1.19c, node: a restore given a copy that fails its check records no intent and fences nothing', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, desk, copy } = await liveWithCopy(root);
+    try {
+      await rejects(o.restore({ ...copy, identity: 'ff'.repeat(32) }), BookDamaged, 'a copy whose identity does not hold is refused');
+      await rejects(o.restore({ ...copy, at: copy.at - 1 }), BookDamaged, 'and one shorter than its position');
+      strictEqual(o.journal.state().counter, 1, 'no generation reserved');
+      ok(!o.store.fenced, 'nothing fenced');
+      ok(wrote(await desk.request(second)), 'the engine writes on');
+      await life.loop.whenIdle();
+      ok(!life.loop.stopped);
       life.loop.halt(new Error('the process ends'));
     } finally {
       close(o);

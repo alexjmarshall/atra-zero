@@ -2066,6 +2066,32 @@ test('M1.19b-r1-F1: a session whose anchor fails is not copied: the life stops b
   equal((await copiesIn(store)).length, 0, 'no copy record');
 });
 
+// M1.19c: a restore fences the live writer. On the harness, a store fenced once a restore's intent is recorded refuses
+// every later write, writing nothing, as the node adapter's `GenerationFenced` does: the engine's next write fails, its life
+// stops, no reply says it was written, and nothing more is written or sent.
+test("M1.19c: a store fenced by a restore refuses the live engine's next write: its life stops and nothing more is written", async () => {
+  const store = new Dying(canonicalJson({ campaign: 'a restore fences the writer' }));
+  let fenced = false;
+  const tried: number[] = [];
+  store.onCommit = (plan) => {
+    tried.push(plan.commit);
+    if (fenced) throw new WriteFailed(`commit ${plan.commit}: the generation is fenced by a restore`);
+  };
+  const { life, open, served } = await sessionLife(async () => {}, 'request', { store });
+  ok(wrote(await open(['lienhart'])), 'the session opens before the restore');
+  await life.loop.whenIdle();
+  const head = await store.head();
+  const sent = served.length;
+  fenced = true; // the restore's intent is recorded
+  ok(!wrote(await open(['lienhart'], 'session-after-the-fence')), 'no reply that the next session was written');
+  await life.loop.whenIdle();
+  await settle();
+  ok(life.loop.stopped && life.loop.stopReason instanceof Error, `the refused write stops the life: ${String(life.loop.stopReason)}`);
+  deepStrictEqual(await store.head(), head, 'nothing more is written');
+  equal(tried.filter((c) => c > head.commit).length, 1, 'one write was tried, and refused; none after it');
+  equal(served.length, sent, 'and nothing more is served');
+});
+
 test('M1.19b: a session refused in the ledger alone is not copied, nor is a message; a session that opens is', async () => {
   const asked: SessionCopy[] = [];
   const { store, life, open, send } = await sessionLife(async () => {}, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });

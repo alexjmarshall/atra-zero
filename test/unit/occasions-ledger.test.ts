@@ -170,6 +170,20 @@ test('M1.15: an accepted submission commits its admission, receipt, batch, the r
   equal(e.fold.state.occasions.get(answer)?.closed?.outcome, 'committed');
 });
 
+// M1.19c: a preparer's submission for a run of another generation than the running run's, as one from before a restore
+// is, is refused `attempt-closed`, admitting and writing nothing (Part 8, section 10, *What the restored store had
+// admitted*); the running run's own is live.
+test("M1.19c: a submission naming its run in another generation is attempt-closed; the running run's is live", async () => {
+  const e = new Engine();
+  const answer = canonicalJson(['answer', 'letter']);
+  await e.open([[answer, 'an answer', 0]]);
+  const run = (await e.start(answer))!;
+  const head = e.writer.head;
+  deepStrictEqual(e.occasions.admit({ ...run, generation: run.generation + 1 }, 1), { as: 'attempt-closed' });
+  deepStrictEqual(e.writer.head, head, 'nothing written');
+  deepStrictEqual(e.occasions.admit(run, 1), { as: 'live', run });
+});
+
 test('M1.15: five distinct refusals, one ordinal resent: the fifth commits its receipt with the run\'s failure, lawfully', async () => {
   const e = new Engine();
   const answer = canonicalJson(['answer', 'letter']);

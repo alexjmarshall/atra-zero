@@ -42,7 +42,7 @@ import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/port
 import { commitRow } from '../../core/row.ts';
 import type { CopyTaken, SessionCopy } from '../../core/copies.ts';
 import { osRandomness } from './randomness.ts';
-import { NodeStore, StoreDamaged } from './store.ts';
+import { GenerationFenced, NodeStore, StoreDamaged } from './store.ts';
 import {
   LogDamaged,
   openGeneration as inspectAndOpenGeneration,
@@ -53,6 +53,7 @@ import {
   BookDamaged,
   NodeJournal,
   type AnchorRecord,
+  type CopyCatalogEntry,
   type IntentRecord,
   type JournalState,
   type WitnessRecord,
@@ -98,6 +99,13 @@ export interface OpenedGeneration {
   anchorSession(commit: number): Promise<AnchorRecord>;
   /** Takes and verifies a checked copy through `at` under the held lock (S6, G4). */
   takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy>;
+  /**
+   * Restores a checked copy while this generation is open, its engine perhaps still writing (Part 8, section 10; S7;
+   * M1.19c): the intent is recorded in the held journal and, in the same synchronous step, this generation's store is
+   * fenced, so its engine writes nothing more (its next write is refused `GenerationFenced`, and so are its anchors and
+   * copies); then the copy is installed and witnessed. The caller closes this generation and opens the new one.
+   */
+  restore(copy: RestoreCopy, onStep?: (step: RestoreStep) => void): Promise<IntentRecord>;
   /** Closes the store, releases the generation lock, and closes the journal. */
   close(): void;
 }
@@ -705,6 +713,10 @@ async function openVerifiedGeneration(
         throw new Error(`generation ${generation} has been closed`);
       }
     };
+    // A fenced generation takes no anchor, copy or second restore: a restore superseded it (M1.19c).
+    const ensureUnfenced = (): void => {
+      if (store.fenced) throw new GenerationFenced(`generation ${generation} is fenced by a restore`);
+    };
 
     return {
       generation,
@@ -720,12 +732,30 @@ async function openVerifiedGeneration(
       },
       async anchorSession(commit: number): Promise<AnchorRecord> {
         ensureOpen();
+        ensureUnfenced();
         const digest = await computeAnchorDigest(store, generation, commit);
         return journal.recordAnchor(generation, commit, digest);
       },
       async takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy> {
         ensureOpen();
+        ensureUnfenced();
         return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options);
+      },
+      async restore(copy: RestoreCopy, onStep?: (step: RestoreStep) => void): Promise<IntentRecord> {
+        ensureOpen();
+        ensureUnfenced();
+        // The copy is read and checked before anything is recorded. This generation is open, so the campaign's own
+        // genesis is the one it opened with: a copy is taken only if its genesis line is that one.
+        const { parsed, sourceGeneration } = readRestoreCopy(canonicalGenesis, copy, (identity) => fromJournal(() => journal.lookupCopy(identity)));
+        // The intent, then the fence, in one synchronous step: no commit of this generation can fall between them, so
+        // once the intent is recorded the old generation's engine writes nothing more (Part 8, section 10; M1.19c).
+        const intent = fromJournal(() => journal.reserveIntent(copy.identity, sourceGeneration));
+        store.fence(`generation ${generation} is fenced: a restore's intent reserved generation ${intent.generation}`);
+        onStep?.('after-intent');
+        await installRestore(root, canonicalGenesis, copy, parsed, intent, onStep);
+        fromJournal(() => journal.recordWitness(intent));
+        onStep?.('after-witness');
+        return intent;
       },
       close(): void {
         if (closed) return;
@@ -1002,51 +1032,26 @@ export async function takeCheckedCopy(root: string, genesis: Genesis, at: number
 export async function restoreFromCopy(
   root: string,
   genesis: Genesis,
-  copy: { readonly identity: string; readonly file: string; readonly at: number; readonly sourceGeneration?: number },
+  copy: RestoreCopy,
   onStep?: (step: RestoreStep) => void,
 ): Promise<IntentRecord> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const canonicalGenesis = admitGenesis(genesis);
   // A missing journal is damage, and is never created here (Part 8, section 10, A73).
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const bytes = readFileSync(copy.file);
-  const parsed = parsePrefixBytes(bytes);
-  if (parsed.genesisText !== canonicalGenesis) {
-    throw new BookDamaged('genesis', 'copy genesis does not match campaign genesis');
-  }
-  if (parsed.commits.length !== copy.at) {
-    throw new BookDamaged('gap', `copy holds ${parsed.commits.length} commits, expected ${copy.at}`);
-  }
-
-  let sourceGeneration = copy.sourceGeneration;
-  if (sourceGeneration === undefined) {
+  const lookup = (identity: string): CopyCatalogEntry | null => {
     const journal = openJournal(root);
     try {
-      sourceGeneration = fromJournal(() => journal.lookupCopy(copy.identity))?.sourceGeneration;
+      return fromJournal(() => journal.lookupCopy(identity));
     } finally {
       journal.close();
     }
-  }
-  if (sourceGeneration === undefined) sourceGeneration = 1;
-
-  const actualIdentity = copyIdentity(sourceGeneration, copy.at, bytes);
-  if (actualIdentity !== copy.identity) {
-    throw new BookDamaged('generation', `copy digest ${actualIdentity} does not match ${copy.identity}`);
-  }
-
+  };
+  const { parsed, sourceGeneration, catalogued } = readRestoreCopy(canonicalGenesis, copy, lookup);
   // The campaign's own genesis record governs, not the caller's and the copy's agreement
   // (Part 4, section 7). A copy this campaign's journal catalogued is its own, since the
   // copy's identity covers its genesis line. Any other is taken only by a campaign that
   // opens with that record.
-  let catalogued: boolean;
-  {
-    const journal = openJournal(root);
-    try {
-      catalogued = fromJournal(() => journal.lookupCopy(copy.identity)) !== null;
-    } finally {
-      journal.close();
-    }
-  }
   if (!catalogued) (await openActive(root, canonicalGenesis)).close();
 
   let intent: IntentRecord;
@@ -1059,7 +1064,61 @@ export async function restoreFromCopy(
     }
   }
   onStep?.('after-intent');
+  await installRestore(root, canonicalGenesis, copy, parsed, intent, onStep);
+  {
+    const journal = openJournal(root);
+    try {
+      journal.recordWitness(intent);
+    } finally {
+      journal.close();
+    }
+  }
+  onStep?.('after-witness');
+  return intent;
+}
 
+/** A checked copy to restore: its identity, its file, its position and, if known, its source generation. */
+export interface RestoreCopy {
+  readonly identity: string;
+  readonly file: string;
+  readonly at: number;
+  readonly sourceGeneration?: number;
+}
+
+/** Reads and checks a copy for a restore: its genesis, its commits through its position, and its identity. */
+function readRestoreCopy(
+  canonicalGenesis: string,
+  copy: RestoreCopy,
+  lookup: (identity: string) => CopyCatalogEntry | null,
+): { parsed: ParsedPrefix; sourceGeneration: number; catalogued: boolean } {
+  const bytes = readFileSync(copy.file);
+  const parsed = parsePrefixBytes(bytes);
+  if (parsed.genesisText !== canonicalGenesis) {
+    throw new BookDamaged('genesis', 'copy genesis does not match campaign genesis');
+  }
+  if (parsed.commits.length !== copy.at) {
+    throw new BookDamaged('gap', `copy holds ${parsed.commits.length} commits, expected ${copy.at}`);
+  }
+
+  const entry = lookup(copy.identity);
+  const sourceGeneration = copy.sourceGeneration ?? entry?.sourceGeneration ?? 1;
+
+  const actualIdentity = copyIdentity(sourceGeneration, copy.at, bytes);
+  if (actualIdentity !== copy.identity) {
+    throw new BookDamaged('generation', `copy digest ${actualIdentity} does not match ${copy.identity}`);
+  }
+  return { parsed, sourceGeneration, catalogued: entry !== null };
+}
+
+/** Installs a restore whose intent is recorded: the staged store, its *generation* record, and the rename (B22). */
+async function installRestore(
+  root: string,
+  canonicalGenesis: string,
+  copy: RestoreCopy,
+  parsed: ParsedPrefix,
+  intent: IntentRecord,
+  onStep?: (step: RestoreStep) => void,
+): Promise<void> {
   const tmpDir = join(root, `g${intent.generation}.tmp`);
   rmSync(tmpDir, { recursive: true, force: true });
   mkdirSync(tmpDir, { recursive: true });
@@ -1096,17 +1155,6 @@ export async function restoreFromCopy(
   renameSync(tmpDir, generationDir(root, intent.generation));
   fsyncDir(root);
   onStep?.('after-rename');
-
-  {
-    const journal = openJournal(root);
-    try {
-      journal.recordWitness(intent);
-    } finally {
-      journal.close();
-    }
-  }
-  onStep?.('after-witness');
-  return intent;
 }
 
 /**
