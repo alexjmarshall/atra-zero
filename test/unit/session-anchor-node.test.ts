@@ -1,0 +1,141 @@
+// M1.19: a session's anchor, joined to the writer, on the node adapter (Part 8, section 10, A73). The engine opens a
+// node generation (`openActive`), its anchor port bound to the generation's `anchorSession`, which records in the
+// restore journal the commit holding the session's receipt and the digest of the store's prefix through it. A session
+// opened through the engine is anchored before its reply; an anchor missed because the engine stopped first is written
+// by the next opening before anything is published, and the session's resend is then answered from its receipt.
+import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { canonicalJson } from '../../src/core/canonical.ts';
+import { holdsSessionOpening, openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
+import { admitGenesis, playSecrets } from '../../src/core/genesis.ts';
+import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
+import { buildRelease, type Bundle } from '../../src/core/opening.ts';
+import type { Item } from '../../src/core/order.ts';
+import type { Answer, Sender } from '../../src/core/ports/transport.ts';
+import { RequestDesk } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { FakeClock } from '../../src/core/testing/fake-clock.ts';
+import { anchorDigest, createCampaign, exportStorePrefix, openActive, type OpenedGeneration } from '../../src/adapters/node/generations.ts';
+import { playGenesis } from '../support/play-genesis.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const RELEASE = 'ab'.repeat(32);
+const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'steward' }) as const, readOptions: () => ({}) };
+const bundle: Bundle = { current: RELEASE, release: ((r) => (id: string) => (id === RELEASE ? r : undefined))(buildRelease(schemas, knowledge)) };
+const genesis = playGenesis('m1.19-session-anchor');
+const STEWARD: Sender = { party: 'steward', campaign: 'session-anchor' };
+const TOKEN = 'session-node-00000001';
+const session = { sender: STEWARD, generation: 1, token: TOKEN, operation: 'session', payload: canonicalJson({ players: ['lienhart'] }) };
+
+/** The engine opened on the active generation, its desk serving a session's opening, its anchor port the given one. */
+async function engineOn(o: OpenedGeneration, anchor: (commit: number) => Promise<unknown>): Promise<{ life: Life<Item>; desk: RequestDesk }> {
+  const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
+  let sessions = 0;
+  const book: MessageBook = {
+    playerOf: () => undefined,
+    hasCharacter: (p) => p === 'lienhart',
+    pendingStop: () => undefined,
+    now: () => ({ fiction: { day: '1495-09-16', minute: 600 }, scene: null }),
+    sessions: () => sessions,
+    entry: () => undefined,
+    asAt: () => ({ reader: { role: 'steward' }, options: {} }),
+  };
+  let life: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: async ({ written: _written, ...order }) => {
+      const w = await life!.request(order);
+      if (holdsSessionOpening(w)) sessions++;
+      return w;
+    } },
+    generation: () => 1,
+    operations: messageOperations({ schemas, book, written: () => '2026-12-08T12:00:00Z' }),
+  });
+  const options: EngineOpening<Item> = {
+    store: o.store, schemas, secrets: playSecrets(genesis), clock, wakeUps: { arm: (at) => clock.arm(at), disarm: () => clock.disarm(), onWake: () => {} },
+    bundle, owed: { changesViews: () => false }, campaign: 'session-anchor', written: () => '2026-12-08T12:00:00Z',
+    admitGenesis: (record) => void admitGenesis(record),
+    correction: () => { throw new RangeError('no release correction is owed here'); },
+    source: () => 1,
+    damaged: { generation: 1, report: (n) => `session-anchor-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
+    requests: desk,
+    anchor,
+  };
+  life = await openEngine(options);
+  return { life, desk };
+}
+
+async function withCampaign(fn: (root: string) => Promise<void>): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), 'atra-session-anchor-'));
+  try {
+    createCampaign(root, genesis);
+    await fn(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const close = (o: OpenedGeneration): void => o.close();
+
+test('M1.19, node: a session opened through the engine is anchored in the journal, at the commit holding its receipt, before its reply', async () => {
+  await withCampaign(async (root) => {
+    const o = await openActive(root, genesis);
+    try {
+      const before: (number | undefined)[] = [];
+      const { life, desk } = await engineOn(o, async (commit) => {
+        before.push(o.journal.latestAnchor(1)?.commit);
+        return o.anchorSession(commit);
+      });
+      const answer: Answer = await desk.request(session);
+      ok(answer.kind === 'reply' && (JSON.parse(answer.body) as { answer: string }).answer === 'wrote', JSON.stringify(answer));
+      const head = await o.store.head();
+      const anchor = o.journal.latestAnchor(1);
+      strictEqual(anchor?.commit, head.commit, 'the anchor is the session\'s commit');
+      const [stored] = await o.store.commits(head.commit, head.commit);
+      ok(stored!.records.some((r) => (JSON.parse(r.text) as { kind: string; token?: string }).kind === 'receipt' && (JSON.parse(r.text) as { token?: string }).token === TOKEN), 'which holds the session\'s receipt');
+      strictEqual(anchor?.digest, anchorDigest(1, head.commit, await exportStorePrefix(o.store, head.commit)), 'its digest is the prefix through it');
+      ok(before[0] === undefined || before[0] < head.commit, 'it was not anchored before the engine asked');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+  });
+});
+
+test('M1.19, node: an anchor the engine never wrote (it stopped first) is written by the next opening before anything is published; the resend is then answered from the receipt', async () => {
+  await withCampaign(async (root) => {
+    let sessionCommit: number;
+    {
+      const o = await openActive(root, genesis);
+      try {
+        const failure = new Error('the process dies before the journal is written');
+        const { life, desk } = await engineOn(o, async () => { throw failure; });
+        const answer = await desk.request(session).then((a) => a, (e: unknown) => e);
+        ok(!(typeof answer === 'object' && answer !== null && 'kind' in answer && (answer as Answer).kind === 'reply'), 'no reply before the anchor');
+        ok(life.loop.stopped && life.loop.stopReason === failure);
+        sessionCommit = (await o.store.head()).commit;
+        strictEqual(o.journal.latestAnchor(1)?.commit ?? 0, 0, 'no anchor is written');
+      } finally {
+        close(o);
+      }
+    }
+    const o = await openActive(root, genesis);
+    try {
+      strictEqual(o.anchor?.commit, sessionCommit, 'the next opening writes the anchor it owes');
+      strictEqual(o.journal.latestAnchor(1)?.commit, sessionCommit);
+      const asked: number[] = [];
+      const { life, desk } = await engineOn(o, async (commit) => { asked.push(commit); return o.anchorSession(commit); });
+      const opened = (await o.store.head()).commit;
+      strictEqual(opened, sessionCommit + 1, "the next life's opening is the one commit after the session's");
+      const answer = await desk.request(session);
+      ok(answer.kind === 'reply' && (JSON.parse(answer.body) as { answer: string }).answer === 'wrote', `the resend is answered from its receipt: ${JSON.stringify(answer)}`);
+      deepStrictEqual(asked, [], 'the resend writes nothing and anchors nothing');
+      strictEqual((await o.store.head()).commit, opened, 'nothing more is written');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+  });
+});

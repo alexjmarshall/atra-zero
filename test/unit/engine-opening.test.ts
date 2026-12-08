@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
-import { OccasionClosed, openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
+import { holdsSessionOpening, OccasionClosed, openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
 import { requestDigest, submissionToken, type RecordDraft } from '../../src/core/ledger.ts';
 import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
@@ -24,7 +24,8 @@ import { NOTICE_RESEND_MS, type Raised } from '../../src/core/notices.ts';
 import { BookWriter, EngineFault, WAIT_MS, WriterKilled, type SettleOrder } from '../../src/core/writer.ts';
 import type { NextStages } from '../../src/core/recovery.ts';
 import { RequestDesk, WorkerBroken, type OperationHandler, type Step } from '../../src/core/requests.ts';
-import type { Answer } from '../../src/core/ports/transport.ts';
+import type { Answer, Sender } from '../../src/core/ports/transport.ts';
+import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const [A, B] = ['aa', 'bb'].map((x) => x.repeat(32)) as [string, string];
@@ -1771,4 +1772,102 @@ test('M1.18k: a wait settled found in a commit that does not close its occasion 
   const batch = await commitFinding(next);
   ok(next.waits.isSettled(FOUND));
   ok(batch > head.seq);
+});
+
+
+// M1.19: a session's anchor, joined to the writer (Part 8, section 10, A73). Once a session's opening (B12) is durable,
+// the platform's anchor is recorded, and until it is durable the writer is held: the session's reply, anything written
+// or taken after it, and any resend or status question about it wait. A refused session is not anchored.
+const STEWARD: Sender = { party: 'steward', campaign: 'p05' };
+const RELAY: Sender = { party: 'relay', campaign: 'p05', player: 'lienhart' };
+const SESSION = 'session-token-0001';
+
+async function sessionLife(anchor: (commit: number) => Promise<unknown>) {
+  const clock = new FakeClock(0);
+  const store = new Dying(canonicalJson({ campaign: 'a session anchored' }));
+  let sessions = 0;
+  const book: MessageBook = {
+    playerOf: (c) => (c === 'hans' ? 'lienhart' : undefined),
+    hasCharacter: (p) => p === 'lienhart',
+    pendingStop: () => undefined,
+    now: () => ({ fiction: { day: '1495-09-16', minute: 600 }, scene: null }),
+    sessions: () => sessions,
+    entry: () => undefined,
+    asAt: () => ({ reader: { role: 'steward' }, options: {} }),
+  };
+  let life: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: async ({ written: _written, ...order }) => {
+      const w = await life!.request(order);
+      if (holdsSessionOpening(w)) sessions++;
+      return w;
+    } },
+    generation: () => 1,
+    operations: messageOperations({ schemas, book, written: () => '2026-12-08T12:00:00Z' }),
+  });
+  const served: string[] = [];
+  life = await openEngine({ ...options(store, clock, A), registry: { characterOf: (player: string) => (player === 'lienhart' ? 'hans' : undefined) }, requests: desk, anchor, serve: async (item) => { served.push(labelOf(item)); } });
+  const open = (players: readonly string[], token = SESSION) =>
+    desk.request({ sender: STEWARD, generation: 1, token, operation: 'session', payload: canonicalJson({ players: [...players] }) });
+  return { clock, store, life, desk, served, open };
+}
+
+test('M1.19: a session\'s reply, a resend and a status question wait for its anchor, with the writer held; the anchor names the commit holding its receipt', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const anchored: number[] = [];
+  const { store, life, desk, served, open } = await sessionLife(async (commit) => { anchored.push(commit); await gate; });
+  const first = open(['lienhart']);
+  await settle();
+  const head = (await store.head()).commit;
+  deepStrictEqual(anchored, [head], 'the anchor is asked for the session\'s commit, once it is durable');
+  const [receipt] = (await commits(store)).at(-1)!.records.filter((r) => r.kind === 'receipt');
+  ok(receipt !== undefined && receipt.token === SESSION, 'the commit holds the session\'s receipt');
+  const resent = open(['lienhart']);
+  const asked = desk.status({ sender: STEWARD, generation: 1, token: SESSION });
+  life.loop.add({ kind: 'delivery', at: 0, arrival: life.loop.arrival(), label: 'after' } as unknown as Item);
+  await settle();
+  ok(!(await settled(first)), 'the reply waits for the anchor');
+  ok(!(await settled(resent)), 'and a resend');
+  ok(!(await settled(asked)), 'and a status question');
+  deepStrictEqual(served, [], 'nothing is taken while the anchor is pending: the writer is held');
+  equal((await store.head()).commit, head, 'nothing more is written');
+  release();
+  await life.loop.whenIdle();
+  await settle();
+  const body = await first;
+  deepStrictEqual(await resent, body, 'the resend gets the same answer');
+  deepStrictEqual(await asked, body, 'and the status question');
+  deepStrictEqual(served, ['after'], 'then the loop goes on');
+  deepStrictEqual(anchored, [head], 'anchored once');
+  life.loop.halt(new Error('the process ends'));
+});
+
+test('M1.19: a session\'s opening refused in the ledger alone is not anchored and holds nothing; nor is a message', async () => {
+  const anchored: number[] = [];
+  const { life, desk, open } = await sessionLife(async (commit) => { anchored.push(commit); });
+  const refused = await open([]);
+  ok(refused.kind === 'reply', 'the refusal is answered');
+  const said = await desk.request({ sender: RELAY, generation: 1, token: 'message-token-0001', operation: 'message', payload: canonicalJson({ character: 'hans', text: 'Hello.' }) });
+  ok(said.kind === 'reply' && (JSON.parse(said.body) as { answer: string }).answer === 'wrote', `the message is written: ${JSON.stringify(said)}`);
+  deepStrictEqual(anchored, [], 'no session entry, no anchor');
+  await open(['lienhart'], 'session-token-0002');
+  equal(anchored.length, 1, 'a session that opens is anchored');
+  life.loop.halt(new Error('the process ends'));
+});
+
+test('M1.19: an anchor that fails stops the life before the session is answered, and nothing more is written; the session\'s commit stays durable for the next opening to anchor', async () => {
+  const failure = new Error('the journal refused the anchor');
+  const { store, life, open, served } = await sessionLife(async () => { throw failure; });
+  const answer = await open(['lienhart']).then((a) => a, (e: unknown) => e);
+  ok(!(answer !== null && typeof answer === 'object' && 'kind' in answer && answer.kind === 'reply' && (JSON.parse((answer as unknown as { body: string }).body) as { answer?: string }).answer === 'wrote'), `no reply that it was written: ${String(answer)}`);
+  ok(life.loop.stopped && life.loop.stopReason === failure, 'the loop is stopped with the anchor\'s failure');
+  const head = (await store.head()).commit;
+  ok((await commits(store)).at(-1)!.records.some((r) => r.kind === 'receipt' && r.token === SESSION), 'the session\'s commit is durable');
+  let refused: unknown;
+  try { life.loop.add({ kind: 'delivery', at: 0, arrival: life.loop.arrival(), label: 'after' } as unknown as Item); } catch (e) { refused = e; }
+  ok(refused instanceof Error && (refused as { cause?: unknown }).cause === failure, 'the stopped loop takes nothing more');
+  await settle();
+  deepStrictEqual(served, [], 'nothing is taken');
+  equal((await store.head()).commit, head, 'nothing is written');
 });

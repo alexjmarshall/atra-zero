@@ -430,7 +430,11 @@ export function phaseOneChecks(schemas: SchemaSet, knowledge: BookKnowledge): Ph
         const admission: Admission = request.admission;
         const reader = knowledge.readerOf(admission.sender);
         const narrowings = extractNarrowings(reading.entries.filter((e) => e.seq <= receipt.as_of));
-        for (const seq of [...(receipt.batches ?? []), ...(receipt.refers ?? [])]) {
+        // A receipt names every batch its request wrote, whatever their class: what bounds it is ownership, not its
+        // sender's reading, since it is never sent (section 5, *Opening checks the receipts*; section 9, step 2). What is
+        // sent from it names only what he may read. So its batches aren't read here: a session's opening, patent with no
+        // audience, is the steward's own batch, which he may not read (M1.19).
+        for (const seq of receipt.refers ?? []) {
           const entry = bySeq.get(seq);
           const readable = entry !== undefined && canReadEntry(entry, reader, {
             ...knowledge.readOptions(entry, reader),
