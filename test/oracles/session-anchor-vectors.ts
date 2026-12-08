@@ -23,6 +23,7 @@ export function checkAnchorTrace(events: readonly Event[], commit: number, mode:
   deepStrictEqual(session.map(e => [e.commit,e.anchor]), mode === 'live' ? [[commit,null]] : [], 'session written only in original life');
   deepStrictEqual(anchors.map(e => [e.commit,e.anchor]), [[commit,commit]], 'one observed durable anchor of the receipt');
   const at = events.findIndex(e => e.kind === 'anchor');
+  if (mode === 'live') ok(events.findIndex(e => e.kind === 'session') < at, 'receipt durable before anchor');
   for (const e of publications) {
     deepStrictEqual([e.commit,e.anchor], [commit,commit], e.kind + ' names anchored receipt');
     ok(events.indexOf(e) > at, e.kind + ' after durable anchor');

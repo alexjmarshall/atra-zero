@@ -3,12 +3,13 @@
 // observe/seed are the engine's actual publication boundaries in M1.
 import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { createCampaign, openActive } from '../../src/adapters/node/generations.ts';
+import { createCampaign, openActive, type OpenedGeneration } from '../../src/adapters/node/generations.ts';
 import { NodeJournal } from '../../src/adapters/node/journal.ts';
 import type { Answer } from '../../src/core/ports/transport.ts';
 import { checkAnchorTrace, type Event } from './session-anchor-vectors.ts';
@@ -29,6 +30,27 @@ function wrote(a: Answer): string {
   deepStrictEqual(body.batches,[1]);
   return a.body;
 }
+// G4's exact line shapes; use stored canonical entry/record texts and Node's own
+// SHA-256, not the engine's format writer, copy identity or anchor helpers.
+async function checkDisk(o: OpenedGeneration, end: number, copyCommit: number): Promise<void> {
+  const commits = await o.store.commits(1,end);
+  const prefix = '{"genesis":' + await o.store.genesis() + '}\n' + commits.map(c =>
+    '{"commit":'+c.commit+',"entries":['+c.entries.map(e=>e.text).join(',')+'],"records":['+c.records.map(r=>r.text).join(',')+']}\n'
+  ).join('');
+  const digest = (tag: string) => createHash('sha256').update(JSON.stringify([tag,1,end])+'\n').update(prefix).digest('hex');
+  strictEqual(o.journal.latestAnchor(1)?.digest,digest('atra-zero:prefix'),'anchor covers exact G4 receipt prefix');
+  const [c] = await o.store.commits(copyCommit,copyCommit);
+  const records = c!.records.map(r=>JSON.parse(r.text));
+  const copied = records.find(r=>r.kind==='copy');
+  ok(copied,'copy record exists');
+  strictEqual(copied.holds.commit,end);
+  strictEqual(copied.copy,digest('atra-zero:copy'),'copy identity covers same receipt prefix');
+  const catalog = o.journal.lookupCopy(copied.copy);
+  ok(catalog,'verified copy catalogued');
+  strictEqual(catalog.at,end);
+  strictEqual(readFileSync(catalog.file,'utf8'),prefix,'actual copy bytes equal independent prefix');
+}
+
 function killAtAnchor(root: string): Promise<Event[]> {
   return new Promise((resolve,reject) => {
     const proc=spawn(process.execPath,[child,root],{stdio:['ignore','pipe','pipe']});
@@ -68,8 +90,10 @@ test('A73 independent trace controls reject every pre-anchor publication, missin
   throws(() => checkAnchorTrace(live.map(e=>e.kind==='anchor'?ev('anchor',1):e),2,'live'));
   throws(() => checkAnchorTrace([ev('seed',null),...recovery.filter(e=>e.kind!=='seed')],2,'recovery'));
   throws(() => checkAnchorTrace([...recovery,ev('copy')],2,'recovery'));
+  throws(() => checkAnchorTrace([ev('anchor'),...live.filter(e=>e.kind!=='anchor')],2,'live'));
+  throws(() => checkAnchorTrace(live.map(e=>e.kind==='copy'?{...e,commit:3}:e),2,'live'));
 });
-test('A73 live: session observation, initial reply, resend, status and copy all wait at the durable anchor boundary', async () => {
+test('A73 live: session observation, initial reply, resend, status and copy all wait at the durable anchor boundary', { timeout: 20_000 }, async () => {
   await campaign(async root => {
     const o=await openActive(root,genesis), trace: Event[]=[];
     const reached=deferred(), hold=deferred();
@@ -90,10 +114,11 @@ test('A73 live: session observation, initial reply, resend, status and copy all 
       deepStrictEqual(bodies,[bodies[0],bodies[0],bodies[0]]);
       const head=await o.store.head();
       strictEqual(head.commit,3,'one session commit and one subsequent copy record');
+      await checkDisk(o,2,3);
     } finally { hold.release(); e.life.loop.halt(Error('end')); o.close(); }
   });
 });
-test('A73 kill after durable B12: no publication; recovery anchors before seed, resend, status and copy', async () => {
+test('A73 kill after durable B12: no publication; recovery anchors before seed, resend, status and copy', { timeout: 30_000 }, async () => {
   await campaign(async root => {
     const trace=await killAtAnchor(root);
     checkAnchorTrace(trace,2,'cut');
@@ -118,6 +143,7 @@ test('A73 kill after durable B12: no publication; recovery anchors before seed, 
         const records=commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text)));
         strictEqual(records.filter(r=>r.kind==='receipt'&&r.token===token).length,1);
         strictEqual(records.filter(r=>r.kind==='copy'&&r.holds?.commit===2).length,1);
+        await checkDisk(o,2,4);
       } finally { e.life.loop.halt(Error('end')); }
     } finally { o.close(); }
   });
