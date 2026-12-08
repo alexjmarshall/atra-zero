@@ -18,6 +18,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#93](https://github.com/alexjmarshall/atra-zero/issues/93#issuecomment-7522338042), 2026-12-08T15:47:08Z, not yet carried out:
+  > Ruling: A. Only the first four rows of Part 8 §9's table of what is owed hold back a new engine release. Independent owed occasions and outstanding notices do not. Across a release transition, an interrupted preparer occasion retains its identity, cutoff, failure history and authorisation, but its packet may be rebuilt under the new release. Within a release, the existing byte-identical packet guarantee stands. Dependencies of begun mechanical work remain under that work's release. Amend all affected specifications and independent tests accordingly.
 
 ## Closed
 - 8 December 2026 · closed 8 December 2026 · sol · M1.18g · designer's direct chat authorisation ([record](reviews/M1.18g-r3-designer-authorisation.md)); full text in [archive](BLOCKED-closed.md)
