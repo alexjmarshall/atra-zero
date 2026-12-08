@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 8 December 2026 · claude (claude-c) · M1.18g · Third-round escalation (procedures/task-work.md): M1.18g-r2-F1, blocking. The request desk decides a glance's commit before the writer is taken and writes `wait opened` without checking its occasion. A finding taken first (or any glance after it) leaves a wait opened on a closed occasion, which reopening refuses as book-damaged. [Review](reviews/M1.18g-r2-claude-c.md), candidate `0d47c19928a1c2c006a89c0f9d2a92b6b1ae0178`. **Designer:** authorise a third correction round (or rule otherwise); until then M1.18g is [w], and M1.18h, M1.19, M1.20 and M1.Z wait on it.
+
 
 
 
