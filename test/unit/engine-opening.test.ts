@@ -10,7 +10,7 @@ import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
-import { requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
+import { requestDigest, submissionToken, type RecordDraft } from '../../src/core/ledger.ts';
 import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import { holdFor, type Item } from '../../src/core/order.ts';
@@ -21,7 +21,7 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { isWaitTimer, type WaitTimer } from '../../src/core/waits.ts';
 import { NOTICE_RESEND_MS, type Raised } from '../../src/core/notices.ts';
-import { BookWriter, EngineFault, WAIT_MS, WriterKilled } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault, WAIT_MS, WriterKilled, type SettleOrder } from '../../src/core/writer.ts';
 import type { NextStages } from '../../src/core/recovery.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -975,4 +975,231 @@ test("M1.18e-r0-F2: an arrival after a serve's known failed write, before the re
   life.arrive(arrival('too late'));
   deepStrictEqual(life.untaken().map(labelOf), ['too late']);
   equal(served.length, 4);
+});
+
+// M1.18f, ruling #27: a finding settles every wait open on its occasion *found*, each glance's receipt in the same
+// commit, referring to the finding's entries; an opening after a kill at that commit finds it done or undone whole.
+const FOUND = 'glance-found-00000001';
+
+/** Life 1 under A: the pass owed and its run started, then a glance waiting on the pass. */
+async function waitingOnThePass(clock = new FakeClock(0)): Promise<{ store: Dying; clock: FakeClock; life: Life<Item>; step: number }> {
+  const store = new Dying(canonicalJson({ campaign: 'a finding settles its waits' }));
+  const life = await openEngine(options(store, clock, A));
+  await life.write({ entries: [
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } },
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The pass falls due.' } },
+  ] });
+  life.occasions.owe(PASS, 'the pass', CUTOFF);
+  await life.write({ records: life.occasions.starting(PASS, 1, life.opened.life, clock.now())! });
+  const request = { token: FOUND };
+  const admission: RecordDraft = { kind: 'admission', token: FOUND, sender: { party: 'narrator', campaign: 'p05' }, generation: 1, operation: 'call', digest: requestDigest('call', request), request };
+  const w = await life.write({
+    entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Lienhart glances at the pass.' } }],
+    request: FOUND, records: [admission], wait: { token: FOUND, occasion: PASS },
+  });
+  return { store, clock, life, step: w.head.seq };
+}
+
+/** The pass's finding, its run's acceptance: one entry, the run ended committed and the occasion closed. */
+async function commitFinding(life: Life<Item>, own: boolean | readonly SettleOrder[] = false): Promise<number> {
+  const run = life.occasions.running(PASS);
+  ok(run !== undefined, 'the pass is running');
+  const batch = life.writer.head.chain.seq + 1;
+  // The preparer's accepted submission (section 7): its admission and receipt, its batch, the run's end and the close.
+  const token = submissionToken(run, 1);
+  const request = { from: { run: { ...run }, ordinal: 1 }, items: [{ opaque: true }] };
+  await life.write({
+    entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The pass is found clear.' } }],
+    request: token,
+    records: [
+      { kind: 'admission', token, sender: { party: 'preparer', campaign: 'p05' }, generation: 1, operation: 'submission', digest: requestDigest('submission', request), request },
+      ...life.occasions.onAccepted(run, batch),
+    ],
+    receipt: { token, generation: 1, answer: 'wrote', earlier: [] },
+    // A caller that settles the waits itself: the opening adds no second settlement of the same wait.
+    ...(own === false ? {} : { settles: own === true ? life.waits.onFinding(PASS) : own }),
+  });
+  return batch;
+}
+
+async function settlementsOf(store: MemoryStore) {
+  const all = await commits(store);
+  return all.flatMap((c, i) => c.records.filter((r) => (r.kind === 'wait settled' || r.kind === 'receipt') && r.token === FOUND).map((r) => ({ commit: i + 1, ...r })));
+}
+
+test('M1.18f, ruling #27: a finding committed through the opening settles the glance waiting on its occasion found, its receipt in the same commit, referring to the finding', async () => {
+  const { store, life, step } = await waitingOnThePass();
+  const batch = await commitFinding(life);
+  const found = await settlementsOf(store);
+  deepStrictEqual(found.map((r) => r.kind), ['wait settled', 'receipt']);
+  equal(found[0]!.commit, found[1]!.commit, 'the receipt is in the settlement\'s commit');
+  equal(found[0]!.settled, 'found');
+  deepStrictEqual([found[1]!.answer, found[1]!.refers], ['found', [batch]]);
+  deepStrictEqual(life.waits.open, [], 'no wait is left open');
+  ok(!(await commits(store)).flatMap((c) => c.records).some((r) => r.kind === 'wait settled' && r.settled === 'waiting'));
+  // Its timer, once due, writes nothing: the wait is settled once.
+  life.loop.halt(new Error('the process ends'));
+  const clock = new FakeClock(WAIT_MS + 60_000);
+  const head = (await store.head()).commit;
+  const again = await openEngine(options(store, clock, A));
+  await again.loop.whenIdle();
+  await settle();
+  deepStrictEqual(await settlementsOf(store), found);
+  ok((await store.head()).commit > head, 'the next opening writes its own opening');
+  void step;
+});
+
+for (const durable of [true, false]) {
+  test(`M1.18f, ruling #27: killed at the finding's commit, ${durable ? 'made durable' : 'lost'}: the next process finds the settlement and receipt ${durable ? 'done once' : 'not done, and the finding settles it once'}`, async () => {
+    const { store, clock, life } = await waitingOnThePass();
+    store.arm(1, durable);
+    const error = await commitFinding(life).then(() => undefined, (e: unknown) => e);
+    ok(error instanceof WriterKilled, String(error));
+    life.loop.halt(error);
+    store.arm(undefined, false);
+    const next = await openEngine(options(store, clock, A));
+    await next.loop.whenIdle();
+    await settle();
+    if (durable) {
+      deepStrictEqual((await settlementsOf(store)).map((r) => r.kind), ['wait settled', 'receipt']);
+      deepStrictEqual(next.waits.open, []);
+    } else {
+      deepStrictEqual(await settlementsOf(store), [], 'nothing of the lost commit is found');
+      deepStrictEqual(next.waits.open.map((w) => w.token), [FOUND], 'the wait is still open');
+      // The pass's interrupted run starts again in the new life; its finding now settles the wait once.
+      const batch = await commitFinding(next);
+      const found = await settlementsOf(store);
+      deepStrictEqual(found.map((r) => [r.kind, r.kind === 'receipt' ? r.refers : r.settled]), [['wait settled', 'found'], ['receipt', [batch]]]);
+    }
+    // Opened once more: nothing is settled twice.
+    const settled = await settlementsOf(store);
+    next.loop.halt(new Error('the process ends'));
+    const last = await openEngine(options(store, new FakeClock(WAIT_MS + 60_000), A));
+    await last.loop.whenIdle();
+    await settle();
+    deepStrictEqual(await settlementsOf(store), settled);
+  });
+}
+
+test('M1.18f: a finding whose commit already settles its waits found is not given a second settlement of them', async () => {
+  const { store, life } = await waitingOnThePass();
+  const batch = await commitFinding(life, true);
+  const found = await settlementsOf(store);
+  deepStrictEqual(found.map((r) => [r.kind, r.kind === 'receipt' ? r.refers : r.settled]), [['wait settled', 'found'], ['receipt', [batch]]]);
+});
+
+// M1.18f-r0-F1: which waits a finding settles, and only on a committed close.
+/** A glance by `token` waiting on `occasion`, written through the opening; its waiting step. */
+async function glance(life: Life<Item>, token: string, occasion: string): Promise<number> {
+  const request = { token };
+  const admission: RecordDraft = { kind: 'admission', token, sender: { party: 'narrator', campaign: 'p05' }, generation: 1, operation: 'call', digest: requestDigest('call', request), request };
+  const w = await life.write({
+    entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: `A glance, ${token}.` } }],
+    request: token, records: [admission], wait: { token, occasion },
+  });
+  return w.head.seq;
+}
+
+async function settlementsFor(store: MemoryStore, token: string) {
+  const all = await commits(store);
+  return all.flatMap((c, i) => c.records.filter((r) => (r.kind === 'wait settled' || r.kind === 'receipt') && r.token === token)
+    .map((r) => ({ commit: i + 1, kind: r.kind, settled: r.settled, answer: r.answer, refers: r.refers })));
+}
+
+test('M1.18f-r0-F1: a finding settles every wait on its occasion found, each receipt in its commit, and no wait on another occasion, which settles waiting at its own deadline', async () => {
+  const SECOND = 'glance-found-00000002';
+  const OTHER = 'glance-other-00000001';
+  const { store, life } = await waitingOnThePass();
+  await glance(life, SECOND, PASS);
+  const otherStep = await glance(life, OTHER, 'exam-1');
+  const batch = await commitFinding(life);
+  const first = await settlementsFor(store, FOUND);
+  const second = await settlementsFor(store, SECOND);
+  for (const s of [first, second]) {
+    deepStrictEqual(s.map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'found'], ['receipt', 'found']]);
+    deepStrictEqual(s[1]!.refers, [batch]);
+  }
+  equal(new Set([...first, ...second].map((r) => r.commit)).size, 1, 'both settlements and receipts are in the finding\'s commit');
+  deepStrictEqual(await settlementsFor(store, OTHER), [], 'the wait on another occasion is not settled by this finding');
+  deepStrictEqual(life.waits.open.map((w) => w.token), [OTHER]);
+  // Its own deadline settles it waiting, once, referring to its own step; the pass's waits are not settled again.
+  life.loop.halt(new Error('the process ends'));
+  const later = await openEngine(options(store, new FakeClock(WAIT_MS + 60_000), A));
+  await later.loop.whenIdle();
+  await settle();
+  deepStrictEqual((await settlementsFor(store, OTHER)).map((r) => [r.kind, r.settled ?? r.answer, r.refers]),
+    [['wait settled', 'waiting', undefined], ['receipt', 'waiting', [otherStep]]]);
+  deepStrictEqual(await settlementsFor(store, FOUND), first);
+  deepStrictEqual(await settlementsFor(store, SECOND), second);
+});
+
+test('M1.18f-r0-F1: an occasion closed empty by the opening\'s own failure settles nothing found; its wait settles waiting once, at its deadline', async () => {
+  const LATE = 'glance-empty-00000001';
+  const clock = new FakeClock(0);
+  const store = new Dying(canonicalJson({ campaign: 'an empty close settles nothing found' }));
+  const first = await openEngine(options(store, clock, A));
+  await first.write({ entries: [
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } },
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The pass falls due.' } },
+  ] });
+  first.occasions.owe(PASS, 'the pass', CUTOFF);
+  await first.write({ records: first.occasions.starting(PASS, 1, first.opened.life, clock.now())! });
+  first.loop.halt(new Error('the process ends'));
+  // The next life starts the pass again; its run times out, and the second run's timeout closes the pass empty.
+  const wakeUps = new HarnessWakeUps(clock);
+  const life = await openEngine(options(store, clock, A, wakeUps));
+  await life.loop.whenIdle();
+  clock.advance(RUN_MS);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  await settle();
+  equal(life.occasions.running(PASS)?.n, 2, 'the first failure starts the second run');
+  // A glance on the pass, opened 30 seconds before the second run's deadline: still open when the pass closes.
+  clock.set(2 * RUN_MS - 30_000);
+  const step = await glance(life, LATE, PASS);
+  clock.set(2 * RUN_MS);
+  wakeUps.fire();
+  await life.loop.whenIdle();
+  await settle();
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  const closes = (await records(store)).filter((r) => r.kind === 'occasion closed');
+  deepStrictEqual(closes.map((r) => r.outcome), ['empty']);
+  deepStrictEqual(await settlementsFor(store, LATE), [], 'an empty close settles nothing found');
+  deepStrictEqual(life.waits.open.map((w) => w.token), [LATE]);
+  // At its deadline it settles waiting, once, its receipt referring to its waiting step.
+  life.loop.halt(new Error('the process ends'));
+  const later = await openEngine(options(store, new FakeClock(2 * RUN_MS - 30_000 + WAIT_MS + 1_000), A));
+  await later.loop.whenIdle();
+  await settle();
+  deepStrictEqual((await settlementsFor(store, LATE)).map((r) => [r.kind, r.settled ?? r.answer, r.refers]),
+    [['wait settled', 'waiting', undefined], ['receipt', 'waiting', [step]]]);
+});
+
+test('M1.18f-r1-F1: a settlement given for a wait the finding settles, but not the one it owes (a glance found without its receipt), is refused before the store; nothing is written, the store opens, and the finding then settles it once', async () => {
+  const { store, clock, life } = await waitingOnThePass();
+  const head = await store.head();
+  const error = await commitFinding(life, [{ token: FOUND, settled: 'found' }]).then(() => undefined, (e: unknown) => e);
+  ok(error instanceof RangeError && /settled found by this commit's finding/.test(error.message), String(error));
+  deepStrictEqual(await store.head(), head, 'nothing was handed to the store');
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  deepStrictEqual(life.waits.open.map((w) => w.token), [FOUND]);
+  // The same life writes the finding as owed; another opening then finds one settlement with its receipt.
+  const batch = await commitFinding(life);
+  life.loop.halt(new Error('the process ends'));
+  const next = await openEngine(options(store, clock, A));
+  await next.loop.whenIdle();
+  await settle();
+  deepStrictEqual((await settlementsFor(store, FOUND)).map((r) => [r.kind, r.settled ?? r.answer, r.refers]),
+    [['wait settled', 'found', undefined], ['receipt', 'found', [batch]]]);
+});
+
+test('M1.18f-r1-F1 control: the settlement the finding owes, given by the caller, is written once and the store opens', async () => {
+  const { store, clock, life } = await waitingOnThePass();
+  const batch = await commitFinding(life, life.waits.onFinding(PASS));
+  life.loop.halt(new Error('the process ends'));
+  const next = await openEngine(options(store, clock, A));
+  await next.loop.whenIdle();
+  await settle();
+  deepStrictEqual((await settlementsFor(store, FOUND)).map((r) => [r.kind, r.settled ?? r.answer, r.refers]),
+    [['wait settled', 'found', undefined], ['receipt', 'found', [batch]]]);
 });

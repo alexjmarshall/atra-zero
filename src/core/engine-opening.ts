@@ -38,10 +38,15 @@
 // process (a kill, A72, or a failure after phase 3) it stays untaken, for the next process to be delivered again.
 // The caller's `serve` takes them, and any other item it gives (M1.18e).
 //
-// Not here (M1.18f): ruling #27's found settlement and resend; the M1.18o family's binding. What
+// A commit the caller writes that closes an occasion committed, its finding, settles every wait open on that occasion
+// *found*, each glance's or `ask`'s receipt in the same commit, referring to the finding's entries (ruling #27). An
+// opening after a kill at that commit finds it done or not done whole, and the wait is settled once (M1.18f).
+//
+// Not here (M1.18g): ruling #27's resend of a glance's token; the M1.18o family's binding. What
 // stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
 // and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
+import { canonicalJson } from './canonical.ts';
 import type { Secrets } from './draw.ts';
 import { ArmSpent, WriterLoop } from './loop.ts';
 import { checkStore, openPhase1, type Bundle, type CheckedStore, type Opened } from './opening.ts';
@@ -218,7 +223,23 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
-      const w = await writer.write({ ...order, written: options.written() });
+      // A finding settles, in its own commit, every wait open on its occasion *found*, a glance's or `ask`'s receipt
+      // with it (ruling #27; writer.ts, `SettleOrder`): the commit that closes an occasion committed carries them.
+      // A settlement the caller gives for one of those waits must be the one the finding owes, the receipt with it;
+      // any other is refused before the store is reached, so no glance is ever settled without its receipt
+      // (M1.18f-r1-F1). The same one, given, is written once.
+      const found = (order.records ?? [])
+        .flatMap((r) => (r.kind === 'occasion closed' && r.outcome === 'committed' ? waits.onFinding(r.occasion) : []));
+      const owed = new Map(found.map((s) => [s.token, canonicalJson(s)]));
+      for (const s of order.settles ?? []) {
+        const due = owed.get(s.token);
+        if (due !== undefined && canonicalJson(s) !== due) {
+          throw new RangeError(`${s.token} is settled found by this commit's finding, with its receipt; the settlement given for it is not that one`);
+        }
+      }
+      const given = new Set((order.settles ?? []).map((s) => s.token));
+      const settles = [...(order.settles ?? []), ...found.filter((s) => !given.has(s.token))];
+      const w = await writer.write({ ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() });
       waits.observe(w);
       occasions.observe(w);
       notices.observe(w);
