@@ -21,7 +21,7 @@
 //   by an accepted submission, committed with its receipt and the occasion's close.
 // - a notice to send: a torn tail the store reports, which the opening records, raising *tail-dropped* (A71), not
 //   acknowledged.
-import { deepStrictEqual, ok } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { BookEntry } from '../../src/core/audience.ts';
@@ -30,12 +30,13 @@ import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
 import { requestDigest, submissionToken, type OccasionKind, type RecordDraft } from '../../src/core/ledger.ts';
-import { buildRelease, ReleaseMissing, type Bundle } from '../../src/core/opening.ts';
+import { buildRelease, ReleaseMissing, type Bundle, type ReleaseChecks } from '../../src/core/opening.ts';
 import { Occasions } from '../../src/core/occasions.ts';
 import type { Item } from '../../src/core/order.ts';
 import type { Begun as EngineBegun, BegunReader } from '../../src/core/owed.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import type { CommitPlan, Head, TailReport } from '../../src/core/ports/store.ts';
+import type { CommitPlan, Head, StoredCommit, TailReport } from '../../src/core/ports/store.ts';
+import { commitRow } from '../../src/core/row.ts';
 import type { BegunStages } from '../../src/core/recovery.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
@@ -52,7 +53,82 @@ import {
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) };
-const release = buildRelease(schemas, knowledge);
+const base = buildRelease(schemas, knowledge);
+
+/**
+ * What an opening did, in order (M1.20-r0-F1, F3): each use of a release's check boundaries (its chain reader, ledger
+ * fold, batch and receipt checks), named by the release whose object it was, and each write the store was asked for.
+ */
+type Event = { readonly use: string; readonly under: string } | { readonly write: number };
+let trace: Event[] = [];
+const BOUNDARIES = ['batches', 'chain', 'fold', 'receipts'];
+
+/**
+ * Each release the bundle carries is its own object, its check boundaries traced under its name: which release step 2's
+ * checks actually ran under is observed, not inferred from the id the opening asked for (M1.20-r0-F3). The releases'
+ * rules are this build's, so the trace, not their verdicts, tells them apart.
+ */
+function instrumented(name: string | (() => string)): ReleaseChecks {
+  const use = (at: string): void => void trace.push({ use: at, under: typeof name === 'string' ? name : name() });
+  return {
+    schemas: base.schemas,
+    chain: (genesis) => { use('chain'); return base.chain(genesis); },
+    fold: () => { use('fold'); return base.fold(); },
+    checks: {
+      batches: (reading) => { use('batches'); return base.checks.batches(reading); },
+      receipts: (reading) => { use('receipts'); return base.checks.receipts(reading); },
+    },
+  };
+}
+
+/**
+ * The release step 2 checked under, from the trace: every check boundary ran, all of one release's, before the store
+ * was asked for any write. A trace with checks of two releases, a check missing, or a write first is refused.
+ */
+function checkedIn(events: readonly Event[]): string {
+  const first = events.findIndex((e) => 'write' in e);
+  const before = (first < 0 ? events : events.slice(0, first)).filter((e) => 'use' in e);
+  const under = [...new Set(before.map((e) => e.under))];
+  ok(under.length === 1, `step 2's checks ran under one release, before any write: ${JSON.stringify(events)}`);
+  deepStrictEqual([...new Set(before.map((e) => e.use))].sort(), BOUNDARIES, 'every check of step 2 ran before any write');
+  return under[0]!;
+}
+
+/** The whole durable store, as bytes: its head and every commit's row, entries and records. */
+async function durable(store: Campaign): Promise<{ head: Head; commits: readonly StoredCommit[] }> {
+  const head = await store.head();
+  return { head, commits: head.commit === 0 ? [] : await store.commits(1, head.commit) };
+}
+
+/** A commit's place in the opening's phases: the opening's (phase 1), a begun step finished (phase 2), the release's correction, or later. */
+type Phase = 'opening' | 'finished' | 'correction' | 'later';
+function phaseOf(c: StoredCommit): Phase {
+  const records = c.records.map((r) => JSON.parse(r.text) as { kind: string });
+  const entries = c.entries.map((e) => JSON.parse(e.text) as BookEntry);
+  if (records.some((r) => r.kind === 'opening')) return 'opening';
+  if (entries.some((e) => e.kind === 'correction' && e.payload['does'] === 'release')) return 'correction';
+  if (entries.length > 0 && records.length === 0 && entries.every((e) => STEPS.some((row) => textOf(e) === finishedMark(row)))) return 'finished';
+  return 'later';
+}
+
+/**
+ * The order of an opening's commits (M1.20-r0-F2): its opening first; then phase 2's, the begun steps finished; then
+ * phase 3, whose first commit is the release's correction when one is written, before any owed run starts or anything
+ * else is written. A run killed once its opening is durable wrote nothing after it; one that stops in phase 2 wrote
+ * nothing of phase 3.
+ */
+function checkOrder(phases: readonly Phase[], o: { readonly killed: boolean; readonly stopsInPhase2: boolean }): void {
+  strictEqual(phases[0], 'opening', `the opening's commit is its first: ${phases.join(', ')}`);
+  ok(phases.filter((p) => p === 'opening').length === 1, `one opening: ${phases.join(', ')}`);
+  if (o.killed) deepStrictEqual(phases, ['opening'], 'killed once its opening is durable, it wrote nothing after it');
+  const rest = phases.slice(1);
+  const phase3 = rest.findIndex((p) => p !== 'finished');
+  if (o.stopsInPhase2) strictEqual(phase3, -1, `stopped in phase 2, it wrote nothing of phase 3: ${phases.join(', ')}`);
+  if (phases.includes('correction')) strictEqual(rest[phase3], 'correction', `the correction is phase 3's first commit: ${phases.join(', ')}`);
+}
+
+/** A tampered run, for the controls that show the binding refuses what it must (never set by the oracle's test). */
+type Tamper = 'write-before-refusal' | 'checks-of-current' | 'correction-late' | undefined;
 const DAY = { day: '1495-09-16' };
 const WRITTEN = '2026-12-08T18:00:00Z';
 const CAMPAIGN = 'p05';
@@ -73,7 +149,7 @@ const nameOf = (id: string): string => {
 /** The release's correction entry (Part 1, section 10): the steward's patent correction naming the release. */
 const correction = (c: { readonly release: string }): EntryDraft => ({
   kind: 'correction', writer: 'steward', class: 'patent', audience: { none: true }, fiction: DAY,
-  payload: { does: 'release', release: c.release, concerns: [], speaks_of: DAY, text: 'New rules.' },
+  payload: { does: 'release', release: c.release, concerns: [], speaks_of: DAY, text: 'From this day, a shield held against a missile covers its bearer by one degree more than it did.' },
 });
 const shown = (text: string): EntryDraft => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text } });
 
@@ -125,6 +201,7 @@ class Campaign extends MemoryStore {
     this.#tail = { identity, bytes: 17 };
   }
   override async commit(plan: CommitPlan): Promise<Head> {
+    trace.push({ write: plan.commit });
     const head = await super.commit(plan);
     if (this.#tail !== null && plan.records.some((r) => r.text.includes(this.#tail!.identity))) this.#tail = null;
     if (this.#killNext) {
@@ -153,15 +230,35 @@ const settle = async (): Promise<void> => {
 interface Run {
   readonly life?: Life<Item>;
   readonly error?: unknown;
-  /** The releases the opening asked the bundle for, in order: the first is the one step 2 checked under. */
+  /** The releases the opening asked the bundle for, in order. */
   readonly asked: readonly string[];
+  /** What the opening did, in order: its releases' check boundaries used, and its writes. */
+  readonly events: readonly Event[];
 }
 
 /** One opening by the engine of `store` under the oracle's bundle; `finish` says whether begun steps finish in it. */
-async function open(store: Campaign, clock: FakeClock, b: OracleBundle, finish: boolean): Promise<Run> {
+async function open(store: Campaign, clock: FakeClock, b: OracleBundle, finish: boolean, tamper?: Tamper, head?: Head): Promise<Run> {
   const asked: string[] = [];
+  trace = [];
+  const events = trace;
   const carried = new Set(b.carries.map(idOf));
-  const bundle: Bundle = { current: idOf(b.current), release: (id) => { asked.push(id); return carried.has(id) ? release : undefined; } };
+  // The control's broken engine runs step 2's checks as the current release's, whatever release it asked for, and is
+  // honest after its first write (M1.20-r0-F3).
+  const written = (): boolean => trace.some((e) => 'write' in e);
+  const releases = new Map([...carried].map((id) => [id, instrumented(tamper === 'checks-of-current' ? () => (written() ? nameOf(id) : b.current) : nameOf(id))]));
+  const bundle: Bundle = {
+    current: idOf(b.current),
+    release: (id) => {
+      asked.push(id);
+      const r = releases.get(id);
+      // The control's broken engine writes a record no summary shows before it refuses (M1.20-r0-F1).
+      if (r === undefined && tamper === 'write-before-refusal') {
+        const records = [{ text: canonicalJson({ kind: 'run ended', note: 'written before the refusal' }) }];
+        void store.commit({ commit: head!.commit + 1, row: commitRow(head!.commit + 1, [], records), entries: [], records });
+      }
+      return r;
+    },
+  };
   let life: Life<Item> | undefined;
   const stages: BegunStages = {
     dependencies: () => [],
@@ -185,9 +282,9 @@ async function open(store: Campaign, clock: FakeClock, b: OracleBundle, finish: 
   };
   try {
     life = await openEngine(options);
-    return { life, asked };
+    return { life, asked, events };
   } catch (error) {
-    return { error, asked };
+    return { error, asked, events };
   }
 }
 
@@ -276,16 +373,23 @@ interface Played {
 }
 
 /** Plays a scenario through the engine, step by step, on one real store. */
-async function play(sc: (typeof scenarios)[number]): Promise<Played[]> {
+async function play(sc: (typeof scenarios)[number], tamper?: Tamper): Promise<Played[]> {
   const { store, clock } = await build(sc.store);
   const out: Played[] = [];
   for (const st of sc.steps) {
     const given = await summarise(store);
     const before = await store.head();
+    const whole = await durable(store);
     const opts = { ...(st.kill === true ? { killAfterOpening: true } : {}), ...(st.finish === true ? { finish: true } : {}) };
     if (st.kill === true) store.killAfterNext();
-    const run = await open(store, clock, st.bundle, st.finish === true);
+    const run = await open(store, clock, st.bundle, st.finish === true, tamper, before);
     if (run.error instanceof ReleaseMissing) {
+      // Refused before checking, writing nothing (section 9, step 1; M1.20-r0-F1): no write asked of the store, no
+      // check of any release run, and the whole durable store, every commit's row, entries and records, as it was.
+      await settle();
+      deepStrictEqual(run.events.filter((e) => 'write' in e), [], 'the refusal asked the store for no write');
+      deepStrictEqual(run.events.filter((e) => 'use' in e), [], 'nor ran any release\'s checks');
+      deepStrictEqual(await durable(store), whole, 'the durable store is as it was, whole');
       out.push({ given, bundle: st.bundle, opts, opened: { refused: 'release-missing', release: nameOf(run.error.release), store: await summarise(store) } });
       continue;
     }
@@ -298,6 +402,11 @@ async function play(sc: (typeof scenarios)[number]): Promise<Played[]> {
     await settle();
     const head = await store.head();
     const written = head.commit > before.commit ? await store.commits(before.commit + 1, head.commit) : [];
+    // The commits in order, phase by phase (M1.20-r0-F2); the control moves the correction after the next commit.
+    const phases = written.map(phaseOf);
+    const at = phases.indexOf('correction');
+    if (tamper === 'correction-late' && at >= 0 && at + 1 < phases.length) [phases[at], phases[at + 1]] = [phases[at + 1]!, phases[at]!];
+    checkOrder(phases, { killed: st.kill === true, stopsInPhase2: st.finish !== true && given.begun.some((r) => STEPS.includes(r)) });
     const records = written.flatMap((c) => c.records.map((r) => JSON.parse(r.text) as { kind: string; release?: string }));
     const entries = written.flatMap((c) => c.entries.map((e) => JSON.parse(e.text) as BookEntry));
     const opening = records.filter((r) => r.kind === 'opening');
@@ -311,13 +420,17 @@ async function play(sc: (typeof scenarios)[number]): Promise<Played[]> {
       deepStrictEqual({ kind: e.kind, writer: e.writer, class: e.class, audience: e.audience, fiction: e.fiction, payload: e.payload }, given, 'the correction is the release\'s, as it gave it');
     }
     ok(run.asked.length > 0, 'the opening asked the bundle for a release');
+    // Any later check (a rebuild) runs under the release the opening names, never another's.
+    const opened = nameOf(opening[0]!.release!);
+    const first = run.events.findIndex((e) => 'write' in e);
+    for (const e of run.events.slice(first)) if ('use' in e) strictEqual(e.under, opened, `a later check ran under ${e.under}, not the opening's ${opened}`);
     out.push({
       given,
       bundle: st.bundle,
       opts,
       opened: {
-        checkedUnder: nameOf(run.asked[0]!),
-        opening: nameOf(opening[0]!.release!),
+        checkedUnder: checkedIn(run.events),
+        opening: opened,
         correction: corrected.length === 0 ? null : nameOf(String(corrected[0]!.payload['release'])),
         store: await summarise(store),
       },
@@ -326,9 +439,8 @@ async function play(sc: (typeof scenarios)[number]): Promise<Played[]> {
   return out;
 }
 
-test('M1.20: the release-opening oracle (M1.18oc as M1.20o revised it), every scenario, bound to openEngine on real stores', async () => {
-  const played: Played[] = [];
-  for (const sc of scenarios) played.push(...(await play(sc)));
+/** The oracle's system under test, answered from the engine's played openings, in order. */
+function systemOf(played: readonly Played[]): { system: ReleaseOpeningUnderTest; asked: () => number } {
   let i = 0;
   const system: ReleaseOpeningUnderTest = {
     open(store, bundle, opts) {
@@ -340,6 +452,56 @@ test('M1.20: the release-opening oracle (M1.18oc as M1.20o revised it), every sc
       return p.opened;
     },
   };
+  return { system, asked: () => i };
+}
+
+test('M1.20: the release-opening oracle (M1.18oc as M1.20o revised it), every scenario, bound to openEngine on real stores', async () => {
+  const played: Played[] = [];
+  for (const sc of scenarios) played.push(...(await play(sc)));
+  const { system, asked } = systemOf(played);
   check(system);
-  ok(i === played.length, 'every opening the engine made was checked');
+  ok(asked() === played.length, 'every opening the engine made was checked');
+});
+
+// The controls: each a broken run the binding must refuse (M1.20-r0-F1, F2, F3).
+
+test('M1.20-r0-F1, control: an engine that writes a record no summary shows before refusing release-missing is caught', async () => {
+  const refusing = scenarios.filter((sc) => sc.steps.some((st) => !st.bundle.carries.includes(sc.store.openings.at(-1) ?? st.bundle.current)));
+  ok(refusing.length > 0, 'a scenario refuses release-missing');
+  for (const sc of refusing) await rejects(play(sc, 'write-before-refusal'), /no write|as it was/, sc.name);
+});
+
+test('M1.20-r0-F2, control: a correction written after phase 3\'s other work is caught', async () => {
+  let caught = 0;
+  for (const sc of scenarios) {
+    try {
+      await play(sc, 'correction-late');
+    } catch (error) {
+      ok(/phase 3's first commit/.test(String(error)), String(error));
+      caught++;
+    }
+  }
+  ok(caught > 0, 'some scenario writes phase-3 work after its correction, and moving the correction after it is caught');
+});
+
+test('M1.20-r0-F3, control: an engine that asks for the old release but runs the current release\'s checks is caught', async () => {
+  // Every scenario plays through: only step 2's checks are swapped. The oracle, told the release whose checks ran,
+  // refuses each step whose store is to be checked under a release other than the current one.
+  const played: Played[] = [];
+  for (const sc of scenarios) played.push(...(await play(sc, 'checks-of-current')));
+  throws(() => check(systemOf(played).system), (e: unknown) => { const a = e as { actual?: { checkedUnder?: string }; expected?: { checkedUnder?: string } }; return a.actual?.checkedUnder !== undefined && a.actual.checkedUnder !== a.expected?.checkedUnder; }, 'the checks of the current release, where the old one is owed, are refused');
+});
+
+test('M1.20-r0-F3: the release whose checks ran is the one observed, not the one asked for', () => {
+  trace = [];
+  const r = instrumented('r1');
+  r.chain('{}');
+  r.fold();
+  r.checks.batches({ genesis: '{}', commits: [], entries: [], fold: base.fold() });
+  r.checks.receipts({ genesis: '{}', commits: [], entries: [], fold: base.fold() });
+  strictEqual(checkedIn(trace), 'r1');
+  trace = [{ use: 'chain', under: 'r1' }, { use: 'fold', under: 'r2' }, { use: 'batches', under: 'r2' }, { use: 'receipts', under: 'r2' }];
+  throws(() => checkedIn(trace), /one release/, 'checks of two releases are refused');
+  trace = [{ use: 'chain', under: 'r1' }, { write: 1 }, { use: 'fold', under: 'r1' }, { use: 'batches', under: 'r1' }, { use: 'receipts', under: 'r1' }];
+  throws(() => checkedIn(trace), /every check/, 'a write before the checks are done is refused');
 });
