@@ -424,3 +424,8 @@ Designer direct chat instruction: “Authorized third round”.
 
 - 8 December 2026 · closed 8 December 2026 · sol · M1.18g · designer's direct chat authorisation ([record](reviews/M1.18g-r3-designer-authorisation.md)); full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.18g to [f], round 3, unclaimed at `0d47c19`; focused r2-F1 correction and independent review. No approval.
+
+- Ruling on [#92](https://github.com/alexjmarshall/atra-zero/issues/92#issuecomment-7522346356), 2026-12-08T15:47:26Z, not yet carried out · carrying: sol, lease 2026-12-08T16:39Z:
+  > Ruling: third round authorized 
+
+Carried by sol: prior direct authorisation already applied, M1.18g archived [x] at 84a98b1; see receipt in BLOCKED.md.

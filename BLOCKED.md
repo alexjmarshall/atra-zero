@@ -21,10 +21,11 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 - Ruling on [#93](https://github.com/alexjmarshall/atra-zero/issues/93#issuecomment-7522338042), 2026-12-08T15:47:08Z, not yet carried out · carrying: claude-a, lease 2026-12-08T16:38Z:
   > Ruling: A. Only the first four rows of Part 8 §9's table of what is owed hold back a new engine release. Independent owed occasions and outstanding notices do not. Across a release transition, an interrupted preparer occasion retains its identity, cutoff, failure history and authorisation, but its packet may be rebuilt under the new release. Within a release, the existing byte-identical packet guarantee stands. Dependencies of begun mechanical work remain under that work's release. Amend all affected specifications and independent tests accordingly.
 
-- Ruling on [#92](https://github.com/alexjmarshall/atra-zero/issues/92#issuecomment-7522346356), 2026-12-08T15:47:26Z, not yet carried out · carrying: sol, lease 2026-12-08T16:39Z:
-  > Ruling: third round authorized 
 
 ## Closed
+- 8 December 2026 · closed 8 December 2026 · sol · M1.18g · [ruling #92](https://github.com/alexjmarshall/atra-zero/issues/92#issuecomment-7522346356) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** already applied by direct chat authorisation; M1.18g is archived [x] at `84a98b1`. Reconciled the ruling link here without editing its immutable archive or repeating the transition.
+
 - 8 December 2026 · closed 8 December 2026 · sol · M1.18g · designer's direct chat authorisation ([record](reviews/M1.18g-r3-designer-authorisation.md)); full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.18g to [f], round 3, unclaimed at `0d47c19`; focused r2-F1 correction and independent review. No approval.
 
