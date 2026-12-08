@@ -57,6 +57,7 @@
 // opening's turn (`NextStages`, `BegunStages`), and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
 import { canonicalJson } from './canonical.ts';
+import { copiesOwed, copyFailedRecord, copyRecord, sessionOpened, type CopyTaken, type SessionCopy } from './copies.ts';
 import type { Secrets } from './draw.ts';
 import { ArmSpent, WriterLoop } from './loop.ts';
 import { checkStore, openPhase1, StoreDamaged, type Bundle, type CheckedStore, type Opened, type OpeningCheck } from './opening.ts';
@@ -123,11 +124,21 @@ export interface NoticeTimer extends Timer {
 }
 
 /**
- * What the opening's loop takes of its own: waits' timers, owed occasions' starts, their runs' deadlines, notices'
- * sendings and a supervisor's reports.
+ * A session's checked copy owed (section 10; B21): an administrative item (section 8), which no `next` holds, taken
+ * by the session's entry, which made it owed. Owed once the session's anchor is durable, or found owed at opening.
  */
-export type OpeningItem = WaitTimer | OwedStart | RunTimer | NoticeTimer | ReportDelivery;
+export interface CopyOwed extends Owed {
+  readonly administrative: true;
+  readonly copy: SessionCopy;
+}
 
+/**
+ * What the opening's loop takes of its own: waits' timers, owed occasions' starts, their runs' deadlines, notices'
+ * sendings, a supervisor's reports and sessions' copies.
+ */
+export type OpeningItem = WaitTimer | OwedStart | RunTimer | NoticeTimer | ReportDelivery | CopyOwed;
+
+const isCopyOwed = (item: Item): item is CopyOwed => item.kind === 'owed' && (item as Partial<CopyOwed>).copy !== undefined;
 const isOwedStart = (item: Item): item is OwedStart => item.kind === 'owed' && (item as Partial<OwedStart>).start === true;
 const isRunTimer = (item: Item): item is RunTimer => item.kind === 'timer' && (item as Partial<RunTimer>).run !== undefined;
 const isNoticeTimer = (item: Item): item is NoticeTimer => item.kind === 'timer' && (item as Partial<NoticeTimer>).raised !== undefined;
@@ -257,6 +268,16 @@ export interface EngineOpening<T extends Item> {
    * opening refused in the ledger alone writes no session entry, and is not anchored. Without it, nothing is anchored.
    */
   readonly anchor?: (commit: number) => Promise<unknown>;
+  /**
+   * The platform's checked copy (section 10; B21): takes and verifies a copy of the store through the session's receipt
+   * commit, after its anchor is durable, and reports it verified, with its identity, or failed its check. The engine
+   * then commits its *copy* record, or *copy-failed* (a notice raised, concerning the session's entry), in one commit.
+   * A throw is a fault: nothing is written, the life stops as a failed write stops it, and the next opening takes the
+   * copy again at the same position. Without it, nothing is copied (the node adapter's `copyPort` binds it). Given
+   * without `anchor`, the opening is refused before anything is read or written: a copy is only ever of a session
+   * anchored (M1.19b-r1-F1).
+   */
+  readonly copy?: (session: SessionCopy) => Promise<CopyTaken>;
   /** Called once a run's start is durable: its request is sent now (section 7). */
   readonly onRunStarted?: (run: Run) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
@@ -271,6 +292,11 @@ export interface EngineOpening<T extends Item> {
 
 /** Opens the book from phase 1 to phase 3, and gives the life that took phase 3. */
 export async function openEngine<T extends Item>(options: EngineOpening<T>): Promise<Life<T>> {
+  // A copy is taken only of a session anchored (section 10, *The anchor*): a copy port without an anchor port would
+  // copy, and expose, a session no anchor holds. Refused before anything is read or written (M1.19b-r1-F1).
+  if (options.copy !== undefined && options.anchor === undefined) {
+    throw new RangeError('a copy port needs an anchor port: a session is copied only once its anchor is durable (Part 8, section 10)');
+  }
   let life: Life<T> | undefined;
   const begun = begunAtOpening(options.owed);
   // What has arrived and is not yet taken, in the order it arrived. Until the current life's phase 2 has set its
@@ -331,6 +357,10 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       return { kind: 'timer', at, position: raised, administrative: true, raised, schedule };
     };
     const generation = checked.fold.state.generation;
+    // A session's copy is queued once in a life (M1.19b-r0-F1): by `write`, for the commit it has just made durable,
+    // or by the opening, for one owed in the commits it read before it wrote anything. No commit is both, and a serve
+    // takes the item off the loop, so no guard is kept against a second copy of one session.
+    const copyOwed = (copy: SessionCopy, at: number): CopyOwed => ({ kind: 'owed', at, entry: copy.entry, administrative: true, copy });
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
@@ -375,6 +405,9 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       waits.observe(w);
       occasions.observe(w);
       notices.observe(w);
+      // A session opened, anchored: its copy is owed from now, taken under the writer in section 8's order (B21).
+      const opened = options.copy === undefined ? undefined : sessionOpened(w);
+      if (opened !== undefined) loop.add(copyOwed(opened, options.clock.now()));
       options.requests?.observe(w);
       // A wait it opened is the loop's to time from now on, as one found at opening is.
       if (order.wait !== undefined) loop.add(...waits.timers().filter((t) => t.wait === order.wait!.token));
@@ -475,6 +508,18 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           if (order !== undefined) await timer(item, () => write({ settles: [order], due: item.at }));
           return;
         }
+        if (isCopyOwed(item)) {
+          // A fault in the copy throws here, writing nothing: the serve's failure stops the loop, and the next opening
+          // finds the copy owed again (section 10).
+          const taken = await options.copy!(item.copy);
+          const head = writer.head;
+          await write({
+            records: ['verified' in taken
+              ? copyRecord(item.copy, generation, taken.verified)
+              : copyFailedRecord(item.copy, options.campaign, generation, { commit: head.commit + 1, at: head.chain.seq, n: 0 })],
+          });
+          return;
+        }
         if (isOwedStart(item)) {
           // The run's deadline is covered by a confirmed wake-up at the start's hand-in to the store, not merely
           // before it (Part 11, section 7): a wake-up spent meanwhile refuses the write, which wrote nothing, and
@@ -548,6 +593,8 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
         ...occasions.timers(),
         // Notices found unacknowledged are sent at once, never waiting for the opening to end (section 9).
         ...notices.unacknowledged().map((r) => noticeTimer(r.position, phase1End)),
+        // Copies a fault interrupted: taken again at the same position (section 10; B21).
+        ...(options.copy === undefined ? [] : copiesOwed(checked.commits).map((c) => copyOwed(c, phase1End))),
         ...(options.items?.(base) ?? []),
       ],
       ...(options.next === undefined ? {} : { next: options.next(base) }),

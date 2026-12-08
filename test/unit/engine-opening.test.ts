@@ -10,7 +10,7 @@ import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import { holdsSessionOpening, OccasionClosed, openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
-import { requestDigest, submissionToken, type RecordDraft } from '../../src/core/ledger.ts';
+import { requestDigest, submissionToken, type Position, type RecordDraft } from '../../src/core/ledger.ts';
 import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import { holdFor, type Item } from '../../src/core/order.ts';
@@ -26,6 +26,7 @@ import type { NextStages } from '../../src/core/recovery.ts';
 import { RequestDesk, WorkerBroken, type OperationHandler, type Step } from '../../src/core/requests.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
+import type { SessionCopy } from '../../src/core/copies.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const [A, B] = ['aa', 'bb'].map((x) => x.repeat(32)) as [string, string];
@@ -1787,9 +1788,13 @@ const SESSION = 'session-token-0001';
 type Route = 'request' | 'serve';
 const ROUTES: readonly Route[] = ['request', 'serve'];
 
-async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: Route = 'request') {
-  const clock = new FakeClock(0);
-  const store = new Dying(canonicalJson({ campaign: 'a session anchored' }));
+/** More for a session's life: its ports (a copy port, a notice sender), or the store and clock of a life before it. */
+type More = Partial<Pick<EngineOpening<Item>, 'copy' | 'sendNotice'>> & { readonly store?: Dying; readonly clock?: FakeClock };
+
+async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: Route = 'request', more: More = {}) {
+  const { store: given, clock: kept, ...ports } = more;
+  const clock = kept ?? new FakeClock(0);
+  const store = given ?? new Dying(canonicalJson({ campaign: 'a session anchored' }));
   let sessions = 0;
   const book: MessageBook = {
     playerOf: (c) => (c === 'hans' ? 'lienhart' : undefined),
@@ -1812,7 +1817,7 @@ async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: 
   });
   const served: string[] = [];
   life = await openEngine({
-    ...options(store, clock, A), registry: { characterOf: (player: string) => (player === 'lienhart' ? 'hans' : undefined) }, requests: desk, anchor,
+    ...options(store, clock, A), registry: { characterOf: (player: string) => (player === 'lienhart' ? 'hans' : undefined) }, requests: desk, anchor, ...ports,
     serve: async (item) => {
       served.push(labelOf(item));
       const send = (item as { send?: () => Promise<unknown> }).send;
@@ -1897,3 +1902,182 @@ for (const route of ROUTES) {
     equal((await store.head()).commit, head, 'nothing is written');
   });
 }
+
+// M1.19b: a session's checked copy, joined to the writer (Part 8, section 10; B21). Once a session's anchor is durable,
+// its copy is owed: an administrative item the loop takes under the writer. The platform copies the store through the
+// commit holding the session's receipt, and the engine commits *copy*, or *copy-failed* if the copy failed its check,
+// in the one commit that ends the attempt. A fault writes nothing and stops the life; the next opening takes the copy
+// again at the same position.
+type Rec = {
+  kind: string; position: Position; token?: string; batches?: number[]; generation?: number; copy?: string; session?: number; holds?: Position;
+  notice?: { kind: string; cause: Position; concerns?: { entry?: number } };
+};
+const COPY_ID = 'c0'.repeat(32);
+
+async function recordsOf(store: MemoryStore): Promise<{ commit: number; records: Rec[] }[]> {
+  const head = await store.head();
+  return (await store.commits(1, head.commit)).map((c) => ({ commit: c.commit, records: c.records.map((r) => JSON.parse(r.text) as Rec) }));
+}
+
+/** The commit holding a session's receipt, and the receipt. */
+async function receiptOf(store: MemoryStore, token = SESSION): Promise<{ commit: number; receipt: Rec; entry: number }> {
+  for (const c of await recordsOf(store)) {
+    for (const r of c.records) if (r.kind === 'receipt' && r.token === token) return { commit: c.commit, receipt: r, entry: r.batches![0]! };
+  }
+  throw new Error(`no receipt holds ${token}`);
+}
+
+const copiesIn = async (store: MemoryStore): Promise<Rec[]> => (await recordsOf(store)).flatMap((c) => c.records.filter((r) => r.kind === 'copy'));
+const copyFailuresIn = async (store: MemoryStore): Promise<Rec[]> =>
+  (await recordsOf(store)).flatMap((c) => c.records.filter((r) => r.kind === 'notice raised' && r.notice?.kind === 'copy-failed'));
+const wrote = (a: Answer): boolean => a.kind === 'reply' && (JSON.parse(a.body) as { answer: string }).answer === 'wrote';
+
+/** The next life on the same store, its copy port recording the sessions it is asked to copy, verifying each. */
+async function nextLife(store: Dying, clock: FakeClock) {
+  const asked: SessionCopy[] = [];
+  const { life } = await sessionLife(async () => {}, 'request', { store, clock, copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
+  await life.loop.whenIdle();
+  await settle();
+  life.loop.halt(new Error('the process ends'));
+  return asked;
+}
+
+for (const route of ROUTES) {
+  test(`M1.19b, ${route} route: once the session's anchor is durable its copy is taken under the writer, through the commit holding its receipt, and its copy record committed`, async () => {
+    const calls: string[] = [];
+    const { store, life, open } = await sessionLife(async (c) => { calls.push(`anchor ${c}`); }, route, {
+      copy: async (s) => { calls.push(`copy ${s.commit}`); return { verified: COPY_ID }; },
+    });
+    ok(wrote(await open(['lienhart'])), 'the session is answered written');
+    await life.loop.whenIdle();
+    await settle();
+    const { commit, receipt, entry } = await receiptOf(store);
+    deepStrictEqual(calls, [`anchor ${commit}`, `copy ${commit}`], 'the copy is taken after the anchor, through the session\'s commit');
+    const copies = await copiesIn(store);
+    equal(copies.length, 1, 'one copy record');
+    const [copy] = copies;
+    deepStrictEqual(
+      { generation: copy!.generation, copy: copy!.copy, session: copy!.session, holds: copy!.holds },
+      { generation: 1, copy: COPY_ID, session: entry, holds: receipt.position },
+      'it names the copy, the session\'s entry and the receipt\'s whole position',
+    );
+    equal(copy!.position.commit, commit + 1, 'in the commit after the session\'s');
+    equal((await store.head()).commit, commit + 1, 'and nothing else is written');
+    life.loop.halt(new Error('the process ends'));
+  });
+}
+
+test('M1.19b: a copy that fails its check raises copy-failed in the one commit that ends the attempt, concerning the session\'s entry; the notice is sent, and no opening takes the copy again', async () => {
+  const sent: Raised[] = [];
+  const { store, clock, life, open } = await sessionLife(async () => {}, 'request', {
+    copy: async () => ({ failed: 'the copy read back does not carry its identity' }),
+    sendNotice: (r) => { sent.push(r); },
+  });
+  ok(wrote(await open(['lienhart'])));
+  await life.loop.whenIdle();
+  await settle();
+  const { commit, entry } = await receiptOf(store);
+  const last = (await recordsOf(store)).at(-1)!;
+  equal(last.commit, commit + 1, 'the attempt ends in the next commit');
+  deepStrictEqual(last.records.map((r) => r.kind), ['notice raised'], 'which raises the notice alone');
+  const [raised] = last.records;
+  equal(raised!.notice!.kind, 'copy-failed');
+  deepStrictEqual(raised!.notice!.concerns, { entry }, 'concerning the session\'s entry');
+  deepStrictEqual(raised!.notice!.cause, raised!.position, 'its cause is its own record');
+  equal((await copiesIn(store)).length, 0, 'no copy record');
+  deepStrictEqual(sent.map((r) => [r.notice.kind, r.position]), [['copy-failed', raised!.position]], 'the notice is sent');
+  life.loop.halt(new Error('the process ends'));
+  deepStrictEqual(await nextLife(store, clock), [], 'a copy that failed its check is not owed again');
+  equal((await copyFailuresIn(store)).length, 1);
+});
+
+test('M1.19b: a fault in the copy writes nothing and stops the life; the next opening takes it again at the same position and records it once', async () => {
+  const fault = new Error('the disk filled while copying');
+  const { store, clock, life, open } = await sessionLife(async () => {}, 'request', { copy: async () => { throw fault; } });
+  ok(wrote(await open(['lienhart'])), 'the session is answered before its copy is taken');
+  await life.loop.whenIdle();
+  await settle();
+  ok(life.loop.stopped && life.loop.stopReason === fault, 'the fault stops the life');
+  const { commit, receipt, entry } = await receiptOf(store);
+  equal((await store.head()).commit, commit, 'nothing is written');
+  deepStrictEqual(await nextLife(store, clock), [{ commit, entry, holds: receipt.position }], 'the next opening takes the copy at the same position');
+  const copies = await copiesIn(store);
+  equal(copies.length, 1);
+  deepStrictEqual(copies[0]!.holds, receipt.position);
+  deepStrictEqual(await nextLife(store, clock), [], 'and it is owed no more');
+  equal((await copiesIn(store)).length, 1, 'recorded once');
+});
+
+for (const durable of [true, false]) {
+  test(`M1.19b: a kill at the copy record's commit, ${durable ? 'durable' : 'lost'}: the next opening ${durable ? 'owes no copy' : 'takes the copy again'}, and it is recorded once`, async () => {
+    const holder: { store?: Dying } = {};
+    const first = await sessionLife(async () => {}, 'request', { copy: async () => { holder.store!.arm(1, durable); return { verified: COPY_ID }; } });
+    holder.store = first.store;
+    ok(wrote(await first.open(['lienhart'])));
+    await first.life.loop.whenIdle();
+    await settle();
+    ok(first.life.loop.stopped, 'the kill stops the life');
+    equal((await copiesIn(first.store)).length, durable ? 1 : 0);
+    first.store.arm(undefined, false);
+    equal((await nextLife(first.store, first.clock)).length, durable ? 0 : 1);
+    equal((await copiesIn(first.store)).length, 1, 'recorded once');
+  });
+}
+
+// M1.19b-r1-F1: a copy is only ever of a session anchored (section 10, *The anchor*). The copy port is refused without
+// the anchor port, before the store is touched; with both, a session whose anchor fails is not copied.
+test('M1.19b-r1-F1: an opening given a copy port without an anchor port is refused before the store is read or written', async () => {
+  const clock = new FakeClock(0);
+  const store = new Dying(canonicalJson({ campaign: 'a copy with no anchor' }));
+  const touched: string[] = [];
+  const watched = new Proxy(store, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target) as unknown;
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => { touched.push(String(key)); return (value as (...a: unknown[]) => unknown).apply(target, args); };
+    },
+  });
+  let asked = 0;
+  let refused: unknown;
+  try {
+    await openEngine({ ...options(watched, clock, A), copy: async () => { asked++; return { verified: COPY_ID }; } });
+  } catch (error) {
+    refused = error;
+  }
+  ok(refused instanceof RangeError && /anchor/.test(refused.message), `the opening is refused: ${String(refused)}`);
+  deepStrictEqual(touched, [], 'the store is neither read nor written');
+  equal(asked, 0, 'nothing is copied');
+  // The controls: the anchor port alone, and both ports, open on the same store.
+  const alone = await openEngine({ ...options(store, clock, A), anchor: async () => {} });
+  alone.loop.halt(new Error('the process ends'));
+  const both = await openEngine({ ...options(store, clock, A), anchor: async () => {}, copy: async () => ({ verified: COPY_ID }) });
+  both.loop.halt(new Error('the process ends'));
+});
+
+test('M1.19b-r1-F1: a session whose anchor fails is not copied: the life stops before its copy is owed', async () => {
+  const failure = new Error('the journal refused the anchor');
+  const asked: SessionCopy[] = [];
+  const { store, life, open } = await sessionLife(async () => { throw failure; }, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
+  ok(!wrote(await open(['lienhart'])), 'no reply that it was written');
+  await life.loop.whenIdle();
+  await settle();
+  ok(life.loop.stopped && life.loop.stopReason === failure, 'the anchor\'s failure stops the life');
+  deepStrictEqual(asked, [], 'the session is not copied');
+  equal((await copiesIn(store)).length, 0, 'no copy record');
+});
+
+test('M1.19b: a session refused in the ledger alone is not copied, nor is a message; a session that opens is', async () => {
+  const asked: SessionCopy[] = [];
+  const { store, life, open, send } = await sessionLife(async () => {}, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
+  await open([]);
+  await send({ sender: RELAY, generation: 1, token: 'message-token-0001', operation: 'message', payload: canonicalJson({ character: 'hans', text: 'Hello.' }) });
+  await life.loop.whenIdle();
+  await settle();
+  equal(asked.length, 0, 'no session entry, no copy');
+  await open(['lienhart'], 'session-token-0002');
+  await life.loop.whenIdle();
+  await settle();
+  equal(asked.length, 1, 'a session that opens is copied');
+  equal(asked[0]!.commit, (await receiptOf(store, 'session-token-0002')).commit);
+  life.loop.halt(new Error('the process ends'));
+});
