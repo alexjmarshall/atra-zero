@@ -147,7 +147,14 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
     ok(accepted >= 0 && arrival >= 0 && arrival < accepted &&
       o.events[arrival].engine === o.events[accepted].engine, 'finding lacks its current preparer submission');
   }
-  deepStrictEqual(work, expectedWork(f, findingLife), 'fiction/receipts/settlement duplicated, lost, split or reordered');
+  // Part 8 §§4, 5, 7, 9 and B10 fix atomic membership, not a total order
+  // of the finding's records. Preserve multiplicity, entries and commit
+  // boundaries; the raw ledger's positions and lawful fold remain the binding's
+  // responsibility. All other fixtures retain their exact comparisons.
+  const compare = (rows: readonly Frame[]): Frame[] => f === 'glance-finding'
+    ? rows.map(c => frame(c.entries, [...c.records].sort()))
+    : [...rows];
+  deepStrictEqual(compare(work), compare(expectedWork(f, findingLife)), 'fiction/receipts/settlement duplicated, lost, split or reordered');
   ok(opened > 0, 'no durable recovery opening');
   if (f === 'pass') {
     strictEqual(opened, 2, 'two pass openings required');

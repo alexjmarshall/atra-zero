@@ -35,8 +35,8 @@ const deferred = <T>() => {
   const promise = new Promise<T>(r => {resolve = r;});
   return {promise, resolve};
 };
-type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor' | 'drop-join' | 'early-join' | 'partial-join' | 'bare-finding' | 'missing-close' | 'wrong-finding-token' | 'wrong-finding-run';
-async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, join = false): Promise<OpeningOutcome> {
+type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor' | 'drop-join' | 'early-join' | 'partial-join' | 'bare-finding' | 'missing-close' | 'wrong-finding-token' | 'wrong-finding-run' | 'duplicate-finding-record' | 'extra-finding-record';
+async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, join = false, findingReceiptLast = false): Promise<OpeningOutcome> {
   const store = new MemoryStore('{}');
   for (const c of prefix(f)) await append(store, c);
   const inputs: Input[] = [];
@@ -173,7 +173,14 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, joi
       if (mutant === 'split-settlement') {
         await write(frame(['finding'], [...lifecycle, settlement]));
         await write(frame([], [glanceReceipt]));
-      } else await write(frame(['finding'], [...lifecycle, settlement, glanceReceipt]));
+      } else {
+        const findingRecords = findingReceiptLast
+          ? [...lifecycle.slice(0, -1), settlement, glanceReceipt, subReceipt]
+          : [...lifecycle, settlement, glanceReceipt];
+        if (mutant === 'duplicate-finding-record') findingRecords.push('close|' + f);
+        if (mutant === 'extra-finding-record') findingRecords.push('close|unrelated');
+        await write(frame(['finding'], findingRecords));
+      }
       depAnswer.resolve(reply(subReceipt));
       supervisor.stop(run);
       return;
@@ -284,6 +291,8 @@ for (const [f, mutant, expected] of [
   ['glance-finding', 'wrong-finding-token', /duplicated|reordered/],
   ['glance-finding', 'wrong-finding-run', /wrong or interrupted run/],
   ['glance-finding', 'split-settlement', /duplicated|reordered/],
+  ['glance-finding', 'duplicate-finding-record', /duplicated|reordered/],
+  ['glance-finding', 'extra-finding-record', /duplicated|reordered/],
   ['horizon', 'count-interruption', /wrong run|token/],
 ] as const) test('negative control: ' + mutant, async () => {
   await rejects(async () => checkOpening(f, await play(f, [], mutant), []), expected);
@@ -331,4 +340,20 @@ test('M1.18oh: finding acceptance needs the actual current preparer submission a
     ({...o, events: o.events.filter(e => !predicate(e))});
   await rejects(async () => checkOpening('glance-finding', without(e => e.kind === 'arrival' && e.arrival.kind === 'request' && e.arrival.sender.party === 'preparer'), []), /current preparer submission/);
   await rejects(async () => checkOpening('glance-finding', without(e => e.kind === 'run' && e.change === 'start'), []), /supervisor launch census/);
+});
+
+test('M1.18oh-r0-F1: finding accepts request receipt last, including every settlement kill', async () => {
+  const f = 'glance-finding';
+  const clean = await play(f, [], undefined, false, true);
+  checkOpening(f, clean, []);
+  const accepted = clean.store.map(decode).find(c => c.entries.includes('finding'));
+  ok(accepted);
+  const sub = submission(f, 2);
+  strictEqual(accepted.records.at(-1), receipt(sub, 'wrote', 'finding'));
+  strictEqual(accepted.records.at(-2), receipt(glanceToken, 'found', 'waiting-step', 'finding'));
+  const boundaries = clean.events.flatMap(e => e.engine === 1 && e.kind === 'boundary' && e.boundary.class === 'store' ? [e.boundary] : []);
+  strictEqual(boundaries.length, 9);
+  for (const b of boundaries.slice(-3)) for (const fault of kills(b)) {
+    checkOpening(f, await play(f, [fault], undefined, false, true), [fault]);
+  }
 });
