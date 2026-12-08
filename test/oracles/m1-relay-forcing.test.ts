@@ -141,7 +141,7 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
     ok(typeof remedy === 'string' && remedy.length > 0);
     return { code: 'request-invalid', path, stands_if: remedy };
   });
-  const expected: RefusalObligation = { token: first, generation: 1, sender: request.sender,
+  const expected: RefusalObligation = { token: first, generation: 1, sender: { ...request.sender },
     operation: c.operation, payload, reply: { refused } };
   const observed: RefusalObservation = { before, after, reply, afterReplay, replay: body(replay) };
   checkRefusal(observed, expected);
