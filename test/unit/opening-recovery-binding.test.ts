@@ -13,7 +13,12 @@
 //    - each opening commit: no entries, and exactly *opening* (generation 1, the next life, the bundle's release,
 //      at the book's head, no tails) and, if a run was live, its *run ended* `interrupted` naming that run;
 //    - each run start: no entries, and exactly the pass's run 1 of that life, its cutoff, its kind and a deadline
-//      five minutes after the harness's time at a hand-in of the engine that wrote it;
+//      five minutes after the harness's time at its own hand-in;
+//    - the commit events exactly the store's commits after the prefix, both ways, each attributed to its engine;
+//      each life's start written by the engine that opened it; the last engine's opening the last, and in the pass
+//      its start the running run;
+//    - one launch for each start whose report reached a living engine, after it, as that run; none for a start whose
+//      report a kill took; no other launch;
 //    - nothing else written, and no ledger-raised notice sent.
 // 3. **The opening's milestones, read from what the engine does at the store port.** The engine carries no fault
 //    hooks (section 13), so the binding names a milestone only once the engine has done the external part of it:
@@ -227,52 +232,101 @@ const same = (a: unknown, b: unknown): boolean => canonicalJson(a as Json) === c
 
 /**
  * What Part 8 requires of the durable records and the opening's trace, for any number of openings (sections 7 and 9,
- * I2): the expectations are built here from the fixture and the harness's trace. Every problem is named.
+ * I2): the expectations are built here from the fixture, the faults scheduled and the harness's own trace. Every
+ * problem is named.
+ *
+ * - **The census.** The harness records a commit event for every write that becomes durable, including those a kill
+ *   leaves present (it finishes them for the dead engine). So the commit events, in order, must be exactly the store's
+ *   commits after the seeded prefix, numbered on without a gap, and each is attributed to the engine that handed it in.
+ * - **Each commit's hand-in.** An engine's writes finish in the order it handed them in, so its k-th commit event is
+ *   its k-th `before call`: a run start's deadline is five minutes after that hand-in, its own.
+ * - **Each life's work is its own engine's.** A run start is written by the engine that wrote its life's opening. The
+ *   last engine, which reached *open*, wrote the last opening; in the pass, the last start too, in that life.
+ * - **Launches.** A start whose report reached a living engine is launched once, by that engine, after the start is
+ *   durable, as exactly that run. A start whose report was lost to a kill (or never came) is not launched. No other
+ *   launch, and no stop.
  */
 function recoveryProblems(f: Fixture, o: Outcome): string[] {
   const problems: string[] = [];
   const { events, store } = o.raw;
+  const killed = new Set((JSON.parse(o.recorded) as Schedule).faults.map((x) => x.boundary.ordinal));
   if (!o.alive) problems.push('the last engine is not alive');
   if (store.length < o.seeded.length || !same(store.slice(0, o.seeded.length), o.seeded)) problems.push('the seeded prefix changed');
+  store.forEach((c, i) => { if (c.commit !== i + 1) problems.push(`commit ${i + 1} is numbered ${c.commit}`); });
   if (o.notices.length > 0) problems.push(`${o.notices.length} ledger-raised notices sent`);
   const observed = events.flatMap((e) => (e.kind === 'commit' ? [e] : []));
-  for (const e of observed) if (!same(e.commit, store[e.commit.commit - 1])) problems.push(`the observed write of commit ${e.commit.commit} differs from the store`);
+  if (!same(observed.map((e) => e.commit), store.slice(o.seeded.length))) problems.push(`the commit events (${observed.map((e) => e.commit.commit).join()}) are not the store's commits after the prefix`);
+  const engines = [...new Set(events.map((e) => e.engine))];
+  const last = engines.at(-1);
+  // Each commit event's own hand-in and report.
+  const handIn = new Map<number, number>();
+  const reported = new Map<number, boolean>();
+  for (const id of engines) {
+    const es = events.filter((e) => e.engine === id);
+    const calls = es.filter((e) => e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'before call');
+    const mine = es.filter((e) => e.kind === 'commit');
+    mine.forEach((e, k) => {
+      if (e.kind !== 'commit') return;
+      if (calls[k] !== undefined) handIn.set(e.commit.commit, calls[k]!.at);
+      const after = es.slice(es.indexOf(e) + 1).find((x) => x.kind === 'boundary' && x.boundary.class === 'store' && x.boundary.moment === 'reported');
+      const next = mine[k + 1];
+      const own = after !== undefined && (next === undefined || es.indexOf(after) < es.indexOf(next));
+      reported.set(e.commit.commit, own && after!.kind === 'boundary' && !killed.has(after!.boundary.ordinal));
+    });
+  }
+  const engineOf = new Map(observed.map((e) => [e.commit.commit, e.engine]));
   const at = o.seeded.flatMap((c) => c.entries).at(-1)?.seq ?? 0;
   let life = 1;
+  let lifeEngine: number | undefined;
+  let lastOpeningEngine: number | undefined;
+  let lastStartEngine: number | undefined;
   let active: Run | undefined = f === 'pass' ? { generation: 1, key: PASS, life: 1, n: 1 } : undefined;
-  const lifeEngine = new Map<number, number>();
+  const launches: { readonly run: Run; readonly engine: number; readonly after: number }[] = [];
   for (const c of store.slice(o.seeded.length)) {
     const records = parse(c);
+    const engine = engineOf.get(c.commit);
     if (c.entries.length > 0) problems.push(`commit ${c.commit} writes entries`);
     if (records.some((r) => r['kind'] === 'opening')) {
       life++;
       const want: Record<string, unknown>[] = [{ kind: 'opening', generation: 1, life, release: RELEASE, position: { commit: c.commit, at, n: 0 } }];
       if (active !== undefined) want.push({ kind: 'run ended', run: active, outcome: 'interrupted', position: { commit: c.commit, at, n: 1 } });
       if (!same(records, want)) problems.push(`commit ${c.commit}: ${canonicalJson(records as Json)} is not ${canonicalJson(want as unknown as Json)}`);
+      if (engine !== undefined && engine === lifeEngine) problems.push(`commit ${c.commit}: engine ${engine} opened twice`);
       active = undefined;
-      const seen = observed.find((e) => e.commit.commit === c.commit);
-      if (seen !== undefined) lifeEngine.set(life, seen.engine);
+      lifeEngine = engine;
+      lastOpeningEngine = engine;
       continue;
     }
     if (records.length === 1 && records[0]!['kind'] === 'run started' && f === 'pass' && active === undefined) {
       const run: Run = { generation: 1, key: PASS, life, n: 1 };
-      const deadline = String(records[0]!['deadline']);
-      const engine = lifeEngine.get(life);
-      const handed = events.filter((e) => e.engine === engine && e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'before call').map((e) => e.at);
-      if (!handed.some((t) => new Date(t + RUN_MINUTES * 60_000).toISOString() === deadline)) problems.push(`commit ${c.commit}: deadline ${deadline} is no hand-in's five minutes on`);
+      const handed = handIn.get(c.commit);
+      const deadline = handed === undefined ? 'no hand-in' : new Date(handed + RUN_MINUTES * 60_000).toISOString();
       const want = [{ kind: 'run started', run, occasion_kind: 'the pass', as_of: 1, deadline, position: { commit: c.commit, at, n: 0 } }];
       if (!same(records, want)) problems.push(`commit ${c.commit}: ${canonicalJson(records as Json)} is not ${canonicalJson(want as unknown as Json)}`);
+      if (engine === undefined || engine !== lifeEngine) problems.push(`commit ${c.commit}: a start of life ${life} by engine ${String(engine)}, not ${String(lifeEngine)}, which opened it`);
+      if (reported.get(c.commit) === true && engine !== undefined) launches.push({ run, engine, after: observed.findIndex((e) => e.commit.commit === c.commit) });
       active = run;
+      lastStartEngine = engine;
       continue;
     }
     problems.push(`commit ${c.commit}: unexpected ${canonicalJson(records as Json)}`);
   }
   if (life === 1) problems.push('no opening is durable');
-  if (f === 'pass' && (active === undefined || active.life !== life)) problems.push(`the pass is not running in the last life (${life})`);
+  if (lastOpeningEngine !== last) problems.push(`the last engine (${String(last)}) did not write the last opening (engine ${String(lastOpeningEngine)})`);
+  if (f === 'pass' && (active === undefined || active.life !== life || lastStartEngine !== last)) problems.push(`the pass is not running in the last life (${life}), started by the last engine`);
   if (f === 'idle' && active !== undefined) problems.push('a run in the idle book');
+  // Launches: exactly those owed, each after its start's commit event, by its engine.
+  const runs = events.flatMap((e) => (e.kind === 'run' ? [e] : []));
+  if (runs.some((e) => e.change !== 'start')) problems.push('a run stopped');
+  const started = runs.filter((e) => e.change === 'start');
+  if (!same(started.map((e) => [e.engine, e.run]), launches.map((l) => [l.engine, l.run]))) problems.push(`launches ${canonicalJson(started.map((e) => [e.engine, e.run]) as unknown as Json)} are not ${canonicalJson(launches.map((l) => [l.engine, l.run]) as unknown as Json)}`);
+  for (const [i, l] of launches.entries()) {
+    const launch = started[i];
+    const commit = observed[l.after];
+    if (launch !== undefined && commit !== undefined && events.indexOf(launch) < events.indexOf(commit)) problems.push(`run ${canonicalJson(l.run as unknown as Json)} launched before its start was durable`);
+  }
   // The milestones, per engine: in order, none skipped; no write before *checked*; the first write the opening
   // commit; any other write after *rebuilt*; the last engine reaches *open*.
-  const engines = [...new Set(events.map((e) => e.engine))];
   for (const id of engines) {
     const es = events.filter((e) => e.engine === id);
     const ms = es.flatMap((e) => (e.kind === 'boundary' && e.boundary.class === 'opening' ? [e.boundary.moment] : []));
@@ -287,7 +341,7 @@ function recoveryProblems(f: Fixture, o: Outcome): string[] {
         first = false;
       }
     }
-    if (id === engines.at(-1) && ms.at(-1) !== 'open') problems.push(`engine ${id}, the last, did not reach open`);
+    if (id === last && ms.at(-1) !== 'open') problems.push(`engine ${id}, the last, did not reach open`);
   }
   return problems;
 }
@@ -381,4 +435,43 @@ test('M1.18i: the milestone observer refuses a write before the store is read wh
   ok(recoveryProblems('pass', drop('checked')).some((p) => /write before checks/.test(p)), 'a write with no whole read passes');
   ok(recoveryProblems('pass', drop('rebuilt')).some((p) => /work before rebuild/.test(p)), 'phase 3 work with no second read passes');
   ok(recoveryProblems('pass', drop('open')).some((p) => /did not reach open/.test(p)), 'an opening that never opens passes');
+});
+
+test('M1.18i: the census observer ties each start to its own hand-in, each life to its engine, and each launch to a reported start', async () => {
+  const { o } = await openedTwice('pass');
+  deepStrictEqual(recoveryProblems('pass', o), []);
+  const { events, store } = o.raw;
+  const n = store.length;
+  const lastStart = store[n - 1]!;
+  const startEvent = events.find((e) => e.kind === 'commit' && e.commit.commit === lastStart.commit)!;
+  const engine = startEvent.engine;
+  const calls = events.filter((e) => e.engine === engine && e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'before call');
+  ok(calls.length === 2 && calls[0]!.at !== calls[1]!.at, 'the opening and the start are handed in at different times');
+  const withStart = (c: StoredCommit): Outcome => ({ ...o, raw: { events: events.map((e) => (e === startEvent ? { ...e, commit: c } : e)), store: store.map((x) => (x.commit === c.commit ? c : x)) } });
+  const deadline = (t: number): StoredCommit => ({ ...lastStart, records: lastStart.records.map((r) => ({ text: canonicalJson({ ...(JSON.parse(r.text) as object), deadline: new Date(t + RUN_MINUTES * 60_000).toISOString() } as Json) })) });
+  const launch = events.findLast((e) => e.kind === 'run')!;
+  const lastEngine = events.at(-1)!.engine;
+  const controls: [string, Outcome][] = [
+    ['the deadline from its life\'s opening hand-in', withStart(deadline(calls[0]!.at))],
+    ['the final launch missing', { ...o, raw: { ...o.raw, events: events.filter((e) => e !== launch) } }],
+    ['the final launch doubled', { ...o, raw: { ...o.raw, events: [...events, launch] } }],
+    ['a launch with no durable start', { ...o, raw: { ...o.raw, events: [...events, { ...launch, run: { ...(launch as { run: Run }).run, life: 99 } } as Observed] } }],
+    ['the final start\'s commit event missing', { ...o, raw: { ...o.raw, events: events.filter((e) => e !== startEvent) } }],
+    ['a commit event doubled', { ...o, raw: { ...o.raw, events: [...events, startEvent] } }],
+    ['the final start attributed to the engine before', { ...o, raw: { ...o.raw, events: events.map((e) => (e === startEvent ? { ...e, engine: engine - 1 } : e)) } }],
+    ['the last life\'s writes gone, its milestones kept', { ...o, raw: { events: events.filter((e) => !(e.kind === 'commit' && e.engine === lastEngine) && !(e.kind === 'run' && e.engine === lastEngine)), store: store.filter((c) => !events.some((e) => e.kind === 'commit' && e.engine === lastEngine && e.commit.commit === c.commit)) } }],
+  ];
+  for (const [name, c] of controls) ok(recoveryProblems('pass', c).length > 0, `the observer passes ${name}`);
+});
+
+test('M1.18i: a start made durable whose report is lost to a kill is not launched, and the next life starts and launches the pass again', async () => {
+  const first = await engineUnderTest('pass', []);
+  const reports = first.raw.events.filter((e) => e.engine === 1 && e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'reported');
+  ok(reports.length === 2, 'the opening\'s report and the start\'s');
+  const fault = kills((reports[1] as Extract<Observed, { kind: 'boundary' }>).boundary)[0]!;
+  const o = await engineUnderTest('pass', [fault]);
+  deepStrictEqual(recoveryProblems('pass', o), []);
+  const starts = o.raw.store.filter((c) => parse(c).some((r) => r['kind'] === 'run started')).map((c) => (parse(c)[0]!['run'] as Run).life);
+  const launched = o.raw.events.flatMap((e) => (e.kind === 'run' ? [e.run.life] : []));
+  deepStrictEqual([starts.slice(-2), launched], [[2, 3], [3]], 'life 2\'s start durable and never launched; life 3\'s launched');
 });
