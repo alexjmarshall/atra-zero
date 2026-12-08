@@ -1750,3 +1750,25 @@ test('M1.18g-r2-F1: through Life.request, a commit opening a wait on a closed oc
   equal((await store.head()).commit, head, 'nothing is written');
   await noStaleWait(t, FRESH);
 });
+
+test('M1.18k: a wait settled found in a commit that does not close its occasion is refused before the store, so no opening finds the book damaged', async () => {
+  const { store, clock, life } = await waitingOnThePass();
+  const head = await store.head();
+  // A bare finding: an entry with the waits the pass's finding would settle, but no run accepted and no close.
+  const error = await life.write({
+    entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A finding with no close.' } }],
+    settles: life.waits.onFinding(PASS),
+  }).then(() => undefined, (e: unknown) => e);
+  ok(error instanceof RangeError && /settled found only by its finding/.test(error.message), String(error));
+  deepStrictEqual(await store.head(), head, 'nothing was written');
+  ok(!life.waits.isSettled(FOUND), 'the glance still waits');
+  // The book opens whole (`options` fails the test on a book-damaged notice), the glance still open on the pass.
+  life.loop.halt(new Error('the process ends'));
+  const next = await openEngine(options(store, clock, A));
+  deepStrictEqual(next.waits.open.map((w) => w.token), [FOUND]);
+  await next.loop.whenIdle(); // the pass's run, interrupted, starts again in phase 3
+  // Its finding, the pass's run accepted and the occasion closed, still settles it.
+  const batch = await commitFinding(next);
+  ok(next.waits.isSettled(FOUND));
+  ok(batch > head.seq);
+});

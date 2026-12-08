@@ -323,6 +323,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       const owed = new Map(found.map((s) => [s.token, canonicalJson(s)]));
       for (const s of order.settles ?? []) {
         const due = owed.get(s.token);
+        // Only a finding settles a wait *found*: the commit that closes its occasion committed (section 5; the
+        // ledger's "a wait settled found outside its finding's commit"). Written, any other is a book its next
+        // opening refuses as damaged, so it is refused here, before the store (M1.18j's scope split).
+        if (s.settled === 'found' && due === undefined) {
+          throw new RangeError(`${s.token} is settled found only by its finding, the commit that closes its occasion committed; this commit doesn't`);
+        }
         if (due !== undefined && canonicalJson(s) !== due) {
           throw new RangeError(`${s.token} is settled found by this commit's finding, with its receipt; the settlement given for it is not that one`);
         }
