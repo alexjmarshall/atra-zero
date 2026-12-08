@@ -226,3 +226,59 @@ test('P7-I13 correction: a span cannot carry forcing inside its until', async ()
   deepStrictEqual(body(await desk.request(send(lawful, steward, freshToken))),
     { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
 });
+
+/** M1.AMZo: the span-end object declares day and optional minute only.
+ * Multiple invalid paths are independent, sorted by the adopted Part 8 §38/43
+ * pointer rule, and the first refused check is settled in a single B20. */
+test('M1.AMZo actual correction: lawful span ends and simultaneous member faults', async () => {
+  const start = { day: '1495-09-15', minute: 700 };
+  const ends = [{ day: '1495-09-16' }, { day: '1495-09-16', minute: 60 }];
+  for (const until of ends) {
+    const lawful = { ...basePayload, does: 'clarify', speaks_of: { ...start, until } };
+    const good = await fixture();
+    deepStrictEqual(body(await good.desk.request(send(lawful))), { token, generation: 1, answer: 'wrote', batches: [2] });
+    const g = await good.snapshot();
+    const entry = JSON.parse(g.commits[1]!.entries[0]!.text);
+    deepStrictEqual(entry.fiction, lawful.speaks_of);
+    deepStrictEqual(entry.payload, lawful);
+    const forcing = { draws: [{ key: ['z1', 'account'], number: 0 }] };
+    const faults: { payload: unknown; paths: string[] }[] = [
+      { payload: { ...lawful, speaks_of: { ...start, until: { ...until, note: 'at vespers' } } }, paths: ['/speaks_of/until/note'] },
+      { payload: { ...lawful, forcing, speaks_of: { ...start, forcing, until: { ...until, forcing, note: 'at vespers' } } },
+        paths: ['/forcing', '/speaks_of/forcing', '/speaks_of/until/forcing', '/speaks_of/until/note'] },
+      { payload: { ...lawful, speaks_of: { ...start, until: { day: until.day, minute: 1440, note: 'at vespers' } } },
+        paths: ['/speaks_of/until/minute', '/speaks_of/until/note'] },
+      { payload: { ...lawful, speaks_of: { ...start, until: { minute: 60 } } }, paths: ['/speaks_of/until/day'] },
+    ];
+    for (const { payload, paths } of faults) {
+      const { desk, snapshot } = await fixture();
+      const req = send(payload);
+      const before = await snapshot();
+      const first = await desk.request(req);
+      const after = await snapshot();
+      const replay = await desk.request(req);
+      const status = await desk.status({ sender: steward, generation: 1, token });
+      const afterReplay = await snapshot();
+      const reply = body(first);
+      strictEqual(reply.answer, 'refused');
+      strictEqual(reply.refused.length, paths.length);
+      const refused = paths.map((path, i) => {
+        const remedy: unknown = reply.refused[i]?.stands_if;
+        ok(typeof remedy === 'string' && remedy.length > 0);
+        return { code: 'request-invalid', path, stands_if: remedy };
+      });
+      checkRefusal({ before, after, reply, afterReplay, replay: body(replay) },
+        { token, generation: 1, sender: steward, operation: 'correction', payload, reply: { refused } });
+      checkRejectedIngress({ admitted: reply.answer !== 'refused', before: before.state, after: after.state });
+      deepStrictEqual(replay, first);
+      deepStrictEqual(status, first);
+      deepStrictEqual(body(await desk.request(send(lawful, steward, freshToken))),
+        { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+      const final = await snapshot();
+      strictEqual(final.commits.length, 3);
+      const repaired = JSON.parse(final.commits[2]!.entries[0]!.text);
+      deepStrictEqual(repaired.fiction, lawful.speaks_of);
+      deepStrictEqual(repaired.payload, lawful);
+    }
+  }
+});

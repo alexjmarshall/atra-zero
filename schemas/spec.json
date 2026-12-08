@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "a0745d9268cc834509c6ae450bc3d3e5978f245c",
+    "commit": "22559e4eeadcad3ca38385093352e64e3a9712e3",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -631,6 +631,7 @@
               "maximum": 1439
             }
           },
+          "additionalProperties": false,
           "description": "For a span, such as a next that passes time."
         }
       },

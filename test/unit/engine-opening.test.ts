@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
-import { openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
+import { openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
 import { requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
 import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
@@ -21,7 +21,8 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { isWaitTimer, type WaitTimer } from '../../src/core/waits.ts';
 import { NOTICE_RESEND_MS, type Raised } from '../../src/core/notices.ts';
-import { WAIT_MS, WriterKilled } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault, WAIT_MS, WriterKilled } from '../../src/core/writer.ts';
+import type { NextStages } from '../../src/core/recovery.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const [A, B] = ['aa', 'bb'].map((x) => x.repeat(32)) as [string, string];
@@ -383,7 +384,7 @@ for (const refuseReplacement of [false, true]) {
       return head;
     };
     store.arm(undefined, false);
-    const life = await openEngine({ ...options(store, clock, B, wakeUps), items: (base) => { loop = base.loop; return []; }, onRunStarted: () => sent.push(durable) });
+    const life = await openEngine<Item>({ ...options(store, clock, B, wakeUps), items: (base) => { loop = base.loop; return []; }, onRunStarted: () => sent.push(durable) });
     await life.loop.whenIdle();
     await settle();
     const starts = (await records(store)).filter((r) => r.kind === 'run started' && r.run!.life === life.opened.life);
@@ -784,11 +785,194 @@ test('M1.18d-r0-F1: a reconnect reported while the opening gathers its items sen
   life.loop.halt(new Error('the process ends'));
   const at = sends.length;
   // The caller's items: registering the steward's client reports him connected, synchronously.
-  const again = await openEngine({ ...options(store, clock, B, wakeUps), sendNotice, items: (base) => { base.reconnected(); return []; } });
+  const again = await openEngine<Item>({ ...options(store, clock, B, wakeUps), sendNotice, items: (base) => { base.reconnected(); return []; } });
   await again.loop.whenIdle();
   await settle();
   equal(sends.length - at, 1, 'sent at once on opening, once: the earlier decision is superseded, not added to');
   equal(pendingNotices(again), 1);
   deepStrictEqual(await minutes(again, clock, wakeUps, sends, 3), [1, 1, 1]);
   equal(pendingNotices(again), 1);
+});
+
+// M1.18e: what arrives while the engine opens (P8-L12). A store whose open `next` has its head written and its end not;
+// the opening finishes it in phase 2 with made-up stages (a `next`'s real stages are M3's) that wait on exam-1.
+const NEXT = 'narr-next-00000001';
+const nextRequest = { verb: 'next', fields: { to: { place: 'the press' }, company: [], unentered: 'none' } };
+
+async function headed(): Promise<{ store: Dying; clock: FakeClock; headSeq: number }> {
+  const clock = new FakeClock(0);
+  const store = new Dying(canonicalJson({ campaign: 'arrivals while opening' }));
+  const life = await openEngine(options(store, clock, A));
+  life.loop.halt(new Error('the process ends'));
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
+  const w = await writer.write({
+    entries: [{ kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true }, fiction: DAY, key: ['z1', 'next', 0], payload: nextRequest }],
+    request: NEXT, written: '2026-12-07T16:00:00Z',
+    records: [{ kind: 'admission', token: NEXT, sender: { party: 'narrator', campaign: 'p05' }, generation: 1, operation: 'next', digest: requestDigest('next', nextRequest), request: nextRequest }],
+  });
+  return { store, clock, headSeq: w.head.seq };
+}
+
+const arrival = (label: string, occasion?: string): Arrival<Item> =>
+  ({ kind: 'delivery', label, ...(occasion === undefined ? {} : { occasion }) }) as Arrival<Item>;
+const labelOf = (item: Item): string => (item as { label?: string }).label ?? item.kind;
+
+interface Served { readonly label: string; readonly phase: 2 | 3; readonly arrival: number }
+
+/**
+ * Opens under A, the open next finished by made-up stages. `stages(life, n)` gives the n-th opening's (from 1) dependencies
+ * and its finish, with `served` resolved once a submission for exam-1 has been served in that opening.
+ */
+async function opening(store: Dying, clock: FakeClock, headSeq: number, plan: {
+  readonly early: readonly Arrival<Item>[];
+  readonly duringPhase2?: readonly Arrival<Item>[];
+  /** An arrival while the opening gathers its items, before phase 2 has set its hold. */
+  readonly gathering?: boolean;
+  /** The first opening takes exam-1's submission and then fails, a known failed write; the second has nothing to wait for. */
+  readonly failFirst?: boolean;
+  /**
+   * The first opening's serve of exam-1's submission is a known failed write, which stops its loop; something then
+   * arrives in the gap before its finish notices, at its next guard. The second has nothing to wait for (M1.18e-r0-F2).
+   */
+  readonly failServe?: boolean;
+}) {
+  const served: Served[] = [];
+  let gapThrew: unknown;
+  let arrive: ((a: Arrival<Item>) => void) | undefined;
+  let phase: 2 | 3 = 2;
+  let openings = 0;
+  let submitted: () => void = () => undefined;
+  const next = (life: Omit<Life<Item>, 'owing'>): NextStages => {
+    openings++;
+    const n = openings;
+    const exam = new Promise<void>((resolve) => { submitted = resolve; });
+    const after = (plan.failFirst === true || plan.failServe === true) && n === 2;
+    if (plan.gathering === true) arrive!(arrival(`gathering ${n}`));
+    return {
+      dependencies: () => (after ? [] : [{ occasion: 'exam-1', ended: false }]),
+      finish: async (token, hold, guard) => {
+        for (const a of plan.duringPhase2 ?? []) arrive!({ ...a, label: `${labelOf(a as Item)} ${n}` } as Arrival<Item>);
+        if (plan.failServe === true && n === 1) {
+          await settle();
+          ok(life.loop.stopped, 'the failed serve stopped the loop');
+          try { arrive!(arrival('in the gap')); } catch (error) { gapThrew = error; }
+          await guard(async () => undefined);
+        }
+        if (!after) await exam;
+        if (plan.failFirst === true && n === 1) throw new EngineFault('the next\'s batch was refused');
+        hold([]);
+        await guard(() => life.write({
+          entries: [{ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: DAY, answers: headSeq,
+            payload: { verb: 'next', part: 'block', fields: { day: { feast: 'St Cornelius', kind: 'a working day', hour: 'terce', weather: 'dry' }, place: 'the press' } } }],
+          request: token, records: [{ kind: 'receipt', token, generation: 1, as_of: life.writer.head.chain.seq + 1, answer: 'wrote', batches: [headSeq, life.writer.head.chain.seq + 1] }],
+        }));
+        phase = 3;
+      },
+    };
+  };
+  store.arm(undefined, false);
+  const life = await openEngine<Item>({
+    ...options(store, clock, A), next,
+    arrivals: (a) => { arrive = a; for (const x of plan.early) a(x); },
+    serve: async (item) => {
+      const label = labelOf(item);
+      served.push({ label, phase, arrival: (item as { arrival: number }).arrival });
+      if (plan.failServe === true && openings === 1 && label.startsWith('exam-1')) throw new EngineFault("the submission's commit was refused");
+      if ((item as { occasion?: string }).occasion === 'exam-1') submitted();
+    },
+  });
+  await life.loop.whenIdle();
+  await settle();
+  return { life, served, openings, gapThrew };
+}
+
+test('M1.18e, P8-L12: during phase 2 a submission the open next depends on is taken under the hold; requests, catch-ups and other submissions wait for phase 3, then are taken in the order they arrived', async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served, openings: n } = await opening(store, clock, headSeq, {
+    early: [arrival('request'), arrival('exam-2 submission', 'exam-2'), arrival('catch-up')],
+    duringPhase2: [arrival('late request'), arrival('exam-1 submission', 'exam-1')],
+    gathering: true,
+  });
+  equal(n, 1);
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [
+    ['exam-1 submission 1', 2],
+    ['request', 3], ['exam-2 submission', 3], ['catch-up', 3], ['gathering 1', 3], ['late request 1', 3],
+  ]);
+  // Each was handed over once, numbered in the order it arrived.
+  deepStrictEqual(served.slice(1).map((s) => s.arrival), [...served.slice(1).map((s) => s.arrival)].sort((x, y) => x - y));
+  // The next's end is written once, after the submission it waited for, and nothing else was written for the arrivals.
+  const ends = (await commits(store)).filter((c) => c.records.some((r) => r.kind === 'receipt' && r.token === NEXT));
+  equal(ends.length, 1);
+  // Arrivals after phase 3 begins go straight to the loop and are taken in turn.
+  life.arrive(arrival('after the opening'));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served.at(-1), { label: 'after the opening', phase: 3, arrival: served.at(-1)!.arrival });
+  equal(served.length, 7);
+});
+
+test('M1.18e: an opening sent back to phase 1 by a known failed write gives the next life every arrival not yet taken, once each, in the order it arrived', async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served, openings: n } = await opening(store, clock, headSeq, {
+    early: [arrival('request'), arrival('exam-1 submission', 'exam-1'), arrival('catch-up')],
+    duringPhase2: [arrival('late request')],
+    failFirst: true,
+  });
+  equal(n, 2, 'the first opening failed in phase 2 and the second finished');
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  // The first life took exam-1's submission in phase 2, then failed: it is not given again. The second life is
+  // given everything else, the first life's late request among them, before its own, in the order each arrived.
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [
+    ['exam-1 submission', 2], ['request', 3], ['catch-up', 3], ['late request 1', 3], ['late request 2', 3],
+  ]);
+  const second = served.slice(1).map((s) => s.arrival);
+  deepStrictEqual(second, [...second].sort((x, y) => x - y));
+});
+
+test("M1.18e-r0-F1: a dependency's submission taken at once in phase 2, then a known failed write: the next life is not given it again", async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served, openings: n } = await opening(store, clock, headSeq, {
+    early: [arrival('request')],
+    duringPhase2: [arrival('exam-1 submission', 'exam-1')],
+    failFirst: true,
+  });
+  equal(n, 2);
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  // Life 1 took its submission at once, under the hold, then failed; life 2's own arrives in its phase 2 with
+  // nothing to wait for, and waits for phase 3 with the request.
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [['exam-1 submission 1', 2], ['request', 3], ['exam-1 submission 2', 3]]);
+  deepStrictEqual(life.untaken(), []);
+});
+
+test('M1.18e-r0-F1: arrivals taken at once in phase 3 are not kept as untaken', async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served } = await opening(store, clock, headSeq, { early: [], duringPhase2: [arrival('exam-1 submission', 'exam-1')] });
+  for (const label of ['one', 'two', 'three']) life.arrive(arrival(label));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [['exam-1 submission 1', 2], ['one', 3], ['two', 3], ['three', 3]]);
+  deepStrictEqual(life.untaken(), []);
+});
+
+test("M1.18e-r0-F2: an arrival after a serve's known failed write, before the restart, is not thrown back and reaches the next life once; after the last life stops, one is kept untaken", async () => {
+  const { store, clock, headSeq } = await headed();
+  const { life, served, openings: n, gapThrew } = await opening(store, clock, headSeq, {
+    early: [arrival('request')],
+    duringPhase2: [arrival('exam-1 submission', 'exam-1')],
+    failServe: true,
+  });
+  equal(gapThrew, undefined, 'arrive never throws to its caller');
+  equal(n, 2);
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  // The failed serve took the submission: it is not given again. The gap's arrival and the early request reach life 2.
+  deepStrictEqual(served.map((s) => [s.label, s.phase]), [
+    ['exam-1 submission 1', 2], ['request', 3], ['in the gap', 3], ['exam-1 submission 2', 3],
+  ]);
+  deepStrictEqual(life.untaken(), []);
+  // A life whose loop has stopped, with no opening to follow in this process: kept, untaken, never thrown.
+  life.loop.halt(new Error('the process is ending'));
+  life.arrive(arrival('too late'));
+  deepStrictEqual(life.untaken().map(labelOf), ['too late']);
+  equal(served.length, 4);
 });

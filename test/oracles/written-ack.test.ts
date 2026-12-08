@@ -21,9 +21,10 @@ test('the oracle is pinned to the adoption of M1.AMW', () => {
   if (shared.source.commit === ADOPTED) {
     // Once the shared bundle moves, the pinned schemas must be exactly its own.
     for (const [id, schema] of Object.entries(pinned.schemas)) deepStrictEqual(shared.schemas[id], schema, id);
-  } else if (shared.source.commit === SENDER_ACK_PIN) {
+  } else if (shared.source.commit === SENDER_ACK_PIN || shared.source.commit === '22559e4eeadcad3ca38385093352e64e3a9712e3') {
     // M1.AMXs: the shared bundle is at M1.AMX's adoption (a0745d9), which leaves crash:reply:wrote as M1.AMW
     // adopted it and supersedes crash:outbox-item; that one is held to M1.AMXo's pinned overlay instead.
+    // M1.AMZ (22559e4) changes only book:fiction-time, so all four overlay comparisons still apply.
     deepStrictEqual(shared.schemas[WROTE], pinned.schemas[WROTE], WROTE);
     deepStrictEqual(shared.schemas['urn:atra:zero:crash:outbox-item'], senderAck.schemas['urn:atra:zero:crash:outbox-item']);
     for (const [id, schema] of Object.entries(senderAck.schemas)) deepStrictEqual(shared.schemas[id], schema, id);
