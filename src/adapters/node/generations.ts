@@ -165,6 +165,9 @@ export { anchorDigest, copyIdentity };
  * checked copy, taken and verified through the commit holding its receipt under the held lock, and catalogued in the
  * restore journal once verified. A copy that fails its check (`BookDamaged`) is reported failed, for the engine to
  * raise *copy-failed*; any other error is a fault, thrown on, which writes nothing (the next opening takes it again).
+ * `BookDamaged` raised while exporting from the live store, not only in reading the copy back, is reported failed too,
+ * by intent (M1.19b-r0-N2): no verified copy was taken, which is what *copy-failed* says, and the next opening's checks
+ * of the store itself refuse a damaged book.
  */
 export function copyPort(o: OpenedGeneration, options?: CopyOptions): (session: SessionCopy) => Promise<CopyTaken> {
   return async (session) => {

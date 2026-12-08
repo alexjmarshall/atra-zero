@@ -184,3 +184,47 @@ test('M1.19b, node: a fault in the copy writes nothing and stops the life; the n
     }
   });
 });
+
+test('M1.19b, node: a fault after the copy is catalogued, before its copy record is durable, writes nothing; the next opening keeps the catalogued copy and records it once (M1.19b-r0-N1)', async () => {
+  await withCampaign(async (root) => {
+    const fault = new Error('the process dies once the journal has the copy');
+    let identity: string | undefined;
+    let commit: number;
+    {
+      const o = await openActive(root, genesis);
+      try {
+        const port = copyPort(o);
+        const { life, desk } = await engineOn(o, async (s) => {
+          const taken = await port(s);
+          if ('verified' in taken) identity = taken.verified;
+          throw fault;
+        });
+        ok(wrote(await desk.request(session)));
+        await life.loop.whenIdle();
+        ok(life.loop.stopped && life.loop.stopReason === fault, 'the fault stops the life');
+        commit = (await receiptOf(o)).commit;
+        ok(identity !== undefined && o.journal.lookupCopy(identity) !== null, 'the copy was verified and catalogued');
+        strictEqual((await o.store.head()).commit, commit, 'but no copy record is written');
+        strictEqual((await copiesIn(o)).length, 0);
+      } finally {
+        close(o);
+      }
+    }
+    const kept = copyFiles(root);
+    strictEqual(kept.length, 1, 'one copy is kept');
+    const o = await openActive(root, genesis);
+    try {
+      const { life } = await engineOn(o, copyPort(o));
+      await life.loop.whenIdle();
+      const copies = await copiesIn(o);
+      strictEqual(copies.length, 1, 'the next opening records the copy');
+      strictEqual(copies[0]!.copy, identity, 'the one catalogued before the fault');
+      deepStrictEqual(copies[0]!.holds, (await receiptOf(o)).receipt.position);
+      strictEqual(o.journal.lookupCopy(identity!)?.at, commit, 'catalogued once, through the session\'s commit');
+      deepStrictEqual(copyFiles(root), kept, 'the kept copy stands, and no other is published');
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+  });
+});

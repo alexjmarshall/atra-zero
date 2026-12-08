@@ -350,9 +350,10 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       return { kind: 'timer', at, position: raised, administrative: true, raised, schedule };
     };
     const generation = checked.fold.state.generation;
+    // A session's copy is queued once in a life (M1.19b-r0-F1): by `write`, for the commit it has just made durable,
+    // or by the opening, for one owed in the commits it read before it wrote anything. No commit is both, and a serve
+    // takes the item off the loop, so no guard is kept against a second copy of one session.
     const copyOwed = (copy: SessionCopy, at: number): CopyOwed => ({ kind: 'owed', at, entry: copy.entry, administrative: true, copy });
-    // Each copy taken or failed in this life, by its receipt's position: an owed copy is taken once.
-    const copied = new Set<string>();
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
@@ -501,8 +502,6 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           return;
         }
         if (isCopyOwed(item)) {
-          const key = `${item.copy.holds.commit}/${item.copy.holds.at}/${item.copy.holds.n}`;
-          if (copied.has(key)) return;
           // A fault in the copy throws here, writing nothing: the serve's failure stops the loop, and the next opening
           // finds the copy owed again (section 10).
           const taken = await options.copy!(item.copy);
@@ -512,7 +511,6 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
               ? copyRecord(item.copy, generation, taken.verified)
               : copyFailedRecord(item.copy, options.campaign, generation, { commit: head.commit + 1, at: head.chain.seq, n: 0 })],
           });
-          copied.add(key);
           return;
         }
         if (isOwedStart(item)) {
