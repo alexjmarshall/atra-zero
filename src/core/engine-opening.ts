@@ -297,6 +297,8 @@ export interface EngineOpening<T extends Item> {
    * under and, given `packet`, the packet that release built for it.
    */
   readonly onRunStarted?: (run: Run, request: RunRequest) => void;
+  /** Told as each phase begins after phase 1 (section 9): 2, as the hold is set and the opening's items given; then 3. */
+  readonly onPhase?: (phase: 2 | 3) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
   readonly sendNotice?: (raised: Raised) => void;
   /** A store refused book-damaged: the steward's one notice of it, at each refused attempt (M1.18h-r0-F1). */
@@ -646,6 +648,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       // The hold is set and the opening's items given: what has arrived and not been taken, in order, is now the
       // loop's, at the instants it arrived, with this loop's arrival numbers; what arrives from now on goes straight in.
       onPhase: (phase) => {
+        options.onPhase?.(phase);
         if (phase !== 2) return;
         const given = pending.map((a) => ({ ...a, arrival: loop.arrival() }) as T);
         pending = given;
