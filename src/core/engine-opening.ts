@@ -151,7 +151,11 @@ export interface Life<T extends Item> {
   readonly owing: Owing;
   /** The store's notices, as this life has seen them durable. */
   readonly notices: Notices;
-  /** Writes through the opening's views (waits, occasions, notices), which see each commit once it is durable. */
+  /**
+   * Writes through the opening's views (waits, occasions, notices), which see each commit once it is durable. A commit
+   * holding a session's opening (B12) is anchored first (`anchor`; section 10): no view sees it, and `write` doesn't
+   * return, until its anchor is durable, so a serve writing through it holds the writer through the anchor too.
+   */
   readonly write: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
   /**
    * Writes a request's commit as the loop takes what it serves (the request desk's writer): once the serve in flight
@@ -161,7 +165,7 @@ export interface Life<T extends Item> {
    * settlement. A commit that would open a wait on an occasion already closed is refused with `OccasionClosed`,
    * judged at that moment, writing nothing, and the loop goes on (M1.18g-r2-F1); a commit that fails otherwise stops
    * the loop, as a serve's does (`WriterLoop.exclusive`). Never called from a serve, which already has the writer.
-   * A commit holding a session's opening (B12) holds the writer until its anchor is durable too (`anchor`; section
+   * A commit holding a session's opening (B12) holds the writer until its anchor is durable too (`write`; section
    * 10), so neither its reply nor anything written after it comes before the anchor (M1.19).
    */
   readonly request: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
@@ -356,6 +360,18 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       const settles = [...(order.settles ?? []), ...found.filter((s) => !given.has(s.token))];
       const full = { ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() };
       const w = order.wait === undefined ? await writer.write(full) : await openingWait(full);
+      // B12 durable: its anchor before anything is shown the commit (the waits, occasions, notices and requests), and
+      // before the writer is let go, whichever route wrote it, a serve's or a request's (section 10; M1.19-r0-F1). A
+      // failed anchor stops the loop itself, then rejects the write: a serve's desk answers a failed write with
+      // `engine-fault` and goes on, so the stop can't be left to whoever called (the next opening writes the anchor).
+      if (options.anchor !== undefined && holdsSessionOpening(w)) {
+        try {
+          await options.anchor(w.commit);
+        } catch (error) {
+          loop.halt(error);
+          throw error;
+        }
+      }
       waits.observe(w);
       occasions.observe(w);
       notices.observe(w);
@@ -507,9 +523,6 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
             if (error instanceof OccasionClosed) return { refused: error };
             throw error;
           }
-          // B12 durable: its anchor before the writer is let go or the desk is answered (section 10; M1.19). A
-          // failed anchor rejects this work, which stops the loop as a failed write does.
-          if (options.anchor !== undefined && holdsSessionOpening(written)) await options.anchor(written.commit);
           return { written };
         });
         if ('refused' in taken) throw taken.refused;
