@@ -15,7 +15,7 @@ import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import { holdFor, type Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import type { CommitPlan, Head } from '../../src/core/ports/store.ts';
+import { WriteFailed, type CommitPlan, type Head } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
@@ -23,6 +23,8 @@ import { isWaitTimer, type WaitTimer } from '../../src/core/waits.ts';
 import { NOTICE_RESEND_MS, type Raised } from '../../src/core/notices.ts';
 import { BookWriter, EngineFault, WAIT_MS, WriterKilled, type SettleOrder } from '../../src/core/writer.ts';
 import type { NextStages } from '../../src/core/recovery.ts';
+import { RequestDesk, WorkerBroken, type OperationHandler, type Step } from '../../src/core/requests.ts';
+import type { Answer } from '../../src/core/ports/transport.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const [A, B] = ['aa', 'bb'].map((x) => x.repeat(32)) as [string, string];
@@ -1202,4 +1204,232 @@ test('M1.18f-r1-F1 control: the settlement the finding owes, given by the caller
   await settle();
   deepStrictEqual((await settlementsFor(store, FOUND)).map((r) => [r.kind, r.settled ?? r.answer, r.refers]),
     [['wait settled', 'found', undefined], ['receipt', 'found', [batch]]]);
+});
+
+// M1.18g, ruling #27: a glance's token resent is answered with the same reply its receipt gives, whether a finding
+// settled it *found* or its deadline *waiting*, before and after a reopening (Part 8, section 5; P8-L7, P8-L11).
+// The glance is served through the engine's request desk, whose worker opens its wait and ends with the request open;
+// the opening writes the settlement and its receipt, and shows the desk each commit. The reply here is made up from
+// the receipt alone: a glance's real reply is Part 2's `ask` return (M2, M3), rendered from the same receipt.
+const RESENT = 'glance-resent-00000001';
+const narrator = { party: 'narrator', campaign: 'p05' } as const;
+const glanceOperation: OperationHandler = {
+  serve: async (context) => {
+    const { occasion } = context.request.payload as { occasion: string };
+    await context.write({
+      entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: `A glance, ${context.request.token}.` } }],
+      wait: { occasion }, written: '2026-12-07T16:00:00Z',
+    });
+  },
+  render: (receipt) => canonicalJson({ token: receipt.token, generation: receipt.generation, answer: receipt.answer, batches: [...(receipt.batches ?? [])], refers: [...(receipt.refers ?? [])] }),
+};
+
+/** An engine opened with its request desk: the desk writes through the life, and is shown every commit it writes. */
+async function withDesk(store: Dying, clock: FakeClock): Promise<{ life: Life<Item>; desk: RequestDesk }> {
+  let life: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: ({ written: _written, ...order }) => life!.write(order) },
+    generation: () => 1,
+    operations: new Map([['call', glanceOperation]]),
+  });
+  life = await openEngine({ ...options(store, clock, A), requests: desk });
+  return { life, desk };
+}
+
+const glanceAt = (desk: RequestDesk, occasion: string) =>
+  desk.request({ sender: narrator, generation: 1, token: RESENT, operation: 'call', payload: canonicalJson({ occasion }) });
+
+/** Whether a promise has settled, after the microtasks and immediates now queued. */
+async function settled<T>(promise: Promise<T>): Promise<boolean> {
+  let done = false;
+  void promise.then(() => (done = true), () => (done = true));
+  await settle();
+  return done;
+}
+
+function replyOf(answer: Answer): string {
+  if (answer.kind !== 'reply') throw new Error(`expected a reply, got ${JSON.stringify(answer)}`);
+  return answer.body;
+}
+
+/** Life 1 with its desk: the pass owed and its run started; then the glance asked through the desk, waiting on `occasion`. */
+async function askedThroughTheDesk(occasion: string, clock = new FakeClock(0)) {
+  const store = new Dying(canonicalJson({ campaign: 'a glance resent' }));
+  const { life, desk } = await withDesk(store, clock);
+  await life.write({ entries: [
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'Summer comes.' } },
+    { kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'The pass falls due.' } },
+  ] });
+  life.occasions.owe(PASS, 'the pass', CUTOFF);
+  await life.write({ records: life.occasions.starting(PASS, 1, life.opened.life, clock.now())! });
+  const first = glanceAt(desk, occasion);
+  await settle();
+  deepStrictEqual(life.waits.open.map((w) => [w.token, w.occasion]), [[RESENT, occasion]], 'the desk\'s worker opened the glance\'s wait');
+  const step = life.waits.open[0]!.step;
+  return { store, clock, life, desk, first, step };
+}
+
+test('M1.18g, ruling #27: a glance settled found by its finding answers its waiting caller, every resend and a status question with the reply its receipt gives, the same bytes after a reopening', async () => {
+  const { store, clock, life, desk, first, step } = await askedThroughTheDesk(PASS);
+  // Open: its caller, a resend and a status question all wait for the answer; none is a receipt or a status.
+  const resent = glanceAt(desk, PASS);
+  const asked = desk.status({ sender: narrator, generation: 1, token: RESENT });
+  ok(!(await settled(first)) && !(await settled(resent)) && !(await settled(asked)), 'nothing is answered while the glance waits');
+  const batch = await commitFinding(life);
+  ok(await settled(first), 'the finding\'s receipt answers the waiting caller');
+  const body = replyOf(await first);
+  deepStrictEqual(JSON.parse(body), { token: RESENT, generation: 1, answer: 'found', batches: [step], refers: [batch] });
+  equal(replyOf(await resent), body);
+  equal(replyOf(await asked), body);
+  equal(replyOf(await glanceAt(desk, PASS)), body, 'a resend after the answer');
+  // A reopening, in a new process with a new desk: the resend gets the same bytes, read from the store.
+  life.loop.halt(new Error('the process ends'));
+  const later = await withDesk(store, new FakeClock(clock.now() + WAIT_MS + 60_000));
+  await later.life.loop.whenIdle();
+  await settle();
+  equal(replyOf(await glanceAt(later.desk, PASS)), body);
+  equal(replyOf(await later.desk.status({ sender: narrator, generation: 1, token: RESENT })), body);
+  deepStrictEqual((await settlementsFor(store, RESENT)).map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'found'], ['receipt', 'found']], 'settled once');
+});
+
+test('M1.18g, ruling #27, P8-L11: a glance whose deadline passed while the engine was down is answered waiting at the opening; its resend gets waiting, before and after the finding lands and after a further reopening', async () => {
+  const { store, clock, life, desk, step } = await askedThroughTheDesk(PASS);
+  ok(!(await settled(glanceAt(desk, PASS))), 'open: the resend waits');
+  life.loop.halt(new Error('the process ends'));
+  // Down past the deadline. The next process's desk holds the glance open from the store; its timer settles it.
+  clock.set(WAIT_MS + 1_000);
+  const second = await withDesk(store, clock);
+  const early = glanceAt(second.desk, PASS);
+  // Finishing it at opening serves nothing again: it waits for its settlement, as the resend does.
+  const resumed = second.desk.resume(RESENT);
+  await second.life.loop.whenIdle();
+  await settle();
+  ok(await settled(early), 'the timer\'s receipt answers a resend made while it was open');
+  const body = replyOf(await early);
+  equal(replyOf(await resumed), body, 'resumed, it is answered by its settlement, its glance not served again');
+  deepStrictEqual(JSON.parse(body), { token: RESENT, generation: 1, answer: 'waiting', batches: [step], refers: [step] });
+  // The pass's interrupted run starts again in this life; its finding lands after the glance's answer and changes nothing.
+  await commitFinding(second.life);
+  equal(replyOf(await glanceAt(second.desk, PASS)), body, 'the later finding settles nothing: still waiting');
+  second.life.loop.halt(new Error('the process ends'));
+  const third = await withDesk(store, new FakeClock(clock.now() + 60_000));
+  await third.life.loop.whenIdle();
+  await settle();
+  equal(replyOf(await glanceAt(third.desk, PASS)), body, 'after a further reopening');
+  deepStrictEqual((await settlementsFor(store, RESENT)).map((r) => [r.kind, r.settled ?? r.answer]), [['wait settled', 'waiting'], ['receipt', 'waiting']], 'settled once');
+});
+
+for (const durable of [true, false]) {
+  test(`M1.18g, ruling #27: killed at the finding's commit, ${durable ? 'made durable' : 'lost'}: the next process's resend gets ${durable ? 'found, from the store' : 'the answer once the finding settles it'}`, async () => {
+    const { store, clock, life } = await askedThroughTheDesk(PASS);
+    store.arm(1, durable);
+    const error = await commitFinding(life).then(() => undefined, (e: unknown) => e);
+    ok(error instanceof WriterKilled, String(error));
+    life.loop.halt(error);
+    store.arm(undefined, false);
+    const next = await withDesk(store, clock);
+    const resent = glanceAt(next.desk, PASS);
+    await next.life.loop.whenIdle();
+    await settle();
+    if (!durable) {
+      ok(!(await settled(resent)), 'the finding was lost: the glance is still open, and its resend waits');
+      await commitFinding(next.life);
+    }
+    ok(await settled(resent));
+    const body = replyOf(await resent);
+    equal((JSON.parse(body) as { answer: string }).answer, 'found');
+    next.life.loop.halt(new Error('the process ends'));
+    const last = await withDesk(store, new FakeClock(clock.now() + 60_000));
+    await last.life.loop.whenIdle();
+    equal(replyOf(await glanceAt(last.desk, PASS)), body);
+  });
+}
+
+test('M1.18g: a glance\'s worker writes nothing after its wait is durable, and a commit cannot both open a wait and settle it', async () => {
+  const store = new Dying(canonicalJson({ campaign: 'a broken glance' }));
+  const clock = new FakeClock(0);
+  let life: Life<Item> | undefined;
+  const broken = (second: Step): OperationHandler => ({
+    serve: async (context) => {
+      await context.write({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A glance.' } }], wait: { occasion: 'exam-1' }, written: '2026-12-07T16:00:00Z' });
+      await context.write(second);
+    },
+    render: () => '{}',
+  });
+  const desk = new RequestDesk({
+    writer: { write: ({ written: _written, ...order }) => life!.write(order) },
+    generation: () => 1,
+    operations: new Map([
+      ['call', broken({ settle: { answer: 'waiting', refers: [1] }, written: '2026-12-07T16:00:00Z' })],
+      ['ask', { serve: async (context) => { await context.write({ wait: { occasion: 'exam-2' }, settle: { answer: 'waiting' }, written: '2026-12-07T16:00:00Z' }); }, render: () => '{}' }],
+    ]),
+  });
+  life = await openEngine({ ...options(store, clock, A), requests: desk });
+  const head = (await store.head()).commit;
+  void desk.request({ sender: narrator, generation: 1, token: RESENT, operation: 'call', payload: canonicalJson({}) });
+  await settle();
+  equal((await store.head()).commit, head + 1, 'only the wait\'s commit is written');
+  ok(desk.failures.some((e) => e instanceof WorkerBroken && /waits/.test(e.message)), String(desk.failures));
+  void desk.request({ sender: narrator, generation: 1, token: 'glance-broken-0000002', operation: 'ask', payload: canonicalJson({}) });
+  await settle();
+  equal((await store.head()).commit, head + 1, 'nothing more is written');
+  ok(desk.failures.some((e) => e instanceof WorkerBroken && /does not settle/.test(e.message)), String(desk.failures));
+});
+
+test('M1.18g: an opening sent back to phase 1 by a known failed write seeds its desk again keeping its requests, so a resend made before the restart is answered once the glance settles', async () => {
+  const { store, clock, life, step } = await askedThroughTheDesk('exam-1');
+  life.loop.halt(new Error('the process ends'));
+  clock.set(WAIT_MS + 1_000);
+  // The next process opens under B: phase 1's commit, then the release's correction, refused once (a known failed write).
+  let current: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: ({ written: _written, ...order }) => current!.write(order) },
+    generation: () => 1,
+    operations: new Map([['call', glanceOperation]]),
+  });
+  let handed = 0;
+  let resent: Promise<Answer> | undefined;
+  store.onCommit = () => {
+    if (++handed !== 2) return;
+    resent = glanceAt(desk, 'exam-1');
+    throw new WriteFailed("the release's correction was refused");
+  };
+  current = await openEngine({ ...options(store, clock, B), requests: desk });
+  store.onCommit = undefined;
+  await current.loop.whenIdle();
+  await settle();
+  ok(resent !== undefined && handed > 2, 'the resend was made in the first attempt, which was sent back to phase 1');
+  ok(await settled(resent), 'the resend made before the restart is answered');
+  const body = replyOf(await resent);
+  deepStrictEqual(JSON.parse(body), { token: RESENT, generation: 1, answer: 'waiting', batches: [step], refers: [step] });
+  equal(replyOf(await glanceAt(desk, 'exam-1')), body);
+});
+
+test('M1.18g: a glance still open at a reopening is finished by waiting for its settlement, never served again; its deadline answers it waiting', async () => {
+  const { store, clock, life, step } = await askedThroughTheDesk('exam-1');
+  life.loop.halt(new Error('the process ends'));
+  // Down 30 seconds: the wait runs to its recorded deadline in the next process.
+  clock.set(30_000);
+  const wakeUps = new HarnessWakeUps(clock);
+  let current: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: ({ written: _written, ...order }) => current!.write(order) },
+    generation: () => 1,
+    operations: new Map([['call', glanceOperation]]),
+  });
+  current = await openEngine({ ...options(store, clock, A, wakeUps), requests: desk });
+  await current.loop.whenIdle();
+  const head = (await store.head()).commit;
+  const resumed = desk.resume(RESENT);
+  ok(!(await settled(resumed)), 'open until its deadline');
+  equal((await store.head()).commit, head, 'resuming it writes nothing');
+  deepStrictEqual(desk.failures, []);
+  clock.set(WAIT_MS + 1_000);
+  wakeUps.fire();
+  await current.loop.whenIdle();
+  await settle();
+  ok(await settled(resumed));
+  const body = replyOf(await resumed);
+  deepStrictEqual(JSON.parse(body), { token: RESENT, generation: 1, answer: 'waiting', batches: [step], refers: [step] });
+  equal(replyOf(await glanceAt(desk, 'exam-1')), body);
 });

@@ -42,9 +42,13 @@
 // *found*, each glance's or `ask`'s receipt in the same commit, referring to the finding's entries (ruling #27). An
 // opening after a kill at that commit finds it done or not done whole, and the wait is settled once (M1.18f).
 //
-// Not here (M1.18g): ruling #27's resend of a glance's token; the M1.18o family's binding. What
-// stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
-// and the triggers that make an occasion owed before any run of it has started.
+// The requests the store holds are given to the caller's desk (`requests`, requests.ts) as phase 1 left them, and
+// every commit this life writes once durable: a glance settled by its finding or its deadline, its receipt in that
+// commit, is answered from that receipt, so its token's resend gets the same reply before and after any reopening
+// (ruling #27; M1.18g).
+//
+// Not here (M1.18h): the M1.18o family's binding. What stays M3's: a `next`'s real stages, a fight's step and the
+// opening's turn (`NextStages`, `BegunStages`), and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
 import { canonicalJson } from './canonical.ts';
 import type { Secrets } from './draw.ts';
@@ -55,6 +59,7 @@ import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
 import type { SupervisorReport } from './ports/supervisor.ts';
 import type { Delivery, Item, Owed, Timer } from './order.ts';
 import type { OccasionKind, Position, Run } from './ledger.ts';
+import type { LedgerState } from './ledger-fold.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
 import { NotYetDue, type Clock, type WakeUps } from './ports/clock.ts';
 import type { Store } from './ports/store.ts';
@@ -164,6 +169,12 @@ export interface EngineOpening<T extends Item> {
    * deliver while the opening runs, and what arrives then is held for its phase (P8-L12).
    */
   readonly arrivals?: (arrive: (arrival: Arrival<T>) => void) => void;
+  /**
+   * The engine's request desk (requests.ts, `RequestDesk`): seeded with the requests the store holds as phase 1 left
+   * them, before anything else is written, and shown every commit this life writes once durable, so a receipt a wait's
+   * settlement writes (ruling #27) answers its request. Each life seeds it again; a request it holds keeps its waiters.
+   */
+  readonly requests?: { seed(state: LedgerState): void; observe(written: Written): void };
   /** Called once a run's start is durable: its request is sent now (section 7). */
   readonly onRunStarted?: (run: Run) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
@@ -205,6 +216,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     // What is owed is read from the store as phase 1 left it: its own opening names the release whose
     // correction may now be owed (recovery.ts, `RecoveryOptions.owing`).
     const checked = await checkStore(options.store, options.bundle);
+    options.requests?.seed(checked.fold.state);
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
     const notices = Notices.from(checked.commits);
@@ -243,6 +255,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       waits.observe(w);
       occasions.observe(w);
       notices.observe(w);
+      options.requests?.observe(w);
       // A notice it raised is sent now, its commit durable (section 9).
       for (const { text } of w.records) {
         const r = JSON.parse(text) as { kind: string; position: Position };
