@@ -1,0 +1,215 @@
+// M1.24oo: steward release and acknowledgement forcing ingress (P7-I12/P7-I13).
+// Authorities: adopted Part 7 §§5–7; Part 8 §§4–5,7,9,11,19,30,39–40,42–43.
+// Synthetic finding fixture, real play secrets and request desk, writer, durable
+// memory store, occasions, notices and fold. No actual packaged-play/restore claim.
+import { deepStrictEqual, strictEqual, ok, rejects, throws } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { playSecrets } from '../../src/core/genesis.ts';
+import { LedgerFold } from '../../src/core/ledger-fold.ts';
+import { Notices } from '../../src/core/notices.ts';
+import { Occasions } from '../../src/core/occasions.ts';
+import type { Answer, Sender } from '../../src/core/ports/transport.ts';
+import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { stewardOperations } from '../../src/core/steward.ts';
+import { FakeClock } from '../../src/core/testing/fake-clock.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { canonical } from './written-ack-vectors.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
+const written = '2026-12-08T02:07:00Z';
+const steward = { party: 'steward', campaign: 'p05' } as const;
+const finding = canonical(['lienhart', ['cellar'], 'search', 9]);
+const cause = { commit: 5, at: 0, n: 1 };
+const notice = { campaign: 'p05', generation: 1, cause };
+const first = 'steward-forcing-token-00001';
+const fresh = 'steward-forcing-token-00002';
+const table = { draws: [{ key: ['z1', 'account'], number: 0 }] };
+const invalidValues = [null, false, 0, 'forcing', [], {}, table] as const;
+
+async function fixture() {
+  const store = new MemoryStore(genesis);
+  const clock = new FakeClock(Date.parse(written));
+  const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis), clock });
+  const fold = new LedgerFold(schemas);
+  const occasions = new Occasions(), notices = new Notices();
+  const watched = { write: async (order: WriteOrder) => {
+    const result = await writer.write(order);
+    const [stored] = await store.commits(result.commit, result.commit);
+    deepStrictEqual(fold.take(stored!), []);
+    occasions.observe(result);
+    notices.observe(result);
+    return result;
+  } };
+  occasions.owe(finding, 'a finding', 0);
+  await watched.write({ records: [{ kind: 'opening', generation: 1, life: 1, release: 'ab'.repeat(32) }], written });
+  // The independent fixture schedule is two consecutive failed numbers: a
+  // finding exhausts on the second, with a notice in that same commit.
+  for (const n of [1, 2]) {
+    await watched.write({ records: occasions.starting(finding, 1, 1, clock.now())!, written });
+    const timer = occasions.timers()[0]!;
+    strictEqual(timer.run.n, n);
+    clock.set(timer.at);
+    const failure = occasions.onDeadline(timer, clock.now())!;
+    strictEqual(failure.closes, n === 1 ? undefined : 'exhausted');
+    await watched.write({ records: n === 1 ? failure.records :
+      [...failure.records, occasions.notice(failure, 'p05', cause)], written });
+  }
+  strictEqual(occasions.state(finding), 'exhausted');
+  deepStrictEqual(notices.unacknowledged().map(r => r.position), [cause]);
+  const desk = new RequestDesk({ writer: watched, generation: () => 1,
+    operations: stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }) });
+  desk.seed(fold.state);
+  const snapshot = async () => {
+    const head = await store.head();
+    return structuredClone({ commits: await store.commits(1, head.commit), state: {
+      seq: head.seq, chain: writer.head.chain, occasion: occasions.state(finding),
+      runs: occasions.runs(finding), grant: occasions.grant(finding), owed: occasions.owed(),
+      notice: notices.get(cause), outstanding: notices.unacknowledged(),
+    } });
+  };
+  return { desk, snapshot };
+}
+
+type Case = { operation: 'release' | 'acknowledgement'; payload: unknown; paths: readonly string[]; done: 'granted' | 'acknowledged'; record: string };
+const cases: readonly Case[] = [
+  { operation: 'release', payload: { occasion: finding }, paths: [''], done: 'granted', record: 'release granted' },
+  { operation: 'acknowledgement', payload: { notice }, paths: ['', '/notice', '/notice/cause'], done: 'acknowledged', record: 'notice acknowledged' },
+];
+const send = (c: Case, payload: unknown, token = first, sender: Sender = steward) =>
+  ({ sender, generation: 1, operation: c.operation, token, payload: canonical(payload) });
+function body(answer: Answer) {
+  if (answer.kind !== 'reply') throw new Error('expected reply, got ' + answer.kind);
+  const parsed = JSON.parse(answer.body);
+  strictEqual(answer.body, canonical(parsed));
+  return parsed;
+}
+function at(payload: unknown, pointer: string): Record<string, unknown> {
+  let target = payload as Record<string, unknown>;
+  for (const p of pointer.split('/').slice(1)) target = target[p] as Record<string, unknown>;
+  return target;
+}
+
+async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: string) {
+  const before = await f.snapshot(), request = send(c, c.payload, token);
+  const reply = await f.desk.request(request);
+  deepStrictEqual(body(reply), { token, generation: 1, answer: 'operational', done: c.done });
+  const after = await f.snapshot();
+  strictEqual(after.commits.length, before.commits.length + 1);
+  deepStrictEqual(after.commits.slice(0, -1), before.commits);
+  const commit = after.commits.at(-1)!;
+  strictEqual(commit.entries.length, 0);
+  const records = commit.records.map(r => JSON.parse(r.text));
+  deepStrictEqual(records.map(r => r.kind), ['admission', c.record, 'receipt']);
+  deepStrictEqual(records[0].request, c.payload);
+  strictEqual(records[1].token, token);
+  strictEqual(records[2].answer, 'operational');
+  deepStrictEqual(records[2].reply, { done: c.done });
+  deepStrictEqual(records[2].records, [records[1].position]);
+  if (c.operation === 'release') {
+    strictEqual(records[1].occasion, finding);
+    strictEqual(after.state.occasion, 'owed');
+    deepStrictEqual(after.state.grant, records[1].position);
+    deepStrictEqual(after.state.notice, before.state.notice);
+    deepStrictEqual(after.state.outstanding, before.state.outstanding);
+  } else {
+    deepStrictEqual(records[1].raised, cause);
+    strictEqual(after.state.notice?.acknowledged, true);
+    deepStrictEqual(after.state.outstanding, []);
+    strictEqual(after.state.occasion, 'exhausted');
+    strictEqual(after.state.grant, undefined);
+  }
+  deepStrictEqual(after.state.chain, before.state.chain);
+  deepStrictEqual(after.state.runs, before.state.runs);
+  deepStrictEqual(await f.desk.request(request), reply);
+  deepStrictEqual(await f.desk.status({ sender: steward, generation: 1, token }), reply);
+  deepStrictEqual(await f.snapshot(), after);
+  return after;
+}
+
+async function refused(c: Case, payload: unknown, paths: readonly string[]) {
+  const f = await fixture(), request = send(c, payload);
+  const before = await f.snapshot();
+  const answer = await f.desk.request(request), after = await f.snapshot();
+  const replay = await f.desk.request(request);
+  const status = await f.desk.status({ sender: steward, generation: 1, token: first });
+  const afterReplay = await f.snapshot();
+  // Section 19 gives the exact remedy; do not copy it from the reply.
+  const expected: RefusalObligation = { token: first, generation: 1, sender: { ...steward },
+    operation: c.operation, payload, reply: { refused: paths.map(path => ({
+      code: 'request-invalid', path, stands_if: 'The payload corrected and submitted as a new item',
+    })) } };
+  const observed: RefusalObservation = { before, after, reply: body(answer), afterReplay, replay: body(replay) };
+  checkRefusal(observed, expected);
+  checkRejectedIngress({ admitted: body(answer).answer !== 'refused', before: before.state, after: after.state });
+  deepStrictEqual(replay, answer);
+  deepStrictEqual(status, answer);
+  deepStrictEqual(await f.desk.request(send(c, c.payload)), { kind: 'status', status: 'token-mismatch' });
+  deepStrictEqual(await f.snapshot(), afterReplay);
+  await valid(c, f, fresh);
+  return { observed, expected };
+}
+
+for (const c of cases) {
+  test('M1.24oo actual ' + c.operation + ': lawful target and forcing at every object', async () => {
+    await valid(c, await fixture(), first);
+    const generated = forcingMutations(c.payload);
+    strictEqual(generated.length, c.paths.length);
+    for (const [i, p] of c.paths.entries()) {
+      const repaired = structuredClone(generated[i]);
+      deepStrictEqual(at(repaired, p).forcing, table);
+      delete at(repaired, p).forcing;
+      deepStrictEqual(repaired, c.payload);
+      for (const value of invalidValues) {
+        const mutant = structuredClone(c.payload);
+        at(mutant, p).forcing = value;
+        await refused(c, mutant, [p + '/forcing']);
+      }
+      for (const [key, value] of [['conformance', true], ['seed', '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'], ['confessional_key', '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f']] as const) {
+        const mutant = structuredClone(c.payload);
+        at(mutant, p)[key] = value;
+        await refused(c, mutant, [p + '/' + key]);
+      }
+    }
+  });
+
+  test('M1.24oo actual ' + c.operation + ': schema wins over unknown target; all faults in order', async () => {
+    const mutant = structuredClone(c.payload);
+    if (c.operation === 'release') at(mutant, '').occasion = '["unknown"]';
+    else at(mutant, '/notice').campaign = 'other';
+    for (const p of c.paths) at(mutant, p).forcing = table;
+    await refused(c, mutant, c.operation === 'release' ? ['/forcing'] :
+      ['/forcing', '/notice/cause/forcing', '/notice/forcing']);
+  });
+
+  test('M1.24oo actual ' + c.operation + ': foreign roles cannot claim lawful or forced payload', async () => {
+    const f = await fixture(), before = await f.snapshot();
+    const mutant = structuredClone(c.payload);
+    for (const p of c.paths) at(mutant, p).forcing = table;
+    const others: Sender[] = [{ party: 'relay', campaign: 'p05', player: 'lienhart' },
+      { party: 'narrator', campaign: 'p05' }, { party: 'preparer', campaign: 'p05' },
+      { party: 'author', campaign: 'p05' }];
+    for (const sender of others) for (const payload of [c.payload, mutant]) {
+      await rejects(f.desk.request(send(c, payload, first, sender)), RequestUnserved);
+      deepStrictEqual(await f.snapshot(), before);
+    }
+    await valid(c, f, first);
+  });
+}
+
+test('M1.24oo broken actual steward refusal observations fail independently', async () => {
+  const c = cases[1]!, mutant = structuredClone(c.payload);
+  at(mutant, '/notice/cause').forcing = table;
+  const { observed: o, expected: e } = await refused(c, mutant, ['/notice/cause/forcing']);
+  throws(() => checkRefusal({ ...o, after: { ...o.after, state: { changed: true } } }, e), /refusal changes world or occasion state/);
+  throws(() => checkRefusal({ ...o, reply: { answer: 'operational' } }, e), /wrong refusal answer/);
+  throws(() => checkRefusal({ ...o, afterReplay: o.before }, e), /same token writes or changes state again/);
+  throws(() => checkRefusal(o, { ...e, payload: c.payload }), /wrong admitted payload/);
+  throws(() => checkRejectedIngress({ admitted: true, before: o.before.state, after: o.after.state }), /play admitted conformance input/);
+  throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
+  ok(o.after.commits.length > o.before.commits.length);
+});
