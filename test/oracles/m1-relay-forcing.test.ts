@@ -214,3 +214,118 @@ test('M1.24on broken actual refusal observations do not pass either oracle', asy
   throws(() => checkRejectedIngress({ admitted: true, before: o.before.state, after: o.after.state }), /play admitted conformance input/);
   throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
 });
+
+// M1.24oq: actual B1/B20 declaration-shape controls, Part 3 §4.2, Part 7
+// §7 P7-I12/I13, Part 8 §§5,36,38,42,43; atra-rpg bf3d773. Nonempty
+// message text: schema ingress only, not a fight step or M2 hand-off.
+const declarationCase = (name: string, declaration: Record<string, unknown>,
+  nested: readonly string[] = []): Case => ({
+  name, operation: 'message',
+  payload: { character: 'hans', text: 'I answer.', declares: { stop: 7, ...declaration } },
+  paths: ['', '/declares', ...nested],
+});
+const acts = ['Strike', 'Power Strike', 'Feint', 'Beat', 'Changing through', 'Grab', 'Shove', 'Throw', 'Choke',
+  'Break Grip', 'Thrust', 'Wind', 'Pull', 'Parry', 'Counter', 'Void', 'Cover', 'Brace', 'Give', 'Hold',
+  'Flight', 'Move', 'Leave', 'Wait', 'Recover', 'Rise', 'a guard', 'Other'] as const;
+const targeted = ['Strike', 'Power Strike', 'Feint', 'Beat', 'Changing through', 'Grab', 'Shove',
+  'Throw', 'Choke', 'Counter'];
+const additionalDeclarations: Case[] = acts.map(doAct => declarationCase('act ' + doAct, {
+  do: doAct, ...(targeted.includes(doAct) ? { target: 'greta' } : {}),
+  ...(doAct === 'Feint' ? { feint_shows: { height: 'high', side: 'weapon side' } } : {}),
+  ...(doAct === 'Cover' ? { covering: 'greta' } : {}),
+  ...(doAct === 'a guard' ? { guard: 'Ox' } : {}),
+  ...(doAct === 'Other' ? { other: 'force a door' } : {}),
+}, doAct === 'Feint' ? ['/declares/feint_shows'] : []));
+
+for (const other of ['pick up a weapon', 'unsling a weapon', 'put up a weapon', 'help a man up',
+  'kneel', 'hold out the hilt', 'tend', 'bind a prisoner', 'force a door']) {
+  additionalDeclarations.push(declarationCase('other ' + other, { do: 'Other', other,
+    ...(other === 'tend' ? { care: { patient: 'greta', procedures: ['Bind'], wound: 2 } } : {}),
+  }, other === 'tend' ? ['/declares/care'] : []));
+}
+for (const until of ['he is down', 'I am hurt', 'he yields or flees', 'they are all down or gone']) {
+  for (const force of ['pulled', 'full']) additionalDeclarations.push(
+    declarationCase('standing ' + until + ' ' + force, { standing: { until, force } }, ['/declares/standing']));
+}
+for (const hurt of ['Superficial', 'Serious', 'Grave']) additionalDeclarations.push(
+  declarationCase('standing wound ' + hurt, { standing: { until: 'I am hurt', force: 'pulled', hurt } },
+    ['/declares/standing']));
+const endStanding = declarationCase('standing end', { standing: 'end' });
+const movement = declarationCase('movement', { do: 'Move', hexes: [[0, 0], [1, -1]] });
+additionalDeclarations.push(endStanding, movement,
+  declarationCase('pulled on', { pulled: true }), declarationCase('pulled off', { pulled: false }),
+  declarationCase('free acts', { free: ['drop a weapon', 'lower a weapon', 'let go a grip', 'back to the wall',
+    'draw', 'change grip', 'visor up', 'visor down', 'take a guard'] }),
+  declarationCase('strike with opening and weapon', { do: 'Strike', target: 'greta', with: 'sword',
+    opening: { height: 'low', side: 'other side' }, way: 'cut', aim: 'arm' }, ['/declares/opening']));
+for (const [offers, signs] of [
+  ['a yield', ['the hilt held out', 'weapons laid down, hands raised', 'a kneel asking mercy']],
+  ['an acceptance', ['his weapon taken', 'his hand taken']],
+] as const) for (const by of signs) additionalDeclarations.push(
+  declarationCase('sign ' + by, { sign: { offers, by, to: 'greta' } }, ['/declares/sign']));
+for (const says of ['I yield', 'I give you your life', 'I refuse your yield', 'yield and you live',
+  'the peace', 'the watch', 'a priest', 'terms']) additionalDeclarations.push(
+  declarationCase('word ' + says, { words: [{ says, to: 'greta', ...(says === 'terms' ? { bonds: [1] } : {}) }] },
+    ['/declares/words/0']));
+for (const grab of ['head', 'arm', 'leg', 'body', 'weapon']) additionalDeclarations.push(
+  declarationCase('grab ' + grab, { do: 'Grab', target: 'greta', grab }));
+
+for (const c of additionalDeclarations) test('M1.24oq actual declaration ingress: ' + c.name, async () => {
+  // Independent shape inventory, not an enumeration from the engine validator.
+  strictEqual((await valid(c, await fixture(), first)).commits.length, 1);
+  const generated = forcingMutations(c.payload);
+  strictEqual(generated.length, c.paths.length);
+  for (const [i, p] of c.paths.entries()) {
+    const mutant = generated[i]!;
+    const repaired = structuredClone(mutant);
+    deepStrictEqual(at(repaired, p).forcing, forcingTable);
+    delete at(repaired, p).forcing;
+    deepStrictEqual(repaired, c.payload);
+    await refused(c, mutant, [rejectedPath(p)]);
+  }
+});
+
+test('M1.24oq value union: neither branch means the standing path once, including scalar and object faults', async () => {
+  for (const standing of [false, 0, 'forcing', [], {}, { until: 'he is down' },
+    { until: 'I am hurt', force: 'pulled', hurt: 'wrong' },
+    { until: 'I am hurt', force: 'pulled', forcing: null }]) {
+    const mutant = structuredClone(endStanding.payload);
+    at(mutant, '/declares').standing = standing;
+    await refused(endStanding, mutant, ['/declares/standing']);
+  }
+  const mutant = structuredClone(endStanding.payload);
+  at(mutant, '/declares').standing = { until: 'he is down' };
+  const { observed: o, expected: e } = await refused(endStanding, mutant, ['/declares/standing']);
+  const reply = o.reply as { refused: readonly { code: string; path: string; stands_if: string }[] };
+  const wrong = [{ ...reply.refused[0]!, path: '/declares/standing/force' }];
+  const wire = { ...reply, refused: wrong };
+  throws(() => checkRefusal({ ...o, reply: wire, replay: wire }, e), /wrong refusal answer/);
+  const last = o.after.commits.at(-1)!;
+  const bad = { ...last, records: last.records.map(record => {
+    const item = JSON.parse(record.text);
+    return item.kind === 'receipt' ? { ...record, text: canonical({ ...item, reply: { refused: wrong } }) } : record;
+  }) };
+  throws(() => checkRefusal({ ...o, after: { ...o.after,
+    commits: [...o.after.commits.slice(0, -1), bad] } }, e), /wrong durable refusal/);
+});
+
+test('M1.24oq union plus two array indices: all faults of the first check in numerical order', async () => {
+  const c = declarationCase('standing with words', { standing: 'end',
+    words: Array.from({ length: 11 }, () => ({ says: 'the peace' })) });
+  const mutant = structuredClone(c.payload);
+  at(mutant, '/declares').standing = { until: 'he is down' };
+  at(mutant, '/declares/words/2').forcing = false;
+  at(mutant, '/declares/words/10').forcing = false;
+  at(mutant, '').forcing = false;
+  const { observed: o, expected: e } = await refused(c, mutant,
+    ['/declares/standing', '/declares/words/2/forcing', '/declares/words/10/forcing', '/forcing']);
+  const reply = o.reply as { refused: readonly unknown[] };
+  const wire = { ...reply, refused: [reply.refused[0], reply.refused[2], reply.refused[1], reply.refused[3]] };
+  throws(() => checkRefusal({ ...o, reply: wire, replay: wire }, e), /wrong refusal answer/);
+});
+
+test('M1.24oq array positions are values, not invented object member paths', async () => {
+  const mutant = structuredClone(movement.payload);
+  at(mutant, '/declares').hexes = [{ forcing: false }, [{ forcing: false }, 0]];
+  await refused(movement, mutant, ['/declares/hexes/0', '/declares/hexes/1/0']);
+});
