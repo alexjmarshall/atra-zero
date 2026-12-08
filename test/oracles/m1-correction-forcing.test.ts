@@ -177,3 +177,108 @@ test('P7-I12/I13 correction: oracle fails on broken actual observations', async 
   throws(() => checkRejectedIngress({ admitted: true, before: o.before.state, after: o.after.state }), /play admitted conformance input/);
   throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
 });
+
+
+/** M1.24om WIP: Part 7 §5 and P7-I13 forbid a forcing field at any
+ * depth. Part 8 §5 requires a closed correction payload, with the exact
+ * request-invalid member path and ledger-only refusal. This span tests the
+ * open nested fiction-time.until object, not a claim that forcing is used
+ * to change any draw. Keep the lawful span and ordinary prose distinct. */
+test('P7-I13 correction: a span cannot carry forcing inside its until', async () => {
+  const lawful = { ...basePayload, does: 'clarify',
+    speaks_of: { day: '1495-09-15', until: { day: '1495-09-16', minute: 60 } } };
+  const good = await fixture();
+  const valid = await good.desk.request(send(lawful));
+  deepStrictEqual(body(valid), { token, generation: 1, answer: 'wrote', batches: [2] });
+  const goodAfter = await good.snapshot();
+  const writtenEntry = JSON.parse(goodAfter.commits[1]!.entries[0]!.text);
+  deepStrictEqual(writtenEntry.fiction, lawful.speaks_of);
+  deepStrictEqual(writtenEntry.payload, lawful);
+
+  const forcing = { draws: [{ key: ['z1', 'account'], number: 0 }] };
+  const payload = { ...lawful, speaks_of: { ...lawful.speaks_of,
+    until: { ...lawful.speaks_of.until, forcing } } };
+  const { desk, snapshot } = await fixture();
+  const req = send(payload);
+  const before = await snapshot();
+  const first = await desk.request(req);
+  const after = await snapshot();
+  const replay = await desk.request(req);
+  const status = await desk.status({ sender: steward, generation: 1, token });
+  const afterReplay = await snapshot();
+  const reply = body(first);
+  // Diagnostics from the actual desk: if it admits, report whether the
+  // prohibited value reached a durable entry and the same token's reply.
+  const entries = after.commits.slice(before.commits.length).flatMap(c => c.entries.map(e => JSON.parse(e.text)));
+  strictEqual(reply.answer, 'refused', 'P7-I13: ' + JSON.stringify({
+    reply, replay: body(replay), status: body(status),
+    written: entries.map(e => ({ kind: e.kind, fiction: e.fiction, payload: e.payload })),
+    newCommits: after.commits.length - before.commits.length,
+    replayCommits: afterReplay.commits.length - after.commits.length,
+  }));
+  const remedy: unknown = reply?.refused?.[0]?.stands_if;
+  ok(typeof remedy === 'string' && remedy.length > 0);
+  const obligation: RefusalObligation = { token, generation: 1, sender: steward, operation: 'correction',
+    payload, reply: { refused: [{ code: 'request-invalid', path: '/speaks_of/until/forcing', stands_if: remedy }] } };
+  checkRefusal({ before, after, reply, afterReplay, replay: body(replay) }, obligation);
+  checkRejectedIngress({ admitted: reply.answer !== 'refused', before: before.state, after: after.state });
+  deepStrictEqual(status, first);
+  deepStrictEqual(body(await desk.request(send(lawful, steward, freshToken))),
+    { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+});
+
+/** M1.AMZo: the span-end object declares day and optional minute only.
+ * Multiple invalid paths are independent, sorted by the adopted Part 8 §38/43
+ * pointer rule, and the first refused check is settled in a single B20. */
+test('M1.AMZo actual correction: lawful span ends and simultaneous member faults', async () => {
+  const start = { day: '1495-09-15', minute: 700 };
+  const ends = [{ day: '1495-09-16' }, { day: '1495-09-16', minute: 60 }];
+  for (const until of ends) {
+    const lawful = { ...basePayload, does: 'clarify', speaks_of: { ...start, until } };
+    const good = await fixture();
+    deepStrictEqual(body(await good.desk.request(send(lawful))), { token, generation: 1, answer: 'wrote', batches: [2] });
+    const g = await good.snapshot();
+    const entry = JSON.parse(g.commits[1]!.entries[0]!.text);
+    deepStrictEqual(entry.fiction, lawful.speaks_of);
+    deepStrictEqual(entry.payload, lawful);
+    const forcing = { draws: [{ key: ['z1', 'account'], number: 0 }] };
+    const faults: { payload: unknown; paths: string[] }[] = [
+      { payload: { ...lawful, speaks_of: { ...start, until: { ...until, note: 'at vespers' } } }, paths: ['/speaks_of/until/note'] },
+      { payload: { ...lawful, forcing, speaks_of: { ...start, forcing, until: { ...until, forcing, note: 'at vespers' } } },
+        paths: ['/forcing', '/speaks_of/forcing', '/speaks_of/until/forcing', '/speaks_of/until/note'] },
+      { payload: { ...lawful, speaks_of: { ...start, until: { day: until.day, minute: 1440, note: 'at vespers' } } },
+        paths: ['/speaks_of/until/minute', '/speaks_of/until/note'] },
+      { payload: { ...lawful, speaks_of: { ...start, until: { minute: 60 } } }, paths: ['/speaks_of/until/day'] },
+    ];
+    for (const { payload, paths } of faults) {
+      const { desk, snapshot } = await fixture();
+      const req = send(payload);
+      const before = await snapshot();
+      const first = await desk.request(req);
+      const after = await snapshot();
+      const replay = await desk.request(req);
+      const status = await desk.status({ sender: steward, generation: 1, token });
+      const afterReplay = await snapshot();
+      const reply = body(first);
+      strictEqual(reply.answer, 'refused');
+      strictEqual(reply.refused.length, paths.length);
+      const refused = paths.map((path, i) => {
+        const remedy: unknown = reply.refused[i]?.stands_if;
+        ok(typeof remedy === 'string' && remedy.length > 0);
+        return { code: 'request-invalid', path, stands_if: remedy };
+      });
+      checkRefusal({ before, after, reply, afterReplay, replay: body(replay) },
+        { token, generation: 1, sender: steward, operation: 'correction', payload, reply: { refused } });
+      checkRejectedIngress({ admitted: reply.answer !== 'refused', before: before.state, after: after.state });
+      deepStrictEqual(replay, first);
+      deepStrictEqual(status, first);
+      deepStrictEqual(body(await desk.request(send(lawful, steward, freshToken))),
+        { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+      const final = await snapshot();
+      strictEqual(final.commits.length, 3);
+      const repaired = JSON.parse(final.commits[2]!.entries[0]!.text);
+      deepStrictEqual(repaired.fiction, lawful.speaks_of);
+      deepStrictEqual(repaired.payload, lawful);
+    }
+  }
+});
