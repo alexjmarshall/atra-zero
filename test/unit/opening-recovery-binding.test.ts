@@ -916,6 +916,8 @@ test("M1.18k: each of the raw observer's finding checks refuses its own control"
     ['a second finding', { ...o, raw: { events: [...events, { ...event, commit: again }], store: [...store, again] } }, /a second finding/],
     ['the submission never arrived', without((e) => e.kind === 'arrival' && e.arrival.kind === 'request' && e.arrival.sender.party === 'preparer'), /no submission .* arrived first/],
     ['the finding gone', { ...o, raw: { events: events.filter((e) => e !== event), store: store.filter((_, k) => k !== i) } }, /occasion is not closed/],
+    // M1.18k-r0-F1: the glance's answer gone, the submission's reply still delivered.
+    ['the resend of the glance unanswered, the submission answered', without((e) => (e.kind === 'delivery' || e.kind === 'lost') && e.token === glanceToken), /the resend of the glance is not answered/],
     ['the submission\'s reply to the narrator', swap(subReply, { ...subReply, to: NARRATOR }), /an answer other than its receipt's reply/],
     ['the submission\'s reply before its receipt', { ...o, raw: { ...o.raw, events: [subReply, ...events.filter((e) => e !== subReply)] } }, /a reply before the receipt is durable/],
     ['a request for a run never started', swap(request, { ...request, body: canonicalJson({ run: { generation: 1, key: FINDING, life: 9, n: 1 } } as unknown as Json) }), /other than a started run's request/],
