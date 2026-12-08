@@ -263,9 +263,18 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
   const wrongOrder = m1StateAudit(census);
   wrongOrder.observe(initial.observed, initial.contract);
   throws(() => wrongOrder.observe(after.observed, before.contract), /P9-I1: wrong combined state boundary identity/);
-  throws(() => wrongOrder.observe(after.observed, after.contract), /P9-I1: combined state contract differs from precommitted census/);
-  throws(() => m1StateAudit([]), /P9-I1: empty or duplicate independent state census/);
-  throws(() => m1StateAudit([census[3]!, census[3]!]), /P9-I1: empty or duplicate independent state census/);
+  const wrongContract = m1StateAudit(census);
+  wrongContract.observe(initial.observed, initial.contract);
+  throws(() => wrongContract.observe(after.observed, after.contract), /P9-I1: combined state contract differs from precommitted census/);
+  // A caught failure cannot be erased by later submitting the right point.
+  let latched: unknown;
+  try { wrongOrder.observe(before.observed, before.contract); } catch (error) { latched = error; }
+  ok(latched instanceof Error);
+  strictEqual(latched.message, 'P9-I1: wrong combined state boundary identity');
+  throws(() => wrongOrder.finish(), error => error === latched);
+  throws(() => m1StateAudit([]), /P9-I1: empty or malformed independent state census/);
+  throws(() => m1StateAudit([census[3]!, census[3]!]), /P9-I1: duplicate independent state census/);
+  throws(() => m1StateAudit([{ ...census[0]!, engine: 0 }]), /P9-I1: empty or malformed independent state census/);
   // Negative controls on the combined gate itself, from actual physical and
   // held evidence, not merely isolated checker self-tests.
   const { views: _missingViews, ...noViews } = end.observed;
@@ -282,6 +291,22 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
     audiences: { players: {}, written: [] } } }), /P7-I8: missing or duplicate written audience/);
   throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: { ...end.contract.prefix,
     book: { genesis, batches: [] } } }), /P7-I1: no independent obligation/);
+  // A lawful chain with the wrong independently expected fiction moment fails
+  // the time invariant through the combined gate, not just the chain checker.
+  throws(() => checkM1StatePrefix(end.observed, { ...end.contract, prefix: { ...end.contract.prefix,
+    book: { genesis, batches: end.contract.prefix.book.batches.map((b, i) =>
+      i === 0 ? { ...b, moment: { day: '1495-09-14', minute: 0 } } : b) } } }), /P4-T17: entry 1 is later/);
+  // Retain a schema-valid ledger record with an incorrect physical position.
+  // The whole-commit fold, not the schema or chain, must reject it.
+  const wrongLedger = end.observed.physical.commits.map(c => c.commit !== 2 ? c : {
+    ...c, records: c.records.map((r, i) => i !== 1 ? r : {
+      text: canonical({ ...JSON.parse(r.text), position: { commit: 2, at: 1, n: 9 } }),
+    }),
+  });
+  throws(() => checkM1StatePrefix({ ...end.observed,
+    physical: { ...end.observed.physical, commits: wrongLedger } }, end.contract), /P8-I5: record-position/);
+  const { reads: _absentReads, ...noReads } = end.observed;
+  throws(() => checkM1StatePrefix(noReads as M1StateObservation, end.contract), /P9-I1: missing combined state observation/);
   const finished = m1StateAudit([census[3]!]); finished.observe(end.observed, end.contract); finished.finish();
   throws(() => finished.observe(end.observed, end.contract), /P9-I1: unlisted combined state observation/);
 

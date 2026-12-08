@@ -62,6 +62,13 @@ function members(x: unknown, keys: readonly string[]): boolean {
  * This never uses a rebuilt view as the live view or silently supplies {} or []
  * for missing schema, release, receipt, or reader observations. */
 export function checkM1StatePrefix(actual: M1StateObservation, expected: M1StateContract, schema = new SchemaInvariant()): void {
+  try { checkState(actual, expected, schema); }
+  catch (error) {
+    if (error instanceof InvariantFailure) throw error;
+    throw new InvariantFailure('P9-I1', 'invalid combined state evidence: ' + String(error));
+  }
+}
+function checkState(actual: M1StateObservation, expected: M1StateContract, schema: SchemaInvariant): void {
   demand(members(actual, ['id','kind','engine','physical','release','held','views','reads','probe']) &&
     members(expected, ['id','prefix','release','rebuild','viewSchemas','reads']),
     'P9-I1', 'missing combined state observation or obligation');
@@ -105,9 +112,9 @@ export function checkM1StatePrefix(actual: M1StateObservation, expected: M1State
  * repeated views of one commit, and reacquisition have distinct labels.
  * Physical unreported writes are checked separately by the durable observer. */
 export async function readStatePrefix(store: Store): Promise<PhysicalStatePrefix> {
-  const head = await store.head();
+  const head = structuredClone(await store.head());
   const genesis = await store.genesis();
-  const commits = head.commit === 0 ? [] : await store.commits(1, head.commit);
+  const commits = structuredClone(head.commit === 0 ? [] : await store.commits(1, head.commit));
   equal(await store.head(), head, 'P7-I1', 'store moved during held-state observation');
   demand(commits.length === head.commit &&
     commits.reduce((n,c) => n + c.entries.length, 0) === head.seq,
@@ -120,24 +127,40 @@ export async function readStatePrefix(store: Store): Promise<PhysicalStatePrefix
  * free prose without predicting an unspecified exact string. It must still
  * match the precommitted point, and may not omit any of its obligations. */
 export function m1StateAudit(expected: readonly M1StateBoundaryIdentity[]) {
+  demand(Array.isArray(expected) && expected.length > 0 && expected.every(p =>
+    p !== null && typeof p === 'object' && typeof p.id === 'string' && p.id.length > 0 &&
+    ['acquire', 'resume', 'durable', 'end'].includes(p.kind) &&
+    Number.isSafeInteger(p.engine) && p.engine > 0 && Number.isSafeInteger(p.commit) && p.commit >= 0),
+    'P9-I1', 'empty or malformed independent state census');
   const plan = structuredClone(expected);
-  demand(plan.length > 0 && new Set(plan.map(p => p.id)).size === plan.length,
-    'P9-I1', 'empty or duplicate independent state census');
+  demand(new Set(plan.map(p => p.id)).size === plan.length, 'P9-I1', 'duplicate independent state census');
   const schema = new SchemaInvariant();
   let at = 0;
+  let failure: InvariantFailure | undefined;
+  const checked = (fn: () => void): void => {
+    if (failure !== undefined) throw failure;
+    try { fn(); }
+    catch (error) {
+      failure = error instanceof InvariantFailure ? error :
+        new InvariantFailure('P9-I1', 'invalid combined state audit: ' + String(error));
+      throw failure;
+    }
+  };
   return {
     observe(actual: M1StateObservation, contract: M1StateContract): void {
-      const w = plan[at];
-      demand(w !== undefined, 'P9-I1', 'unlisted combined state observation');
-      demand(contract !== undefined && contract.prefix !== undefined &&
-        contract.id === w.id && contract.prefix.kind === w.kind &&
-        contract.prefix.engine === w.engine && contract.prefix.commit === w.commit,
-        'P9-I1', 'combined state contract differs from precommitted census');
-      checkM1StatePrefix(actual, contract, schema);
-      at++;
+      checked(() => {
+        const w = plan[at];
+        demand(w !== undefined, 'P9-I1', 'unlisted combined state observation');
+        demand(members(contract, ['id','prefix']) && members(contract.prefix, ['kind','engine','commit']) &&
+          contract.id === w.id && contract.prefix.kind === w.kind &&
+          contract.prefix.engine === w.engine && contract.prefix.commit === w.commit,
+          'P9-I1', 'combined state contract differs from precommitted census');
+        checkM1StatePrefix(actual, contract, schema);
+        at++;
+      });
     },
     finish(): void {
-      demand(at === plan.length, 'P9-I1', 'unreached combined state obligations');
+      checked(() => demand(at === plan.length, 'P9-I1', 'unreached combined state obligations'));
     },
   };
 }
