@@ -31,7 +31,8 @@ export interface Observation {
   readonly events: readonly Event[];
 }
 export type UnderTest = (fixture: Fixture) => Observation;
-const key = '["prep","finding",17]';
+// Canonical opaque fixture key, not a prescription of Part 2's eventual key shape.
+const key = '["finding","well"]';
 const answerKey = '["prep","answer",19]';
 const oldPacket = '{"visible":[17,100]}';
 const newPacket = '{"visible":[17,100],"revision":2}';
@@ -49,6 +50,8 @@ const rerun: Run = { key, number: 3, life: 3, cutoff: 100, release: 'r2', packet
 const oldRetry: Run = { ...rerun, release: 'r1', packet: oldPacket };
 const failedAnswer: Run = { key: answerKey, number: 1, life: 2, cutoff: 100, release: 'r1', packet: oldPacket, grant: null, end: 'failed', why: 'timed out' };
 const answerRetry: Run = { key: answerKey, number: 2, life: 3, cutoff: 100, release: 'r2', packet: newPacket, grant: null, end: 'running' };
+const dependencyRun: Run = { ...running, number: 1, grant: null };
+const dependencyRetry: Run = { ...dependencyRun, life: 3, end: 'committed' };
 export interface Case { readonly name: string; readonly fixture: Fixture; readonly expect: Observation }
 export const cases: readonly Case[] = [
   { name: 'interrupted authorised finding with outstanding notice crosses release', fixture: initial,
@@ -65,9 +68,11 @@ export const cases: readonly Case[] = [
     expect: { opening: 'r2', runs: [failedAnswer, answerRetry], grants: [], notices: [],
       events: [{ kind: 'correction', phase: 3, release: 'r2' }, { kind: 'run-start', phase: 3, release: 'r2' }] } },
   { name: 'begun next and its wait and dependent run use old release',
-    fixture: { ...initial, next: true },
-    expect: { opening: 'r1', runs: [f1, f2, interrupted, { ...oldRetry, end: 'committed' }], grants: [grant], notices: ['exhausted-2'],
-      events: [{ kind: 'wait-settled', phase: 2, release: 'r1' }, { kind: 'run-start', phase: 2, release: 'r1' }, { kind: 'next-end', phase: 2, release: 'r1' }] } },
+    // A still-open search wait, not an exhausted finding (which cannot hold a next).
+    // The restarted first run succeeds before that wait's deadline, settling it found.
+    fixture: { ...initial, next: true, bookThrough: 100, runs: [dependencyRun], grants: [], notices: [] },
+    expect: { opening: 'r1', runs: [{ ...dependencyRun, end: 'interrupted' }, dependencyRetry], grants: [], notices: [],
+      events: [{ kind: 'run-start', phase: 2, release: 'r1' }, { kind: 'wait-settled', phase: 2, release: 'r1' }, { kind: 'next-end', phase: 2, release: 'r1' }] } },
 ];
 // Reference derived from the durable fold, not from the worked expectations.
 export const reference: UnderTest = fixture => {
@@ -79,12 +84,11 @@ export const reference: UnderTest = fixture => {
   const packet = fixture.prefix[opening + ':' + first.cutoff]!;
   const phase = fixture.next ? 2 : 3;
   const events: Event[] = [];
-  if (fixture.next) events.push({ kind: 'wait-settled', phase: 2, release: opening });
-  else if (opening !== fixture.previous) events.push({ kind: 'correction', phase: 3, release: opening });
+  if (!fixture.next && opening !== fixture.previous) events.push({ kind: 'correction', phase: 3, release: opening });
   history.push({ key: first.key, number, life: fixture.life, cutoff: first.cutoff, release: opening,
     packet: opening === last.release ? last.packet : packet, grant, end: fixture.next ? 'committed' : 'running' });
   events.push({ kind: 'run-start', phase, release: opening });
-  if (fixture.next) events.push({ kind: 'next-end', phase: 2, release: opening });
+  if (fixture.next) events.push({ kind: 'wait-settled', phase: 2, release: opening }, { kind: 'next-end', phase: 2, release: opening });
   return { opening, runs: history, grants: fixture.grants, notices: fixture.notices, events };
 };
 export function check(system: UnderTest): void {
