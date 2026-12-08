@@ -59,12 +59,12 @@ import type { EntryDraft } from './book.ts';
 import { canonicalJson } from './canonical.ts';
 import type { Secrets } from './draw.ts';
 import { ArmSpent, WriterLoop } from './loop.ts';
-import { checkStore, openPhase1, type Bundle, type CheckedStore, type Opened } from './opening.ts';
+import { checkStore, openPhase1, StoreDamaged, type Bundle, type CheckedStore, type Opened, type OpeningCheck } from './opening.ts';
 import { deliver, Occasions, RUN_MS, type Failure, type ReportDelivery, type RunTimer } from './occasions.ts';
 import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
 import type { SupervisorReport } from './ports/supervisor.ts';
 import type { Delivery, Item, Owed, Timer } from './order.ts';
-import type { OccasionKind, Position, Run } from './ledger.ts';
+import type { Notice, OccasionKind, Position, Run } from './ledger.ts';
 import type { LedgerState } from './ledger-fold.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
 import { NotYetDue, WakeUpLost, type Clock, type WakeUps } from './ports/clock.ts';
@@ -168,6 +168,28 @@ export interface Life<T extends Item> {
   readonly untaken: () => readonly T[];
 }
 
+/** *book-damaged* as it is sent (section 9): no ledger record raises it; its cause is the store's report. */
+export interface BookDamagedNotice extends Notice {
+  readonly kind: 'book-damaged';
+  readonly cause: { readonly report: string };
+  /** Which check failed first. */
+  readonly failed: OpeningCheck;
+}
+
+/**
+ * Where a refused opening tells the steward (section 9, step 2, and *The steward's notices*): out of band, from
+ * outside the store, once at each refused attempt. What only the platform knows it gives here: the generation it
+ * opened and the store's report identity of a commit, the log instance and where the commit's line begins.
+ */
+export interface DamageBoundary {
+  /** The generation the platform opened, as it trusts it, not as the refused store claims it. */
+  readonly generation: number;
+  /** The store's report identity of commit `commit`; of its genesis record for 0. */
+  readonly report: (commit: number) => string;
+  /** Sends the notice to the steward. */
+  readonly send: (notice: BookDamagedNotice) => void;
+}
+
 export interface EngineOpening<T extends Item> {
   readonly store: Store;
   readonly schemas: SchemaSet;
@@ -216,6 +238,8 @@ export interface EngineOpening<T extends Item> {
   readonly onRunStarted?: (run: Run) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
   readonly sendNotice?: (raised: Raised) => void;
+  /** A store refused book-damaged: the steward's one notice of it, at each refused attempt (M1.18h-r0-F1). */
+  readonly damaged: DamageBoundary;
   /** Called once, when a write's outcome can't be known: the engine stops (A72). */
   readonly onKill?: (reason: WriterKilled) => void;
   /** At most this many openings in one process after known failed writes. */
@@ -240,6 +264,20 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     live?.add(item);
   };
   options.arrivals?.(arrive);
+  // A store that fails its checks is refused book-damaged, writing nothing (R2), and the steward is told once, from
+  // outside the store: the notice names the store's report of the first failing record and the check it failed. It
+  // is no ledger record, so nothing durable precedes it (P8-I1 exempts it). The refusal itself is thrown on.
+  const refusing = async <R>(step: () => Promise<R>): Promise<R> => {
+    try {
+      return await step();
+    } catch (error) {
+      if (error instanceof StoreDamaged) {
+        const { generation, report, send } = options.damaged;
+        send({ campaign: options.campaign, generation, kind: 'book-damaged', cause: { report: report(error.commit) }, failed: error.failed });
+      }
+      throw error;
+    }
+  };
   await openBook(async () => {
     accepting = undefined;
     const writer = await BookWriter.open({
@@ -248,12 +286,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       ...(options.onKill === undefined ? {} : { onKill: options.onKill }),
     });
     const genesis = options.admitGenesis === undefined ? {} : { admitGenesis: options.admitGenesis };
-    const opened = await openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written(), ...genesis });
+    const opened = await refusing(() => openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written(), ...genesis }));
     // Phase 1 ends here: everything owed found at this opening is eligible from this one instant (section 8).
     const phase1End = options.clock.now();
     // What is owed is read from the store as phase 1 left it: its own opening names the release whose
     // correction may now be owed (recovery.ts, `RecoveryOptions.owing`).
-    const checked = await checkStore(options.store, options.bundle, genesis);
+    const checked = await refusing(() => checkStore(options.store, options.bundle, genesis));
     options.requests?.seed(checked.fold.state);
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
