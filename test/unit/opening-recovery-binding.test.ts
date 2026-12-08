@@ -1,6 +1,6 @@
-// M1.18i: the engine's whole opening (`openEngine`, phases 1 to 3), bound to M1.18og's opening recovery oracle
-// (test/oracles/opening-recovery-vectors.ts) through the conformance harness's ports, for the fixtures M1 has what
-// they need: P8-L5's idle opening and its running pass (I2).
+// M1.18i and M1.18j: the engine's whole opening (`openEngine`, phases 1 to 3), bound to M1.18og's opening recovery
+// oracle (test/oracles/opening-recovery-vectors.ts) through the conformance harness's ports, for the fixtures M1 has
+// what they need: P8-L5's idle opening and its running pass (I2), and ruling #27's glance settled by its timer.
 //
 // Three observations of each run, none of them the engine's own account:
 //
@@ -37,8 +37,17 @@
 // opening after it, each run observed by (2) and (3). M1.18og's two-opening count belongs to its one scenario (the
 // first opening killed at *open*), which runs unchanged.
 //
-// Left to M1.18j: ruling #27's glance settlement and the due glance's opening. Left to M3: the long `next` (F4)
-// and P8-L12's admissions (F1, F7), which need a `next`'s stages.
+// **Ruling #27 (M1.18j).** The glance timer fixture's glance, admitted and waiting when the engine died, is due when
+// the harness's engine opens; that opening settles it, the settlement and its receipt in one commit, and the engine's
+// request desk (`RequestDesk`), seeded by the opening, answers M1.18og's resend over the harness's transport with the
+// reply rendered from that receipt. The fixture runs the oracle's "ruling #27" kills (at the settlement's write) and
+// the whole sweep above; the raw observer checks the settlement, the receipt and every reply field by field. The
+// oracle's negative controls are the engine mutated at its store port: its settlement split, its refers wrong.
+//
+// Left to M1.18k: the glance finding fixture, whose finding (a bare entry settling the wait found) the engine's ledger
+// refuses (ledger-fold.ts, "a wait settled found outside its finding's commit": a finding's commit closes its
+// occasion), until M1.18oh gives it a lawful finding. Left to M3: the long `next` (F4) and P8-L12's admissions
+// (F1, F7), which need a `next`'s stages.
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -50,12 +59,15 @@ import type { Raised } from '../../src/core/notices.ts';
 import type { Item } from '../../src/core/order.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import type { Head, Store, StoredCommit, TailReport } from '../../src/core/ports/store.ts';
+import type { Answer, Sender } from '../../src/core/ports/transport.ts';
+import { requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
+import { RequestDesk, type OperationHandler } from '../../src/core/requests.ts';
 import type { Run } from '../../src/core/ports/supervisor.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Observed, type Ports, type Schedule } from '../support/harness.ts';
-import { checkOpening, kills, occasion, openingBoundaries, prefix, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
+import { checkOpening, glanceToken, kills, occasion, openingBoundaries, prefix, receipt, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const RELEASE = 'ab'.repeat(32);
@@ -93,10 +105,26 @@ async function seed(f: Fixture): Promise<MemoryStore> {
     life.occasions.owe(PASS, 'the pass', 1);
     await life.write({ records: life.occasions.starting(PASS, 1, life.opened.life, clock.now())! });
   }
+  if (f === 'glance-timer') {
+    // Ruling #27's glance, admitted and waiting on its own step when the engine dies; its wait's deadline (WAIT_MS)
+    // is long past when the harness's engine opens an hour later, so that opening settles it by its timer.
+    const admission: RecordDraft = { kind: 'admission', token: glanceToken, sender: NARRATOR, generation: 1, operation: GLANCE_OPERATION, digest: requestDigest(GLANCE_OPERATION, {}), request: {} };
+    await life.write({ entries: [shown('waiting-step')], request: glanceToken, records: [admission], wait: { token: glanceToken, occasion: GLANCE_OCCASION } });
+  }
   await life.loop.whenIdle();
   life.loop.halt(new Error('the seed is written'));
   return store;
 }
+
+/** The glance's sender, as M1.18og's resend names it, and its operation: Part 8's for a glance (the oracle's toy names it `glance`). */
+const NARRATOR: Sender = { party: 'narrator', campaign: 'opening-test' };
+const GLANCE_OPERATION = 'call';
+/** What the glance waits on: an occasion that finds nothing here, so its timer settles it. */
+const GLANCE_OCCASION = 'exam-1';
+
+/** Each entry's label, by its seq: a receipt's batches and refers, and a wait's step, name entries by their seq. */
+const entryLabels = new Map<number, string>();
+const entryLabel = (seq: unknown): string => entryLabels.get(Number(seq)) ?? `unknown entry ${String(seq)}`;
 
 /** Each run's cutoff, from its start: an *interrupted* names the run, and the oracle's label carries its cutoff. */
 const cutoffs = new Map<string, number>();
@@ -113,22 +141,72 @@ function label(f: Fixture, record: Record<string, unknown>): string {
     case 'run started': return `start|${id(run!, Number(record['as_of']))}`;
     case 'run ended': if (record['outcome'] === 'interrupted') return `interrupted|${id(run!, cutoffs.get(canonicalJson(run! as never)) ?? -1)}`;
   }
+  // Ruling #27's records, in the glance fixtures only, and only for their glance.
+  if (f === 'glance-timer' && record['token'] === glanceToken) switch (record['kind']) {
+    case 'admission': return `admit|${glanceToken}`;
+    case 'wait opened': return `wait|${glanceToken}|${entryLabel(record['step'])}`;
+    case 'wait settled': return `settled|${glanceToken}|${String(record['settled'])}`;
+    case 'receipt': return receipt(glanceToken, String(record['answer']), ((record['batches'] ?? []) as number[]).map(entryLabel).join(), ((record['refers'] ?? []) as number[]).map(entryLabel).join());
+  }
   throw new Error(`an engine record the oracle's labels don't map: ${canonicalJson(record as never)}`);
 }
 
 function project(f: Fixture, c: StoredCommit): StoredCommit {
   const records = c.records.map((r) => JSON.parse(r.text) as Record<string, unknown>);
   for (const r of records) if (r['kind'] === 'run started') cutoffs.set(canonicalJson(r['run'] as never), Number(r['as_of']));
+  const entries = c.entries.map((e) => ({ ...e, text: JSON.stringify(String((JSON.parse(e.text) as { payload: { text: string } }).payload.text)) }));
+  for (const e of entries) entryLabels.set(e.seq, JSON.parse(e.text) as string);
   return {
     ...c,
-    entries: c.entries.map((e) => ({ ...e, text: JSON.stringify(String((JSON.parse(e.text) as { payload: { text: string } }).payload.text)) })),
+    entries,
     records: records.map((r) => ({ text: JSON.stringify(label(f, r)) })),
   };
 }
 const projectEvent = (f: Fixture, e: Observed): Observed =>
   e.kind === 'commit' ? { ...e, commit: project(f, e.commit) }
   : e.kind === 'run' ? { ...e, run: { ...e.run, key: e.run.key === PASS ? occasion(f) : `unmapped ${e.run.key}` } }
+  : (e.kind === 'delivery' || e.kind === 'lost') && typeof e.body === 'object' && e.body.kind === 'reply' ? { ...e, body: { kind: 'reply', body: projectReply(e.body.body) } }
   : e;
+/** The glance's reply as `render` gives it, its steps by seq, onto the oracle's labels (`replyBody`). */
+function projectReply(body: string): string {
+  const r = JSON.parse(body) as { answer: string; batches: number[]; refers: number[] };
+  return JSON.stringify({ answer: r.answer, batches: r.batches.map(entryLabel), refers: r.refers.map(entryLabel) });
+}
+
+/**
+ * The glance's operation on the engine's request desk. Its reply is Part 2's (M2 and M3); this one renders the receipt's
+ * answer and its batches and refers, by seq. Nothing serves it afresh: the fixture admitted it before the fault.
+ */
+const glanceOperation: OperationHandler = {
+  serve: () => Promise.reject(new Error('the glance was admitted before the fault: nothing serves it afresh')),
+  render: (r) => canonicalJson({ answer: r.answer, batches: [...(r.batches ?? [])], refers: [...(r.refers ?? [])] }),
+};
+
+/** Mutations of the engine at its store port, for the negative controls: what it hands in, changed before the store. */
+type Mutant = 'split-settlement' | 'wrong-refers';
+class Mutated implements Store {
+  readonly #store: Store;
+  readonly #mutant: Mutant;
+  constructor(store: Store, mutant: Mutant) { this.#store = store; this.#mutant = mutant; }
+  genesis(): Promise<string> { return this.#store.genesis(); }
+  head(): Promise<Head> { return this.#store.head(); }
+  commits(from: number, to: number): Promise<StoredCommit[]> { return this.#store.commits(from, to); }
+  tails(): Promise<TailReport[]> { return this.#store.tails(); }
+  async commit(plan: Parameters<Store['commit']>[0]): Promise<Head> {
+    const kinds = plan.records.map((r) => (JSON.parse(r.text) as { kind: string }).kind);
+    const at = kinds.indexOf('receipt');
+    if (at < 0 || !kinds.includes('wait settled')) return this.#store.commit(plan);
+    if (this.#mutant === 'wrong-refers') {
+      const r = JSON.parse(plan.records[at]!.text) as Record<string, unknown>;
+      const records = plan.records.map((x, i) => (i === at ? { text: canonicalJson({ ...r, refers: [Number((r['refers'] as number[])[0]) + 1] } as Json) } : x));
+      return this.#store.commit({ ...plan, records });
+    }
+    // The receipt split into a commit of its own; the engine is told of the first, as if it had written two.
+    const first = await this.#store.commit({ ...plan, records: plan.records.filter((_, i) => i !== at) });
+    await this.#store.commit({ ...plan, commit: plan.commit + 1, entries: [], records: [plan.records[at]!] });
+    return first;
+  }
+}
 
 /** Never settles: a killed engine's call is never answered (the harness's rule). */
 const never = <T>(): Promise<T> => new Promise<T>(() => {});
@@ -192,24 +270,38 @@ interface Outcome extends OpeningOutcome {
 }
 
 /** One of M1.18og's fixtures, the engine opened on it under the harness with these faults, each life to phase 3. */
-async function engineUnderTest(f: Fixture, faults: readonly Fault[]): Promise<Outcome> {
+async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mutant): Promise<Outcome> {
   const store = await seed(f);
   cutoffs.clear();
+  entryLabels.clear();
   const seeded = await store.commits(1, (await store.head()).commit);
   const labels = seeded.map((c) => project(f, c));
   deepStrictEqual(labels.map((c) => ({ entries: c.entries.map((e) => JSON.parse(e.text) as string), records: c.records.map((r) => JSON.parse(r.text) as string) })), prefix(f), 'the seed is the fixture\'s prefix');
-  const schedule: Schedule = { start: Date.parse('2026-12-08T07:00:00Z'), until: 2000, latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'], seed: '1', inputs: [], faults };
+  // M1.18og's resend of the glance, at its time: the same request the fixture admitted (its operation Part 8's).
+  const inputs: Schedule['inputs'] = f === 'glance-timer' ? [{ at: 1001, kind: 'arrival', arrival: { kind: 'request', sender: NARRATOR, generation: 1, token: glanceToken, operation: GLANCE_OPERATION, payload: '{}' } }] : [];
+  const schedule: Schedule = { start: Date.parse('2026-12-08T07:00:00Z'), until: 2000, latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'], seed: '1', inputs, faults };
   const notices: Raised[] = [];
   let harness!: Harness;
   const engine = async (ports: Ports): Promise<void> => {
     const at = (moment: string): boolean => harness.boundary({ class: 'opening', moment }) === 'go';
     if (!at('acquired')) return never();
-    const milestones = new Milestones(ports.store, at);
-    const life: Life<Item> = await openEngine(options(milestones, ports.clock, ports.clock, {
+    const milestones = new Milestones(mutant === undefined ? ports.store : new Mutated(ports.store, mutant), at);
+    // The engine's request desk, seeded by the opening and shown each commit it writes: a receipt a wait's settlement
+    // writes answers its request (ruling #27). It writes through the life, which a fresh request would need.
+    let life: Life<Item> | undefined;
+    const desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation]]) });
+    life = await openEngine(options(milestones, ports.clock, ports.clock, {
       onRunStarted: (run) => ports.supervisor.start(run),
       sendNotice: (r) => void notices.push(r),
+      requests: desk,
     }));
     ports.supervisor.onReport((r) => life.report(r));
+    // The desk on the harness's transport, once the opening is done (what arrives before waits for it, P8-L12): a
+    // request or a status question to the desk. A catch-up is section 10's (M1.19, M2).
+    ports.transport.serve({
+      arrive: (a): Promise<Answer> => (a.kind === 'request' ? desk.request(a) : a.kind === 'status' ? desk.status(a) : Promise.resolve({ kind: 'status', status: 'engine-fault' })),
+      connected: () => {},
+    });
     await life.loop.whenIdle();
     if (life.loop.stopped) throw new Error(`the life stopped in phase 3: ${String(life.loop.stopReason)}`);
     if (!milestones.rebuilt) return; // never rebuilt: it never reaches *open*, which the checks refuse
@@ -282,9 +374,25 @@ function recoveryProblems(f: Fixture, o: Outcome): string[] {
   let lastStartEngine: number | undefined;
   let active: Run | undefined = f === 'pass' ? { generation: 1, key: PASS, life: 1, n: 1 } : undefined;
   const launches: { readonly run: Run; readonly engine: number; readonly after: number }[] = [];
+  // Ruling #27: the glance's one settlement, by its timer, with its receipt in the same commit.
+  let settlement: { readonly commit: number; readonly engine: number | undefined; readonly life: number } | undefined;
   for (const c of store.slice(o.seeded.length)) {
     const records = parse(c);
     const engine = engineOf.get(c.commit);
+    if (f === 'glance-timer' && records.some((r) => r['token'] === glanceToken)) {
+      // By its timer: no entries; the receipt's batch and refers its waiting step, as of the book's last entry.
+      const position = (n: number) => ({ commit: c.commit, at, n });
+      const want = [
+        { kind: 'wait settled', token: glanceToken, settled: 'waiting', position: position(0) },
+        { kind: 'receipt', token: glanceToken, generation: 1, as_of: at, answer: 'waiting', batches: [at], refers: [at], position: position(1) },
+      ];
+      if (c.entries.length > 0) problems.push(`commit ${c.commit}: the settlement writes entries`);
+      if (!same(records, want)) problems.push(`commit ${c.commit}: ${canonicalJson(records as Json)} is not the settlement ${canonicalJson(want as unknown as Json)}`);
+      if (settlement !== undefined) problems.push(`commit ${c.commit}: a second settlement of the glance (the first at commit ${settlement.commit})`);
+      if (engine === undefined || engine !== lifeEngine) problems.push(`commit ${c.commit}: the settlement of life ${life} by engine ${String(engine)}, not ${String(lifeEngine)}, which opened it`);
+      settlement = { commit: c.commit, engine, life };
+      continue;
+    }
     if (c.entries.length > 0) problems.push(`commit ${c.commit} writes entries`);
     if (records.some((r) => r['kind'] === 'opening')) {
       life++;
@@ -314,7 +422,21 @@ function recoveryProblems(f: Fixture, o: Outcome): string[] {
   if (life === 1) problems.push('no opening is durable');
   if (lastOpeningEngine !== last) problems.push(`the last engine (${String(last)}) did not write the last opening (engine ${String(lastOpeningEngine)})`);
   if (f === 'pass' && (active === undefined || active.life !== life || lastStartEngine !== last)) problems.push(`the pass is not running in the last life (${life}), started by the last engine`);
-  if (f === 'idle' && active !== undefined) problems.push('a run in the idle book');
+  // No run in another book needs its own check: only the pass's start sets `active`, and a start in any other book is
+  // refused above as unexpected (M1.18j-r0-F1).
+  // The glance: settled once, and every reply the transport carried is the one its receipt gives, after the receipt
+  // is durable, to its sender; M1.18og's resend at least once.
+  const replies = events.flatMap((e) => (e.kind === 'delivery' || e.kind === 'lost' ? [e] : []));
+  if (f === 'glance-timer') {
+    if (settlement === undefined) problems.push('the glance is not settled');
+    const settledAt = events.findIndex((e) => e.kind === 'commit' && e.commit.commit === settlement?.commit);
+    const body = canonicalJson({ answer: 'waiting', batches: [at], refers: [at] });
+    for (const e of replies) {
+      if (e.token !== glanceToken || !same(e.to, NARRATOR) || typeof e.body !== 'object' || e.body.kind !== 'reply' || e.body.body !== body) problems.push(`an answer other than the glance's reply: ${canonicalJson(e as unknown as Json)}`);
+      if (settledAt < 0 || events.indexOf(e) < settledAt) problems.push('a reply before the receipt is durable');
+    }
+    if (!replies.some((e) => e.kind === 'delivery')) problems.push('the resend of the glance is not answered');
+  } else if (replies.length > 0) problems.push(`${replies.length} answers sent in the ${f} book`);
   // Launches: exactly those owed, each after its start's commit event, by its engine.
   const runs = events.flatMap((e) => (e.kind === 'run' ? [e] : []));
   if (runs.some((e) => e.change !== 'start')) problems.push('a run stopped');
@@ -363,7 +485,7 @@ for (const f of ['idle', 'pass'] as const) test(`M1.18i: P8-L5's ${f} fixture, o
   deepStrictEqual(recoveryProblems(f, o), [], f);
 });
 
-for (const f of ['idle', 'pass'] as const) test(`M1.18i: P8-L5's ${f} fixture, killed at every boundary of its opening (both outcomes in the store), then at every boundary of the opening after it`, async (t) => {
+for (const f of ['idle', 'pass', 'glance-timer'] as const) test(`M1.18i, M1.18j: P8-L5's ${f} fixture, killed at every boundary of its opening (both outcomes in the store), then at every boundary of the opening after it`, async (t) => {
   const first = await engineUnderTest(f, []);
   deepStrictEqual(recoveryProblems(f, first), [], `${f}: clean`);
   let singles = 0, doubles = 0;
@@ -371,6 +493,8 @@ for (const f of ['idle', 'pass'] as const) test(`M1.18i: P8-L5's ${f} fixture, k
   for (const a of openingBoundaries(first, 1).flatMap(kills)) {
     const once = await engineUnderTest(f, [a]);
     deepStrictEqual(recoveryProblems(f, once), [], `${f}: killed at ${canonicalJson(a as never)}`);
+    // M1.18og's checks need nothing of a glance's openings but one (the pass and idle fixtures count theirs).
+    if (f === 'glance-timer') checkOpening(f, once, [a]);
     deepStrictEqual((JSON.parse(once.recorded) as Schedule).faults, [a], 'the fault was reached');
     moments.add(`${a.boundary.class}:${a.boundary.moment}`);
     singles++;
@@ -379,6 +503,7 @@ for (const f of ['idle', 'pass'] as const) test(`M1.18i: P8-L5's ${f} fixture, k
     for (const b of openingBoundaries(once, next).flatMap(kills)) {
       const twice = await engineUnderTest(f, [a, b]);
       deepStrictEqual(recoveryProblems(f, twice), [], `${f}: killed at ${canonicalJson(a as never)}, then ${canonicalJson(b as never)}`);
+      if (f === 'glance-timer') checkOpening(f, twice, [a, b]);
       deepStrictEqual((JSON.parse(twice.recorded) as Schedule).faults, [a, b], 'both faults were reached');
       doubles++;
     }
@@ -388,10 +513,15 @@ for (const f of ['idle', 'pass'] as const) test(`M1.18i: P8-L5's ${f} fixture, k
   ok(doubles > singles, `${f}: ${singles} single, ${doubles} double`);
 });
 
-test('M1.18i: the projection refuses an engine record the oracle has no label for', () => {
-  let thrown: unknown;
-  try { label('idle', { kind: 'admission', position: { commit: 1, at: 0, n: 0 } }); } catch (e) { thrown = e; }
-  ok(thrown instanceof Error && /don't map/.test(thrown.message));
+test('M1.18i, M1.18j: the projection refuses an engine record the oracle has no label for', () => {
+  const refused = (f: Fixture, record: Record<string, unknown>): boolean => {
+    try { label(f, record); } catch (e) { return e instanceof Error && /don't map/.test(e.message); }
+    return false;
+  };
+  ok(refused('idle', { kind: 'admission', token: glanceToken, position: { commit: 1, at: 0, n: 0 } }), 'an admission in the idle book');
+  ok(refused('glance-timer', { kind: 'admission', token: 'another-glance', position: { commit: 1, at: 0, n: 0 } }), 'another token\'s admission');
+  ok(refused('glance-timer', { kind: 'receipt', token: 'another-glance', answer: 'wrote', position: { commit: 1, at: 0, n: 0 } }), 'another token\'s receipt');
+  ok(refused('glance-timer', { kind: 'occasion closed', token: glanceToken, position: { commit: 1, at: 0, n: 0 } }), 'a record kind with the glance\'s token');
 });
 
 test('M1.18i: the raw observer refuses what the projection cannot see', async () => {
@@ -474,4 +604,112 @@ test('M1.18i: a start made durable whose report is lost to a kill is not launche
   const starts = o.raw.store.filter((c) => parse(c).some((r) => r['kind'] === 'run started')).map((c) => (parse(c)[0]!['run'] as Run).life);
   const launched = o.raw.events.flatMap((e) => (e.kind === 'run' ? [e.run.life] : []));
   deepStrictEqual([starts.slice(-2), launched], [[2, 3], [3]], 'life 2\'s start durable and never launched; life 3\'s launched');
+});
+
+
+/** The settling opening's three store boundaries, as M1.18og's "ruling #27" test takes them: after phase 1's three. */
+const settlementBoundaries = (o: Outcome) => openingBoundaries(o, 1).filter((b) => b.class === 'store').slice(3);
+
+test('M1.18j, ruling #27: the glance timer fixture through the engine\'s whole opening: settled by its timer with its receipt in one commit, killed at the settlement\'s write (both outcomes) and restarted, the resend answered over the harness\'s transport with the receipt\'s reply', async () => {
+  const clean = await engineUnderTest('glance-timer', []);
+  checkOpening('glance-timer', clean, []);
+  deepStrictEqual(recoveryProblems('glance-timer', clean), []);
+  deepStrictEqual(openingBoundaries(clean, 1).filter((b) => b.class === 'store').length, 6, 'the opening\'s write, then the settlement\'s');
+  let runs = 0;
+  for (const b of settlementBoundaries(clean)) for (const fault of kills(b)) {
+    const o = await engineUnderTest('glance-timer', [fault]);
+    checkOpening('glance-timer', o, [fault]);
+    deepStrictEqual(recoveryProblems('glance-timer', o), [], `killed at ${canonicalJson(fault as never)}`);
+    runs++;
+  }
+  ok(runs === 4, 'before the call, in the store (both outcomes), after the report');
+});
+
+test('M1.18j: a settlement killed in the store, not durable, is written by the next life; durable, the next life writes none and still answers the resend', async () => {
+  const clean = await engineUnderTest('glance-timer', []);
+  const inStore = settlementBoundaries(clean).find((b) => b.moment === 'in the store')!;
+  const settledBy = async (present: boolean): Promise<number[]> => {
+    const o = await engineUnderTest('glance-timer', [kills(inStore)[present ? 1 : 0]!]);
+    deepStrictEqual(recoveryProblems('glance-timer', o), []);
+    return o.raw.events.flatMap((e) => (e.kind === 'commit' && parse(e.commit).some((r) => r['kind'] === 'wait settled') ? [e.engine] : []));
+  };
+  deepStrictEqual(await settledBy(false), [2], 'lost: the next life settles it');
+  deepStrictEqual(await settledBy(true), [1], 'durable: written for the dead engine, and not again');
+});
+
+for (const [mutant, expected] of [['split-settlement', /split|reordered/], ['wrong-refers', /duplicated|reordered/]] as const) test(`M1.18j: an engine mutated at its store port (${mutant}) fails M1.18og's checks and the raw observer`, async () => {
+  const o = await engineUnderTest('glance-timer', [], mutant);
+  ok(recoveryProblems('glance-timer', o).length > 0, `the raw observer passes ${mutant}`);
+  let thrown: unknown;
+  try { checkOpening('glance-timer', o, []); } catch (e) { thrown = e; }
+  ok(thrown instanceof Error && expected.test(thrown.message), `M1.18og's checks: ${String(thrown)}`);
+});
+
+test('M1.18j: the raw observer refuses a settlement or a reply the projection cannot tell apart', async () => {
+  const o = await engineUnderTest('glance-timer', []);
+  deepStrictEqual(recoveryProblems('glance-timer', o), []);
+  const { events, store } = o.raw;
+  const i = store.findIndex((c) => parse(c).some((r) => r['kind'] === 'wait settled'));
+  const c = store[i]!;
+  const change = (n: number, f: (r: Record<string, unknown>) => Record<string, unknown>): Outcome => {
+    const changed = { ...c, records: c.records.map((r, k) => (k === n ? { text: canonicalJson(f(JSON.parse(r.text) as Record<string, unknown>) as Json) } : r)) };
+    return { ...o, raw: { events: events.map((e) => (e.kind === 'commit' && e.commit.commit === c.commit ? { ...e, commit: changed } : e)), store: store.map((x, k) => (k === i ? changed : x)) } };
+  };
+  const reply = events.find((e) => e.kind === 'delivery')!;
+  const replies = (body: string): Outcome => ({ ...o, raw: { ...o.raw, events: events.map((e) => (e === reply ? { ...reply, body: { kind: 'reply', body } } as Observed : e)) } });
+  const controls: [string, Outcome][] = [
+    ['the receipt\'s as_of', change(1, (r) => ({ ...r, as_of: 0 }))],
+    ['the receipt\'s generation', change(1, (r) => ({ ...r, generation: 2 }))],
+    ['the settlement\'s position', change(0, (r) => ({ ...r, position: { ...(r['position'] as object), at: 0 } }))],
+    ['a finding named in a timer\'s settlement', change(0, (r) => ({ ...r, finding: 1 }))],
+    ['the reply\'s answer', replies(canonicalJson({ answer: 'found', batches: [1], refers: [1] }))],
+    ['the reply before the receipt', { ...o, raw: { ...o.raw, events: [reply, ...events.filter((e) => e !== reply)] } }],
+    ['the resend unanswered', { ...o, raw: { ...o.raw, events: events.filter((e) => e !== reply) } }],
+  ];
+  for (const [name, x] of controls) ok(recoveryProblems('glance-timer', x).length > 0, `the observer passes ${name}`);
+});
+
+
+/**
+ * M1.18j-r0-F1: each of the raw observer's checks of the glance has a control that only it refuses, so removing that
+ * check alone fails this test. Where another check would also fire, the control asserts on the check's own message.
+ */
+test("M1.18j: each of the raw observer's glance checks refuses its own control", async () => {
+  const o = await engineUnderTest('glance-timer', []);
+  deepStrictEqual(recoveryProblems('glance-timer', o), []);
+  const { events, store } = o.raw;
+  const i = store.findIndex((c) => parse(c).some((r) => r['kind'] === 'wait settled'));
+  const c = store[i]!;
+  const event = events.find((e) => e.kind === 'commit' && e.commit.commit === c.commit)! as Extract<Observed, { kind: 'commit' }>;
+  const reply = events.find((e) => e.kind === 'delivery')! as Extract<Observed, { kind: 'delivery' | 'lost' }>;
+  const withReply = (r: Observed): Outcome => ({ ...o, raw: { ...o.raw, events: events.map((e) => (e === reply ? r : e)) } });
+  // The settlement again, a commit on: the same records at their new place, so only "a second settlement" names it.
+  const again: StoredCommit = { ...c, commit: c.commit + 1, records: c.records.map((r) => ({ text: canonicalJson({ ...(JSON.parse(r.text) as object), position: { ...((JSON.parse(r.text) as { position: object }).position), commit: c.commit + 1 } } as Json) })) };
+  const entry = o.seeded.flatMap((x) => x.entries).at(-1)!;
+  const withEntry: StoredCommit = { ...c, entries: [{ ...entry, seq: entry.seq + 1 }] };
+  // A run start in the glance book: no check of its own, the loop's (only the pass starts a run).
+  const start = { kind: 'run started', run: { generation: 1, key: PASS, life: 2, n: 1 }, occasion_kind: 'the pass', as_of: 1, deadline: '2026-12-08T07:05:00.000Z', position: { commit: c.commit + 1, at: 1, n: 0 } };
+  const started: StoredCommit = { commit: c.commit + 1, row: c.row, entries: [], records: [{ text: canonicalJson(start as unknown as Json) }] };
+  const idle = await engineUnderTest('idle', []);
+  const controls: [string, Outcome, RegExp, Fixture?][] = [
+    ['a second settlement', { ...o, raw: { events: [...events, { ...event, commit: again }], store: [...store, again] } }, /a second settlement of the glance/],
+    ['an entry in the commit of the settlement', { ...o, raw: { events: events.map((e) => (e === event ? { ...event, commit: withEntry } : e)), store: store.map((x, k) => (k === i ? withEntry : x)) } }, /the settlement writes entries/],
+    ['the reply to another sender', withReply({ ...reply, to: { party: 'preparer', campaign: 'opening-test' } }), /an answer other than the glance's reply/],
+    ['the reply under another token', withReply({ ...reply, token: 'glance-opening-0002' }), /an answer other than the glance's reply/],
+    ['the settlement gone', { ...o, raw: { events: events.filter((e) => e !== event), store: store.filter((_, k) => k !== i) } }, /the glance is not settled/],
+    ['a run started in the glance book', { ...o, raw: { events: [...events, { ...event, commit: started }], store: [...store, started] } }, /unexpected .*run started/],
+    ['an answer in the idle book', { ...idle, raw: { ...idle.raw, events: [...idle.raw.events, reply] } }, /1 answers sent in the idle book/, 'idle'],
+  ];
+  for (const [name, x, message, f] of controls) {
+    const problems = recoveryProblems(f ?? 'glance-timer', x);
+    ok(problems.some((p) => message.test(p)), `${name}: ${JSON.stringify(problems)}`);
+  }
+  // The settlement written by an engine that didn't open its life: the next life's opener settles it once the first
+  // settlement is lost; given to the engine before, only this check names it.
+  const lost = await engineUnderTest('glance-timer', [kills(settlementBoundaries(o).find((b) => b.moment === 'in the store')!)[0]!]);
+  deepStrictEqual(recoveryProblems('glance-timer', lost), []);
+  const settledBy = lost.raw.events.find((e) => e.kind === 'commit' && parse(e.commit).some((r) => r['kind'] === 'wait settled'))!;
+  ok(settledBy.engine === 2, 'the next life settles it');
+  const misattributed: Outcome = { ...lost, raw: { ...lost.raw, events: lost.raw.events.map((e) => (e === settledBy ? { ...e, engine: 1 } : e)) } };
+  ok(recoveryProblems('glance-timer', misattributed).some((p) => /the settlement of life 3 by engine 1, not 2/.test(p)), JSON.stringify(recoveryProblems('glance-timer', misattributed)));
 });
