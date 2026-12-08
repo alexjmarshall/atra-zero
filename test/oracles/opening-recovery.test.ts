@@ -1,7 +1,7 @@
 // The actual conformance port harness drives a deliberately small transition
 // system. It is not the engine under test; the independent oracle compares
 // whole commits, actual observations, outbox state and replayed replies.
-import { ok, strictEqual, rejects } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual, rejects } from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Answer, Arrival, Sender } from '../../src/core/ports/transport.ts';
 import type { Store } from '../../src/core/ports/store.ts';
@@ -35,7 +35,7 @@ const deferred = <T>() => {
   const promise = new Promise<T>(r => {resolve = r;});
   return {promise, resolve};
 };
-type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor' | 'drop-join' | 'early-join' | 'partial-join';
+type Mutation = 'repeat-end' | 'hold-submission' | 'early-player' | 'split-settlement' | 'wrong-refers' | 'write-before-check' | 'count-interruption' | 'skip-supervisor' | 'drop-join' | 'early-join' | 'partial-join' | 'bare-finding' | 'missing-close' | 'wrong-finding-token' | 'wrong-finding-run';
 async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, join = false): Promise<OpeningOutcome> {
   const store = new MemoryStore('{}');
   for (const c of prefix(f)) await append(store, c);
@@ -148,15 +148,44 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, joi
         }
       }
     }
-    // A phase-3 glance is due in the timer fixture; the finding fixture
-    // represents the finding's durable batch (both possible write outcomes
-    // are faulted). No time or fictional draw is read from the receipt.
+    // A finding is an accepted preparer submission, never a bare book write.
+    // The waiting step is its source and fixes cutoff 1. An interrupted run
+    // is restarted under number 1, with a new life-specific submission token.
+    // If the acceptance was durable, the closed occasion owes no further run.
+    if (f === 'glance-finding') {
+      if (has('close|' + f)) { boundary('open'); return; }
+      const run: Run = {key: occasion(f), n: 1, generation: 1, life};
+      const id = runId(f, life);
+      await write(frame([], ['start|' + id]));
+      supervisor.start(run);
+      if (!boundary('open')) return;
+      transport.send(author, JSON.stringify({run}));
+      const a = await dependency.promise;
+      strictEqual(a.token, submission(f, life));
+      const subReceipt = receipt(a.token, 'wrote', 'finding');
+      const glanceReceipt = receipt(glanceToken, 'found', 'waiting-step', mutant === 'wrong-refers' ? 'other-step' : 'finding');
+      const settlement = 'settled|' + glanceToken + '|found';
+      const lifecycle = mutant === 'bare-finding' ? [] : [
+        'admit|' + (mutant === 'wrong-finding-token' ? submission(f, life + 1) : a.token),
+        'committed|' + (mutant === 'wrong-finding-run' ? runId(f, life - 1) : id),
+        ...(mutant === 'missing-close' ? [] : ['close|' + f]), subReceipt,
+      ];
+      if (mutant === 'split-settlement') {
+        await write(frame(['finding'], [...lifecycle, settlement]));
+        await write(frame([], [glanceReceipt]));
+      } else await write(frame(['finding'], [...lifecycle, settlement, glanceReceipt]));
+      depAnswer.resolve(reply(subReceipt));
+      supervisor.stop(run);
+      return;
+    }
+    // A phase-3 glance is due in the timer fixture. Its unchanged settlement
+    // is distinct from the accepted finding above.
     if ((f === 'long' || isGlance(f)) && !records.some(r => r.startsWith('settled|' + glanceToken + '|'))) {
-      const answer = f === 'glance-finding' ? 'found' : 'waiting';
-      const refers = mutant === 'wrong-refers' ? 'other-step' : answer === 'found' ? 'finding' : 'waiting-step';
+      const answer = 'waiting';
+      const refers = mutant === 'wrong-refers' ? 'other-step' : 'waiting-step';
       const settled = 'settled|' + glanceToken + '|' + answer;
       const r = receipt(glanceToken, answer, 'waiting-step', refers);
-      const batch = answer === 'found' ? ['finding'] : [];
+      const batch: string[] = [];
       if (mutant === 'split-settlement') {
         await write(frame(batch, [settled]));
         await write(frame([], [r]));
@@ -230,9 +259,11 @@ for (const f of admissions) test('P8-L12: dependency submission during phase 2, 
 for (const f of ['glance-timer', 'glance-finding'] as const) test('ruling #27: atomic ' + f + ' settlement replayed after restart', async () => {
   const clean = await reference(f, []);
   checkOpening(f, clean, []);
-  const storeBoundaries = openingBoundaries(clean, 1).filter(b => b.class === 'store');
-  strictEqual(storeBoundaries.length, 6); // admin write, then settlement write
-  for (const b of storeBoundaries.slice(3)) for (const fault of kills(b)) {
+  const storeBoundaries = f === 'glance-finding'
+    ? clean.events.flatMap(e => e.engine === 1 && e.kind === 'boundary' && e.boundary.class === 'store' ? [e.boundary] : [])
+    : openingBoundaries(clean, 1).filter(b => b.class === 'store');
+  strictEqual(storeBoundaries.length, f === 'glance-finding' ? 9 : 6); // admin, (start), settlement
+  for (const b of storeBoundaries.slice(-3)) for (const fault of kills(b)) {
     checkOpening(f, await reference(f, [fault]), [fault]);
   }
 });
@@ -248,6 +279,11 @@ for (const [f, mutant, expected] of [
   ['search', 'early-player', /duplicated|reordered/],
   ['glance-timer', 'split-settlement', /split|reordered/],
   ['glance-finding', 'wrong-refers', /duplicated|reordered/],
+  ['glance-finding', 'bare-finding', /no committed run/],
+  ['glance-finding', 'missing-close', /duplicated|reordered/],
+  ['glance-finding', 'wrong-finding-token', /duplicated|reordered/],
+  ['glance-finding', 'wrong-finding-run', /wrong or interrupted run/],
+  ['glance-finding', 'split-settlement', /duplicated|reordered/],
   ['horizon', 'count-interruption', /wrong run|token/],
 ] as const) test('negative control: ' + mutant, async () => {
   await rejects(async () => checkOpening(f, await play(f, [], mutant), []), expected);
@@ -269,4 +305,30 @@ test('negative control: pass recorded running but not actually restarted', async
   const end = openingBoundaries(first, 1).find(b => b.class === 'opening' && b.moment === 'open')!;
   const faults = kills(end);
   await rejects(async () => checkOpening('pass', await play('pass', faults, 'skip-supervisor'), faults), /supervisor launch/);
+});
+
+test('M1.18oh: a lawful finding is accepted once; a lost acceptance restarts its interrupted run, a durable acceptance never does', async () => {
+  const clean = await reference('glance-finding', []);
+  const boundaries = clean.events.flatMap(e => e.engine === 1 && e.kind === 'boundary' && e.boundary.class === 'store' ? [e.boundary] : []);
+  strictEqual(boundaries.length, 9);
+  const inStore = boundaries[7]!;
+  strictEqual(inStore.moment, 'in the store');
+  for (const fault of kills(inStore)) {
+    const o = await reference('glance-finding', [fault]);
+    checkOpening('glance-finding', o, [fault]);
+    const records = o.store.flatMap(c => decode(c).records);
+    const present = typeof fault.verdict === 'object' && fault.verdict.present;
+    deepStrictEqual(records.filter(r => r.startsWith('start|')),
+      [1, 2, ...(present ? [] : [3])].map(l => 'start|' + runId('glance-finding', l)));
+    deepStrictEqual(records.filter(r => r.startsWith('committed|')), ['committed|' + runId('glance-finding', present ? 2 : 3)]);
+    deepStrictEqual(records.filter(r => r.startsWith('close|')), ['close|glance-finding']);
+  }
+});
+test('M1.18oh: finding acceptance needs the actual current preparer submission and supervisor launch', async () => {
+  const o = await reference('glance-finding', []);
+  checkOpening('glance-finding', o, []);
+  const without = (predicate: (e: OpeningOutcome['events'][number]) => boolean): OpeningOutcome =>
+    ({...o, events: o.events.filter(e => !predicate(e))});
+  await rejects(async () => checkOpening('glance-finding', without(e => e.kind === 'arrival' && e.arrival.kind === 'request' && e.arrival.sender.party === 'preparer'), []), /current preparer submission/);
+  await rejects(async () => checkOpening('glance-finding', without(e => e.kind === 'run' && e.change === 'start'), []), /supervisor launch census/);
 });
