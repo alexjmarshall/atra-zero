@@ -103,7 +103,7 @@ function variants(c: typeof cases[number]) {
   });
 }
 
-async function observe(payload: unknown, path: string) {
+async function observe(payload: unknown, path: string | readonly string[], code = 'request-invalid') {
   const { desk, snapshot } = await fixture();
   const req = send(payload);
   const before = await snapshot();
@@ -115,10 +115,14 @@ async function observe(payload: unknown, path: string) {
   // The prose remedy is not fixed in Part 8. Code, pointer, cardinality and
   // every other field are independently constrained; preserve the actual
   // nonempty remedy byte-for-byte in the receipt and on replay.
-  const remedy: unknown = decoded?.refused?.[0]?.stands_if;
-  ok(typeof remedy === 'string' && remedy.length > 0);
+  const paths = typeof path === 'string' ? [path] : path;
+  const refused = paths.map((path, index) => {
+    const remedy: unknown = decoded?.refused?.[index]?.stands_if;
+    ok(typeof remedy === 'string' && remedy.length > 0, `missing remedy at ${path}`);
+    return { code, path, stands_if: remedy };
+  });
   const obligation: RefusalObligation = { token, generation: 1, sender: steward,
-    operation: 'correction', payload, reply: { refused: [{ code: 'request-invalid', path, stands_if: remedy }] } };
+    operation: 'correction', payload, reply: { refused } };
   const observation: RefusalObservation = { before, after, reply: decoded, afterReplay, replay: body(replay) };
   checkRefusal(observation, obligation);
   checkRejectedIngress({ admitted: decoded.answer !== 'refused', before: before.state, after: after.state });
@@ -280,5 +284,94 @@ test('M1.AMZo actual correction: lawful span ends and simultaneous member faults
       deepStrictEqual(repaired.fiction, lawful.speaks_of);
       deepStrictEqual(repaired.payload, lawful);
     }
+  }
+});
+
+// Part 2 §9's fact discriminators and the positive fields needed for each.
+// The fixture establishes schema shape only. M1 cannot execute an enter fact.
+const facts = [
+  { shape: 'a dealing', fields: { sides: [
+    { who: 'gerbott', owes_later: { deed: 'Pay the debt.', by: { day: '1495-09-17' } } },
+    { who: 'lienhart' },
+  ] } },
+  { shape: 'drink taken', fields: { who: 'lienhart', how: 'drinks' } },
+  { shape: 'a restorative', fields: { who: 'lienhart', which: 'aqua vitae' } },
+  { shape: 'a bond', fields: { bearer: 'gerbott', to: ['lienhart'], rung: 'word' } },
+  { shape: 'on a bond', fields: { bond: 1, act: 'released' } },
+  { shape: 'a wrong', fields: { by: 'gerbott', to: 'lienhart', what: 'a word' } },
+  { shape: 'an answer', fields: { by: 'gerbott', wrong: 1, how: 'taken back' } },
+  { shape: 'a custom broken', fields: { by: 'gerbott', place: 'the-steltz', custom: 'No iron at the spring.' } },
+  { shape: 'a breach of an ordinance', fields: { by: 'gerbott', ordinance: 'Flesh in Lent.' } },
+  { shape: 'a public act', fields: { who: 'gerbott', with: 'lienhart', act: 'shared a cup' } },
+  { shape: 'a change in a person', fields: { person: 'gerbott', change: 'gone' } },
+  { shape: 'care given', fields: { giver: 'gerbott', patient: 'lienhart' } },
+  { shape: 'word sent', fields: { by: 'gerbott', to: 'lienhart', as: 'a tale' } },
+  { shape: 'a ruling made once', fields: { of: 'a price for a kind', kind: 'a good lute',
+    price: { amount: 4, coin: 'gulden' }, likened_to: ['a fiddle'] } },
+] as const;
+
+const amend = { ...basePayload, does: 'amend' };
+const voids = [{ record: 'bond-1', why: 'Entered twice.' }];
+
+test('M1.24om correction: every enter shape rejects forcing at the fact and fields', async () => {
+  for (const { shape, fields } of facts) {
+    const fact = { shape, fields, cites: [1] };
+    await observe({ ...amend, writes: [fact] }, '/writes/0', 'not-built');
+    await observe({ ...amend, writes: [{ ...fact, forcing: false, fields: { ...fields, forcing: null } }] },
+      ['/writes/0/fields/forcing', '/writes/0/forcing']);
+  }
+});
+
+test('M1.24om correction: nested fact faults precede the not-built boundary in pointer order', async () => {
+  const dealing = facts[0];
+  const [debtor, creditor] = dealing.fields.sides;
+  const fact = { ...dealing, cites: [1] };
+  const writes = Array.from({ length: 11 }, () => fact);
+  await observe({ ...amend, writes, voids }, '/writes/0', 'not-built');
+  const values = [null, false, 0, 'forcing', [], {}, { draws: [{ key: ['z1', 'account'], number: 0 }] }];
+  for (const forcing of values) {
+    const nested = {
+      ...fact,
+      fields: { sides: [
+        { ...debtor, forcing, owes_later: { ...debtor.owes_later, forcing, by: { ...debtor.owes_later.by, forcing } } },
+        creditor,
+      ] },
+    };
+    const { desk, snapshot } = await observe({ ...amend, forcing, voids, writes: writes.map((item, index) => {
+      if (index === 2) return nested;
+      if (index === 10) return { ...item, forcing };
+      return item;
+    }) }, [
+      '/forcing',
+      '/writes/2/fields/sides/0/forcing',
+      // `by` is a value union. The whole value is invalid under Part 8 §43.
+      '/writes/2/fields/sides/0/owes_later/by',
+      '/writes/2/fields/sides/0/owes_later/forcing',
+      '/writes/10/forcing',
+    ]);
+    const fixed = { ...amend, voids };
+    deepStrictEqual(body(await desk.request(send(fixed, steward, freshToken))),
+      { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+    const repaired = await snapshot();
+    strictEqual(repaired.commits.length, 3);
+    deepStrictEqual(JSON.parse(repaired.commits[2]!.entries[0]!.text).payload, fixed);
+  }
+});
+
+test('M1.24om correction: no other sender can admit a typed amendment', async () => {
+  const fact = { ...facts[0], cites: [1] };
+  for (const sender of [
+    { party: 'relay', campaign: 'p05', player: 'alex' },
+    { party: 'narrator', campaign: 'p05' },
+    { party: 'author', campaign: 'p05' },
+    { party: 'preparer', campaign: 'p05' },
+  ] as const) {
+    const { desk, snapshot } = await fixture();
+    const before = await snapshot();
+    for (const write of [fact, { ...fact, fields: { ...fact.fields, forcing: null } }]) {
+      await rejects(desk.request(send({ ...amend, writes: [write] }, sender)), RequestUnserved);
+      deepStrictEqual(await snapshot(), before);
+    }
+    deepStrictEqual(await desk.status({ sender: steward, generation: 1, token }), { kind: 'token', state: 'unknown' });
   }
 });
