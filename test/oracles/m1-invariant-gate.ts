@@ -10,12 +10,25 @@ import { checkWarrants, checkAudiences, type AudienceObservation } from './warra
 import { decodeLedger, foldLedger } from './ledger-invariants.ts';
 import { checkRebuild, type HeldRebuild, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
 import { SchemaInvariant, checkSchemaBoundary } from './schema-invariants.ts';
-import type { DurablePoint } from '../support/invariant-history.ts';
+import type { Head, Store, StoredCommit } from '../../src/core/ports/store.ts';
 import type { DurablePrefixContract } from './m1-boundary-invariants.ts';
 
+export interface M1StateBoundaryIdentity {
+  readonly id: string;
+  readonly kind: DurablePrefixContract['kind'];
+  readonly engine: number;
+  readonly commit: number;
+}
+export interface PhysicalStatePrefix {
+  readonly head: Head;
+  readonly genesis: string;
+  readonly commits: readonly StoredCommit[];
+}
 export interface M1StateObservation {
   readonly id: string;
-  readonly physical: DurablePoint;
+  readonly kind: M1StateBoundaryIdentity['kind'];
+  readonly engine: number;
+  readonly physical: PhysicalStatePrefix;
   readonly release: string;
   readonly held: HeldRebuild;
   readonly views: Readonly<Record<string, unknown>>;
@@ -38,6 +51,7 @@ function equal(a: unknown, b: unknown, id: string, detail: string): void {
   try { deepStrictEqual(a, b); } catch { throw new InvariantFailure(id, detail); }
 }
 const present = (x: unknown): boolean => x !== undefined && x !== null;
+const array = (x: unknown): boolean => Array.isArray(x);
 function members(x: unknown, keys: readonly string[]): boolean {
   return typeof x === 'object' && x !== null && keys.every(k =>
     Object.hasOwn(x, k) && present((x as Record<string, unknown>)[k]));
@@ -48,18 +62,18 @@ function members(x: unknown, keys: readonly string[]): boolean {
  * This never uses a rebuilt view as the live view or silently supplies {} or []
  * for missing schema, release, receipt, or reader observations. */
 export function checkM1StatePrefix(actual: M1StateObservation, expected: M1StateContract, schema = new SchemaInvariant()): void {
-  demand(members(actual, ['id','physical','release','held','views','reads','probe']) &&
+  demand(members(actual, ['id','kind','engine','physical','release','held','views','reads','probe']) &&
     members(expected, ['id','prefix','release','rebuild','viewSchemas','reads']),
     'P9-I1', 'missing combined state observation or obligation');
   const p = actual.physical, w = expected.prefix;
-  demand(members(p, ['kind','engine','at','events','head','genesis','commits']) &&
+  demand(members(p, ['head','genesis','commits']) &&
     members(w, ['kind','engine','commit','book','warrants','audiences','readable']),
     'P9-I1', 'missing physical prefix or independent contract');
-  demand(members(p.head, ['commit','seq']) && Array.isArray(p.commits) &&
+  demand(members(p.head, ['commit','seq']) && array(p.commits) &&
     p.commits.length === p.head.commit &&
     p.commits.reduce((n,c) => n + c.entries.length, 0) === p.head.seq,
     'P7-I1', 'inconsistent physical prefix');
-  demand(actual.id === expected.id && p.kind === w.kind && p.engine === w.engine &&
+  demand(actual.id === expected.id && actual.kind === w.kind && actual.engine === w.engine &&
     p.head.commit === w.commit, 'P9-I1', 'wrong combined state boundary identity');
   demand(members(actual.held, ['world','operational','released','replies','modelDeliveries']) &&
     members(expected.rebuild, ['world','operational','released','replies','modelDeliveries','ledgerCanaries']) &&
@@ -90,17 +104,36 @@ export function checkM1StatePrefix(actual: M1StateObservation, expected: M1State
  * immediately; omitted trailing observations fail at finish. Acquisition,
  * repeated views of one commit, and reacquisition have distinct labels.
  * Physical unreported writes are checked separately by the durable observer. */
-export function m1StateAudit(expected: readonly M1StateContract[]) {
+export async function readStatePrefix(store: Store): Promise<PhysicalStatePrefix> {
+  const head = await store.head();
+  const genesis = await store.genesis();
+  const commits = head.commit === 0 ? [] : await store.commits(1, head.commit);
+  equal(await store.head(), head, 'P7-I1', 'store moved during held-state observation');
+  demand(commits.length === head.commit &&
+    commits.reduce((n,c) => n + c.entries.length, 0) === head.seq,
+    'P7-I1', 'inconsistent physical prefix');
+  return structuredClone({ head, genesis, commits });
+}
+
+/** The whole identity census is fixed before execution; the observation-time
+ * contract can independently hash the observed canonical bytes and validate
+ * free prose without predicting an unspecified exact string. It must still
+ * match the precommitted point, and may not omit any of its obligations. */
+export function m1StateAudit(expected: readonly M1StateBoundaryIdentity[]) {
   const plan = structuredClone(expected);
   demand(plan.length > 0 && new Set(plan.map(p => p.id)).size === plan.length,
     'P9-I1', 'empty or duplicate independent state census');
   const schema = new SchemaInvariant();
   let at = 0;
   return {
-    observe(actual: M1StateObservation): void {
+    observe(actual: M1StateObservation, contract: M1StateContract): void {
       const w = plan[at];
       demand(w !== undefined, 'P9-I1', 'unlisted combined state observation');
-      checkM1StatePrefix(actual, w, schema);
+      demand(contract !== undefined && contract.prefix !== undefined &&
+        contract.id === w.id && contract.prefix.kind === w.kind &&
+        contract.prefix.engine === w.engine && contract.prefix.commit === w.commit,
+        'P9-I1', 'combined state contract differs from precommitted census');
+      checkM1StatePrefix(actual, contract, schema);
       at++;
     },
     finish(): void {
