@@ -237,7 +237,12 @@ export interface EngineOpening<T extends Item> {
   readonly correction: (owed: NonNullable<Owing['correction']>) => EntryDraft;
   /** The open `next`'s stages and a begun step's or turn's, as the release has them (M3). */
   readonly next?: (life: Omit<Life<T>, 'owing'>) => NextStages;
-  readonly begun?: (life: Omit<Life<T>, 'owing'>) => BegunStages;
+  /**
+   * A begun step's or turn's stages, as the release has them (M3). Given the release this opening runs under, the one
+   * its record names: begun work finishes under the release it began under (A74; Part 11, pin 3), so the platform's
+   * dispatcher gives that release's stages, never the bundle's current one's (M1.20c-r0-F1).
+   */
+  readonly begun?: (life: Omit<Life<T>, 'owing'>, release: string) => BegunStages;
   /** Items of the caller's own, and their serve; a wait's timer is served here. */
   readonly items?: (life: Omit<Life<T>, 'owing'>) => readonly T[];
   readonly serve?: (item: T, life: Omit<Life<T>, 'owing'>) => Promise<void>;
@@ -598,7 +603,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
         ...(options.items?.(base) ?? []),
       ],
       ...(options.next === undefined ? {} : { next: options.next(base) }),
-      ...(options.begun === undefined ? {} : { begun: options.begun(base) }),
+      ...(options.begun === undefined ? {} : { begun: options.begun(base, opened.release) }),
       // The hold is set and the opening's items given: what has arrived and not been taken, in order, is now the
       // loop's, at the instants it arrived, with this loop's arrival numbers; what arrives from now on goes straight in.
       onPhase: (phase) => {
