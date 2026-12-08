@@ -386,7 +386,8 @@ function recoveryProblems(f: Fixture, o: Outcome): string[] {
         { kind: 'wait settled', token: glanceToken, settled: 'waiting', position: position(0) },
         { kind: 'receipt', token: glanceToken, generation: 1, as_of: at, answer: 'waiting', batches: [at], refers: [at], position: position(1) },
       ];
-      if (c.entries.length > 0 || !same(records, want)) problems.push(`commit ${c.commit}: ${canonicalJson(records as Json)} is not the settlement ${canonicalJson(want as unknown as Json)}`);
+      if (c.entries.length > 0) problems.push(`commit ${c.commit}: the settlement writes entries`);
+      if (!same(records, want)) problems.push(`commit ${c.commit}: ${canonicalJson(records as Json)} is not the settlement ${canonicalJson(want as unknown as Json)}`);
       if (settlement !== undefined) problems.push(`commit ${c.commit}: a second settlement of the glance (the first at commit ${settlement.commit})`);
       if (engine === undefined || engine !== lifeEngine) problems.push(`commit ${c.commit}: the settlement of life ${life} by engine ${String(engine)}, not ${String(lifeEngine)}, which opened it`);
       settlement = { commit: c.commit, engine, life };
@@ -421,7 +422,8 @@ function recoveryProblems(f: Fixture, o: Outcome): string[] {
   if (life === 1) problems.push('no opening is durable');
   if (lastOpeningEngine !== last) problems.push(`the last engine (${String(last)}) did not write the last opening (engine ${String(lastOpeningEngine)})`);
   if (f === 'pass' && (active === undefined || active.life !== life || lastStartEngine !== last)) problems.push(`the pass is not running in the last life (${life}), started by the last engine`);
-  if ((f === 'idle' || f === 'glance-timer') && active !== undefined) problems.push(`a run in the ${f} book`);
+  // No run in another book needs its own check: only the pass's start sets `active`, and a start in any other book is
+  // refused above as unexpected (M1.18j-r0-F1).
   // The glance: settled once, and every reply the transport carried is the one its receipt gives, after the receipt
   // is durable, to its sender; M1.18og's resend at least once.
   const replies = events.flatMap((e) => (e.kind === 'delivery' || e.kind === 'lost' ? [e] : []));
@@ -663,8 +665,51 @@ test('M1.18j: the raw observer refuses a settlement or a reply the projection ca
     ['the reply\'s answer', replies(canonicalJson({ answer: 'found', batches: [1], refers: [1] }))],
     ['the reply before the receipt', { ...o, raw: { ...o.raw, events: [reply, ...events.filter((e) => e !== reply)] } }],
     ['the resend unanswered', { ...o, raw: { ...o.raw, events: events.filter((e) => e !== reply) } }],
-    ['the settlement by an engine that did not open its life', { ...o, raw: { ...o.raw, events: events.map((e) => (e.kind === 'commit' && e.commit.commit === c.commit ? { ...e, engine: 7 } : e)) } }],
   ];
   for (const [name, x] of controls) ok(recoveryProblems('glance-timer', x).length > 0, `the observer passes ${name}`);
 });
 
+
+/**
+ * M1.18j-r0-F1: each of the raw observer's checks of the glance has a control that only it refuses, so removing that
+ * check alone fails this test. Where another check would also fire, the control asserts on the check's own message.
+ */
+test("M1.18j: each of the raw observer's glance checks refuses its own control", async () => {
+  const o = await engineUnderTest('glance-timer', []);
+  deepStrictEqual(recoveryProblems('glance-timer', o), []);
+  const { events, store } = o.raw;
+  const i = store.findIndex((c) => parse(c).some((r) => r['kind'] === 'wait settled'));
+  const c = store[i]!;
+  const event = events.find((e) => e.kind === 'commit' && e.commit.commit === c.commit)! as Extract<Observed, { kind: 'commit' }>;
+  const reply = events.find((e) => e.kind === 'delivery')! as Extract<Observed, { kind: 'delivery' | 'lost' }>;
+  const withReply = (r: Observed): Outcome => ({ ...o, raw: { ...o.raw, events: events.map((e) => (e === reply ? r : e)) } });
+  // The settlement again, a commit on: the same records at their new place, so only "a second settlement" names it.
+  const again: StoredCommit = { ...c, commit: c.commit + 1, records: c.records.map((r) => ({ text: canonicalJson({ ...(JSON.parse(r.text) as object), position: { ...((JSON.parse(r.text) as { position: object }).position), commit: c.commit + 1 } } as Json) })) };
+  const entry = o.seeded.flatMap((x) => x.entries).at(-1)!;
+  const withEntry: StoredCommit = { ...c, entries: [{ ...entry, seq: entry.seq + 1 }] };
+  // A run start in the glance book: no check of its own, the loop's (only the pass starts a run).
+  const start = { kind: 'run started', run: { generation: 1, key: PASS, life: 2, n: 1 }, occasion_kind: 'the pass', as_of: 1, deadline: '2026-12-08T07:05:00.000Z', position: { commit: c.commit + 1, at: 1, n: 0 } };
+  const started: StoredCommit = { commit: c.commit + 1, row: c.row, entries: [], records: [{ text: canonicalJson(start as unknown as Json) }] };
+  const idle = await engineUnderTest('idle', []);
+  const controls: [string, Outcome, RegExp, Fixture?][] = [
+    ['a second settlement', { ...o, raw: { events: [...events, { ...event, commit: again }], store: [...store, again] } }, /a second settlement of the glance/],
+    ['an entry in the commit of the settlement', { ...o, raw: { events: events.map((e) => (e === event ? { ...event, commit: withEntry } : e)), store: store.map((x, k) => (k === i ? withEntry : x)) } }, /the settlement writes entries/],
+    ['the reply to another sender', withReply({ ...reply, to: { party: 'preparer', campaign: 'opening-test' } }), /an answer other than the glance's reply/],
+    ['the reply under another token', withReply({ ...reply, token: 'glance-opening-0002' }), /an answer other than the glance's reply/],
+    ['the settlement gone', { ...o, raw: { events: events.filter((e) => e !== event), store: store.filter((_, k) => k !== i) } }, /the glance is not settled/],
+    ['a run started in the glance book', { ...o, raw: { events: [...events, { ...event, commit: started }], store: [...store, started] } }, /unexpected .*run started/],
+    ['an answer in the idle book', { ...idle, raw: { ...idle.raw, events: [...idle.raw.events, reply] } }, /1 answers sent in the idle book/, 'idle'],
+  ];
+  for (const [name, x, message, f] of controls) {
+    const problems = recoveryProblems(f ?? 'glance-timer', x);
+    ok(problems.some((p) => message.test(p)), `${name}: ${JSON.stringify(problems)}`);
+  }
+  // The settlement written by an engine that didn't open its life: the next life's opener settles it once the first
+  // settlement is lost; given to the engine before, only this check names it.
+  const lost = await engineUnderTest('glance-timer', [kills(settlementBoundaries(o).find((b) => b.moment === 'in the store')!)[0]!]);
+  deepStrictEqual(recoveryProblems('glance-timer', lost), []);
+  const settledBy = lost.raw.events.find((e) => e.kind === 'commit' && parse(e.commit).some((r) => r['kind'] === 'wait settled'))!;
+  ok(settledBy.engine === 2, 'the next life settles it');
+  const misattributed: Outcome = { ...lost, raw: { ...lost.raw, events: lost.raw.events.map((e) => (e === settledBy ? { ...e, engine: 1 } : e)) } };
+  ok(recoveryProblems('glance-timer', misattributed).some((p) => /the settlement of life 3 by engine 1, not 2/.test(p)), JSON.stringify(recoveryProblems('glance-timer', misattributed)));
+});
