@@ -6,7 +6,8 @@
 //
 // A store is summarised by what these rules read: the release each opening record names, in order; the releases the
 // book's corrections name; and what else is begun (the table's rows other than a release's correction, which is
-// computed here). A bundle is its current release, the releases it carries, and which release changes a view of this
+// computed here). Ruling #93 (Part 8 §45) distinguishes mechanical blockers from independent owed work.
+// A bundle is its current release, the releases it carries, and which release changes a view of this
 // campaign from which. M1.20 binds to `ReleaseOpeningUnderTest` by building such a store on the conformance fixture,
 // opening it under the bundle, and reporting what it wrote.
 //
@@ -84,7 +85,7 @@ export const openingWith = (owed: OwedRule): ReleaseOpeningUnderTest => ({
     const latest = store.openings.at(-1);
     if (latest !== undefined && !bundle.carries.includes(latest)) return { refused: 'release-missing', release: latest, store };
     const checkedUnder = latest ?? bundle.current;
-    const anythingBegun = store.begun.length > 0 || owed(store, bundle) !== null;
+    const anythingBegun = store.begun.some(row => row === 'next' || row === "fight's step" || row === "opening's turn") || owed(store, bundle) !== null;
     const opening = anythingBegun ? (latest as string) : bundle.current;
     const opened: Store = { ...store, openings: [...store.openings, opening] };
     if (opts.killAfterOpening) return { checkedUnder, opening, correction: null, store: opened };
@@ -163,8 +164,24 @@ export const scenarios: readonly Scenario[] = [
     store: { openings: ['r1', 'r2'], corrections: ['r2'], begun: ['pass'] },
     steps: [
       { bundle: { current: 'r3', carries: ['r1', 'r3'], changes: [] }, expect: { refused: 'release-missing', release: 'r2' } },
-      { bundle: r2r3, finish: true, expect: { checkedUnder: 'r2', opening: 'r2', correction: null } },
+      { bundle: r2r3, finish: true, expect: { checkedUnder: 'r2', opening: 'r3', correction: 'r3' } },
     ] },
+  // Ruling #93: each row in isolation, then independent work together and mixed with mechanical work.
+  ...(['next', "fight's step", "opening's turn"] as const).map((row): Scenario => ({
+    name: 'ruling #93: blocking row ' + row, store: { openings: ['r1'], corrections: [], begun: [row] },
+    steps: [{ bundle: r1r2, finish: true, expect: { checkedUnder: 'r1', opening: 'r1', correction: null } },
+      { bundle: r1r2, expect: { checkedUnder: 'r1', opening: 'r2', correction: 'r2' } }],
+  })),
+  // The fourth blocking row, a correction, is computed and exercised by the repeated-kill scenarios above.
+  ...(['finding', 'answer', 'pass', 'ruling', 'notice'] as const).map((row): Scenario => ({
+    name: 'ruling #93: nonblocking row ' + row, store: { openings: ['r1'], corrections: [], begun: [row] },
+    steps: [{ bundle: r1r2, kill: true, expect: { checkedUnder: 'r1', opening: 'r2', correction: null } },
+      { bundle: r1r2, expect: { checkedUnder: 'r2', opening: 'r2', correction: 'r2' } }],
+  })),
+  { name: 'ruling #93: finding and unacknowledged notice together do not block', store: { openings: ['r1'], corrections: [], begun: ['finding', 'notice'] },
+    steps: [{ bundle: r1r2, expect: { checkedUnder: 'r1', opening: 'r2', correction: 'r2' } }] },
+  { name: 'ruling #93: mechanical work still blocks alongside independent work', store: { openings: ['r1'], corrections: [], begun: ["fight's step", 'pass', 'notice'] },
+    steps: [{ bundle: r1r2, expect: { checkedUnder: 'r1', opening: 'r1', correction: null } }] },
   { name: 'a store with nothing begun opened twice under one bundle names its release once changed, then the same',
     store: { openings: ['r2'], corrections: [], begun: [] },
     steps: [

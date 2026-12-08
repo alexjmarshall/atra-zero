@@ -12,7 +12,7 @@ const named = (r: ReturnType<ReleaseOpeningUnderTest['open']>, opening: string) 
 
 const broken: readonly [string, ReleaseOpeningUnderTest][] = [
   ['installs the new release under begun work', variant((s, b, o) => (s.begun.length ? named(reference.open(s, b, o), b.current) : undefined))],
-  ['never moves to the bundle\'s current release', variant((s, b, o) => (s.openings.length && !s.begun.length ? reference.open({ ...s, begun: ['notice'] }, b, o) : undefined))],
+  ['never moves to the bundle\'s current release', variant((s, b, o) => (s.openings.length && !s.begun.length ? reference.open({ ...s, begun: ['next'] }, b, o) : undefined))],
   ['does not count an owed correction as begun', variant((s, b, o) => {
     if (s.begun.length || !s.openings.length) return undefined;
     const r = reference.open({ ...s, corrections: [...s.corrections, ...s.openings] }, b, o);
@@ -58,8 +58,22 @@ const caughtBy: { readonly [name: string]: string } = {
   'alters the store it is given': "owing no correction, opening 1: the store it was given was altered",
 };
 
-describe('M1.18oc: the release an opening runs under (Part 8, section 9; A74)', () => {
+describe('M1.18oc / M1.20o: the release an opening runs under (Part 8, section 9; A74)', () => {
   it('the reference passes', () => check(reference));
   for (const [name, system] of broken) it(`fails a broken copy that ${name}`, () =>
     throws(() => check(system), (e: Error) => e.message.includes(caughtBy[name]!)));
+});
+
+describe('M1.20o: each row of the amended table has independent controls', () => {
+  for (const row of ['finding', 'answer', 'pass', 'ruling', 'notice'] as const) {
+    it('rejects treating ' + row + ' as a blocker', () => throws(() => check(variant((s, b, o) =>
+      s.begun.includes(row) && !s.begun.some(x => x === 'next' || x === "fight's step" || x === "opening's turn")
+        ? named(reference.open(s, b, o), s.openings.at(-1)!) : undefined)),
+      (e: Error) => e.message.includes(row) || (row === 'pass' && e.message.includes('refuses to open'))));
+  }
+  for (const row of ['next', "fight's step", "opening's turn"] as const) {
+    it('rejects ignoring ' + row, () => throws(() => check(variant((s, b, o) =>
+      s.begun.includes(row) ? named(reference.open(s, b, o), b.current) : undefined)),
+      (e: Error) => e.message.includes(row) || (row === 'next' && e.message.includes('pin 3'))));
+  }
 });
