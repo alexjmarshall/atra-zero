@@ -40,16 +40,21 @@ export function prefix(f: Fixture): Frame[] {
   if (f === 'long' || isAdmission(f)) rows.push(frame(['next-head'], ['admit|' + nextToken]));
   if (isAdmission(f)) rows.push(frame([dependencyStep(f)], f === 'search' ? ['wait|' + nextToken + '|search-step'] : []));
   if (f === 'pass') rows.push(frame(['owed-pass']));
-  if (f === 'pass' || f === 'horizon') rows.push(frame([], ['start|' + runId(f, 1)]));
+  if (f === 'pass' || f === 'horizon' || f === 'glance-finding') rows.push(frame([], ['start|' + runId(f, 1)]));
   return rows;
 }
 // Expected nonadministrative commits are hand-enumerated, not produced by a
 // replay of the reference's transition algorithm. The packet cutoff and run
 // number are fixed by the pre-crash fixture.
-export function expectedWork(f: Fixture): Frame[] {
+export function expectedWork(f: Fixture, findingLife = 2): Frame[] {
   if (f === 'idle' || f === 'pass') return [];
   if (f === 'glance-timer') return [frame([], ['settled|' + glanceToken + '|waiting', receipt(glanceToken, 'waiting', 'waiting-step', 'waiting-step')])];
-  if (f === 'glance-finding') return [frame(['finding'], ['settled|' + glanceToken + '|found', receipt(glanceToken, 'found', 'waiting-step', 'finding')])];
+  if (f === 'glance-finding') {
+    const sub = submission(f, findingLife);
+    return [frame(['finding'], ['admit|' + sub, 'committed|' + runId(f, findingLife), 'close|' + f,
+      receipt(sub, 'wrote', 'finding'), 'settled|' + glanceToken + '|found',
+      receipt(glanceToken, 'found', 'waiting-step', 'finding')])];
+  }
   if (f === 'long') return [
     frame(['next-run']),
     frame(['next-end'], [receipt(nextToken, 'wrote', 'next-head,next-run,next-end')]),
@@ -97,7 +102,8 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
   // previous live run, in the same admin commit; interrupted does not count as
   // failure. No unrelated record may be hidden in an admin commit.
   let life = 1;
-  let active: string | undefined = f === 'pass' || f === 'horizon' ? runId(f, 1) : undefined;
+  let active: string | undefined = f === 'pass' || f === 'horizon' || f === 'glance-finding' ? runId(f, 1) : undefined;
+  let findingLife: number | undefined;
   const work: Frame[] = [];
   let opened = 0, started = 0;
   for (const c of frames.slice(before.length)) {
@@ -116,16 +122,39 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
       deepStrictEqual(c, frame([], [start]), 'unexpected work in run start');
       active = start.slice('start|'.length);
       started++;
-      if (f === 'pass') continue;
+      if (f === 'glance-finding') strictEqual(findingLife, undefined, 'a closed finding started again');
+      if (f === 'pass' || f === 'glance-finding') continue;
     }
     const done = c.records.find(r => r.startsWith('committed|'));
     if (done !== undefined) {
       strictEqual(done, 'committed|' + active, 'commit of wrong or interrupted run');
+      if (f === 'glance-finding') {
+        strictEqual(findingLife, undefined, 'finding committed twice');
+        strictEqual(active, runId(f, life), 'finding without the current live run');
+        findingLife = life;
+      }
       active = undefined;
     }
     work.push(c);
   }
-  deepStrictEqual(work, expectedWork(f), 'fiction/receipts/settlement duplicated, lost, split or reordered');
+  if (f === 'glance-finding') {
+    ok(findingLife !== undefined, 'finding has no committed run');
+    strictEqual(active, undefined, 'finding left a running occasion');
+    const token = submission(f, findingLife);
+    const accepted = o.events.findIndex(e => e.kind === 'commit' && decode(e.commit).entries.includes('finding'));
+    const arrival = o.events.findIndex(e => e.kind === 'arrival' && e.arrival.kind === 'request' &&
+      e.arrival.sender.party === 'preparer' && e.arrival.token === token && e.arrival.operation === 'submission');
+    ok(accepted >= 0 && arrival >= 0 && arrival < accepted &&
+      o.events[arrival].engine === o.events[accepted].engine, 'finding lacks its current preparer submission');
+  }
+  // Part 8 §§4, 5, 7, 9 and B18 fix atomic membership, not a total order
+  // of the finding's records. Preserve multiplicity, entries and commit
+  // boundaries; the raw ledger's positions and lawful fold remain the binding's
+  // responsibility. All other fixtures retain their exact comparisons.
+  const compare = (rows: readonly Frame[]): Frame[] => f === 'glance-finding'
+    ? rows.map(c => frame(c.entries, [...c.records].sort()))
+    : [...rows];
+  deepStrictEqual(compare(work), compare(expectedWork(f, findingLife)), 'fiction/receipts/settlement duplicated, lost, split or reordered');
   ok(opened > 0, 'no durable recovery opening');
   if (f === 'pass') {
     strictEqual(opened, 2, 'two pass openings required');
@@ -181,6 +210,26 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
       ok(o.events.indexOf(s.event) < o.events.indexOf(launch), 'supervisor launched before durable start');
       const [, , n, l] = s.record.split('|');
       deepStrictEqual(launch.run, {key: occasion(f), n: Number(n), generation: 1, life: Number(l)}, 'supervisor launched the wrong run');
+    });
+  }
+  // Finding recovery also faults starts during the opening sweep: a durable start whose
+  // report was lost to a kill must not launch. A live reported start must launch once.
+  if (f === 'glance-finding') {
+    const killed = new Set(faults.map(x => x.boundary.ordinal));
+    const starts = o.events.flatMap((e, i) => e.kind === 'commit'
+      ? decode(e.commit).records.filter(r => r.startsWith('start|')).map(r => ({e, i, r})) : []);
+    const launches = o.events.flatMap((e, i) => e.kind === 'run' && e.change === 'start' ? [{e, i}] : []);
+    const owed = starts.filter(s => {
+      const after = o.events.slice(s.i + 1).filter(e => e.engine === s.e.engine);
+      const report = after.find(e => e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'reported');
+      return report?.kind === 'boundary' && !killed.has(report.boundary.ordinal);
+    });
+    strictEqual(launches.length, owed.length, 'finding supervisor launch census');
+    owed.forEach((s, i) => {
+      const launch = launches[i];
+      const [, , n, life] = s.r.split('|');
+      ok(s.i < launch.i && s.e.engine === launch.e.engine, 'finding supervisor launched before durable start or in wrong engine');
+      deepStrictEqual(launch.e.run, {key: occasion(f), generation: 1, n: Number(n), life: Number(life)}, 'finding supervisor launched wrong run');
     });
   }
   // No reply before a durable receipt, and no changed reply on resend.
