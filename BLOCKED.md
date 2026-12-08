@@ -4,6 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 8 December 2026 · claude (claude-a) · M1.20 · A ruling needed (RUN.md step 7). Part 8 §9 says an opening that finds "anything begun (section 9's table of what is owed)" keeps the old release. Approved build work reads this two ways: the engine (M1.18) counts the table's first four rows, and the release oracle (M1.18oc) counts all nine, so an owed pass or an unacknowledged notice holds back a new release only under the oracle's reading. Options note: [Which Work Holds Back a New Release](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20Which%20Work%20Holds%20Back%20a%20New%20Release.md); recommended: A, the four rows. **Designer:** rule A, B or C. Until then M1.20 is [w], and M1.20b, M1.24os, M1.25o and M1.Z wait on it.
 
 
 
