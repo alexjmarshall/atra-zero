@@ -24,16 +24,31 @@ async function campaign(fn: (root: string) => Promise<void>) {
 function wrote(a: Answer): string {
   ok(a.kind==='reply',JSON.stringify(a));
   const body = JSON.parse(a.body);
-  strictEqual(body.token,token);
-  strictEqual(body.generation,1);
-  strictEqual(body.answer,'wrote');
-  deepStrictEqual(body.batches,[1]);
+  // Part 8 §5, §41: a steward playing no character sees no patent batch;
+  // the internal receipt nevertheless owns the session's batch (checked below).
+  deepStrictEqual(body,{token,generation:1,answer:'wrote',batches:[]});
   return a.body;
 }
 // G4's exact line shapes; use stored canonical entry/record texts and Node's own
 // SHA-256, not the engine's format writer, copy identity or anchor helpers.
 async function checkDisk(o: OpenedGeneration, end: number, copyCommit: number): Promise<void> {
   const commits = await o.store.commits(1,end);
+  const receiptCommit = commits.find(c=>c.commit===end);
+  ok(receiptCommit,'session receipt commit exists');
+  const entries = receiptCommit.entries.map(e=>JSON.parse(e.text));
+  strictEqual(entries.length,1);
+  const entry = entries[0];
+  strictEqual(entry.kind,'world');
+  strictEqual(entry.class,'patent');
+  deepStrictEqual(entry.audience,{none:true});
+  strictEqual(entry.request,token);
+  deepStrictEqual(entry.payload,{what:'session',fields:{session:1,players:['lienhart']}});
+  const receipt = receiptCommit.records.map(r=>JSON.parse(r.text)).find(r=>r.kind==='receipt'&&r.token===token);
+  ok(receipt,'internal receipt exists');
+  strictEqual(receipt.answer,'wrote');
+  strictEqual(receipt.generation,1);
+  deepStrictEqual(receipt.batches,[1],'internal receipt owns the batch omitted from acknowledgement');
+  strictEqual(entry.seq,1);
   const prefix = '{"genesis":' + await o.store.genesis() + '}\n' + commits.map(c =>
     '{"commit":'+c.commit+',"entries":['+c.entries.map(e=>e.text).join(',')+'],"records":['+c.records.map(r=>r.text).join(',')+']}\n'
   ).join('');
