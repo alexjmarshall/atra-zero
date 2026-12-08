@@ -100,25 +100,33 @@ async function durable(store: Campaign): Promise<{ head: Head; commits: readonly
   return { head, commits: head.commit === 0 ? [] : await store.commits(1, head.commit) };
 }
 
-/** A commit's place in the opening's phases: the opening's (phase 1), a begun step finished (phase 2), the release's correction, or later. */
-type Phase = 'opening' | 'finished' | 'correction' | 'later';
+/**
+ * A commit's place in the opening's phases: the opening's (phase 1, step 3), a begun step finished (phase 2), the
+ * release's correction, or later. The opening's commit is step 3's alone (section 9): its opening record, the notices it
+ * raises and the runs it ends interrupted, and no book entry; one holding anything else, a release's correction above
+ * all (M1.20-r1-F1), is not an opening's commit.
+ */
+type Phase = 'opening' | 'opening holding more than step 3' | 'finished' | 'correction' | 'later';
+const STEP_3 = new Set(['opening', 'notice raised', 'run ended']);
 function phaseOf(c: StoredCommit): Phase {
   const records = c.records.map((r) => JSON.parse(r.text) as { kind: string });
   const entries = c.entries.map((e) => JSON.parse(e.text) as BookEntry);
-  if (records.some((r) => r.kind === 'opening')) return 'opening';
+  if (records.some((r) => r.kind === 'opening')) {
+    return entries.length === 0 && records.every((r) => STEP_3.has(r.kind)) ? 'opening' : 'opening holding more than step 3';
+  }
   if (entries.some((e) => e.kind === 'correction' && e.payload['does'] === 'release')) return 'correction';
   if (entries.length > 0 && records.length === 0 && entries.every((e) => STEPS.some((row) => textOf(e) === finishedMark(row)))) return 'finished';
   return 'later';
 }
 
 /**
- * The order of an opening's commits (M1.20-r0-F2): its opening first; then phase 2's, the begun steps finished; then
- * phase 3, whose first commit is the release's correction when one is written, before any owed run starts or anything
- * else is written. A run killed once its opening is durable wrote nothing after it; one that stops in phase 2 wrote
+ * The order of an opening's commits (M1.20-r0-F2, r1-F1): its opening first, step 3's alone; then phase 2's, the begun
+ * steps finished; then phase 3, whose first commit is the release's correction, in a commit of its own, when one is
+ * written, before any owed run starts or anything else is written. A run killed once its opening is durable wrote nothing after it; one that stops in phase 2 wrote
  * nothing of phase 3.
  */
 function checkOrder(phases: readonly Phase[], o: { readonly killed: boolean; readonly stopsInPhase2: boolean }): void {
-  strictEqual(phases[0], 'opening', `the opening's commit is its first: ${phases.join(', ')}`);
+  strictEqual(phases[0], 'opening', `the opening's commit is its first, and holds step 3's records alone: ${phases.join(', ')}`);
   ok(phases.filter((p) => p === 'opening').length === 1, `one opening: ${phases.join(', ')}`);
   if (o.killed) deepStrictEqual(phases, ['opening'], 'killed once its opening is durable, it wrote nothing after it');
   const rest = phases.slice(1);
@@ -128,7 +136,20 @@ function checkOrder(phases: readonly Phase[], o: { readonly killed: boolean; rea
 }
 
 /** A tampered run, for the controls that show the binding refuses what it must (never set by the oracle's test). */
-type Tamper = 'write-before-refusal' | 'checks-of-current' | 'correction-late' | undefined;
+type Tamper = 'write-before-refusal' | 'checks-of-current' | 'correction-late' | 'correction-in-opening' | undefined;
+
+/** The control's observed commits with the release's correction folded into the opening's commit, its own dropped. */
+function foldCorrection(written: readonly StoredCommit[]): StoredCommit[] {
+  const isCorrection = (text: string): boolean => {
+    const e = JSON.parse(text) as BookEntry;
+    return e.kind === 'correction' && e.payload['does'] === 'release';
+  };
+  const moved = written.flatMap((c) => c.entries.filter((e) => isCorrection(e.text)));
+  if (moved.length === 0) return [...written];
+  return written
+    .map((c, i) => (i === 0 ? { ...c, entries: [...c.entries, ...moved] } : { ...c, entries: c.entries.filter((e) => !isCorrection(e.text)) }))
+    .filter((c, i) => i === 0 || c.entries.length > 0 || c.records.length > 0);
+}
 const DAY = { day: '1495-09-16' };
 const WRITTEN = '2026-12-08T18:00:00Z';
 const CAMPAIGN = 'p05';
@@ -401,7 +422,9 @@ async function play(sc: (typeof scenarios)[number], tamper?: Tamper): Promise<Pl
     }
     await settle();
     const head = await store.head();
-    const written = head.commit > before.commit ? await store.commits(before.commit + 1, head.commit) : [];
+    const durableWritten = head.commit > before.commit ? await store.commits(before.commit + 1, head.commit) : [];
+    // The control moves the correction into the opening's commit, as an engine writing it in phase 1 would (M1.20-r1-F1).
+    const written = tamper === 'correction-in-opening' ? foldCorrection(durableWritten) : durableWritten;
     // The commits in order, phase by phase (M1.20-r0-F2); the control moves the correction after the next commit.
     const phases = written.map(phaseOf);
     const at = phases.indexOf('correction');
@@ -482,6 +505,16 @@ test('M1.20-r0-F2, control: a correction written after phase 3\'s other work is 
     }
   }
   ok(caught > 0, 'some scenario writes phase-3 work after its correction, and moving the correction after it is caught');
+});
+
+test("M1.20-r1-F1, control: a correction written inside the opening's commit, not phase 3's first, is caught", async () => {
+  // Each scenario whose oracle expects a correction is refused for this reason; each other plays as before.
+  const corrects = (sc: (typeof scenarios)[number]): boolean => sc.steps.some((st) => 'correction' in st.expect && st.expect.correction !== null);
+  ok(scenarios.some(corrects) && !scenarios.every(corrects), 'scenarios with and without a correction');
+  for (const sc of scenarios) {
+    if (corrects(sc)) await rejects(play(sc, 'correction-in-opening'), /holds step 3's records alone/, sc.name);
+    else await play(sc, 'correction-in-opening');
+  }
 });
 
 test('M1.20-r0-F3, control: an engine that asks for the old release but runs the current release\'s checks is caught', async () => {
