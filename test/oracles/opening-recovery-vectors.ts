@@ -147,7 +147,7 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
     ok(accepted >= 0 && arrival >= 0 && arrival < accepted &&
       o.events[arrival].engine === o.events[accepted].engine, 'finding lacks its current preparer submission');
   }
-  // Part 8 §§4, 5, 7, 9 and B10 fix atomic membership, not a total order
+  // Part 8 §§4, 5, 7, 9 and B18 fix atomic membership, not a total order
   // of the finding's records. Preserve multiplicity, entries and commit
   // boundaries; the raw ledger's positions and lawful fold remain the binding's
   // responsibility. All other fixtures retain their exact comparisons.
