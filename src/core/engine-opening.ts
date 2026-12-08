@@ -42,9 +42,19 @@
 // *found*, each glance's or `ask`'s receipt in the same commit, referring to the finding's entries (ruling #27). An
 // opening after a kill at that commit finds it done or not done whole, and the wait is settled once (M1.18f).
 //
-// Not here (M1.18g): ruling #27's resend of a glance's token; the M1.18o family's binding. What
-// stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
-// and the triggers that make an occasion owed before any run of it has started.
+// A wait opened while the life runs (a glance's, through `write`) is timed in that life as one found at opening is
+// (section 5, *Waits*; ruling #27): its commit is handed to the store only while a confirmed wake-up covers the
+// deadline the writer stamps at that hand-in (Part 11, section 7), and once durable its timer is the loop's, taken
+// in section 8's order with what is delivered, so the deadline settles it *waiting* unless its finding came first
+// (M1.18g-r0-F1).
+//
+// The requests the store holds are given to the caller's desk (`requests`, requests.ts) as phase 1 left them, and
+// every commit this life writes once durable: a glance settled by its finding or its deadline, its receipt in that
+// commit, is answered from that receipt, so its token's resend gets the same reply before and after any reopening
+// (ruling #27; M1.18g).
+//
+// Not here (M1.18h): the M1.18o family's binding. What stays M3's: a `next`'s real stages, a fight's step and the
+// opening's turn (`NextStages`, `BegunStages`), and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
 import { canonicalJson } from './canonical.ts';
 import type { Secrets } from './draw.ts';
@@ -55,13 +65,30 @@ import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
 import type { SupervisorReport } from './ports/supervisor.ts';
 import type { Delivery, Item, Owed, Timer } from './order.ts';
 import type { OccasionKind, Position, Run } from './ledger.ts';
+import type { LedgerState } from './ledger-fold.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
-import { NotYetDue, type Clock, type WakeUps } from './ports/clock.ts';
+import { NotYetDue, WakeUpLost, type Clock, type WakeUps } from './ports/clock.ts';
 import type { Store } from './ports/store.ts';
 import { openBook, type BegunStages, type NextStages } from './recovery.ts';
 import type { SchemaSet } from './schema.ts';
 import { isWaitTimer, Waits, type WaitTimer } from './waits.ts';
-import { BookWriter, type WriteOrder, type WriterKilled, type WriterRegistry, type Written } from './writer.ts';
+import { BookWriter, WAIT_MS, type WriteOrder, type WriterKilled, type WriterRegistry, type Written } from './writer.ts';
+
+/**
+ * A commit that would open a wait on an occasion this life has seen closed, refused under the writer before the store:
+ * nothing is written (M1.18g-r2-F1). A glance waits only for what nothing prepared answers, and once its occasion's
+ * finding has committed, that answers it (Part 8, section 5); a wait opened on a closed occasion is damage to the fold
+ * (section 9, step 2). Through `Life.request` the loop goes on, and the worker, deciding again from what is now
+ * durable, writes its answer instead. Closing is for good, so the second decision cannot be stale.
+ */
+export class OccasionClosed extends Error {
+  readonly occasion: string;
+  constructor(occasion: string) {
+    super(`${occasion} is closed: no wait is opened on it`);
+    this.name = 'OccasionClosed';
+    this.occasion = occasion;
+  }
+}
 
 /**
  * An occasion owed, whose next run the loop starts: taken by the entry that made it owed (section 8), never its
@@ -118,6 +145,16 @@ export interface Life<T extends Item> {
   readonly notices: Notices;
   /** Writes through the opening's views (waits, occasions, notices), which see each commit once it is durable. */
   readonly write: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
+  /**
+   * Writes a request's commit as the loop takes what it serves (the request desk's writer): once the serve in flight
+   * is durable and seen, with nothing taken meanwhile until this commit is durable and seen too, a timer or a finding
+   * included (section 8; Part 11, sections 7 and 8). So a finding delivered while a glance's wait is being written is
+   * taken after it, and settles it (M1.18g-r1-F1). Only the commit is held, never the reply that waits on its
+   * settlement. A commit that would open a wait on an occasion already closed is refused with `OccasionClosed`,
+   * judged at that moment, writing nothing, and the loop goes on (M1.18g-r2-F1); a commit that fails otherwise stops
+   * the loop, as a serve's does (`WriterLoop.exclusive`). Never called from a serve, which already has the writer.
+   */
+  readonly request: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
   /** A supervisor's report, handed over now: a delivery in section 8's order (ruling #22). */
   readonly report: (report: SupervisorReport) => void;
   /** The steward's client reconnected: every unacknowledged notice is sent again at once. */
@@ -164,6 +201,12 @@ export interface EngineOpening<T extends Item> {
    * deliver while the opening runs, and what arrives then is held for its phase (P8-L12).
    */
   readonly arrivals?: (arrive: (arrival: Arrival<T>) => void) => void;
+  /**
+   * The engine's request desk (requests.ts, `RequestDesk`): seeded with the requests the store holds as phase 1 left
+   * them, before anything else is written, and shown every commit this life writes once durable, so a receipt a wait's
+   * settlement writes (ruling #27) answers its request. Each life seeds it again; a request it holds keeps its waiters.
+   */
+  readonly requests?: { seed(state: LedgerState): void; observe(written: Written): void };
   /** Called once a run's start is durable: its request is sent now (section 7). */
   readonly onRunStarted?: (run: Run) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
@@ -205,6 +248,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     // What is owed is read from the store as phase 1 left it: its own opening names the release whose
     // correction may now be owed (recovery.ts, `RecoveryOptions.owing`).
     const checked = await checkStore(options.store, options.bundle);
+    options.requests?.seed(checked.fold.state);
     const waits = Waits.from(checked.commits);
     const occasions = Occasions.from(checked.commits);
     const notices = Notices.from(checked.commits);
@@ -223,6 +267,8 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
+      // Judged under the writer, from every commit already durable and seen: never a wait on a closed occasion.
+      if (order.wait !== undefined && occasions.state(order.wait.occasion) === 'closed') throw new OccasionClosed(order.wait.occasion);
       // A finding settles, in its own commit, every wait open on its occasion *found*, a glance's or `ask`'s receipt
       // with it (ruling #27; writer.ts, `SettleOrder`): the commit that closes an occasion committed carries them.
       // A settlement the caller gives for one of those waits must be the one the finding owes, the receipt with it;
@@ -239,16 +285,33 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       }
       const given = new Set((order.settles ?? []).map((s) => s.token));
       const settles = [...(order.settles ?? []), ...found.filter((s) => !given.has(s.token))];
-      const w = await writer.write({ ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() });
+      const full = { ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() };
+      const w = order.wait === undefined ? await writer.write(full) : await openingWait(full);
       waits.observe(w);
       occasions.observe(w);
       notices.observe(w);
+      options.requests?.observe(w);
+      // A wait it opened is the loop's to time from now on, as one found at opening is.
+      if (order.wait !== undefined) loop.add(...waits.timers().filter((t) => t.wait === order.wait!.token));
       // A notice it raised is sent now, its commit durable (section 9).
       for (const { text } of w.records) {
         const r = JSON.parse(text) as { kind: string; position: Position };
         if (r.kind === 'notice raised') loop.add(noticeTimer({ commit: r.position.commit, at: r.position.at, n: r.position.n }, options.clock.now()));
       }
       return w;
+    };
+    // A commit that opens a wait: its deadline is stamped at the hand-in, so a wake-up is confirmed by the earliest it
+    // can be (now, plus the wait) and must still cover the stamped deadline at the hand-in, or nothing is written and
+    // it is armed again from the clock as it then reads (a clock stepped back makes the deadline earlier).
+    const openingWait = async (order: WriteOrder): Promise<Written> => {
+      for (;;) {
+        await loop.armBy(options.clock.now() + WAIT_MS);
+        try {
+          return await writer.write({ ...order, covered: (deadline) => loop.covers(deadline) });
+        } catch (error) {
+          if (!(error instanceof WakeUpLost)) throw error;
+        }
+      }
     };
     // `due`: the deadline of the run's timer this failure takes, checked again at the hand-in (section 8).
     const fail = async (f: Failure, due?: number): Promise<void> => {
@@ -365,6 +428,19 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     });
     const base = {
       writer, loop, waits, occasions, opened, checked, notices, write, arrive,
+      request: async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
+        // A wait refused on a closed occasion wrote nothing and failed no write: the loop goes on, the caller is told.
+        const taken = await loop.exclusive(async (): Promise<{ readonly written: Written } | { readonly refused: OccasionClosed }> => {
+          try {
+            return { written: await write(order) };
+          } catch (error) {
+            if (error instanceof OccasionClosed) return { refused: error };
+            throw error;
+          }
+        });
+        if ('refused' in taken) throw taken.refused;
+        return taken.written;
+      },
       untaken: (): readonly T[] => [...pending],
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
       reconnected: (): void => {

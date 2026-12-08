@@ -653,3 +653,32 @@ test('M1.18b-r1-F1: work that rejects under exclusive stops the loop with that v
   equal(served.length, 0, 'nothing was taken after the failure');
   await rejects(loop.exclusive(async () => served.push('never')), (e: unknown) => e === thrown);
 });
+
+test('M1.18g-r1-F1: work given while other work has the writer waits for it, in the order given, and nothing is taken between them', async () => {
+  const clock = new FakeClock(0);
+  clock.onWake(() => undefined);
+  const served: string[] = [];
+  const loop = new WriterLoop<Labelled>({ clock, wakeUps: new HarnessWakeUps(clock), serve: async (item) => { served.push(item.label); } });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const first = loop.exclusive(async () => {
+    served.push('first:start');
+    await gate;
+    served.push('first:end');
+    return 1;
+  });
+  const second = loop.exclusive(async () => {
+    served.push('second');
+    return 2;
+  });
+  await settle();
+  loop.add({ kind: 'delivery', at: 0, arrival: 1, label: 'between' });
+  await settle();
+  deepStrictEqual(served, ['first:start'], 'the second work and the delivery wait');
+  release();
+  equal(await first, 1);
+  equal(await second, 2);
+  await loop.whenIdle();
+  deepStrictEqual(served, ['first:start', 'first:end', 'second', 'between'], 'the writer passes from the first work to the second');
+  ok(loop.stopReason === undefined);
+});

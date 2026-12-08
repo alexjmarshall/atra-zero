@@ -56,6 +56,8 @@ export class WriterLoop<T extends Item> {
   #isStopped = false;
   /** While set, nothing is taken: `exclusive`'s work has the writer. */
   #exclusive = false;
+  /** Work waiting for the writer behind `exclusive`'s, each to be given it in turn. */
+  #exclusiveNext: (() => void)[] = [];
   /**
    * The wake-up this loop has had confirmed, if any. `null` when none is known to be set: none was,
    * it fired, or a wake-up fired while an arm was unconfirmed, so the one left set is unknown.
@@ -130,10 +132,11 @@ export class WriterLoop<T extends Item> {
    * administrative record included), then goes on. A loop stopped before `work` would begin rejects with
    * its reason, and `work` is not run. If `work` rejects, its write failed: the loop is stopped with that
    * very rejection before the writer is let go, so nothing more is taken and no later failure can stand
-   * for it (M1.18b-r1-F1).
+   * for it (M1.18b-r1-F1). Work given while other work has the writer waits for it, in the order given, and
+   * the writer passes straight from one to the next: nothing is taken between them (M1.18g-r1-F1).
    */
   async exclusive<R>(work: () => Promise<R>): Promise<R> {
-    if (this.#exclusive) throw new RangeError('the writer is already held exclusively');
+    if (this.#exclusive) await new Promise<void>((resolve) => this.#exclusiveNext.push(resolve));
     this.#exclusive = true;
     try {
       await this.whenIdle();
@@ -145,8 +148,12 @@ export class WriterLoop<T extends Item> {
         throw error;
       }
     } finally {
-      this.#exclusive = false;
-      this.#pump();
+      const next = this.#exclusiveNext.shift();
+      if (next !== undefined) next();
+      else {
+        this.#exclusive = false;
+        this.#pump();
+      }
     }
   }
 

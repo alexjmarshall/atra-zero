@@ -19,9 +19,15 @@
 // and the receipt on the commit that settles its answer, once. Statuses are never
 // receipts: a status writes nothing and the request keeps whatever answer it has.
 //
+// A request that waits (a glance, Part 8, section 5's *Waits*) opens its wait with a step, and its worker may then
+// end with the request open: its settlement, by its finding or its deadline, is written by the opening with its
+// receipt in the same commit (ruling #27), never by the worker. The desk learns that receipt from the commit once
+// durable (`observe`), and answers the request from it: its waiters, every resend and every status question get the
+// operation's reply rendered from that receipt, the same bytes after a reopening, where `seed` reads it (M1.18g).
+//
 // Left to others: what an operation writes and how its reply is rendered (each
-// operation's own); a glance's and a `next`'s waits and their settlement (M1.14, M1.15),
-// which reach the receipt through the same context; the submission's `attempt-closed`
+// operation's own; a glance's reply is Part 2's, M2 and M3); a `next`'s wait and its settlement (M1.15);
+// the submission's `attempt-closed`
 // (its operation's `gate`); finishing at opening a request left open (M1.17), which
 // `resume` serves; and what to answer an operation nobody serves or a payload that is not
 // a JSON object, which section 5 does not say: the desk refuses both to its caller,
@@ -52,11 +58,17 @@ export interface Settlement {
   readonly reply?: Json;
 }
 
-/** One commit of a request: a batch (carrying the token), records, or both, and perhaps its settlement. */
+/** One commit of a request: a batch (carrying the token), records, or both, and perhaps its settlement or its wait. */
 export interface Step {
   readonly entries?: WriteOrder['entries'];
   readonly records?: WriteOrder['records'];
   readonly settle?: Settlement;
+  /**
+   * The wait this commit opens for a glance (a `call`; Part 8, section 5): on its occasion, its step by default the
+   * last entry of this commit's batch. Never with `settle`, and never for another operation (a `next`'s is its own). Once it is durable the worker may end with the request open,
+   * to be answered by the receipt its settlement writes (`RequestDesk.observe`).
+   */
+  readonly wait?: { readonly occasion: string; readonly step?: number };
   readonly written: string;
 }
 
@@ -125,6 +137,8 @@ interface Claim {
   admitted: boolean;
   batches: number[];
   receipt?: Receipt;
+  /** Its wait is durable: it is answered by its settlement's receipt, which its worker never writes. */
+  waiting?: boolean;
   /** Settles when the worker is done: the reply, or the status its waiters get. */
   done: Promise<Outcome>;
   finish: (outcome: Outcome) => void;
@@ -188,11 +202,28 @@ export class RequestDesk {
   seed(state: LedgerState): void {
     for (const [token, r] of state.requests) {
       const a = r.admission;
-      const request: Admitted = { token, sender: a.sender, generation: a.generation, operation: a.operation, digest: a.digest, payload: a.request };
-      const claim = this.#claim(request);
+      // A claim this desk already holds is the same request (the store's admission is its own): it keeps its
+      // waiters, so an opening sent back to phase 1 and seeding again leaves nobody bound to a deferred never settled.
+      const claim = this.#claims.get(token) ?? this.#claim({ token, sender: a.sender, generation: a.generation, operation: a.operation, digest: a.digest, payload: a.request });
       claim.admitted = true;
       claim.batches = [...r.batches];
-      if (r.receipt !== undefined) this.#answered(claim, r.receipt);
+      // A glance whose wait is open is answered by its settlement, never served again (a `next`'s later stages are its own).
+      if (r.receipt === undefined && r.wait !== undefined && r.wait.settled === undefined && a.operation === 'call') claim.waiting = true;
+      if (r.receipt !== undefined && claim.receipt === undefined) this.#answered(claim, r.receipt);
+    }
+  }
+
+  /**
+   * A commit the store has reported durable, whoever wrote it: a receipt in it for a request this desk knows and
+   * has not answered (a glance settled by its finding or its deadline, its receipt in that commit; ruling #27)
+   * answers it now, as `seed` would after a reopening. A receipt the desk's own worker wrote is already its answer.
+   */
+  observe(written: { readonly records: readonly { readonly text: string }[] }): void {
+    for (const { text } of written.records) {
+      const r = readJson(text) as unknown as Receipt;
+      if (r.kind !== 'receipt') continue;
+      const claim = this.#claims.get(r.token);
+      if (claim !== undefined && claim.receipt === undefined && claim.admitted) this.#answered(claim, r);
     }
   }
 
@@ -287,7 +318,8 @@ export class RequestDesk {
 
   /** Starts the claim's one worker, unless it is answered or already being served (F2). */
   #start(claim: Claim): void {
-    if (claim.receipt !== undefined || claim.working !== undefined) return;
+    // A request whose wait is open has nothing left for a worker: `resume` waits for its settlement's receipt.
+    if (claim.receipt !== undefined || claim.working !== undefined || claim.waiting === true) return;
     if (this.#operations.get(claim.request.operation) === undefined) return;
     delete claim.fault;
     // The reservation is made before any operation code runs (M1.10-r1-F1): the worker starts
@@ -316,7 +348,8 @@ export class RequestDesk {
     };
     try {
       await handler.serve(context);
-      if (claim.receipt === undefined) throw new WorkerBroken(`the worker for ${claim.request.token} ended without settling it`);
+      // A request whose wait is durable is answered by its settlement's receipt, not by its worker.
+      if (claim.receipt === undefined && claim.waiting !== true) throw new WorkerBroken(`the worker for ${claim.request.token} ended without settling it`);
     } catch (error) {
       if (claim.receipt !== undefined) return;
       if (!claim.admitted) this.#claims.delete(claim.request.token);
@@ -348,6 +381,14 @@ export class RequestDesk {
 
   async #step(claim: Claim, step: Step): Promise<Written> {
     if (claim.receipt !== undefined) throw new WorkerBroken(`${claim.request.token} is already answered`);
+    if (claim.waiting === true) throw new WorkerBroken(`${claim.request.token} waits: its settlement writes its receipt, not its worker`);
+    if (step.wait !== undefined && step.settle !== undefined) throw new WorkerBroken(`${claim.request.token}: a commit that opens a wait does not settle it`);
+    // Only a glance (a `call`) waits here, answered by its settlement's receipt. A `next`'s wait is settled without
+    // one, and its last batch and receipt follow (Part 2, section 6; ruling #27): its stages are its own (M3), so
+    // the desk refuses it before anything is written (M1.18g-r0-F2).
+    if (step.wait !== undefined && claim.request.operation !== 'call') {
+      throw new WorkerBroken(`${claim.request.token}: only a glance waits through the desk, and this is a ${claim.request.operation}`);
+    }
     const { request } = claim;
     const admission: Omit<Admission, 'position'> | undefined = claim.admitted
       ? undefined
@@ -368,15 +409,18 @@ export class RequestDesk {
       ...(hasBatch ? { entries: step.entries, request: request.token } : {}),
       records: [...(admission === undefined ? [] : [admission]), ...(step.records ?? [])],
       ...(receipt === undefined ? {} : { receipt }),
+      ...(step.wait === undefined ? {} : { wait: { token: request.token, occasion: step.wait.occasion, ...(step.wait.step === undefined ? {} : { step: step.wait.step }) } }),
       written: step.written,
     });
     claim.admitted = true;
+    if (step.wait !== undefined) claim.waiting = true;
     const first = written.entries[0];
     if (first !== undefined) claim.batches.push(first.seq);
     if (receipt !== undefined) {
       const stored = written.records.at(-1);
       if (stored === undefined) throw new WorkerBroken('the settling commit holds no receipt');
-      this.#answered(claim, readJson(stored.text) as unknown as Receipt);
+      // A writer that reports its commits to `observe` before resolving has answered it already, from the same record.
+      if (claim.receipt === undefined) this.#answered(claim, readJson(stored.text) as unknown as Receipt);
     }
     return written;
   }
