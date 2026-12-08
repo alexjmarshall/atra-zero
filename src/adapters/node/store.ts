@@ -88,6 +88,18 @@ export interface StoreSettings {
   readonly synchronous: number;
 }
 
+/**
+ * A write refused because a restore has fenced this store's generation (Part 8, section 10, M1.19c): once the restore's
+ * intent is recorded, the engine writing the old generation writes nothing more. Nothing is written; as any failed
+ * write, it stops the engine's life.
+ */
+export class GenerationFenced extends WriteFailed {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GenerationFenced';
+  }
+}
+
 export class NodeStore implements Store {
   /** The connection reads go through: for `openExisting`, read-only until the first commit, then the writer. */
   #db: DatabaseSync;
@@ -95,6 +107,8 @@ export class NodeStore implements Store {
   readonly #tails: (() => readonly TailReport[]) | undefined;
   /** For `openExisting`, the file whose read-write connection the first commit opens; `null` once open, or for `open`. */
   #unsettled: string | null;
+  /** Why this store's generation is fenced, once a restore's intent is recorded; `null` while it is not. */
+  #fenced: string | null = null;
 
   private constructor(db: DatabaseSync, genesis: string, tails: (() => readonly TailReport[]) | undefined, unsettled: string | null = null) {
     this.#db = db;
@@ -290,6 +304,8 @@ export class NodeStore implements Store {
     // values this adapter owns before the transaction opens, so no caller code (a
     // getter, an array's own method) runs inside it, and the transaction is closed
     // before control returns.
+    // A fenced generation writes nothing more (M1.19c): refused before the plan is read or the store touched.
+    if (this.#fenced !== null) return Promise.reject(new GenerationFenced(this.#fenced));
     let db = this.#db;
     let stored: StoredCommit;
     try {
@@ -298,6 +314,10 @@ export class NodeStore implements Store {
       if (error instanceof WriteFailed) return Promise.reject(error);
       return Promise.reject(new WriteFailed(`the plan could not be read and nothing was written: ${String(error)}`));
     }
+    // Read again once the plan is taken: reading it runs caller code (a getter), which may have recorded a restore's
+    // intent and fenced this store; nothing written after that (M1.19c-r0-F2). Nothing yields between here and the
+    // transaction, so no fence can fall between this check and the commit.
+    if (this.#fenced !== null) return Promise.reject(new GenerationFenced(this.#fenced));
     let before: Head;
     try {
       this.#writable();
@@ -378,6 +398,20 @@ export class NodeStore implements Store {
     const mode = this.#db.prepare('PRAGMA journal_mode').get() as { journal_mode: string };
     const sync = this.#db.prepare('PRAGMA synchronous').get() as { synchronous: number };
     return Object.freeze({ journalMode: mode.journal_mode, synchronous: sync.synchronous });
+  }
+
+  /**
+   * Fences this store's generation: every later `commit` is refused `GenerationFenced`, writing nothing. Called by a
+   * restore at once after its intent is recorded, in the same synchronous step (`OpenedGeneration.restore`), so no
+   * commit of the old generation falls after the intent. Never lifted: the generation is superseded.
+   */
+  fence(reason: string): void {
+    if (this.#fenced === null) this.#fenced = reason;
+  }
+
+  /** Whether a restore has fenced this store's generation. */
+  get fenced(): boolean {
+    return this.#fenced !== null;
   }
 
   close(): void {
