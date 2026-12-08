@@ -21,7 +21,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { ViewCache } from '../../src/core/views.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRebuild, type HeldRebuild, type RebuildInput, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
-import { checkSchemaBoundary, SchemaInvariant } from './schema-invariants.ts';
+import { checkSchemaBoundary, SchemaInvariant, type SchemaBoundaryObligation } from './schema-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -174,7 +174,7 @@ async function verify(store: MemoryStore, live: Awaited<ReturnType<typeof acquir
   checkRebuild(input, held, probe, expected);
   const id = 'record-prefix-' + commit;
   const actual = { id, commits, views: commit === 0 ? {} : { 'death/1': live.held().deaths['1']!.record } };
-  const obligation = { id, commit, views: commit === 0 ? {} : { 'death/1': 'urn:atra:zero:record:death' } };
+  const obligation: SchemaBoundaryObligation = { id, commit, views: commit === 0 ? {} : { 'death/1': 'urn:atra:zero:record:death' } };
   checkSchemaBoundary(new SchemaInvariant(), actual, obligation);
   return { input, held, probe, expected, actual, obligation };
 }
