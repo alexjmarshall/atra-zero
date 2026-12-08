@@ -46,6 +46,7 @@
 // stays M3's: a `next`'s real stages, a fight's step and the opening's turn (`NextStages`, `BegunStages`),
 // and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
+import { canonicalJson } from './canonical.ts';
 import type { Secrets } from './draw.ts';
 import { ArmSpent, WriterLoop } from './loop.ts';
 import { checkStore, openPhase1, type Bundle, type CheckedStore, type Opened } from './opening.ts';
@@ -224,11 +225,20 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
       // A finding settles, in its own commit, every wait open on its occasion *found*, a glance's or `ask`'s receipt
       // with it (ruling #27; writer.ts, `SettleOrder`): the commit that closes an occasion committed carries them.
-      const given = new Set((order.settles ?? []).map((s) => s.token));
+      // A settlement the caller gives for one of those waits must be the one the finding owes, the receipt with it;
+      // any other is refused before the store is reached, so no glance is ever settled without its receipt
+      // (M1.18f-r1-F1). The same one, given, is written once.
       const found = (order.records ?? [])
-        .flatMap((r) => (r.kind === 'occasion closed' && r.outcome === 'committed' ? waits.onFinding(r.occasion) : []))
-        .filter((s) => !given.has(s.token));
-      const settles = [...(order.settles ?? []), ...found];
+        .flatMap((r) => (r.kind === 'occasion closed' && r.outcome === 'committed' ? waits.onFinding(r.occasion) : []));
+      const owed = new Map(found.map((s) => [s.token, canonicalJson(s)]));
+      for (const s of order.settles ?? []) {
+        const due = owed.get(s.token);
+        if (due !== undefined && canonicalJson(s) !== due) {
+          throw new RangeError(`${s.token} is settled found by this commit's finding, with its receipt; the settlement given for it is not that one`);
+        }
+      }
+      const given = new Set((order.settles ?? []).map((s) => s.token));
+      const settles = [...(order.settles ?? []), ...found.filter((s) => !given.has(s.token))];
       const w = await writer.write({ ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() });
       waits.observe(w);
       occasions.observe(w);
