@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
-import { openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
+import { OccasionClosed, openEngine, type Arrival, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
 import { requestDigest, submissionToken, type RecordDraft } from '../../src/core/ledger.ts';
 import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
@@ -1220,10 +1220,15 @@ const narrator = { party: 'narrator', campaign: 'p05' } as const;
 const glanceOperation: OperationHandler = {
   serve: async (context) => {
     const { occasion } = context.request.payload as { occasion: string };
-    await context.write({
-      entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: `A glance, ${context.request.token}.` } }],
-      wait: { occasion }, written: '2026-12-07T16:00:00Z',
-    });
+    const entries: EntryDraft[] = [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: `A glance, ${context.request.token}.` } }];
+    try {
+      await context.write({ entries, wait: { occasion }, written: '2026-12-07T16:00:00Z' });
+    } catch (error) {
+      // Its occasion's finding answers it now, so it waits for nothing (Part 8, section 5; M1.18g-r2-F1). The actual
+      // answer is the step's (M2); this made-up glance answers with its own glance, written.
+      if (!(error instanceof OccasionClosed)) throw error;
+      await context.write({ entries, settle: { answer: 'wrote' }, written: '2026-12-07T16:00:00Z' });
+    }
   },
   render: (receipt) => canonicalJson({ token: receipt.token, generation: receipt.generation, answer: receipt.answer, batches: [...(receipt.batches ?? [])], refers: [...(receipt.refers ?? [])] }),
 };
@@ -1442,7 +1447,6 @@ test('M1.18g: a glance still open at a reopening is finished by waiting for its 
 // delivered, its wait's commit handed in only under a confirmed wake-up covering its deadline (Part 11, section 7).
 async function liveGlance(opts: {
   readonly wakeUps?: (clock: FakeClock) => HarnessWakeUps; readonly gate?: Promise<void>; readonly clock?: FakeClock;
-  readonly operation?: (life: () => Life<Item>) => OperationHandler;
 } = {}) {
   const clock = opts.clock ?? new FakeClock(0);
   const wakeUps = opts.wakeUps?.(clock) ?? new HarnessWakeUps(clock);
@@ -1452,7 +1456,7 @@ async function liveGlance(opts: {
   const desk = new RequestDesk({
     writer: { write: ({ written: _written, ...order }) => life!.request(order) },
     generation: () => 1,
-    operations: new Map([['call', opts.operation?.(() => life!) ?? glanceOperation]]),
+    operations: new Map([['call', glanceOperation]]),
   });
   const served: string[] = [];
   life = await openEngine({
@@ -1658,38 +1662,89 @@ test('M1.18g-r1-F1: a finding delivered while a glance\'s wait commit is handed 
   again.loop.halt(new Error('the process ends'));
 });
 
-test('M1.18g-r1-F1: a fresh ask taken once its occasion\'s finding is durable sees it closed: no wait is opened or timed, nothing more is written, and the book reopens', async () => {
-  const FRESH = 'glance-fresh-00000001';
-  // A made-up glance that decides when it is served whether to wait: never on an occasion already closed.
-  const scripted = (life: () => Life<Item>): OperationHandler => ({
-    serve: async (context) => {
-      const { occasion } = context.request.payload as { occasion: string };
-      const entries: EntryDraft[] = [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: `A glance, ${context.request.token}.` } }];
-      if (life().occasions.state(occasion) === 'closed') await context.write({ entries, settle: { answer: 'wrote' }, written: '2026-12-07T16:00:00Z' });
-      else await context.write({ entries, wait: { occasion }, written: '2026-12-07T16:00:00Z' });
-    },
-    render: glanceOperation.render,
-  });
-  const { clock, wakeUps, store, life, desk, served } = await liveGlance({ operation: scripted });
-  clock.set(1_000);
-  life.arrive(arrival('finding', PASS));
-  await life.loop.whenIdle();
-  await settle();
-  deepStrictEqual(served, ['finding']);
-  equal(life.occasions.state(PASS), 'closed', 'the finding is durable and seen');
-  const fresh = await desk.request({ sender: narrator, generation: 1, token: FRESH, operation: 'call', payload: canonicalJson({ occasion: PASS }) });
-  equal(answerOf(replyOf(fresh)), 'wrote');
-  ok(!(await commits(store)).flatMap((c) => c.records).some((r) => r.kind === 'wait opened' && r.token === FRESH), 'no stale wait is opened');
-  ok(!life.loop.items.some((i) => isWaitTimer(i) && i.wait === FRESH), 'and none is timed');
+// M1.18g-r2-F1: a commit that opens a wait is judged under the writer, from what is then durable and seen: never on
+// an occasion already closed (Part 8, section 5; the fold's damage, section 9, step 2).
+const FRESH = 'glance-fresh-00000001';
+const freshAt = (desk: RequestDesk, occasion: string) =>
+  desk.request({ sender: narrator, generation: 1, token: FRESH, operation: 'call', payload: canonicalJson({ occasion }) });
+
+/** After the glance is answered: no wait opened or timed for it, nothing written after its deadline, the book reopens. */
+async function noStaleWait(t: Awaited<ReturnType<typeof liveGlance>>, token: string): Promise<void> {
+  const { clock, wakeUps, store, life } = t;
+  ok(!(await commits(store)).flatMap((c) => c.records).some((r) => r.kind === 'wait opened' && r.token === token), 'no wait is opened on the closed occasion');
+  ok(!life.loop.items.some((i) => isWaitTimer(i) && i.wait === token), 'and none is timed');
   deepStrictEqual(life.waits.open, []);
+  ok(life.loop.stopReason === undefined, 'the loop goes on');
   const head = (await store.head()).commit;
-  clock.set(WAIT_MS + 60_000);
+  clock.set(clock.now() + WAIT_MS + 60_000);
   wakeUps.fire();
   await life.loop.whenIdle();
   await settle();
   equal((await store.head()).commit, head, 'nothing more is written');
   life.loop.halt(new Error('the process ends'));
   const again = await openEngine(options(store, clock, A));
-  deepStrictEqual(again.waits.open, []);
+  deepStrictEqual(again.waits.open, [], 'the book reopens');
   again.loop.halt(new Error('the process ends'));
+}
+
+test('M1.18g-r2-F1: a glance asked while its occasion\'s finding is handed in and unreported asks to wait; under the writer, once the finding is seen, no wait is opened: its worker answers instead, one answer to its caller, a resend and a status question, and the book reopens', async () => {
+  const t = await liveGlance();
+  const { clock, store, life, desk, served } = t;
+  let report!: () => void;
+  const reported = new Promise<void>((resolve) => { report = resolve; });
+  let handed = false;
+  store.report = (plan) => (plan.records.some((r) => kinds(r.text) === 'occasion closed') ? ((handed = true), reported) : undefined);
+  clock.set(1_000);
+  life.arrive(arrival('finding', PASS));
+  await settle();
+  deepStrictEqual(served, ['finding']);
+  ok(handed, 'the finding\'s commit is handed in');
+  equal(life.occasions.state(PASS), 'running', 'and not yet seen, so the glance asks to wait');
+  const first = freshAt(desk, PASS);
+  await settle();
+  ok(!(await settled(first)), 'its commit waits for the writer');
+  store.report = undefined;
+  report();
+  await life.loop.whenIdle();
+  await settle();
+  ok(await settled(first), 'answered once the finding is seen');
+  const body = replyOf(await first);
+  equal(answerOf(body), 'wrote');
+  equal(replyOf(await freshAt(desk, PASS)), body, 'a resend gets the same bytes');
+  equal(replyOf(await desk.status({ sender: narrator, generation: 1, token: FRESH })), body, 'and a status question');
+  await noStaleWait(t, FRESH);
+});
+
+test('M1.18g-r2-F1: a glance asked once its occasion\'s finding is durable and seen opens no wait: its worker answers instead, and the book reopens', async () => {
+  const t = await liveGlance();
+  const { clock, life, desk, served } = t;
+  clock.set(1_000);
+  life.arrive(arrival('finding', PASS));
+  await life.loop.whenIdle();
+  await settle();
+  deepStrictEqual(served, ['finding']);
+  equal(life.occasions.state(PASS), 'closed');
+  const body = replyOf(await freshAt(desk, PASS));
+  equal(answerOf(body), 'wrote');
+  equal(replyOf(await freshAt(desk, PASS)), body, 'a resend gets the same bytes');
+  await noStaleWait(t, FRESH);
+});
+
+test('M1.18g-r2-F1: through Life.request, a commit opening a wait on a closed occasion is refused with OccasionClosed, writing nothing; the loop goes on', async () => {
+  const t = await liveGlance();
+  const { clock, store, life } = t;
+  clock.set(1_000);
+  life.arrive(arrival('finding', PASS));
+  await life.loop.whenIdle();
+  await settle();
+  const head = (await store.head()).commit;
+  let thrown: unknown;
+  try {
+    await life.request({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A late glance.' } }], wait: { token: FRESH, occasion: PASS } });
+  } catch (error) {
+    thrown = error;
+  }
+  ok(thrown instanceof OccasionClosed && thrown.occasion === PASS, 'refused before the store');
+  equal((await store.head()).commit, head, 'nothing is written');
+  await noStaleWait(t, FRESH);
 });

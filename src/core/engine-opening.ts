@@ -75,6 +75,22 @@ import { isWaitTimer, Waits, type WaitTimer } from './waits.ts';
 import { BookWriter, WAIT_MS, type WriteOrder, type WriterKilled, type WriterRegistry, type Written } from './writer.ts';
 
 /**
+ * A commit that would open a wait on an occasion this life has seen closed, refused under the writer before the store:
+ * nothing is written (M1.18g-r2-F1). A glance waits only for what nothing prepared answers, and once its occasion's
+ * finding has committed, that answers it (Part 8, section 5); a wait opened on a closed occasion is damage to the fold
+ * (section 9, step 2). Through `Life.request` the loop goes on, and the worker, deciding again from what is now
+ * durable, writes its answer instead. Closing is for good, so the second decision cannot be stale.
+ */
+export class OccasionClosed extends Error {
+  readonly occasion: string;
+  constructor(occasion: string) {
+    super(`${occasion} is closed: no wait is opened on it`);
+    this.name = 'OccasionClosed';
+    this.occasion = occasion;
+  }
+}
+
+/**
  * An occasion owed, whose next run the loop starts: taken by the entry that made it owed (section 8), never its
  * packet's cutoff, which the run keeps for its packet. Owed at opening, it is eligible from the end of phase 1.
  */
@@ -134,8 +150,9 @@ export interface Life<T extends Item> {
    * is durable and seen, with nothing taken meanwhile until this commit is durable and seen too, a timer or a finding
    * included (section 8; Part 11, sections 7 and 8). So a finding delivered while a glance's wait is being written is
    * taken after it, and settles it (M1.18g-r1-F1). Only the commit is held, never the reply that waits on its
-   * settlement. A commit that fails stops the loop, as a serve's does (`WriterLoop.exclusive`). Never called from a
-   * serve, which already has the writer.
+   * settlement. A commit that would open a wait on an occasion already closed is refused with `OccasionClosed`,
+   * judged at that moment, writing nothing, and the loop goes on (M1.18g-r2-F1); a commit that fails otherwise stops
+   * the loop, as a serve's does (`WriterLoop.exclusive`). Never called from a serve, which already has the writer.
    */
   readonly request: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
   /** A supervisor's report, handed over now: a delivery in section 8's order (ruling #22). */
@@ -250,6 +267,8 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const owedStart = (o: { readonly key: string; readonly kind: OccasionKind; readonly asOf: number }, at: number): OwedStart =>
       ({ kind: 'owed', at, entry: options.source(o), occasion: o.key, start: true });
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
+      // Judged under the writer, from every commit already durable and seen: never a wait on a closed occasion.
+      if (order.wait !== undefined && occasions.state(order.wait.occasion) === 'closed') throw new OccasionClosed(order.wait.occasion);
       // A finding settles, in its own commit, every wait open on its occasion *found*, a glance's or `ask`'s receipt
       // with it (ruling #27; writer.ts, `SettleOrder`): the commit that closes an occasion committed carries them.
       // A settlement the caller gives for one of those waits must be the one the finding owes, the receipt with it;
@@ -409,7 +428,19 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     });
     const base = {
       writer, loop, waits, occasions, opened, checked, notices, write, arrive,
-      request: (order: Omit<WriteOrder, 'written'>): Promise<Written> => loop.exclusive(() => write(order)),
+      request: async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
+        // A wait refused on a closed occasion wrote nothing and failed no write: the loop goes on, the caller is told.
+        const taken = await loop.exclusive(async (): Promise<{ readonly written: Written } | { readonly refused: OccasionClosed }> => {
+          try {
+            return { written: await write(order) };
+          } catch (error) {
+            if (error instanceof OccasionClosed) return { refused: error };
+            throw error;
+          }
+        });
+        if ('refused' in taken) throw taken.refused;
+        return taken.written;
+      },
       untaken: (): readonly T[] => [...pending],
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
       reconnected: (): void => {
