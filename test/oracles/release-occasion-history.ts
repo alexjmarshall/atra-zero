@@ -704,9 +704,9 @@ export interface DeadlineEndCutHistory extends CommonFaultHistory {
   readonly early:DeadlineReleaseHistory['early'];
 }
 export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSchedule):DeadlineEndCutHistory & {readonly cutAt:number}{
-  if(f.runs.length!==1||f.grants.length!==0||f.notices.length!==0||
+  if(f.runs.length===0||f.grants.length!==0||f.notices.length!==0||
     !Number.isSafeInteger(s.recovery)||s.recovery<0||!Number.isSafeInteger(s.third)||s.third<0)
-    throw Error('end cut fixture needs one ungranted dependency, no notices, and prescribed clocks');
+    throw Error('end cut fixture needs an ungranted dependency, no notices, and prescribed clocks');
   const settlementCut=s.target==='settlement';
   if(s.first>=90000)throw Error('deadline cut fixture requires the first opening before the deadline');
   const clean=deadlineReleaseScript(f,genesis,{first:s.first,second:s.recovery});
@@ -724,7 +724,8 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
   const stageWrites:StageWrite[]=settlementCut?[]:[{commit:cutAt,stage:'end',release:f.previous}];
   const stageRelease:DeadlineReleaseHistory['stageRelease'][number][]=[];
   const early=[...clean.early];
-  let now=start+s.recovery,phase:1|2|3=1;
+  const base=start+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  let now=base+s.recovery,phase:1|2|3=1;
   const append=(drafts:readonly Fields[],records:readonly Fields[])=>{
     const commit=p.head.commit+1,at=p.head.seq+drafts.length;
     let prev=sha(p.commits.flatMap(c=>c.entries).at(-1)?.text??genesis);
@@ -739,7 +740,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
     physical.push(p);attempted.push(c);timing.push({commit,at:now,phase});
     for(const mark of ['hand-in','physical','reported'])trace.push(mark+':'+commit+':'+phase);
   };
-  const old=f.runs[0]!,retry={...identity(old),life:f.life};
+  const old=f.runs.at(-1)!,retry={...identity(old),life:f.life};
   const opening=(life:number,release:string,interrupted:ReturnType<typeof identity>)=>append([],[
     {kind:'opening',generation:1,life,release:ids[release]},
     {kind:'run ended',run:interrupted,outcome:'interrupted'},
@@ -763,13 +764,13 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
     // work. A present settlement owes only the end, even after a
     // backward clock step.
     const stillWaiting=settlementCut&&!s.present;
-    const order=deadlineOpeningOrder(now,start+90000);
+    const order=deadlineOpeningOrder(now,base+90000);
     const retryInPhase2=stillWaiting&&order.retryInPhase2;
     if(stillWaiting){
       if(retryInPhase2)run(next,f.previous);
       if(order.probeEarly){
         early.push({at:now,physical:p});
-        if(now<start+89999)early.push({at:start+89999,physical:p});
+        if(now<base+89999)early.push({at:base+89999,physical:p});
       }
       now=order.settleAt;
       const step=f.bookThrough+2;
@@ -783,7 +784,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
     if(!retryInPhase2)run(next,f.previous);
     trace.push('end');
     intermediate=p;
-    now=start+s.third;phase=1;trace.push('acquire');
+    now=base+s.third;phase=1;trace.push('acquire');
     const prior=next;next={...next,life:next.life+1};
     opening(next.life,f.current,prior);beginPhase(2);
   }

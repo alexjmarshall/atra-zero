@@ -986,24 +986,25 @@ test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, ea
 
 // A real writer/loop/store-port cut of the deadline-driven end. The
 // backing store survives; this is not an OS process kill or a real M3 next.
-async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false):Promise<DeadlineEndCutHistory>{
-  const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false,f:Fixture=begunSearch):Promise<DeadlineEndCutHistory>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot(),plan=deadlineEndCutScript(f,genesis,s);
   store.timingClock=()=>clock.now();store.observeDeadlineAcquisitions=true;
   store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
-  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.first);
+  await clock.disarm();clock.set(base+actual.first);
   await rejects(life(store,clock,f,bundle,sent,undefined,undefined,true),(error:unknown)=>error instanceof WriterKilled);
   await settle();
   const cut=await store.snapshot(),trace=[...store.trace,'cut'];
-  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.recovery);
+  await clock.disarm();clock.set(base+actual.recovery);
   const reacquired=await store.snapshot();
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   trace.push(...store.trace);
   let intermediate:PhysicalStatePrefix|undefined;
   if(!actual.present||actual.target==='settlement'){
     intermediate=await store.snapshot();
-    await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.third);
+    await clock.disarm();clock.set(base+actual.third);
     await life(store,clock,f,bundle,sent);
     trace.push(...store.trace);
   }
@@ -1129,4 +1130,34 @@ test('M1.24ozk deadline opening acquisition requires every actual whole read and
   throws(()=>check([a[0]!,{...a[1]!,before:a[2]!.before},a[2]!]),/deadline whole acquisition census differs/);
   throws(()=>check([a[0]!,a[2]!,a[1]!]),/deadline whole acquisition census differs/);
   throws(()=>check([...a,a[2]!]),/deadline whole acquisition census differs/);
+});
+
+// Repeat the deadline transitions with a durable earlier failure. An
+// interrupted number 2 remains number 2 with its first packet cutoff;
+// the earlier timeout also shifts the absolute wait clock. The no-cut
+// and cut paths must not silently act as if this were the first run.
+for(const first of [90000,90001,300001])for(const second of [60000,90001]){
+  test('M1.24ozk prior failure already-due opening '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second},undefined,failedDependency);
+  });
+}
+for(const target of ['settlement','end'] as const)for(const present of [false,true])
+  for(const recovery of [89999,90000,90001,300001]){
+    test('M1.24ozk prior failure '+target+' cut '+Number(present)+' '+recovery,async()=>{
+      await playDeadlineEndCut({first:30000,recovery,third:60000,present,target},undefined,false,failedDependency);
+    });
+  }
+test('M1.24ozk prior failure cut rejects a renumbered retry or substituted release',async()=>{
+  const s={first:30000,recovery:90001,third:60000,present:false,target:'settlement'} as const;
+  const f=failedDependency,h=await playDeadlineEndCut(s,undefined,false,f);
+  const check=(a:DeadlineEndCutHistory)=>checkDeadlineEndCutHistory(a,f,genesis,s);
+  // Packet identity/bytes are actual sends, not folded from the store.
+  const renumbered=h.packets.map((p,i)=>{
+    if(i!==1)return p;
+    const [key,n,g,l]=JSON.parse(p.id) as [string,number,number,number];
+    strictEqual(n,2);
+    return {...p,id:canonicalJson([key,1,g,l])};
+  });
+  throws(()=>check({...h,packets:renumbered}),/deadline end cut request publication differs/);
+  throws(()=>check({...h,packets:h.packets.map((p,i)=>i===1?{...p,release:f.current}:p)}),/deadline end cut request publication differs/);
 });
