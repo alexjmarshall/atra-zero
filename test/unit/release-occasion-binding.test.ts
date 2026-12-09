@@ -96,16 +96,31 @@ class Phased extends MemoryStore {
   cut: {readonly commit:number;readonly present:boolean;readonly known?:boolean}|undefined;
   knownCut:PhysicalStatePrefix|undefined;
   knownReacquired:PhysicalStatePrefix|undefined;
+  knownPreOpening:PhysicalStatePrefix|undefined;
   failedReports=0;
   kills=0;
   observeNotices=false;
   readonly noticeSends:OpeningNoticeObservation[]=[];
   noticeTracePrefix:string[]=[];
   trace: string[]=[];
-  override async commit(plan: CommitPlan): Promise<Head> {
-    if(this.knownCut!==undefined&&this.knownReacquired===undefined&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
-      this.knownReacquired=await readStatePrefix(this);
+  // Observe the first real store-head read after the failed report, not
+  // merely the later administrative hand-in. The observer's backing reads
+  // deliberately bypass this override; no acquisition is manufactured by
+  // a post-run read. BookWriter.open begins its standing read at this port.
+  override async head(): Promise<Head> {
+    const head=await super.head();
+    if(this.knownCut!==undefined&&this.knownReacquired===undefined){
+      const genesis=await super.genesis();
+      const commits=head.commit===0?[]:await super.commits(1,head.commit);
+      this.knownReacquired=structuredClone({head,genesis,commits});
       this.phase=1;this.trace.push('acquire');
+    }
+    return head;
+  }
+  override async commit(plan: CommitPlan): Promise<Head> {
+    if(this.knownCut!==undefined&&this.knownPreOpening===undefined&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
+      ok(this.knownReacquired!==undefined,'successor opening must first read the backing store');
+      this.knownPreOpening=await readStatePrefix(this);
     }
     this.phases.set(plan.commit, this.phase);
     const mark=(kind:string)=>this.trace.push(kind+':'+plan.commit+':'+this.phase);
@@ -612,10 +627,10 @@ async function playKnownFailure(f:Fixture,target:Phase2Cut['target'],wrongBounda
   // Exactly one call, no catch-and-reopen in the test driver.
   let invocations=0;
   invocations++;await life(store,clock,f,bundle,sent);
-  ok(store.knownCut!==undefined&&store.knownReacquired!==undefined,'known failure and successor pre-hand-in read observed');
+  ok(store.knownCut!==undefined&&store.knownReacquired!==undefined&&store.knownPreOpening!==undefined,'known failure, first successor store read and pre-hand-in prefix observed');
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
-  const history:KnownFailureHistory={acquired,cut:store.knownCut,reacquired:store.knownReacquired,attempted:store.attempted,
+  const history:KnownFailureHistory={acquired,cut:store.knownCut,reacquired:store.knownReacquired,preOpening:store.knownPreOpening,attempted:store.attempted,
     physical:store.physical,trace:store.trace,packets,end:await readStatePrefix(store),invocations,kills:store.kills,failedReports:store.failedReports};
   checkKnownFailureHistory(history,f,genesis,target);
   return history;
@@ -631,6 +646,7 @@ test('M1.24oze known failure rejects wrong actual cut and missing restart eviden
   throws(()=>check({...h,kills:1}),/P8-I2: known failure must not kill/);
   throws(()=>check({...h,failedReports:0}),/P8-I2: known failure report census/);
   throws(()=>check({...h,reacquired:h.acquired}),/P7-I1: known failure reacquisition differs/);
+  throws(()=>check({...h,preOpening:h.acquired}),/P7-I1: known failure pre-opening prefix differs/);
 });
 async function playOpeningNotices(f:Fixture,fault?:OpeningCut):Promise<readonly OpeningNoticeObservation[]>{
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
@@ -679,4 +695,48 @@ test('M1.24oze repeated opening wrong second cut fails on observed prefix',async
   await rejects(playRepeatedOpening(transition,{openings:[
     {present:true,downtimeMs:0,clockStepMs:0},{present:false,downtimeMs:0,clockStepMs:0},
   ]},true,true),/P8-I1: repeated opening cut durable prefix differs at 1/);
+});
+
+// M1.24ozf: the old run's deadline may pass while the engine is down,
+// but only a *durable* failure counts (§7, R9). Do not run these focused
+// quiescent fixtures through the begun-search shim after its wait expires.
+// The exact reference scripts already calculate the fresh deadline from
+// the prescribed recovery clock; they compare every physical commit.
+const quiescent=cases.filter(c=>!c.fixture.next);
+for(const c of quiescent)for(const present of [false,true])
+  for(const [downtimeMs,clockStepMs] of [[120000,0],[30000,60000],[120000,60000],[299999,0],[300000,0],[300001,0]] as const){
+    test('M1.24ozf opening clock '+Number(present)+' down '+downtimeMs+' step '+clockStepMs+': '+c.name,
+      async()=>{await playOpeningFault(c.fixture,{present,downtimeMs,clockStepMs});});
+  }
+
+// A distinct nonzero sum across two cuts makes the final deadline
+// distinguishable from both the clean clock and either individual step.
+for(const c of quiescent)for(const first of [false,true])for(const second of [false,true]){
+  const fault:RepeatedOpeningCut={openings:[
+    {present:first,downtimeMs:120000,clockStepMs:60000},
+    {present:second,downtimeMs:120000,clockStepMs:60000},
+  ]};
+  test('M1.24ozf double opening crosses old deadline '+Number(first)+Number(second)+': '+c.name,
+    async()=>{await playRepeatedOpening(c.fixture,fault);});
+}
+
+// Exercise the other changed-release fixtures too, rather than only the
+// original authorised finding with distinct packet bytes.
+for(const c of quiescent.filter(c=>c.fixture.current!==c.fixture.previous))
+  for(const target of ['correction','run-start'] as const)for(const present of [false,true])
+    for(const [downtimeMs,clockStepMs] of [[120000,60000],[300001,0]] as const){
+      test('M1.24ozf phase-3 clock '+target+' '+Number(present)+' down '+downtimeMs+' step '+clockStepMs+': '+c.name,
+        async()=>{await playPhase3Fault(c.fixture,{target,present,downtimeMs,clockStepMs});});
+    }
+
+test('M1.24ozf wrong recovery clock is rejected on actual attempted and durable bytes',async()=>{
+  const actual:OpeningCut={present:true,downtimeMs:300001,clockStepMs:0};
+  const expected:OpeningCut={...actual,downtimeMs:299999};
+  // A deliberately wrong clock is actually fed to the live engine;
+  // the cut's expected clock is fixed before the run.
+  await rejects(playFault(transition,actual,openingFaultScript(transition,genesis,expected),
+    h=>checkOpeningFaultHistory(h,transition,genesis,expected)),/P8-I2: opening attempted commit census differs/);
+  const h=await playOpeningFault(transition,actual);
+  throws(()=>checkOpeningFaultHistory({...h,reacquired:h.end},transition,genesis,actual),
+    /P7-I1: opening reacquisition differs/);
 });
