@@ -49,7 +49,21 @@ export interface OpeningCut {
 export interface Phase2Cut extends OpeningCut {
   readonly target:'run-start'|'finding'|'next-end';
 }
-export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|Phase2Cut):Script & {readonly faultHistory?:Phase3FaultHistory & {readonly cutAt:number}} {
+// M1.24ozd: two or more administrative opening cuts in one history.
+export interface RepeatedOpeningCut {
+  readonly openings:readonly OpeningCut[];
+}
+export interface OpeningCutPoint {
+  readonly cutAt:number;
+  readonly cut:PhysicalStatePrefix;
+  readonly reacquired:PhysicalStatePrefix;
+}
+export interface RepeatedOpeningHistory extends ReleaseHistory {
+  readonly cuts:readonly OpeningCutPoint[];
+  readonly attempted:readonly StoredCommit[];
+  readonly packets:readonly SentPacket[];
+}
+export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|Phase2Cut|RepeatedOpeningCut):Script & {readonly faultHistory?:Phase3FaultHistory & {readonly cutAt:number};readonly repeatedHistory?:RepeatedOpeningHistory} {
   let p:PhysicalStatePrefix={genesis,head:{commit:0,seq:0},commits:[]};
   let now=start;
   const prefixes:PhysicalStatePrefix[]=[],trace:string[]=[],attempted:StoredCommit[]=[];
@@ -134,23 +148,34 @@ export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|
   const openingRelease=f.next?f.previous:f.current;
   const interrupted=f.runs.filter(r=>r.end==='running');
   const phase2=fault!==undefined&&'target' in fault?fault:undefined;
+  const repeated=fault!==undefined&&'openings' in fault?fault:undefined;
+  const cuts:OpeningCutPoint[]=[];
+  const single=fault!==undefined&&'present' in fault?fault:undefined;
   let observedLife=f.life,cut:PhysicalStatePrefix|undefined,cutAt=p.head.commit+1;
   // A prescribed hand-in, not a boundary inferred from the actual store.
-  const cutWrite=()=>{
-    if(fault===undefined)throw Error('no cut prescribed');
+  const cutWrite=(scheduled=single)=>{
+    if(scheduled===undefined)throw Error('no cut prescribed');
     cutAt=p.head.commit;
     trace.pop(); // report did not reach the writer
-    if(!fault.present){trace.pop();prefixes.pop();p=prefixes.at(-1)!;}
+    if(!scheduled.present){trace.pop();prefixes.pop();p=prefixes.at(-1)!;}
     cut=p;
+    cuts.push({cutAt,cut,reacquired:cut});
     trace.push('cut','acquire');
-    now+=fault.downtimeMs+fault.clockStepMs;
+    now+=scheduled.downtimeMs+scheduled.clockStepMs;
     phase=1;
   };
   opening(observedLife,openingRelease,interrupted);
-  if(fault!==undefined&&phase2===undefined){
+  if(repeated!==undefined){
+    let stillRunning=interrupted;
+    for(const scheduled of repeated.openings){
+      cutWrite(scheduled);
+      if(scheduled.present){observedLife++;stillRunning=[];}
+      opening(observedLife,openingRelease,stillRunning);
+    }
+  }else if(single!==undefined&&phase2===undefined){
     cutWrite();
-    observedLife+=fault.present?1:0;
-    opening(observedLife,openingRelease,fault.present?[]:interrupted);
+    observedLife+=single.present?1:0;
+    opening(observedLife,openingRelease,single.present?[]:interrupted);
   }
   const phaseTwo=()=>{phase=2;trace.push('phase:2');};
   const phaseThree=()=>{phase=3;trace.push('phase:3');};
@@ -208,9 +233,11 @@ export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|
     }else phaseThree();
   }
   trace.push('end');
-  return {prefixes,seed,end:p,trace,...(cut===undefined?{}:{faultHistory:{
-    cutAt,acquired:seed,cut,reacquired:cut,attempted,physical:prefixes,end:p,trace,
-    packets:trace.filter(mark=>mark.startsWith('request:')).map(mark=>({id:mark.slice('request:'.length),release:openingRelease,packet:retry.packet})),
+  const packets=trace.filter(mark=>mark.startsWith('request:')).map(mark=>({id:mark.slice('request:'.length),release:openingRelease,packet:retry.packet}));
+  return {prefixes,seed,end:p,trace,...(repeated!==undefined?{repeatedHistory:{
+    cuts,acquired:seed,attempted,physical:prefixes,end:p,trace,packets,
+  }}:cut===undefined?{}:{faultHistory:{
+    cutAt,acquired:seed,cut,reacquired:cut,attempted,physical:prefixes,end:p,trace,packets,
   }})};
 }
 function raw(p:PhysicalStatePrefix,want:PhysicalStatePrefix,schema:SchemaInvariant):void {
@@ -310,6 +337,30 @@ export function phase3FaultScript(f:Fixture,genesis:string,fault:Phase3Cut):Phas
   return {cutAt,acquired:clean.seed,cut,reacquired:cut,attempted,physical,end:p,trace,
     packets:[{id,release:f.current,packet:f.prefix[f.current+':'+first.cutoff]!}]};
 }
+export function repeatedOpeningScript(f:Fixture,genesis:string,fault:RepeatedOpeningCut):RepeatedOpeningHistory {
+  if(fault.openings.length<2)throw Error('repeated opening script requires at least two cuts');
+  let elapsed=0;
+  for(const scheduled of fault.openings){
+    elapsed+=scheduled.downtimeMs+scheduled.clockStepMs;
+    if(f.next&&elapsed>=90000)throw Error('repeated opening script requires begun search before its deadline');
+  }
+  const history=releaseHistoryScript(f,genesis,fault).repeatedHistory;
+  if(history===undefined)throw Error('missing repeated opening script');
+  return history;
+}
+export function checkRepeatedOpeningHistory(actual:RepeatedOpeningHistory,f:Fixture,genesis:string,fault:RepeatedOpeningCut):void {
+  const want=repeatedOpeningScript(f,genesis,fault),schema=new SchemaInvariant();
+  eq(actual.cuts.length,want.cuts.length,'P8-I2','repeated opening cut census differs');
+  for(const [i,point] of actual.cuts.entries()){
+    const expected=want.cuts[i]!;
+    eq(point.cutAt,expected.cutAt,'P8-I2','repeated opening attempted cut differs at '+i);
+    eq(point.cut,expected.cut,'P8-I1','repeated opening cut durable prefix differs at '+i);
+    eq(point.reacquired,expected.reacquired,'P7-I1','repeated opening reacquisition differs at '+i);
+    raw(point.cut,expected.cut,schema);
+    raw(point.reacquired,expected.reacquired,schema);
+  }
+  checkCommonFaultHistory(actual,want,'repeated opening',schema);
+}
 export function openingFaultScript(f:Fixture,genesis:string,fault:OpeningCut):Phase3FaultHistory & {readonly cutAt:number} {
   if(f.next&&fault.downtimeMs+fault.clockStepMs>=90000)throw Error('opening cut script needs its begun search still before its deadline');
   const scripted=releaseHistoryScript(f,genesis,fault).faultHistory;
@@ -337,6 +388,13 @@ function checkFaultHistory(actual:Phase3FaultHistory,want:Phase3FaultHistory,lab
   eq(actual.acquired,want.acquired,'P7-I1',label+' acquisition differs');
   eq(actual.cut,want.cut,'P8-I1',label+' cut durable prefix differs');
   eq(actual.reacquired,want.reacquired,'P7-I1',label+' reacquisition differs from cut');
+  raw(actual.cut,want.cut,schema);
+  raw(actual.reacquired,want.reacquired,schema);
+  checkCommonFaultHistory(actual,want,label,schema);
+}
+type CommonFaultHistory=Omit<Phase3FaultHistory,'cut'|'reacquired'>;
+function checkCommonFaultHistory(actual:CommonFaultHistory,want:CommonFaultHistory,label:string,schema:SchemaInvariant):void {
+  eq(actual.acquired,want.acquired,'P7-I1',label+' acquisition differs');
   eq(actual.attempted,want.attempted,'P8-I2',label+' attempted commit census differs');
   eq(actual.trace,want.trace,'P8-I2',label+' physical/report/request boundary census differs');
   eq(actual.packets,want.packets,'P8-I1',label+' request publication differs');
@@ -346,7 +404,5 @@ function checkFaultHistory(actual:Phase3FaultHistory,want:Phase3FaultHistory,lab
     raw(p,want.physical[i]!,schema);
   }
   eq(actual.end,want.end,'P8-I1',label+' final history differs');
-  raw(actual.cut,want.cut,schema);
-  raw(actual.reacquired,want.reacquired,schema);
   raw(actual.end,want.end,schema);
 }

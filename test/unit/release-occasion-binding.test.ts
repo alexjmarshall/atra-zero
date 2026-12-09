@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -528,4 +528,55 @@ test('M1.24ozc phase-2 history detects replay of a durable finding or early rele
   throws(()=>check({...h,attempted:[...h.attempted,h.attempted.find(c=>c.records.some(r=>JSON.parse(r.text).kind==='wait settled'))!]}),/P8-I2: phase-2 attempted commit census/);
   throws(()=>check({...h,packets:h.packets.map(p=>({...p,release:begunSearch.current}))}),/P8-I1: phase-2 request publication/);
   throws(()=>checkPhase2FaultHistory(h,begunSearch,genesis,{...fault,present:false}),/P8-I1: phase-2 cut durable prefix/);
+});
+
+// M1.24ozd: two independently prescribed opening kills, not two separately
+// reset single-kill histories. Observe every acquisition and every attempt.
+async function playRepeatedOpening(f:Fixture,fault:RepeatedOpeningCut,wrongSecond=false):Promise<RepeatedOpeningHistory>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const plan=repeatedOpeningScript(f,genesis,fault),acquired=await readStatePrefix(store);
+  const cuts:OpeningCutPoint[]=[],trace:string[]=[];
+  for(const [i,scheduled] of fault.openings.entries()){
+    const cutAt=plan.cuts[i]!.cutAt+(i===1&&wrongSecond?1:0);
+    store.cut={commit:cutAt,present:scheduled.present};
+    await rejects(life(store,clock,f,bundle,sent),(error:unknown)=>error instanceof WriterKilled);
+    await settle();
+    const cut=await readStatePrefix(store);
+    trace.push(...store.trace,'cut');
+    clock.advance(scheduled.downtimeMs);clock.advance(scheduled.clockStepMs);
+    cuts.push({cutAt,cut,reacquired:await readStatePrefix(store)});
+  }
+  await life(store,clock,f,bundle,sent);
+  trace.push(...store.trace);
+  const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
+    .map(([id,p])=>({id,...p}));
+  const history:RepeatedOpeningHistory={acquired,cuts,trace,packets,physical:store.physical,attempted:store.attempted,end:await readStatePrefix(store)};
+  checkRepeatedOpeningHistory(history,f,genesis,fault);
+  return history;
+}
+for(const c of cases)for(const first of [false,true])for(const second of [false,true])for(const moving of [false,true]){
+  const fault:RepeatedOpeningCut={openings:[
+    {present:first,downtimeMs:moving?30000:0,clockStepMs:0},
+    {present:second,downtimeMs:moving?30000:0,clockStepMs:moving?-60000:0},
+  ]};
+  test('M1.24ozd double opening '+Number(first)+Number(second)+' moving '+moving+': '+c.name,
+    async()=>{await playRepeatedOpening(c.fixture,fault);});
+}
+test('M1.24ozd wrong actual second opening cut is rejected',async()=>{
+  await rejects(playRepeatedOpening(transition,{openings:[
+    {present:true,downtimeMs:0,clockStepMs:0},{present:false,downtimeMs:0,clockStepMs:0},
+  ]},true),/P8-I2: repeated opening attempted cut differs at 1/);
+});
+test('M1.24ozd repeated opening rejects omitted or changed intermediate evidence',async()=>{
+  const fault:RepeatedOpeningCut={openings:[
+    {present:true,downtimeMs:30000,clockStepMs:0},{present:true,downtimeMs:30000,clockStepMs:-60000},
+  ]};
+  const h=await playRepeatedOpening(transition,fault);
+  const check=(a:RepeatedOpeningHistory)=>checkRepeatedOpeningHistory(a,transition,genesis,fault);
+  throws(()=>check({...h,cuts:h.cuts.slice(1)}),/P8-I2: repeated opening cut census/);
+  throws(()=>check({...h,cuts:[h.cuts[0]!,{...h.cuts[1]!,reacquired:h.cuts[0]!.cut}]}),/P7-I1: repeated opening reacquisition differs at 1/);
+  throws(()=>check({...h,attempted:h.attempted.slice(0,-1)}),/P8-I2: repeated opening attempted commit census/);
+  const trace=[...h.trace];trace.splice(trace.indexOf('cut'),0,'phase:2');
+  throws(()=>check({...h,trace}),/P8-I2: repeated opening physical\/report\/request boundary census/);
 });
