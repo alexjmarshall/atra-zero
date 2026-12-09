@@ -216,6 +216,10 @@ type Tamper = 'request-names-current' | 'stages-of-current' | undefined;
 async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle, sent: Seen, then?: (l: Life<Item>, desk: RequestDesk) => Promise<void>, tamper?: Tamper, deadlineMode = false): Promise<Life<Item>> {
   const render = renderer(f);
   let current: Life<Item> | undefined;
+  // The synthetic stage removes its dependency on the durable
+  // settlement, before the writer can select another eligible item.
+  // Only the already-due opening paths use this callback.
+  let onDueSettlement:(()=>void)|undefined;
   const desk = new RequestDesk({
     writer: { write: async ({ written: _w, ...order }) => current!.request(order) },
     generation: () => 1,
@@ -230,6 +234,19 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
       // The dependency's run, which phase 2 starts again, is prepared: its submission accepted, the finding committed,
       // which settles the search's wait found; then the stand-in `next` ends.
       const key = f.runs[0]!.key;
+      const deadline=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000+90000;
+      // At/after the original deadline, do not drive the clock backwards
+      // or wait for a retry that may now be independent. The observation
+      // hook removes the dependency at the real durable settlement.
+      if(deadlineMode&&clock.now()>=deadline&&!current!.waits.isSettled(SEARCH)){
+        onDueSettlement=()=>hold([]);
+        try {
+          await current!.loop.whenIdle();
+          if(current!.loop.stopped)throw current!.loop.stopReason;
+          ok(current!.waits.isSettled(SEARCH),'already-due opening must settle the wait');
+          hold([]);
+        } finally {onDueSettlement=undefined;}
+      }
       // Recovery resumes the scripted stages from the durable finding. A
       // closed occasion owes no second submission. Stop polling a killed life.
       if(current!.occasions.state(key)!=='closed'&&(!deadlineMode||!current!.waits.isSettled(SEARCH))){
@@ -243,7 +260,6 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
           // Prescribed seed clocks include all earlier timed-out runs.
           // The independent wait deadline is not read from the engine.
           // An outstanding notice may require an earlier actual alarm.
-          const deadline=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000+90000;
           let noticeDue=f.notices.length>0?clock.now()+60000:Infinity;
           await current!.loop.whenIdle();await settle();
           const probe=async()=>{
@@ -306,7 +322,10 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
     owed: { changesViews: (from, to) => from === idOf(f.previous) && to !== from, reader },
     campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => 1,
     damaged: { generation: 1, report: (n) => `occasion@${n}`, send: (n) => { throw new Error(JSON.stringify(n)); } },
-    requests: { seed: (s) => desk.seed(s), observe: (w) => desk.observe(w) },
+    requests: { seed: (s) => desk.seed(s), observe: (w) => {
+      desk.observe(w);
+      if(current?.waits.isSettled(SEARCH))onDueSettlement?.();
+    } },
     packet: (r, occasion, book) => {
       built = r;
       return render(r, occasion.asOf, book);
@@ -1032,4 +1051,30 @@ test('M1.24ozj settlement cut rejects wrong actual durability, hand-in and pre-d
   throws(()=>check({...h,attempted:h.attempted.slice(0,-1)}),/deadline end cut attempted commit census differs/);
   throws(()=>check({...h,early:h.early.slice(0,-1)}),/deadline end cut pre-deadline prefixes differ/);
   throws(()=>check({...h,intermediate:h.cut}),/deadline end cut intermediate life differs/);
+});
+
+// M1.24ozk: the first opening is itself at or past the original wait
+// deadline. The equality case takes the owed start before the timer;
+// an earlier-eligible overdue timer settles first, so the begun work
+// finishes before the independent retry is started in phase 3. The
+// clocks are inputs, not chosen from the live book.
+for(const first of [90000,90001,300001])for(const second of [60000,90000,300002]){
+  test('M1.24ozk already-due opening '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second});
+  });
+}
+// A lost settlement is not evidence that it was committed. Recover at
+// or beyond the original deadline without backdating the hand-in.
+for(const recovery of [90000,90001,300001])for(const third of [60000,90000,300002]){
+  test('M1.24ozk lost settlement recovered already due '+recovery+'/'+third,async()=>{
+    await playDeadlineEndCut({first:30000,recovery,third,present:false,target:'settlement'});
+  });
+}
+test('M1.24ozk rejects wrong actual deadline tie or overdue recovery clock',async()=>{
+  const schedule={first:90000,second:120000};
+  await rejects(playDeadlineRelease(schedule,{...schedule,first:90001}),/deadline release .* differs/);
+  const s={first:30000,recovery:90000,third:120000,present:false,target:'settlement'} as const;
+  await rejects(playDeadlineEndCut(s,{...s,recovery:90001}),/deadline end cut intermediate life differs/);
+  const h=await playDeadlineEndCut(s);
+  throws(()=>checkDeadlineEndCutHistory({...h,timing:h.timing.map(w=>w.at===Date.parse(WRITTEN)+90000?{...w,at:w.at-1}:w)},begunSearch,genesis,s),/deadline end cut actual hand-in times differ/);
 });

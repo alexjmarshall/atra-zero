@@ -517,11 +517,17 @@ export interface DeadlineReleaseHistory extends CommonFaultHistory {
   readonly early:readonly {readonly at:number;readonly physical:PhysicalStatePrefix}[];
   readonly stageWrites:readonly StageWrite[];
 }
+// Part 8 §§5, 8, 9 and 30: the owed start is eligible at phase 1's
+// end. A deadline already due earlier wins; a tie goes to the owed
+// occasion. Settle at the actual opening clock if already due.
+function deadlineOpeningOrder(at:number,deadline:number):{retryInPhase2:boolean;settleAt:number;probeEarly:boolean}{
+  return {retryInPhase2:at<=deadline,settleAt:Math.max(at,deadline),probeEarly:at<deadline};
+}
 export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):DeadlineReleaseHistory {
   const old=f.runs.at(-1),failures=f.runs.slice(0,-1);
   if(!f.next||f.current===f.previous||old?.end!=='running'||old.number!==failures.length+1||
     failures.some(r=>r.end!=='failed'||r.key!==old.key||r.cutoff!==old.cutoff)||
-    !Number.isSafeInteger(schedule.first)||schedule.first<0||schedule.first>=90000||
+    !Number.isSafeInteger(schedule.first)||schedule.first<0||(schedule.first>=90000&&f.notices.length>0)||
     !Number.isSafeInteger(schedule.second)||schedule.second<0)
     throw Error('deadline release script requires a begun search, one running dependency and prescribed clocks');
   const clean=releaseHistoryScript(f,genesis);
@@ -562,19 +568,25 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
     const id=rid(r);trace.push('request:'+id);
     packets.push({id,release,packet:f.prefix[release+':'+old.cutoff]!});
   };
-  opening(f.life,f.previous,identity(old));beginPhase(2);run(retry,f.previous);
-  early.push({at:now,physical:p});
-  // The outstanding notice's resend is an administrative wake-up, not
-  // the wait deadline. Probe its due time separately when strictly earlier.
-  if(f.notices.length>0&&now+60000<base+89999)early.push({at:now+60000,physical:p});
-  if(now<base+89999)early.push({at:base+89999,physical:p});
-  now=base+90000;
+  opening(f.life,f.previous,identity(old));beginPhase(2);
+  const order=deadlineOpeningOrder(now,base+90000);
+  if(order.retryInPhase2)run(retry,f.previous);
+  if(order.probeEarly){
+    early.push({at:now,physical:p});
+    // The outstanding notice's resend is an administrative wake-up, not
+    // the wait deadline. Probe its due time separately when strictly earlier.
+    if(f.notices.length>0&&now+60000<base+89999)early.push({at:now+60000,physical:p});
+    if(now<base+89999)early.push({at:base+89999,physical:p});
+  }
+  now=order.settleAt;
   const step=f.bookThrough+2;
   append([],[{kind:'wait settled',token:search,settled:'waiting'},
     {kind:'receipt',token:search,generation:1,as_of:step,answer:'waiting',batches:[step],refers:[step]}]);
   append([shown('finished: the stand-in next')],[]);
   stageRelease.push({commit:p.head.commit,release:f.previous});
-  beginPhase(3);trace.push('end');
+  beginPhase(3);
+  if(!order.retryInPhase2)run(retry,f.previous);
+  trace.push('end');
   const firstEnd=p,reacquired=p;
   now=base+schedule.second;phase=1;trace.push('acquire');
   opening(f.life+1,f.current,retry);beginPhase(2);beginPhase(3);
@@ -672,8 +684,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
     !Number.isSafeInteger(s.recovery)||s.recovery<0||!Number.isSafeInteger(s.third)||s.third<0)
     throw Error('end cut fixture needs one ungranted dependency, no notices, and prescribed clocks');
   const settlementCut=s.target==='settlement';
-  if(settlementCut&&!s.present&&s.recovery>=90000)
-    throw Error('lost settlement slice requires reacquisition before the deadline');
+  if(s.first>=90000)throw Error('deadline cut fixture requires the first opening before the deadline');
   const clean=deadlineReleaseScript(f,genesis,{first:s.first,second:s.recovery});
   const cutAt=clean.firstEnd.head.commit-(settlementCut?1:0);
   const retained=cutAt-(s.present?0:1);
@@ -722,15 +733,21 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
   beginPhase(2);
   if(unfinished){
     // M1.24ozj: if the settlement itself was lost, the wait is still
-    // open. A recovery before its deadline owes the dependent retry
-    // in phase 2 and the settlement at the original deadline. A present
-    // settlement owes only the end, even on a backward clock step.
+    // open. Before or exactly at its deadline the owed retry precedes
+    // settlement. Past the deadline, the earlier-eligible wait timer
+    // removes that dependency: the retry becomes independent phase-3
+    // work. A present settlement owes only the end, even after a
+    // backward clock step.
     const stillWaiting=settlementCut&&!s.present;
+    const order=deadlineOpeningOrder(now,start+90000);
+    const retryInPhase2=stillWaiting&&order.retryInPhase2;
     if(stillWaiting){
-      run(next,f.previous);
-      early.push({at:now,physical:p});
-      if(now<start+89999)early.push({at:start+89999,physical:p});
-      now=start+90000;
+      if(retryInPhase2)run(next,f.previous);
+      if(order.probeEarly){
+        early.push({at:now,physical:p});
+        if(now<start+89999)early.push({at:start+89999,physical:p});
+      }
+      now=order.settleAt;
       const step=f.bookThrough+2;
       append([],[{kind:'wait settled',token:search,settled:'waiting'},
         {kind:'receipt',token:search,generation:1,as_of:step,answer:'waiting',batches:[step],refers:[step]}]);
@@ -739,7 +756,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
     stageWrites.push({commit:p.head.commit,stage:'end',release:f.previous});
     stageRelease.push({commit:p.head.commit,release:f.previous});
     beginPhase(3);
-    if(!stillWaiting)run(next,f.previous);
+    if(!retryInPhase2)run(next,f.previous);
     trace.push('end');
     intermediate=p;
     now=start+s.third;phase=1;trace.push('acquire');
