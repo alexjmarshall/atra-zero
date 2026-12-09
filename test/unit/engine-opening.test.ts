@@ -2325,6 +2325,21 @@ interface SearchObservation {
   readonly checks: readonly { engine: number; prefix: DurablePoint; attemptedBeforeCheck: readonly StoredCommit[] }[];
 }
 async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise<void> {
+  if (actual.moments.length !== plan.all.length)
+    throw new InvariantFailure('P8-I6', 'missing or extraneous commit timing observation');
+  // The fixture's operational time is fixed before the seed and once again
+  // at the due wait. The clock doesn't step or advance between writes.
+  for (const [i, m] of actual.moments.entries()) {
+    const at = i < 3 ? 0 : searchDeadline;
+    if (m.commit !== i + 1 || m.handed !== at || m.durable !== at)
+      throw new InvariantFailure('P8-I6', 'wrong independent search timing identity');
+  }
+  const expectedPhaseCount = plan.lives.reduce((n, l) => n + (l.phase2Complete ? 2 : l.kill!.at === 1 ? 0 : 1), 0);
+  if (actual.phases.length !== expectedPhaseCount || actual.phases.some(p =>
+      !Number.isSafeInteger(p.engine) || p.engine < 1 || p.engine > plan.lives.length ||
+      !Number.isSafeInteger(p.point) || p.point < 1 || p.point > actual.physical.length ||
+      actual.physical[p.point - 1]?.engine !== p.engine || actual.physical[p.point - 1]?.kind !== 'durable'))
+    throw new InvariantFailure('P8-I2', 'wrong or missing actual search phase census');
   const physical = durablePrefixObserver(plan.prefixes);
   for (const p of actual.physical) {
     await physical(p);
@@ -2351,6 +2366,8 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise
     const phases = actual.phases.filter(p => p.engine === l.engine);
     const expectedPhases = l.phase2Complete ? [2, 3] : l.kill!.at === 1 ? [] : [2];
     deepStrictEqual(phases.map(p => p.phase), expectedPhases, 'P8-I2: actual search phase census');
+    if (phases.length === 2 && phases[0]!.point > phases[1]!.point)
+      throw new InvariantFailure('P8-I2', 'actual search phases reversed');
     const p1 = phases.length === 0 ? after : actual.physical[phases[0]!.point - 1]!.commits;
     const p2 = l.phase2Complete ? actual.physical[phases[1]!.point - 1]!.commits : after;
     checkOpeningPrefix({ before, beforeCheck: check.prefix.commits, phase1: p1, phase2: p2, attemptedBeforeCheck: check.attemptedBeforeCheck },
@@ -2463,7 +2480,13 @@ test('P8-I2/P8-I6 actual search rejects missing durable prefix, false completion
   await rejects(auditSearch(plan, { ...observed, phases: observed.phases.filter(p => p.phase !== 3) }),
     /actual search phase census/);
   await rejects(auditSearch(plan, { ...observed, moments: observed.moments.slice(0, -1) }),
-    /P8-I6: missing commit timing observation/);
+    /P8-I6: missing or extraneous commit timing observation/);
+  await rejects(auditSearch(plan, { ...observed, moments: [...observed.moments, observed.moments.at(-1)!] }),
+    /P8-I6: missing or extraneous commit timing observation/);
+  await rejects(auditSearch(plan, { ...observed, moments: observed.moments.map((m, i) => i !== 3 ? m : { ...m, durable: m.durable + 1 }) }),
+    /P8-I6: wrong independent search timing identity/);
+  await rejects(auditSearch(plan, { ...observed, phases: observed.phases.map(p => p.phase === 3 ? { ...p, engine: 1 } : p) }),
+    /P8-I2: wrong or missing actual search phase census/);
   await rejects(auditSearch(plan, { ...observed, checks: observed.checks.slice(1) }),
     /P8-I2: missing or extraneous actual search check observation/);
   await rejects(auditSearch(plan, { ...observed, checks: observed.checks.map(c => c.engine === 1 ?
