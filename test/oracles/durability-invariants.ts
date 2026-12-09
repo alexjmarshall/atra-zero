@@ -286,3 +286,38 @@ export function checkOpening(actual: OpeningObservation, expected: OpeningObliga
   equal(actual.phase2, [...actual.before, admin, ...expected.owed], id, 'phase 2 writes other than exactly owed work');
   demand(actual.damageNotice === undefined, id, 'whole book reported damaged');
 }
+
+
+/** P8-I2 at a killed opening: the schedule, not the observed store,
+ * determines whether the admin write survived and which owed commits
+ * became durable. A present but unreported admin write counts physically,
+ * but is not evidence that phase 2 began. A complete phase 2 uses the
+ * ordinary full opening oracle. */
+export interface InterruptedOpeningObligation extends OpeningObligation {
+  readonly administrativePresent: boolean;
+  readonly owedWritten: number;
+  readonly phase2Complete: boolean;
+}
+export function checkOpeningPrefix(actual: OpeningObservation, expected: InterruptedOpeningObligation): void {
+  const id = 'P8-I2';
+  demand(expected.whole === true && typeof expected.administrativePresent === 'boolean' &&
+    typeof expected.phase2Complete === 'boolean' && Number.isSafeInteger(expected.owedWritten) &&
+    expected.owedWritten >= 0 && expected.owedWritten <= expected.owed.length &&
+    (expected.administrativePresent || expected.owedWritten === 0) &&
+    (!expected.phase2Complete || (expected.administrativePresent && expected.owedWritten === expected.owed.length)),
+    id, 'invalid independent interrupted opening obligation');
+  demand(expected.administrative !== undefined, id, 'missing administrative obligation');
+  if (expected.phase2Complete) return checkOpening(actual, expected);
+  equal(actual.beforeCheck, actual.before, id, 'phase 1 changed store before check');
+  demand(actual.attemptedBeforeCheck.length === 0, id, 'phase 1 attempted a write before check');
+  const admin = expected.administrative;
+  demand(admin.commit === actual.before.length + 1 && admin.entries.length === 0, id, 'bad administrative obligation');
+  const rs = records(admin);
+  demand(rs.filter(r => r.kind === 'opening').length === 1 && rs.every(r => r.kind === 'opening' ||
+    r.kind === 'notice raised' || (r.kind === 'run ended' && r.outcome === 'interrupted')), id, 'not an administrative opening');
+  const phase1 = expected.administrativePresent ? [...actual.before, admin] : [...actual.before];
+  equal(actual.phase1, phase1, id, 'wrong interrupted phase 1 administrative prefix');
+  equal(actual.phase2, [...phase1, ...expected.owed.slice(0, expected.owedWritten)], id,
+    'interrupted phase 2 differs from independently owed prefix');
+  demand(actual.damageNotice === undefined, id, 'whole book reported damaged');
+}

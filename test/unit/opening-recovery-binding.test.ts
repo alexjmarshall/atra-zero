@@ -79,7 +79,7 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Observed, type Party, type Ports, type Schedule } from '../support/harness.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
-import { checkOpening as checkOpeningPhases, type OpeningObservation } from '../oracles/durability-invariants.ts';
+import { checkOpening as checkOpeningPhases, checkOpeningPrefix, type OpeningObservation } from '../oracles/durability-invariants.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { checkOpening, glanceToken, isGlance, kills, occasion, openingBoundaries, prefix, receipt, submission, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
@@ -352,7 +352,7 @@ interface Outcome extends OpeningOutcome {
 }
 
 /** One of M1.18og's fixtures, the engine opened on it under the harness with these faults, each life to phase 3. */
-async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mutant,
+async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: Mutant,
     backingStore: (seeded: Store) => Store = seeded => seeded): Promise<Outcome> {
   const store = await seed(f);
   cutoffs.clear();
@@ -370,7 +370,12 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   let harness!: Harness;
   const engine = async (ports: Ports): Promise<void> => {
     const engineNumber = ++engineCount;
-    const at = (moment: string): boolean => harness.boundary({ class: 'opening', moment }) === 'go';
+    // These milestones belong to the test shim, not to the engine's
+    // fenced ports. A dead life can still settle a local promise (e.g.
+    // when a preparer request is killed at its send); do not manufacture
+    // an opening boundary from that continuation, or from a stale life.
+    const at = (moment: string): boolean => harness.alive && engineNumber === engineCount &&
+      harness.boundary({ class: 'opening', moment }) === 'go';
     if (!at('acquired')) return never();
     const milestones = new Milestones(mutant === undefined ? ports.store : new Mutated(ports.store, mutant), at);
     // The engine's request desk, seeded by the opening and shown each commit it writes: a receipt a wait's settlement
@@ -409,12 +414,27 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   await harness.run();
   const h = await store.head();
   const all = await store.commits(1, h.commit);
-  return {
+  const result: Outcome = {
     events: harness.events.map((e) => projectEvent(f, e)),
     store: all.map((c) => project(f, c)),
     recorded: harness.recorded, alive: harness.alive, devices: harness.devices,
     raw: { events: harness.events, store: all }, seeded, physical, phaseChanges, notices,
   };
+  return result;
+}
+
+/** The conformance entry point is fail-closed. Only explicitly named
+ * negative-observation tests call observeOpeningRun directly, to examine
+ * the independently rejected output of their deliberately broken store. */
+async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mutant,
+    backingStore: (seeded: Store) => Store = seeded => seeded): Promise<Outcome> {
+  const result = await observeOpeningRun(f, faults, mutant, backingStore);
+  const plan = checkActualOpeningPrefixes(f, result, faults);
+  const rawAudit = durablePrefixObserver(plan);
+  for (const point of result.physical) await rawAudit(point);
+  const problems = recoveryProblems(f, result);
+  if (problems.length > 0) throw new InvariantFailure('P8-I2', 'actual recovery raw contract: ' + problems.join('; '));
+  return result;
 }
 
 const parse = (c: StoredCommit): Record<string, unknown>[] => c.records.map((r) => JSON.parse(r.text) as Record<string, unknown>);
@@ -672,6 +692,183 @@ function administrativeCommit(commit: number, life: number, at: number, interrup
   return { commit, row: commitRow(commit, [], records), entries: [], records };
 }
 
+
+/** Independent per-life schedule for the four real recovery fixtures in
+ * engineUnderTest. None has begun next/fight/turn work; a glance's ordinary
+ * timer/finding and a pass's run are phase 3, never phase 2. The first
+ * seven boundary identities are fixed by this fixture, not by the clean
+ * execution. The selected kill determines the surviving prefix. */
+const firstOpeningBoundaries = [
+  ['opening', 'acquired'], ['opening', 'checked'], ['store', 'before call'],
+  ['store', 'in the store'], ['store', 'reported'], ['opening', 'opened'], ['opening', 'rebuilt'],
+] as const;
+function checkActualOpeningPrefixes(f: Fixture, o: Outcome, faults: readonly Fault[]): readonly DurablePrefixContract[] {
+  const demand = (ok: unknown, why: string): void => {
+    if (!ok) throw new InvariantFailure('P8-I2', why);
+  };
+  demand(['idle', 'pass', 'glance-timer', 'glance-finding'].includes(f), 'no independent actual opening script');
+  const events = o.raw.events;
+  const lives = faults.length + 1;
+  const acquisitions = o.physical.filter(p => p.kind === 'acquire');
+  demand(acquisitions.length === lives && o.alive, 'missing or extraneous actual opening life');
+  demand(o.phaseChanges.every(p => Number.isSafeInteger(p.engine) && p.engine >= 1 && p.engine <= lives),
+    'phase transition outside independent opening life census');
+  let ledgerLife = 1;
+  const key = f === 'glance-finding' ? FINDING : PASS;
+  let active: Run | undefined = f === 'pass' || f === 'glance-finding' ? { generation: 1, n: 1, key, life: 1 } : undefined;
+  let firstOrdinal = 1;
+  let expectedHead = prefix(f).length;
+  let seq = f === 'idle' ? 0 : 1;
+  let settled = false;
+  const batches: { commit: number; seq: number }[] = seq === 0 ? [] : [{ commit: 2, seq: 1 }];
+  const readable: Record<string, readonly number[]> = {};
+  const plan: DurablePrefixContract[] = [];
+  const expectPoint = (kind: DurablePrefixContract['kind'], engine: number): void => {
+    plan.push({ kind, engine, commit: expectedHead,
+      book: { genesis: GENESIS, batches: batches.map(b => ({ commit: b.commit, entries: ['shown'], moment: { ...DAY, minute: 0 } })) },
+      warrants: { players: {}, entries: batches.map(b => ({ seq: b.seq, signature: 'shown', acts: [] })) },
+      audiences: { players: {}, written: batches.map(b => ({ seq: b.seq, audience: { none: true } })) },
+      readable: { ...readable },
+    });
+  };
+  for (let engine = 1; engine <= lives; engine++) {
+    const fault = faults[engine - 1];
+    const cut = fault === undefined ? Infinity : fault.boundary.ordinal - firstOrdinal + 1;
+    if (fault !== undefined) {
+      demand(typeof fault.verdict === 'object' && fault.verdict.killed === true && Number.isSafeInteger(cut) && cut >= 1,
+        'no independent interrupted opening schedule');
+    }
+    const expectedCount = Math.min(cut, firstOpeningBoundaries.length);
+    const boundaries = events.flatMap((e, index) => e.engine === engine && e.kind === 'boundary' ? [{ ...e.boundary, index }] : []);
+    const want = firstOpeningBoundaries.slice(0, expectedCount).map(([cls, moment], i) => [firstOrdinal + i, cls, moment]);
+    const seen = boundaries.slice(0, expectedCount).map(b => [b.ordinal, b.class, b.moment]);
+    demand(same(seen, want) && seen.length === expectedCount, 'wrong or missing independent opening boundary prefix');
+    if (fault !== undefined) {
+      demand(boundaries.at(-1)?.ordinal === fault.boundary.ordinal &&
+        boundaries.at(-1)?.class === fault.boundary.class && boundaries.at(-1)?.moment === fault.boundary.moment,
+        'opening life did not stop at its selected fault: ' + JSON.stringify({ engine, fault, last: boundaries.at(-1) }));
+    } else {
+      demand(boundaries.filter(b => b.class === 'opening' && b.moment === 'open').length === 1,
+        'final opening did not reach open exactly once');
+    }
+    // A kill at the in-store boundary independently decides durable
+    // presence. Killing at reported/opened/rebuilt leaves the admin present.
+    const adminPresent = cut >= 5 || (cut === 4 && typeof fault?.verdict === 'object' && fault.verdict.present === true);
+    const complete = cut > 7;
+    const points = o.physical.filter(p => p.engine === engine);
+    const acquired = acquisitions[engine - 1];
+    demand(acquired?.engine === engine && acquired.head.commit === expectedHead && acquired.commits.length === expectedHead,
+      'wrong physical prefix at opening acquisition');
+    demand(points[0] === acquired, 'physical acquisition is not first in opening life');
+    expectPoint('acquire', engine);
+    const before = acquired!.commits;
+    const snapshot = (count: number): readonly StoredCommit[] => {
+      const p = points.findLast(p => p.events <= count);
+      if (p === undefined) throw new InvariantFailure('P8-I2', 'missing physical opening snapshot');
+      return p.commits;
+    };
+    const checked = boundaries[1];
+    // No completed check before the acquired kill. Even then, the entire
+    // surviving physical prefix must remain unchanged.
+    const beforeCheck = checked === undefined ? points.at(-1)!.commits : snapshot(checked.index);
+    const checkPassed = cut > 2;
+    demand(!boundaries.some(b => b.class === 'store' && b.moment === 'before call' &&
+      (!checkPassed || checked === undefined || b.index <= checked.index)), 'phase 1 attempted a write before check');
+    const marks = o.phaseChanges.filter(p => p.engine === engine);
+    demand(marks.length === (complete ? 2 : 0) &&
+      (!complete || (marks[0]?.phase === 2 && marks[1]?.phase === 3 &&
+        marks[0]!.events > boundaries[6]!.index && marks[1]!.events >= marks[0]!.events &&
+        marks[1]!.events <= events.length)), 'wrong or missing actual opening phase transitions');
+    if (complete) {
+      // No phase-3 write may be taken while phase 2 holds the writer.
+      const firstWork = boundaries.slice(7).find(b => b.class === 'store' && b.moment === 'before call');
+      demand(firstWork === undefined || firstWork.index >= marks[1]!.events, 'unrelated work attempted during empty phase 2');
+    }
+    const admin = administrativeCommit(expectedHead + 1, ledgerLife + 1, seq, active);
+    const phase1 = boundaries[5] === undefined ? points.at(-1)!.commits : snapshot(boundaries[5]!.index);
+    const phase2 = complete ? snapshot(marks[1]!.events) : points.at(-1)!.commits;
+    checkOpeningPrefix({ before, beforeCheck, phase1, phase2, attemptedBeforeCheck: [] },
+      { whole: true, administrative: admin, owed: [], administrativePresent: adminPresent,
+        owedWritten: 0, phase2Complete: complete });
+    if (adminPresent) {
+      ledgerLife++; active = undefined; expectedHead++;
+      expectPoint('durable', engine);
+    }
+    // The independent fixture has at most two phase-3 writes. Its first
+    // is the restarted pass/finding run or the due timer settlement. The
+    // three store boundaries immediately follow the seven opening ones.
+    // A finding's acceptance is later (after the preparer request and
+    // open milestone); the only scheduled post-open kills are its write.
+    const hasWork = f === 'pass' || (isGlance(f) && !settled);
+    const present = typeof fault?.verdict === 'object' && fault.verdict.present;
+    if (complete && hasWork && (cut >= 10 || (cut === 9 && present))) {
+      expectedHead++;
+      if (f === 'glance-timer') { settled = true; readable[glanceToken] = [1]; }
+      else active = { generation: 1, n: 1, key, life: ledgerLife };
+      expectPoint('durable', engine);
+      if (f === 'glance-finding') {
+        if (fault !== undefined && cut > 14) {
+          demand(fault.boundary.class === 'store' &&
+            ['before call', 'in the store', 'reported'].includes(fault.boundary.moment),
+            'no independent post-open finding fault script');
+        }
+        const accepted = fault === undefined || cut > 14 &&
+          (fault.boundary.moment === 'reported' || fault.boundary.moment === 'in the store' && present);
+        if (accepted) {
+          expectedHead++;
+          batches.push({ commit: expectedHead, seq: ++seq });
+          settled = true;
+          readable[glanceToken] = [2];
+          readable[submission('glance-finding', ledgerLife)] = [];
+          active = undefined;
+          expectPoint('durable', engine);
+        }
+      }
+    }
+    demand(points.at(-1)!.head.commit === expectedHead, 'wrong independently scripted opening durable census');
+    if (fault !== undefined) firstOrdinal = fault.boundary.ordinal + 1;
+  }
+  demand(o.physical.at(-1)?.kind === 'end' && o.physical.at(-1)?.head.commit === expectedHead,
+    'missing final physical opening prefix');
+  expectPoint('end', lives);
+  demand(o.physical.length === plan.length, 'missing or extra independently scripted opening durable point');
+  return plan;
+}
+
+test('P8-I2 actual recovery requires the independent interrupted opening prefix and phase census', async () => {
+  const clean = await engineUnderTest('pass', []);
+  const inStore = openingBoundaries(clean, 1).find(b => b.class === 'store' && b.moment === 'in the store')!;
+  const [absent, present] = kills(inStore);
+  ok(absent && present);
+  const a = await engineUnderTest('pass', [absent]);
+  const b = await engineUnderTest('pass', [present]);
+  checkActualOpeningPrefixes('pass', a, [absent]);
+  checkActualOpeningPrefixes('pass', b, [present]);
+  throws(() => checkActualOpeningPrefixes('pass', b, [absent]), /P8-I2: wrong interrupted phase 1/);
+  throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.slice(0, 1) }, []),
+    /P8-I2: wrong or missing actual opening phase transitions/);
+  const firstWork = clean.raw.events.findIndex(e => e.kind === 'boundary' && e.boundary.class === 'store' &&
+    e.boundary.moment === 'before call' && e.boundary.ordinal > 7);
+  ok(firstWork >= 0);
+  throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.map(p => p.phase === 3 ?
+    { ...p, events: firstWork + 1 } : p) }, []), /P8-I2: unrelated work attempted during empty phase 2/);
+  throws(() => checkActualOpeningPrefixes('pass', { ...b, physical: b.physical.filter(p => p.kind !== 'acquire' || p.engine !== 2) }, [present]),
+    /P8-I2: missing or extraneous actual opening life/);
+});
+
+test('P8-I2 a killed preparer send cannot manufacture a late opening milestone from the dead life', async () => {
+  const clean = await engineUnderTest('glance-finding', []);
+  const sends = openingBoundaries(clean, 1).filter(b => b.class === 'send' && b.message === 'preparer request');
+  deepStrictEqual(sends.map(b => b.moment), ['before send', 'sent']);
+  for (const boundary of sends) {
+    const faults = kills(boundary);
+    const o = await engineUnderTest('glance-finding', faults);
+    const boundaries = o.raw.events.flatMap(e => e.engine === 1 && e.kind === 'boundary' ? [e.boundary] : []);
+    deepStrictEqual(boundaries.at(-1), boundary, 'a dead shim cannot mark open');
+    checkActualOpeningPrefixes('glance-finding', o, faults);
+  }
+});
+
 test('the shared P8-I2 checker audits both actual quiescent openings', async () => {
   const { o } = await openedTwice('idle');
   const first = observeOpening(o, 1);
@@ -910,7 +1107,8 @@ test('M1.18j: a settlement killed in the store, not durable, is written by the n
 });
 
 for (const [mutant, expected] of [['split-settlement', /split|reordered/], ['wrong-refers', /duplicated|reordered/]] as const) test(`M1.18j: an engine mutated at its store port (${mutant}) fails M1.18og's checks and the raw observer`, async () => {
-  const o = await engineUnderTest('glance-timer', [], mutant);
+  await rejects(engineUnderTest('glance-timer', [], mutant), /P(?:7|8|9)-I[0-9]+:/);
+  const o = await observeOpeningRun('glance-timer', [], mutant);
   ok(recoveryProblems('glance-timer', o).length > 0, `the raw observer passes ${mutant}`);
   let thrown: unknown;
   try { checkOpening('glance-timer', o, []); } catch (e) { thrown = e; }
@@ -1027,7 +1225,8 @@ test('M1.18k, ruling #27: the glance finding fixture through the engine\'s whole
 });
 
 for (const [mutant, expected] of [['split-settlement', /duplicated|reordered/], ['wrong-refers', /duplicated|reordered/]] as const) test(`M1.18k: an engine mutated at its store port (${mutant}) fails M1.18og's checks and the raw observer on the finding`, async () => {
-  const o = await engineUnderTest('glance-finding', [], mutant);
+  await rejects(engineUnderTest('glance-finding', [], mutant), /P(?:7|8|9)-I[0-9]+:/);
+  const o = await observeOpeningRun('glance-finding', [], mutant);
   ok(recoveryProblems('glance-finding', o).length > 0, `the raw observer passes ${mutant}`);
   let thrown: unknown;
   try { checkOpening('glance-finding', o, []); } catch (e) { thrown = e; }

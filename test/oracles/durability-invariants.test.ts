@@ -6,7 +6,7 @@ import type { StoredCommit } from '../../src/core/ports/store.ts';
 import type { Arrival, Answer, Sender } from '../../src/core/ports/transport.ts';
 import { Harness, type Boundary, type Observed, type Ports, type Schedule } from '../support/harness.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { checkTraffic, checkOpening, transportStatuses, type SendObligation, type TrafficObligations, type OpeningObservation } from './durability-invariants.ts';
+import { checkTraffic, checkOpening, checkOpeningPrefix, transportStatuses, type SendObligation, type TrafficObligations, type OpeningObservation } from './durability-invariants.ts';
 
 const sender: Sender = { party: 'relay', campaign: 'p05', player: 'alex' };
 const foreign: Sender = { ...sender, player: 'bea' };
@@ -198,4 +198,24 @@ test('P8-I4 steward operational acknowledgement is distinct from the internal do
   const events = [arrival(a), evt({ kind: 'commit', commit: c }), reported(), delivery(send)];
   checkTraffic(events, { sends: [send], answers: { [token]: { first: wire, receiptReply: json(raw) } } });
   throws(() => checkTraffic(events, { sends: [send], answers: { [token]: { first: wire, receiptReply: json({ done: 'acknowledged' }) } } }), /receipt body/);
+});
+
+
+test('P8-I2 interrupted opening accepts only the exact independently selected owed prefix', () => {
+  const a = opening(1, 1), b = opening(2, 2);
+  const stages = [{ ...commit, commit: 3 }, { ...commit, commit: 4 }];
+  const contract = { whole: true, administrative: b, owed: stages,
+    administrativePresent: true, owedWritten: 0, phase2Complete: false };
+  const noAdmin = { before: [a], beforeCheck: [a], phase1: [a], phase2: [a], attemptedBeforeCheck: [] };
+  checkOpeningPrefix(noAdmin, { ...contract, administrativePresent: false });
+  checkOpeningPrefix(observation([a], b), contract); // present but unreported administrative commit
+  checkOpeningPrefix(observation([a], b, stages.slice(0, 1)), { ...contract, owedWritten: 1 });
+  checkOpeningPrefix(observation([a], b, stages), { ...contract, owedWritten: 2, phase2Complete: true });
+  throws(() => checkOpeningPrefix(noAdmin, contract), /wrong interrupted phase 1/);
+  throws(() => checkOpeningPrefix(observation([a], b), { ...contract, administrativePresent: false }), /wrong interrupted phase 1/);
+  throws(() => checkOpeningPrefix(observation([a], b, stages), { ...contract, owedWritten: 1 }), /independently owed prefix/);
+  throws(() => checkOpeningPrefix(observation([a], b), { ...contract, owedWritten: 1 }), /independently owed prefix/);
+  throws(() => checkOpeningPrefix(observation([a], b), { ...contract, phase2Complete: true }), /invalid independent interrupted/);
+  throws(() => checkOpeningPrefix(noAdmin, { ...contract, administrativePresent: false, owedWritten: 1 }), /invalid independent interrupted/);
+  throws(() => checkOpeningPrefix({ ...noAdmin, attemptedBeforeCheck: [b] }, { ...contract, administrativePresent: false }), /attempted a write before check/);
 });
