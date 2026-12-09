@@ -37,10 +37,18 @@ export interface ReleaseHistory {
   readonly end:PhysicalStatePrefix;
   readonly trace:readonly string[];
 }
-export function releaseHistoryScript(f:Fixture,genesis:string):Script {
+// M1.24ozb: cut the phase-1 administrative commit before its report.
+// A lost opening consumes no life; a present one consumes a life and
+// interrupts earlier runs exactly once. A begun next still uses its old release.
+export interface OpeningCut {
+  readonly present:boolean;
+  readonly downtimeMs:number;
+  readonly clockStepMs:number;
+}
+export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut):Script & {readonly faultHistory?:Phase3FaultHistory & {readonly cutAt:number}} {
   let p:PhysicalStatePrefix={genesis,head:{commit:0,seq:0},commits:[]};
   let now=start;
-  const prefixes:PhysicalStatePrefix[]=[],trace:string[]=[];
+  const prefixes:PhysicalStatePrefix[]=[],trace:string[]=[],attempted:StoredCommit[]=[];
   let observing=false,phase:1|2|3=1;
   const grants=new Map<string,{commit:number;at:number;n:number}>();
   const pos=(n:number,entries=0)=>({commit:p.head.commit+1,at:p.head.seq+entries,n});
@@ -58,7 +66,7 @@ export function releaseHistoryScript(f:Fixture,genesis:string):Script {
     const c:StoredCommit={commit,entries,records:rs,row:{text:canonical({commit,
       entries:entries.map(e=>[e.seq,sha(e.text)]),records:rs.map(r=>sha(r.text))})}};
     p={genesis,head:{commit,seq:at},commits:[...p.commits,c]};
-    prefixes.push(p);
+    prefixes.push(p);attempted.push(c);
     if(observing)for(const mark of ['hand-in','physical','reported'])trace.push(mark+':'+commit+':'+phase);
   };
   const playTo=(through:number)=>{
@@ -120,7 +128,20 @@ export function releaseHistoryScript(f:Fixture,genesis:string):Script {
   observing=true;
   trace.push('acquire');
   const openingRelease=f.next?f.previous:f.current;
-  opening(f.life,openingRelease,f.runs.filter(r=>r.end==='running'));
+  const interrupted=f.runs.filter(r=>r.end==='running');
+  let observedLife=f.life,cut:PhysicalStatePrefix|undefined;
+  opening(observedLife,openingRelease,interrupted);
+  const cutAt=p.head.commit;
+  if(fault!==undefined){
+    // The attempted commit remains in the census even if it was lost.
+    trace.pop(); // the unreported commit
+    if(!fault.present){trace.pop();prefixes.pop();p=seed;}
+    cut=p;
+    trace.push('cut','acquire');
+    now+=fault.downtimeMs+fault.clockStepMs;
+    observedLife+=fault.present?1:0;
+    opening(observedLife,openingRelease,fault.present?[]:interrupted);
+  }
   phase=2;trace.push('phase:2');
   if(!f.next){phase=3;trace.push('phase:3');}
   if(!f.next&&f.current!==f.previous)write([{
@@ -129,7 +150,7 @@ export function releaseHistoryScript(f:Fixture,genesis:string):Script {
   }]);
   const number=f.runs.filter(r=>r.key===first.key&&r.end==='failed').length+1;
   const grant=f.grants.find(g=>g.key===first.key&&g.number===number)?.id??null;
-  const retry:Run={key:first.key,number,life:f.life,cutoff:first.cutoff,release:openingRelease,
+  const retry:Run={key:first.key,number,life:observedLife,cutoff:first.cutoff,release:openingRelease,
     packet:f.prefix[openingRelease+':'+first.cutoff]!,grant,end:f.next?'committed':'running'};
   startRun(retry,grant!==null);
   if(f.next){
@@ -148,7 +169,10 @@ export function releaseHistoryScript(f:Fixture,genesis:string):Script {
     phase=3;trace.push('phase:3');
   }
   trace.push('end');
-  return {prefixes,seed,end:p,trace};
+  return {prefixes,seed,end:p,trace,...(cut===undefined?{}:{faultHistory:{
+    cutAt,acquired:seed,cut,reacquired:cut,attempted,physical:prefixes,end:p,trace,
+    packets:[{id:rid(identity(retry)),release:openingRelease,packet:retry.packet}],
+  }})};
 }
 function raw(p:PhysicalStatePrefix,want:PhysicalStatePrefix,schema:SchemaInvariant):void {
   const batches=want.commits.filter(c=>c.entries.length>0).map(c=>({commit:c.commit,entries:c.entries.map(e=>{
@@ -247,20 +271,32 @@ export function phase3FaultScript(f:Fixture,genesis:string,fault:Phase3Cut):Phas
   return {cutAt,acquired:clean.seed,cut,reacquired:cut,attempted,physical,end:p,trace,
     packets:[{id,release:f.current,packet:f.prefix[f.current+':'+first.cutoff]!}]};
 }
+export function openingFaultScript(f:Fixture,genesis:string,fault:OpeningCut):Phase3FaultHistory & {readonly cutAt:number} {
+  if(f.next&&fault.downtimeMs+fault.clockStepMs>=90000)throw Error('opening cut script needs its begun search still before its deadline');
+  const scripted=releaseHistoryScript(f,genesis,fault).faultHistory;
+  if(scripted===undefined)throw Error('missing opening fault script');
+  return scripted;
+}
+export function checkOpeningFaultHistory(actual:Phase3FaultHistory,f:Fixture,genesis:string,fault:OpeningCut):void {
+  checkFaultHistory(actual,openingFaultScript(f,genesis,fault),'opening');
+}
 export function checkPhase3FaultHistory(actual:Phase3FaultHistory,f:Fixture,genesis:string,fault:Phase3Cut):void {
-  const want=phase3FaultScript(f,genesis,fault), schema=new SchemaInvariant();
-  eq(actual.acquired,want.acquired,'P7-I1','phase-3 acquisition differs');
-  eq(actual.cut,want.cut,'P8-I1','phase-3 cut durable prefix differs');
-  eq(actual.reacquired,want.reacquired,'P7-I1','phase-3 reacquisition differs from cut');
-  eq(actual.attempted,want.attempted,'P8-I2','phase-3 attempted commit census differs');
-  eq(actual.trace,want.trace,'P8-I2','phase-3 physical/report/request boundary census differs');
-  eq(actual.packets,want.packets,'P8-I1','phase-3 request publication differs');
-  eq(actual.physical.length,want.physical.length,'P8-I1','phase-3 physical write census differs');
+  checkFaultHistory(actual,phase3FaultScript(f,genesis,fault),'phase-3');
+}
+function checkFaultHistory(actual:Phase3FaultHistory,want:Phase3FaultHistory,label:string):void {
+  const schema=new SchemaInvariant();
+  eq(actual.acquired,want.acquired,'P7-I1',label+' acquisition differs');
+  eq(actual.cut,want.cut,'P8-I1',label+' cut durable prefix differs');
+  eq(actual.reacquired,want.reacquired,'P7-I1',label+' reacquisition differs from cut');
+  eq(actual.attempted,want.attempted,'P8-I2',label+' attempted commit census differs');
+  eq(actual.trace,want.trace,'P8-I2',label+' physical/report/request boundary census differs');
+  eq(actual.packets,want.packets,'P8-I1',label+' request publication differs');
+  eq(actual.physical.length,want.physical.length,'P8-I1',label+' physical write census differs');
   for(const [i,p] of actual.physical.entries()){
-    eq(p,want.physical[i],'P7-I1','phase-3 physical prefix differs at '+(i+1));
+    eq(p,want.physical[i],'P7-I1',label+' physical prefix differs at '+(i+1));
     raw(p,want.physical[i]!,schema);
   }
-  eq(actual.end,want.end,'P8-I1','phase-3 final history differs');
+  eq(actual.end,want.end,'P8-I1',label+' final history differs');
   raw(actual.cut,want.cut,schema);
   raw(actual.reacquired,want.reacquired,schema);
   raw(actual.end,want.end,schema);
