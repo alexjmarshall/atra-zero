@@ -74,6 +74,8 @@ type MessageObservations = {
   readonly refusal?: (held: unknown) => void;
   readonly settled?: (phase: 'start' | 'request', capture: CaptureMessageState) => Promise<void>;
   readonly payload?: unknown;
+  /** Deliberately broken or reworded receipt for the actual B20 control. */
+  readonly refusalOverride?: { readonly code: string; readonly path: string; readonly stands_if: string };
 };
 
 async function engine({ store, transport }: Ports, observations: MessageObservations = {}): Promise<void> {
@@ -87,7 +89,10 @@ async function engine({ store, transport }: Ports, observations: MessageObservat
   const fold = foldState(prefix);
   let entries = prefix.flatMap(c => c.entries.map(e => JSON.parse(e.text) as BookEntry));
   const watched = { write: async (order: WriteOrder) => {
-    const result = await writer.write(order);
+    const revised: WriteOrder = observations.refusalOverride !== undefined && order.receipt?.answer === 'refused'
+      ? { ...order, receipt: { ...order.receipt, reply: { refused: [{ ...observations.refusalOverride }] } } }
+      : order;
+    const result = await writer.write(revised);
     const [commit] = await store.commits(result.commit, result.commit);
     deepStrictEqual(fold.take(commit!), []);
     entries = [...entries, ...commit!.entries.map(e => JSON.parse(e.text) as BookEntry)];
@@ -915,7 +920,8 @@ function b20Snapshot(p: MessageSample) {
   const { occasions, frontiers, notices, tails } = p.held.operational as ReturnType<typeof operational>;
   return { commits: p.physical.commits, state: { world: p.held.world, occasions, frontiers, notices, tails } };
 }
-function actualB20(s: Schedule = b20Schedule, alter: (point: M1StateObservation) => M1StateObservation = p => p): ActualScenario {
+function actualB20(s: Schedule = b20Schedule, alter: (point: M1StateObservation) => M1StateObservation = p => p,
+    refusalOverride?: MessageObservations['refusalOverride']): ActualScenario {
   return { kind: 'actual', schedule: s, store: () => new MemoryStore(genesis),
     physicalPrefixes: b20PhysicalPrefixes, trafficObligations: b20Traffic, trafficPrefixes: b20Prefixes,
     bindState(planned, from, observe) {
@@ -942,7 +948,8 @@ function actualB20(s: Schedule = b20Schedule, alter: (point: M1StateObservation)
           },
         });
       };
-      return { plan, engine: ports => engine(ports, { payload: b20Payload, settled: async (phase, capture) => {
+      return { plan, engine: ports => engine(ports, { payload: b20Payload,
+        ...(refusalOverride === undefined ? {} : { refusalOverride }), settled: async (phase, capture) => {
         const p = await capture();
         if (phase === 'start') {
           life++;
@@ -1007,4 +1014,16 @@ test('actual B20 rejects missing obligations and corrupt held state, without fix
     const expected = b20Traffic(s);
     return { ...expected, answers: { [token]: { ...expected.answers[token]!, first: json({ ...b20Wire(refusalRemedyPlaceholder), wrong: true }) } } };
   } }), /P8-I4: wrong wire acknowledgement obligation/);
+});
+
+test('actual B20 accepts reworded lawful refusal, rejects a semantically broken durable refusal and a wrong path', async () => {
+  const lawful = { code: 'request-invalid', path: '/text', stands_if: 'Repair the message and send it as a fresh request.' };
+  const alternate = actualB20(b20Schedule, p => p, lawful);
+  const outcome = await play(alternate);
+  const receipt = JSON.parse(outcome.store[0]!.records[1]!.text);
+  deepStrictEqual(receipt.reply.refused, [lawful]);
+  await rejects(play(actualB20(b20Schedule, p => p, { ...lawful, stands_if: 'Submit the same token without a fresh item.' })),
+    /P7-I12: request-invalid remedy/);
+  await rejects(play(actualB20(b20Schedule, p => p, { ...lawful, path: '/character' })),
+    /P8-I4: durable receipt body differs/);
 });
