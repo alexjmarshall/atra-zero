@@ -287,6 +287,55 @@ export function checkOpening(actual: OpeningObservation, expected: OpeningObliga
   demand(actual.damageNotice === undefined, id, 'whole book reported damaged');
 }
 
+export interface OpeningStoreImage {
+  readonly genesis: string;
+  readonly head: { readonly commit: number; readonly seq: number };
+  readonly commits: readonly StoredCommit[];
+}
+
+export type OpeningRefusalEvent =
+  | { readonly kind: 'outside-notice'; readonly recipient: string; readonly body: unknown; readonly store: OpeningStoreImage }
+  | { readonly kind: 'check' | 'write' | 'phase' | 'admission' | 'projection' | 'ledger-notice' };
+
+export interface OpeningRefusalObservation {
+  readonly before: OpeningStoreImage;
+  readonly events: readonly OpeningRefusalEvent[];
+  readonly after: OpeningStoreImage;
+  readonly status: unknown;
+}
+
+export interface OpeningRefusalObligation {
+  readonly status: 'book-damaged' | 'release-missing';
+  /** Damage forks can allow more than one independently identified first check. */
+  readonly notices: readonly unknown[];
+}
+
+/** Part 8 §9/P8-L2 and §44. A refused opening serves no life. A damaged
+ * image may already be malformed, so compare its bytes without trying to
+ * certify that its book is valid. Only the steward's outside notice is owed.
+ */
+export function checkRefusedOpening(actual: OpeningRefusalObservation, expected: OpeningRefusalObligation): void {
+  demand(actual?.before !== undefined && actual.after !== undefined && Array.isArray(actual.events) &&
+    Array.isArray(expected?.notices) && expected.notices.length > 0 &&
+    (expected.status === 'book-damaged' || expected.status === 'release-missing'),
+  'P8-I2', 'missing refused opening evidence or obligation');
+  equal(actual.status, expected.status, 'P8-I2', 'wrong opening refusal');
+  const { events } = actual;
+  demand(events.every(event => event.kind === 'outside-notice' ||
+    (expected.status === 'book-damaged' && event.kind === 'check')),
+  'P8-I2', 'refused opening performed an unowed action');
+  const notice = events.at(-1);
+  demand(notice?.kind === 'outside-notice' && notice.recipient === 'steward' &&
+    events.filter(event => event.kind === 'outside-notice').length === 1,
+  'P8-I1', 'expected one final outside notice to the steward');
+  demand(expected.notices.some(body => {
+    try { deepStrictEqual(notice.body, body); return true; }
+    catch { return false; }
+  }), 'P8-I1', 'outside notice differs from its independent obligation');
+  equal(notice.store, actual.before, 'P8-I2', 'refused opening changed the store before its notice');
+  equal(actual.after, actual.before, 'P8-I2', 'refused opening changed the store after its notice');
+}
+
 
 /** P8-I2 at a killed opening: the schedule, not the observed store,
  * determines whether the admin write survived and which owed commits
