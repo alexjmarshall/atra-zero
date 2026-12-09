@@ -2334,12 +2334,6 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise
     if (m.commit !== i + 1 || m.handed !== at || m.durable !== at)
       throw new InvariantFailure('P8-I6', 'wrong independent search timing identity');
   }
-  const expectedPhaseCount = plan.lives.reduce((n, l) => n + (l.phase2Complete ? 2 : l.kill!.at === 1 ? 0 : 1), 0);
-  if (actual.phases.length !== expectedPhaseCount || actual.phases.some(p =>
-      !Number.isSafeInteger(p.engine) || p.engine < 1 || p.engine > plan.lives.length ||
-      !Number.isSafeInteger(p.point) || p.point < 1 || p.point > actual.physical.length ||
-      actual.physical[p.point - 1]?.engine !== p.engine || actual.physical[p.point - 1]?.kind !== 'durable'))
-    throw new InvariantFailure('P8-I2', 'wrong or missing actual search phase census');
   const physical = durablePrefixObserver(plan.prefixes);
   for (const p of actual.physical) {
     await physical(p);
@@ -2354,6 +2348,12 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise
   }
   if (actual.physical.length !== plan.prefixes.length)
     throw new InvariantFailure('P9-I1', 'missing actual search physical census');
+  const expectedPhaseCount = plan.lives.reduce((n, l) => n + (l.phase2Complete ? 2 : l.kill!.at === 1 ? 0 : 1), 0);
+  if (actual.phases.length !== expectedPhaseCount || actual.phases.some(p =>
+      !Number.isSafeInteger(p.engine) || p.engine < 1 || p.engine > plan.lives.length ||
+      !Number.isSafeInteger(p.point) || p.point < 1 || p.point > actual.physical.length ||
+      actual.physical[p.point - 1]?.engine !== p.engine || actual.physical[p.point - 1]?.kind !== 'durable'))
+    throw new InvariantFailure('P8-I2', 'wrong or missing actual search phase census');
   if (actual.checks.length !== plan.lives.length)
     throw new InvariantFailure('P8-I2', 'missing or extraneous actual search check observation');
   for (const l of plan.lives) {
