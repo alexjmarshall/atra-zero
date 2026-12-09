@@ -2266,7 +2266,8 @@ function searchPlan(kills: readonly SearchKill[]) {
       throw new InvariantFailure('P8-I2', 'no independent search kill schedule');
     // Construct the entire owed plan without adopting any observed store
     // result. For absent writes the scripted counter/hash is rolled back.
-    const save = { seq, prev, ledgerLife, settled, ended, endCommit, batches: batches.length };
+    const save: { seq: number; prev: string; ledgerLife: number; settled: boolean; ended: boolean; endCommit: number | undefined; batches: number } =
+      { seq, prev, ledgerLife, settled, ended, endCommit, batches: batches.length };
     const owed: StoredCommit[] = [];
     const writes: StoredCommit[] = [];
     let kept = kill === undefined ? stages.length : kill.at - (kill.durable ? 0 : 1);
