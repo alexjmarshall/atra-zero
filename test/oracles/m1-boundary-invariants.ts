@@ -89,6 +89,13 @@ export function completeTrafficPoints(events: readonly Observed[], points: reado
  * observation before using the event trace. Restored generations remain a
  * separate obligation: do not collapse two branches at the same commit number. */
 export function checkActualTraffic(events: readonly Observed[], points: readonly DurablePoint[], expected: TrafficObligations, from?: Checkpoint): void {
+  checkAppendOnlyHistory(events, points, from);
+  checkTraffic(events, expected);
+}
+
+/** Reconcile actual bytes with the append-only event trace. Used directly
+ * when a mechanism has its own independent opening or traffic oracle. */
+export function checkAppendOnlyHistory(events: readonly Observed[], points: readonly DurablePoint[], from?: Checkpoint): void {
   const commits = events.flatMap((e, i) => e.kind === 'commit' ? [{ e, i }] : []);
   const physical = completeTrafficPoints(events, points, from);
   const writes = physical.filter(p => p.kind === 'durable');
@@ -100,7 +107,6 @@ export function checkActualTraffic(events: readonly Observed[], points: readonly
     } catch { throw new InvariantFailure('P8-I1', 'commit event differs from actual durable bytes or boundary'); }
   }
   checkAppendOnlyPrefixes(events.length, physical);
-  checkTraffic(events, expected);
 }
 
 /** Each newly appended commit must match its report. Earlier commits must
