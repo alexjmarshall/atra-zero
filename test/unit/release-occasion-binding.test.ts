@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -429,11 +429,16 @@ test('M1.24oz clean release-history gate rejects missing writes, premature publi
 /** Fault at the store port, not a process kill or physical power-loss test.
  * The next life has a fresh writer, desk, views, loop and release opening. */
 async function playPhase3Fault(f:Fixture,fault:Phase3Cut,wrongBoundary=false):Promise<Phase3FaultHistory>{
+  return playFault(f,fault,phase3FaultScript(f,genesis,fault),h=>checkPhase3FaultHistory(h,f,genesis,fault),wrongBoundary);
+}
+async function playOpeningFault(f:Fixture,fault:OpeningCut,wrongBoundary=false):Promise<Phase3FaultHistory>{
+  return playFault(f,fault,openingFaultScript(f,genesis,fault),h=>checkOpeningFaultHistory(h,f,genesis,fault),wrongBoundary);
+}
+async function playFault(f:Fixture,fault:OpeningCut,plan:{readonly cutAt:number},checkHistory:(h:Phase3FaultHistory)=>void,wrongBoundary=false):Promise<Phase3FaultHistory>{
   const clock=new FakeClock(Date.parse(WRITTEN)), sent=seen();
   const store=await build(f,clock,sent);
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await readStatePrefix(store);
-  const plan=phase3FaultScript(f,genesis,fault);
   store.cut={commit:plan.cutAt+(wrongBoundary?1:0),present:fault.present};
   await rejects(life(store,clock,f,bundle,sent),(error:unknown)=>error instanceof WriterKilled);
   await settle();
@@ -446,7 +451,7 @@ async function playPhase3Fault(f:Fixture,fault:Phase3Cut,wrongBoundary=false):Pr
     .map(([id,p])=>({id,...p}));
   const history:Phase3FaultHistory={acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
     trace:[...trace,...store.trace],packets,end:await readStatePrefix(store)};
-  checkPhase3FaultHistory(history,f,genesis,fault);
+  checkHistory(history);
   return history;
 }
 const transition=cases.find(c=>c.fixture.current==='r2'&&!c.fixture.next&&c.fixture.grants.length>0)!.fixture;
@@ -469,4 +474,27 @@ test('M1.24oza phase-3 history rejects an early request, changed recovery clock 
   throws(()=>check({...history,packets:[]}),/P8-I1: phase-3 request publication/);
   throws(()=>check({...history,attempted:history.attempted.slice(0,-1)}),/P8-I2: phase-3 attempted commit census/);
   throws(()=>checkPhase3FaultHistory(history,transition,genesis,{...fault,clockStepMs:0}),/P8-I2: phase-3 attempted commit census/);
+});
+
+// M1.24ozb: administrative opening cuts, all five release fixtures. The
+// begun-next case is a staged dependency shim, not the M3 procedure.
+for(const c of cases)for(const present of [false,true])for(const downtimeMs of [0,30000]){
+  const fault:OpeningCut={present,downtimeMs,clockStepMs:0};
+  test('M1.24ozb opening '+(present?'present':'absent')+' down '+downtimeMs+': '+c.name,
+    async()=>{await playOpeningFault(c.fixture,fault);});
+}
+test('M1.24ozb wrong actual opening cut is caught',async()=>{
+  await rejects(playOpeningFault(transition,{present:false,downtimeMs:0,clockStepMs:0},true),
+    /P8-I1: opening cut durable prefix differs/);
+});
+test('M1.24ozb opening history requires exactly one interruption and the successor life and packet',async()=>{
+  const f=cases.find(c=>c.fixture.next)!.fixture;
+  const fault:OpeningCut={present:true,downtimeMs:30000,clockStepMs:0};
+  const h=await playOpeningFault(f,fault);
+  const check=(a:Phase3FaultHistory)=>checkOpeningFaultHistory(a,f,genesis,fault);
+  const trace=[...h.trace];trace.splice(trace.indexOf('cut'),0,'phase:2');
+  throws(()=>check({...h,trace}),/P8-I2: opening physical\/report\/request boundary census/);
+  throws(()=>check({...h,packets:h.packets.map(p=>({...p,release:f.current}))}),/P8-I1: opening request publication/);
+  throws(()=>checkOpeningFaultHistory(h,f,genesis,{...fault,present:false}),/P8-I1: opening cut durable prefix/);
+  throws(()=>checkOpeningFaultHistory(h,f,genesis,{...fault,downtimeMs:0}),/P8-I2: opening attempted commit census/);
 });
