@@ -45,7 +45,11 @@ export interface OpeningCut {
   readonly downtimeMs:number;
   readonly clockStepMs:number;
 }
-export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut):Script & {readonly faultHistory?:Phase3FaultHistory & {readonly cutAt:number}} {
+// M1.24ozc: phase-2 dependency and end cuts of the begun-search fixture.
+export interface Phase2Cut extends OpeningCut {
+  readonly target:'run-start'|'finding'|'next-end';
+}
+export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|Phase2Cut):Script & {readonly faultHistory?:Phase3FaultHistory & {readonly cutAt:number}} {
   let p:PhysicalStatePrefix={genesis,head:{commit:0,seq:0},commits:[]};
   let now=start;
   const prefixes:PhysicalStatePrefix[]=[],trace:string[]=[],attempted:StoredCommit[]=[];
@@ -129,32 +133,48 @@ export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut)
   trace.push('acquire');
   const openingRelease=f.next?f.previous:f.current;
   const interrupted=f.runs.filter(r=>r.end==='running');
-  let observedLife=f.life,cut:PhysicalStatePrefix|undefined;
-  opening(observedLife,openingRelease,interrupted);
-  const cutAt=p.head.commit;
-  if(fault!==undefined){
-    // The attempted commit remains in the census even if it was lost.
-    trace.pop(); // the unreported commit
-    if(!fault.present){trace.pop();prefixes.pop();p=seed;}
+  const phase2=fault!==undefined&&'target' in fault?fault:undefined;
+  let observedLife=f.life,cut:PhysicalStatePrefix|undefined,cutAt=p.head.commit+1;
+  // A prescribed hand-in, not a boundary inferred from the actual store.
+  const cutWrite=()=>{
+    if(fault===undefined)throw Error('no cut prescribed');
+    cutAt=p.head.commit;
+    trace.pop(); // report did not reach the writer
+    if(!fault.present){trace.pop();prefixes.pop();p=prefixes.at(-1)!;}
     cut=p;
     trace.push('cut','acquire');
     now+=fault.downtimeMs+fault.clockStepMs;
+    phase=1;
+  };
+  opening(observedLife,openingRelease,interrupted);
+  if(fault!==undefined&&phase2===undefined){
+    cutWrite();
     observedLife+=fault.present?1:0;
     opening(observedLife,openingRelease,fault.present?[]:interrupted);
   }
-  phase=2;trace.push('phase:2');
-  if(!f.next){phase=3;trace.push('phase:3');}
-  if(!f.next&&f.current!==f.previous)write([{
+  const phaseTwo=()=>{phase=2;trace.push('phase:2');};
+  const phaseThree=()=>{phase=3;trace.push('phase:3');};
+  const releaseCorrection=(release:string)=>write([{
     kind:'correction',writer:'steward',class:'patent',audience:{none:true},fiction:day,
-    payload:{does:'release',release:ids[openingRelease],concerns:[],speaks_of:day,text:"From this day, a well is found by an hour's search, not a day's."},
+    payload:{does:'release',release:ids[release],concerns:[],speaks_of:day,text:"From this day, a well is found by an hour's search, not a day's."},
   }]);
+  phaseTwo();
+  if(!f.next){phaseThree();if(f.current!==f.previous)releaseCorrection(openingRelease);}
   const number=f.runs.filter(r=>r.key===first.key&&r.end==='failed').length+1;
   const grant=f.grants.find(g=>g.key===first.key&&g.number===number)?.id??null;
-  const retry:Run={key:first.key,number,life:observedLife,cutoff:first.cutoff,release:openingRelease,
-    packet:f.prefix[openingRelease+':'+first.cutoff]!,grant,end:f.next?'committed':'running'};
+  const retryFor=(life:number):Run=>({key:first.key,number,life,cutoff:first.cutoff,release:openingRelease,
+    packet:f.prefix[openingRelease+':'+first.cutoff]!,grant,end:f.next?'committed':'running'});
+  let retry=retryFor(observedLife);
   startRun(retry,grant!==null);
-  if(f.next){
-    const run=identity(retry),batch=p.head.seq+1;
+  if(phase2?.target==='run-start'){
+    trace.pop(); // a start without a report never publishes
+    cutWrite();
+    opening(++observedLife,openingRelease,phase2.present?[retry]:[]);
+    phaseTwo();
+    retry=retryFor(observedLife);startRun(retry,grant!==null);
+  }
+  const finding=(r:Run)=>{
+    const run=identity(r),batch=p.head.seq+1;
     const token='sub-'+sha('atra-zero:submission\0'+canonical([1,run.key,run.n,run.life,1])).slice(0,60);
     const request={from:{run,ordinal:1},items:[{opaque:true}]};
     write([shown('The well is found.')],[
@@ -165,13 +185,32 @@ export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut)
       {kind:'receipt',token:search,generation:1,as_of:batch,answer:'found',batches:[f.bookThrough+2],refers:[batch]},
       {kind:'receipt',token,generation:1,as_of:batch,answer:'wrote',batches:[batch]},
     ],token);
+  };
+  if(f.next){
+    finding(retry);
+    if(phase2?.target==='finding'){
+      cutWrite();
+      // If the finding was durable, its run and wait already ended together.
+      opening(++observedLife,openingRelease,phase2.present?[]:[retry]);
+      phaseTwo();
+      if(!phase2.present){retry=retryFor(observedLife);startRun(retry,grant!==null);finding(retry);}
+    }
     write([shown('finished: the stand-in next')]);
-    phase=3;trace.push('phase:3');
+    if(phase2?.target==='next-end'){
+      cutWrite();
+      // Only a durable end permits the new release at this reopening.
+      const release=phase2.present?f.current:openingRelease;
+      opening(++observedLife,release);
+      phaseTwo();
+      if(!phase2.present)write([shown('finished: the stand-in next')]);
+      phaseThree();
+      if(phase2.present&&release!==openingRelease)releaseCorrection(release);
+    }else phaseThree();
   }
   trace.push('end');
   return {prefixes,seed,end:p,trace,...(cut===undefined?{}:{faultHistory:{
     cutAt,acquired:seed,cut,reacquired:cut,attempted,physical:prefixes,end:p,trace,
-    packets:[{id:rid(identity(retry)),release:openingRelease,packet:retry.packet}],
+    packets:trace.filter(mark=>mark.startsWith('request:')).map(mark=>({id:mark.slice('request:'.length),release:openingRelease,packet:retry.packet})),
   }})};
 }
 function raw(p:PhysicalStatePrefix,want:PhysicalStatePrefix,schema:SchemaInvariant):void {
@@ -276,6 +315,16 @@ export function openingFaultScript(f:Fixture,genesis:string,fault:OpeningCut):Ph
   const scripted=releaseHistoryScript(f,genesis,fault).faultHistory;
   if(scripted===undefined)throw Error('missing opening fault script');
   return scripted;
+}
+export function phase2FaultScript(f:Fixture,genesis:string,fault:Phase2Cut):Phase3FaultHistory & {readonly cutAt:number} {
+  if(!f.next||f.current===f.previous||f.grants.length!==0||fault.downtimeMs+fault.clockStepMs>=90000)
+    throw Error('phase-2 script requires begun search before its deadline under changed bundle');
+  const scripted=releaseHistoryScript(f,genesis,fault).faultHistory;
+  if(scripted===undefined)throw Error('missing phase-2 fault script');
+  return scripted;
+}
+export function checkPhase2FaultHistory(actual:Phase3FaultHistory,f:Fixture,genesis:string,fault:Phase2Cut):void {
+  checkFaultHistory(actual,phase2FaultScript(f,genesis,fault),'phase-2');
 }
 export function checkOpeningFaultHistory(actual:Phase3FaultHistory,f:Fixture,genesis:string,fault:OpeningCut):void {
   checkFaultHistory(actual,openingFaultScript(f,genesis,fault),'opening');
