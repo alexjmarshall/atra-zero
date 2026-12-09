@@ -625,9 +625,10 @@ test('M1.19c-r0-F3, node: once a restore supersedes it, the old desk answers no 
 test('M1 restore audit checks the displaced session, witnessed copy and successor opening', async () => {
   await withCampaign(async root => {
     const { o, life, desk, copy } = await liveWithCopy(root);
+    const fresh = { ...second, generation: 2, token: 'session-copy-00000004' };
     const plan: SessionRestoreContract = {
       sourceGeneration: 1, reservedGeneration: 2, copiedReceipt: 2, displacedReceipt: 4,
-      copiedToken: TOKEN, displacedToken: second.token, freshReceipt: 5,
+      copiedToken: TOKEN, displacedToken: second.token, freshReceipt: 5, freshToken: fresh.token,
     };
     const original = await desk.status(statusOf(TOKEN));
     const firstAnchor = o.journal.latestAnchor(1);
@@ -660,7 +661,7 @@ test('M1 restore audit checks the displaced session, witnessed copy and successo
         deepStrictEqual(await restoredDesk.status(statusOf(second.token)), GC);
         const opened = await readStatePrefix(restored.store);
         const restoredAnchor = restored.journal.latestAnchor(2);
-        const freshReply = await restoredDesk.request({ ...second, generation: 2 });
+        const freshReply = await restoredDesk.request(fresh);
         const freshAnchor = restored.journal.latestAnchor(2);
         await restoredLife.loop.whenIdle();
         ok(wrote(freshReply));
@@ -674,15 +675,17 @@ test('M1 restore audit checks the displaced session, witnessed copy and successo
         };
         checkSessionRestore(observed, plan);
         const controls: ReadonlyArray<readonly [SessionRestoreObservation, RegExp]> = [
-          [{ ...observed, afterFence: { ...afterFence, commits: afterFence.commits.slice(0, -1) } }, /after fencing/],
-          [{ ...observed, installed: { ...installed, commits: displaced.commits.slice(0, 3) } }, /exactly its generation record/],
-          [{ ...observed, copyBytes: copyBytes.trimEnd() }, /checked copy bytes/],
-          [{ ...observed, displacedAnchor: firstAnchor }, /later session anchor/],
-          [{ ...observed, restoredAnchor: firstAnchor }, /inherited session became an anchor/],
-          [{ ...observed, freshAnchor: displacedAnchor }, /fresh session reply did not have its own generation anchor/],
-          [{ ...observed, journal: { ...observed.journal, latestWitness: null } }, /witness does not name/],
+          [{ ...observed, afterFence: { ...afterFence, commits: afterFence.commits.slice(0, -1) } }, /P7-I1: .*after fencing/],
+          [{ ...observed, installed: { ...installed, commits: displaced.commits.slice(0, 3) } }, /P8-I5: .*exactly its generation record/],
+          [{ ...observed, copyBytes: copyBytes.trimEnd() }, /P8-I1: checked copy bytes/],
+          [{ ...observed, displacedAnchor: firstAnchor }, /P8-I1: .*later session anchor/],
+          [{ ...observed, restoredAnchor: firstAnchor }, /P8-I5: .*inherited session became an anchor/],
+          [{ ...observed, freshAnchor: displacedAnchor }, /P8-I1: .*fresh session reply did not have its own generation anchor/],
+          [{ ...observed, journal: { ...observed.journal, latestWitness: null } }, /P8-I5: .*witness does not name/],
         ];
-        for (const [mutant, diagnostic] of controls) throws(() => checkSessionRestore(mutant, plan), diagnostic);
+        for (const [mutant, diagnostic] of controls) {
+          throws(() => checkSessionRestore(mutant, plan), { name: 'InvariantFailure', message: diagnostic });
+        }
       } finally {
         restoredLife.loop.halt(new Error('the process ends'));
       }

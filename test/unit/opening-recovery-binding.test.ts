@@ -59,7 +59,7 @@
 //
 // Left to M3: the long `next` (F4) and P8-L12's admissions (F1, F7), which need a `next`'s stages, and the actual
 // operations (a submission's acceptance, a glance's reply).
-import { deepStrictEqual, ok, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -78,10 +78,13 @@ import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Observed, type Party, type Ports, type Schedule } from '../support/harness.ts';
+import { InvariantFailure } from '../oracles/book-invariants.ts';
+import { checkOpening as checkOpeningPhases, type OpeningObservation } from '../oracles/durability-invariants.ts';
+import { commitRow } from '../../src/core/row.ts';
 import { checkOpening, glanceToken, isGlance, kills, occasion, openingBoundaries, prefix, receipt, submission, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
-import { checkAppendOnlyHistory } from '../oracles/m1-boundary-invariants.ts';
+import { checkAppendOnlyHistory, durablePrefixObserver, type DurablePrefixContract } from '../oracles/m1-boundary-invariants.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const RELEASE = 'ab'.repeat(32);
@@ -348,7 +351,8 @@ interface Outcome extends OpeningOutcome {
 }
 
 /** One of M1.18og's fixtures, the engine opened on it under the harness with these faults, each life to phase 3. */
-async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mutant): Promise<Outcome> {
+async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mutant,
+    backingStore: (seeded: Store) => Store = seeded => seeded): Promise<Outcome> {
   const store = await seed(f);
   cutoffs.clear();
   entryLabels.clear();
@@ -390,7 +394,7 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
     if (!milestones.rebuilt) return; // never rebuilt: it never reaches *open*, which the checks refuse
     if (!at('open')) return never();
   };
-  harness = new Harness({ schedule, store, engine,
+  harness = new Harness({ schedule, store: backingStore(store), engine,
     ...(f === 'glance-finding' ? { parties: { preparer: findingPreparer(PREPARER) } } : {}),
     durableAudit: point => {
       physical.push(point);
@@ -621,10 +625,106 @@ async function openedTwice(f: Fixture): Promise<{ readonly o: Outcome; readonly 
   return { o: await engineUnderTest(f, faults), faults };
 }
 
+/** Join the real opening milestones to the backing-store snapshots. The
+ * event number refers to an observed position, not to a count inferred from
+ * the engine's phase name. This quiescent fixture owes no work between
+ * the end of phase 2 and the final open milestone. */
+function observeQuiescentOpening(o: Outcome, engine: number): OpeningObservation {
+  const { events } = o.raw;
+  const milestone = (moment: string) => {
+    const index = events.findIndex(event => event.engine === engine && event.kind === 'boundary' &&
+      event.boundary.class === 'opening' && event.boundary.moment === moment);
+    if (index < 0) throw new InvariantFailure('P8-I2', 'missing opening milestone ' + moment);
+    return index;
+  };
+  const acquire = milestone('acquired');
+  const checked = milestone('checked');
+  const opened = milestone('opened');
+  const complete = milestone('open');
+  if (!(acquire < checked && checked < opened && opened < complete)) {
+    throw new InvariantFailure('P8-I2', 'opening milestones are out of order');
+  }
+  if (events.slice(acquire + 1, checked).some(event => event.engine === engine &&
+    event.kind === 'boundary' && event.boundary.class === 'store' && event.boundary.moment === 'before call')) {
+    throw new InvariantFailure('P8-I2', 'phase 1 attempted a write before check');
+  }
+  const snapshot = (index: number): readonly StoredCommit[] => {
+    const point = o.physical.findLast(point => point.engine === engine && point.events <= index);
+    if (point === undefined) throw new InvariantFailure('P8-I2', 'missing physical opening snapshot');
+    return point.commits;
+  };
+  return { before: snapshot(acquire), beforeCheck: snapshot(checked), phase1: snapshot(opened),
+    phase2: snapshot(complete), attemptedBeforeCheck: [] };
+}
+
+function idleAdministrativeCommit(commit: number, life: number): StoredCommit {
+  // This fixture enters both openings without an outstanding run, wait,
+  // tail or book entry. The only record is the planned administrative one.
+  const records = [{ text: canonicalJson({ kind: 'opening', generation: 1, life, release: RELEASE,
+    position: { commit, at: 0, n: 0 } }) }];
+  return { commit, row: commitRow(commit, [], records), entries: [], records };
+}
+
+test('the shared P8-I2 checker audits both actual quiescent openings', async () => {
+  const { o } = await openedTwice('idle');
+  const first = observeQuiescentOpening(o, 1);
+  const second = observeQuiescentOpening(o, 2);
+  const prefix = (kind: DurablePrefixContract['kind'], engine: number, commit: number): DurablePrefixContract => ({
+    kind, engine, commit, book: { genesis: GENESIS, batches: [] }, warrants: { players: {}, entries: [] },
+    audiences: { players: {}, written: [] }, readable: {},
+  });
+  const physicalPlan = [
+    prefix('acquire', 1, 1), prefix('durable', 1, 2), prefix('acquire', 2, 2),
+    prefix('durable', 2, 3), prefix('end', 2, 3),
+  ];
+  if (o.physical.length !== physicalPlan.length) {
+    throw new InvariantFailure('P9-I1', 'incomplete quiescent opening observations');
+  }
+  const rawAudit = durablePrefixObserver(physicalPlan);
+  for (const observation of o.physical) await rawAudit(observation);
+  const firstCommit = idleAdministrativeCommit(2, 2);
+  const secondCommit = idleAdministrativeCommit(3, 3);
+  const firstPlan = { whole: true, administrative: firstCommit, owed: [] };
+  const secondPlan = { whole: true, administrative: secondCommit, owed: [] };
+  checkOpeningPhases(first, firstPlan);
+  checkOpeningPhases(second, secondPlan);
+  deepStrictEqual(second.before, first.phase2, 'the acquisition is the preceding life\'s final physical prefix');
+
+  throws(() => checkOpeningPhases({ ...second, phase1: [...second.before, firstCommit] }, secondPlan),
+    { name: 'InvariantFailure', message: 'P8-I2: wrong phase 1 administrative commit' });
+  throws(() => checkOpeningPhases({ ...second, phase2: [...second.phase2, idleAdministrativeCommit(4, 4)] }, secondPlan),
+    { name: 'InvariantFailure', message: 'P8-I2: phase 2 writes other than exactly owed work' });
+});
+
 for (const f of ['idle', 'pass'] as const) test(`M1.18i: P8-L5's ${f} fixture, opened twice through the engine's whole opening under the harness, passes M1.18og's checks and the raw records' own`, async () => {
   const { o, faults } = await openedTwice(f);
   checkOpening(f, o, faults);
   deepStrictEqual(recoveryProblems(f, o), [], f);
+});
+
+test('actual opening fails before its report if an earlier backing-store commit changes', async () => {
+  class RewritingStore implements Store {
+    #wrote = false;
+    readonly #store: Store;
+    constructor(store: Store) { this.#store = store; }
+    genesis(): Promise<string> { return this.#store.genesis(); }
+    head(): Promise<Head> { return this.#store.head(); }
+    tails(): Promise<TailReport[]> { return this.#store.tails(); }
+    async commit(plan: Parameters<Store['commit']>[0]): Promise<Head> {
+      const head = await this.#store.commit(plan);
+      this.#wrote = true;
+      return head;
+    }
+    async commits(from: number, to: number): Promise<StoredCommit[]> {
+      const commits = await this.#store.commits(from, to);
+      if (!this.#wrote) return commits;
+      return commits.map(commit => commit.commit !== 1 ? commit : {
+        ...commit, records: commit.records.map(record => ({ text: record.text + ' ' })),
+      });
+    }
+  }
+  await rejects(engineUnderTest('idle', [], undefined, seeded => new RewritingStore(seeded)),
+    { name: 'InvariantFailure', message: 'P8-I1: physical prefix changed without an observed append' });
 });
 
 for (const f of ['idle', 'pass', 'glance-timer', 'glance-finding'] as const) test(`M1.18i, M1.18j, M1.18k: P8-L5's ${f} fixture, killed at every boundary of its opening (both outcomes in the store), then at every boundary of the opening after it`, async (t) => {
