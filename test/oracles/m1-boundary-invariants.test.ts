@@ -537,3 +537,40 @@ test('a checkpoint taken after actual B1 resumption retains the original physica
   // not rely on a manufactured durable observation or a new empty history.
   deepStrictEqual(await play(s, later), whole);
 });
+
+test('actual B1 rejects a rewrite of a reported entry at the physical end', async () => {
+  const s = auditedB1();
+  const store = new MemoryStore(genesis);
+  await play({ ...s, store: () => store });
+
+  let rewrite = false;
+  class RewritingStore extends MemoryStore {
+    override async commits(from: number, to: number) {
+      const commits = await super.commits(from, to);
+      if (!rewrite) return commits;
+      return commits.map(commit => ({ ...commit, entries: commit.entries.map(entry => {
+        const value = JSON.parse(entry.text);
+        return { ...entry, text: canonicalJson({ ...value, payload: { ...value.payload, text: 'I leave.' } }) };
+      }) }));
+    }
+  }
+
+  await rejects(play({ ...s, store: () => new RewritingStore(genesis) }, undefined, async h => {
+    rewrite ||= h.events.some(e => e.kind === 'delivery' && e.message === 'status answer');
+  }), { name: 'InvariantFailure', message: 'P8-I1: physical prefix changed without an observed append' });
+  ok(rewrite, 'the rewrite is armed after the actual status answer');
+});
+
+test('actual checkpoint resume rejects a changed historical acquisition even when the copied state agrees', async () => {
+  const s = auditedB1();
+  const { clean, checkpoints } = await rehearse(s);
+  const checkpoint = checkpoints.find(cp => cp.boundaries === 6);
+  ok(checkpoint?.durablePoints);
+  deepStrictEqual(await play(s, checkpoint), clean);
+
+  // Keep the last physical observation and the actual checkpoint copy intact.
+  const changed = { ...checkpoint, durablePoints: checkpoint.durablePoints.map((point, index) =>
+    index === 0 ? { ...point, genesis: '{"campaign":"another-campaign"}' } : point) };
+  await rejects(play(s, changed),
+    { name: 'InvariantFailure', message: 'P8-I1: physical prefix changed without an observed append' });
+});

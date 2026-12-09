@@ -90,7 +90,8 @@ export function completeTrafficPoints(events: readonly Observed[], points: reado
  * separate obligation: do not collapse two branches at the same commit number. */
 export function checkActualTraffic(events: readonly Observed[], points: readonly DurablePoint[], expected: TrafficObligations, from?: Checkpoint): void {
   const commits = events.flatMap((e, i) => e.kind === 'commit' ? [{ e, i }] : []);
-  const writes = completeTrafficPoints(events, points, from).filter(p => p.kind === 'durable');
+  const physical = completeTrafficPoints(events, points, from);
+  const writes = physical.filter(p => p.kind === 'durable');
   if (commits.length !== writes.length) throw new InvariantFailure('P8-I1', 'missing actual durable write observation');
   for (const [i, { e, i: at }] of commits.entries()) {
     const p = writes[i]!;
@@ -98,7 +99,40 @@ export function checkActualTraffic(events: readonly Observed[], points: readonly
       deepStrictEqual([p.engine, p.events, p.head.commit, p.commits.at(-1)], [e.engine, at + 1, e.commit.commit, e.commit]);
     } catch { throw new InvariantFailure('P8-I1', 'commit event differs from actual durable bytes or boundary'); }
   }
+  checkAppendOnlyPrefixes(events.length, physical);
   checkTraffic(events, expected);
+}
+
+/** Each newly appended commit must match its report. Earlier commits must
+ * retain the same bytes at later observations, including reacquisition and
+ * end. Start with the actual initial store, which can contain a prefix. */
+function checkAppendOnlyPrefixes(eventCount: number, points: readonly DurablePoint[]): void {
+  const initial = points[0];
+  if (initial?.kind !== 'acquire' || initial.events !== 0) {
+    throw new InvariantFailure('P8-I1', 'missing initial physical acquisition');
+  }
+
+  const prefix = [...initial.commits];
+  let seq = prefix.reduce((count, commit) => count + commit.entries.length, 0);
+  let previousEvents = 0;
+  for (const point of points) {
+    if (!Number.isSafeInteger(point.events) || point.events < previousEvents || point.events > eventCount) {
+      throw new InvariantFailure('P8-I1', 'physical observation outside its event history');
+    }
+    previousEvents = point.events;
+    if (point.kind === 'durable') {
+      // The durable write/report check above has already required this commit.
+      const appended = point.commits.at(-1)!;
+      prefix.push(appended);
+      seq += appended.entries.length;
+    }
+    try {
+      deepStrictEqual([point.genesis, point.head, point.commits],
+        [initial.genesis, { commit: prefix.length, seq }, prefix]);
+    } catch {
+      throw new InvariantFailure('P8-I1', 'physical prefix changed without an observed append');
+    }
+  }
 }
 
 // M1.24oj slice: independent append-only traffic obligations at every observer
