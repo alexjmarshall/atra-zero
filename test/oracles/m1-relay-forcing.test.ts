@@ -12,7 +12,8 @@ import { messageOperations, type MessageBook } from '../../src/core/messages.ts'
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { IngressStore } from '../support/ingress-history.ts';
+import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -31,7 +32,8 @@ const forcingTable = { draws: [{ key: ['z1', 'account'], number: 0 }] };
 const forbiddenValues = [null, false, 0, 'forcing', [], {}, forcingTable] as const;
 
 async function fixture() {
-  const store = new MemoryStore(genesis);
+  const store = new IngressStore(genesis);
+  const acquired = await store.prefix();
   const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis), registry: { characterOf } });
   const fold = new LedgerFold(schemas);
   let held: BookEntry[] = [];
@@ -67,7 +69,7 @@ async function fixture() {
     return structuredClone({ commits: head.commit === 0 ? [] : await store.commits(1, head.commit),
       state: { seq: head.seq, chain: writer.head.chain, held, sessions, moment: book.now() } });
   };
-  return { desk, snapshot };
+  return { desk, snapshot, store, acquired };
 }
 
 type Operation = 'message' | 'aside' | 'session';
@@ -127,12 +129,12 @@ async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: str
 async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   const f = await fixture();
   const request = send(c.operation, payload);
-  const before = await f.snapshot();
+  const before = await f.snapshot(), beforePrefix=await f.store.prefix();
   const answer = await f.desk.request(request);
-  const after = await f.snapshot();
-  const replay = await f.desk.request(request);
+  const after = await f.snapshot(), replyPrefix=await f.store.prefix();
+  const replay = await f.desk.request(request), resendPrefix=await f.store.prefix();
   const status = await f.desk.status({ sender: request.sender, generation: 1, token: first });
-  const afterReplay = await f.snapshot();
+  const afterReplay = await f.snapshot(), statusPrefix=await f.store.prefix();
   const reply = body(answer);
   strictEqual(reply.answer, 'refused');
   strictEqual(reply.refused.length, paths.length);
@@ -148,6 +150,12 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   checkRejectedIngress({ admitted: reply.answer !== 'refused', before: before.state, after: after.state });
   deepStrictEqual(replay, answer);
   deepStrictEqual(status, answer);
+  deepStrictEqual(await f.desk.request(send(c.operation,c.payload)),{kind:'status',status:'token-mismatch'});
+  const mismatchPrefix=await f.store.prefix();
+  checkIngressHistory({acquired:f.acquired,physical:f.store.physical,points:[
+    {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
+    {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
+  ]},'relay',genesis,expected);
   const fixed = await valid(c, f, fresh);
   strictEqual(fixed.commits.length, 2);
   return { observed, expected };
@@ -281,7 +289,11 @@ for (const c of additionalDeclarations) test('M1.24oq actual declaration ingress
     deepStrictEqual(at(repaired, p).forcing, forcingTable);
     delete at(repaired, p).forcing;
     deepStrictEqual(repaired, c.payload);
-    await refused(c, mutant, [rejectedPath(p)]);
+    for(const value of forbiddenValues){
+      const changed=structuredClone(c.payload);
+      at(changed,p).forcing=value;
+      await refused(c,changed,[rejectedPath(p)]);
+    }
   }
 });
 
@@ -328,4 +340,14 @@ test('M1.24oq array positions are values, not invented object member paths', asy
   const mutant = structuredClone(movement.payload);
   at(mutant, '/declares').hexes = [{ forcing: false }, [{ forcing: false }, 0]];
   await refused(movement, mutant, ['/declares/hexes/0', '/declares/hexes/1/0']);
+});
+
+test('M1.24oz relay: conformance metadata and published secrets at every declared object',async()=>{
+  const metadata=[['conformance',true],['seed','000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'],
+    ['confessional_key','202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f']] as const;
+  for(const c of [...cases,...additionalDeclarations])for(const p of c.paths)for(const [key,value] of metadata){
+    const payload=structuredClone(c.payload);
+    at(payload,p)[key]=value;
+    await refused(c,payload,[p==='/declares/standing'?p:p+'/'+key]);
+  }
 });
