@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -103,6 +103,9 @@ class Phased extends MemoryStore {
   readonly noticeSends:OpeningNoticeObservation[]=[];
   noticeTracePrefix:string[]=[];
   trace: string[]=[];
+  timingClock:(()=>number)|undefined;
+  readonly timing:DeadlineReleaseHistory['timing'][number][]=[];
+  readonly early:DeadlineReleaseHistory['early'][number][]=[];
   knownReads:readonly KnownAcquisitionRead[]|undefined;
   #readAttempt:KnownAcquisitionRead[]=[];
   // Observe the values returned by the actual whole-store check at the
@@ -148,6 +151,7 @@ class Phased extends MemoryStore {
     this.phases.set(plan.commit, this.phase);
     const mark=(kind:string)=>this.trace.push(kind+':'+plan.commit+':'+this.phase);
     mark('hand-in');
+    if(this.timingClock!==undefined)this.timing.push({commit:plan.commit,at:this.timingClock(),phase:this.phase});
     this.attempted.push(structuredClone(plan));
     const cut=this.cut?.commit===plan.commit?this.cut:undefined;
     if(cut!==undefined)this.cut=undefined;
@@ -206,7 +210,7 @@ const seen = (): Seen => ({ requests: new Map(), finishedBy: new Map() });
 type Tamper = 'request-names-current' | 'stages-of-current' | undefined;
 
 /** One process: an opening under `bundle`; `then` runs in its life before the process ends. Requests sent are recorded. */
-async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle, sent: Seen, then?: (l: Life<Item>, desk: RequestDesk) => Promise<void>, tamper?: Tamper): Promise<Life<Item>> {
+async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle, sent: Seen, then?: (l: Life<Item>, desk: RequestDesk) => Promise<void>, tamper?: Tamper, deadlineMode = false): Promise<Life<Item>> {
   const render = renderer(f);
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
@@ -219,7 +223,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   // Each release's own stages for the stand-in `next`, traced by the release whose stages wrote each commit.
   const stagesOf = (releaseId: string): BegunStages => ({
     dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: false }],
-    finish: async (_b, _h, guard) => {
+    finish: async (_b, hold, guard) => {
       // The dependency's run, which phase 2 starts again, is prepared: its submission accepted, the finding committed,
       // which settles the search's wait found; then the stand-in `next` ends.
       const key = f.runs[0]!.key;
@@ -232,11 +236,34 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
         }
         const run = current!.occasions.running(key);
         ok(run !== undefined, 'phase 2 started the dependency\'s run');
+        if(deadlineMode){
+          // The fixture has one initial running dependency and no completed
+          // failures. Its wait was opened at WRITTEN, not at a time learned
+          // from the engine. With no finding delivered, the real timer
+          // must settle waiting before the synthetic end writes.
+          const deadline=Date.parse(WRITTEN)+90000;
+          await current!.loop.whenIdle();await settle();
+          const probe=async()=>{
+            if(current!.loop.stopped)throw current!.loop.stopReason;
+            ok(!current!.waits.isSettled(SEARCH),'deadline release search settled before its deadline');
+            strictEqual(clock.armed,deadline,'deadline release search requires an actual wake-up');
+            store.early.push({at:clock.now(),physical:await store.snapshot()});
+          };
+          await probe();
+          if(clock.now()<deadline-1){
+            clock.set(deadline-1);clock.spuriousWake();await current!.loop.whenIdle();await settle();await probe();
+          }
+          clock.set(deadline);await current!.loop.whenIdle();
+          if(current!.loop.stopped)throw current!.loop.stopReason;
+          ok(current!.waits.isSettled(SEARCH),'deadline release search must settle waiting');
+          hold([]);
+        }else{
         const token = submissionToken(run, 1);
         const request = { from: { run: { ...run }, ordinal: 1 }, items: [{ opaque: true }] };
         const admission: RecordDraft = { kind: 'admission', token, sender: { party: 'preparer', campaign: CAMPAIGN }, generation: 1, operation: 'submission', digest: requestDigest('submission', request), request };
         const batch = current!.writer.head.chain.seq + 1;
         await guard(() => current!.write({ entries: [shown('The well is found.')], request: token, records: [admission, ...current!.occasions.onAccepted(run, batch)], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } }));
+        }
       }
       await guard(async () => {
         const w = await current!.write({ entries: [shown(FINISHED)] });
@@ -258,7 +285,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
       // The control's broken dispatcher gives the bundle's current release's stages, whatever the engine names.
       return stagesOf(tamper === 'stages-of-current' ? bundle.current : releaseId);
     },
-    store, schemas, secrets: playSecrets(genesis), clock, wakeUps: new Wake(clock), bundle,
+    store, schemas, secrets: playSecrets(genesis), clock, wakeUps: deadlineMode?clock:new Wake(clock), bundle,
     admitGenesis: (record) => void admitGenesis(record), empty: () => shown('The empty commit.'),
     owed: { changesViews: (from, to) => from === idOf(f.previous) && to !== from, reader },
     campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => 1,
@@ -788,4 +815,42 @@ test('M1.24ozh known-failure acquisition census rejects missing, reordered or fa
   throws(()=>check({...h,acquisition:[reads[1]!,reads[0]!,...reads.slice(2)]}),/known failure whole acquisition reads differ/);
   throws(()=>check({...h,acquisition:reads.map(r=>r.kind==='commits'?{...r,to:r.to-1}:r)}),/known failure whole acquisition reads differ/);
   throws(()=>check({...h,acquisition:reads.map(r=>r.kind==='head'?{...r,value:{...r.value,commit:r.value.commit+1}}:r)}),/known failure whole acquisition reads differ/);
+});
+
+// Cross the wait deadline during the first life with a real running
+// dependency, then reopen under the new release. The old run survives
+// the wait as independent work and is interrupted/restarted only at
+// the next opening. No real M3 procedure or M2 renderer is claimed.
+async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule):Promise<DeadlineReleaseHistory>{
+  const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const acquired=await store.snapshot();
+  store.timingClock=()=>clock.now();
+  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.first);
+  await life(store,clock,f,bundle,sent,undefined,undefined,true);
+  const firstEnd=await store.snapshot(),firstTrace=[...store.trace];
+  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.second);
+  const reacquired=await store.snapshot();
+  await life(store,clock,f,bundle,sent);
+  const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
+    .map(([id,p])=>({id,...p}));
+  const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,physical:store.physical,attempted:store.attempted,
+    trace:[...firstTrace,...store.trace],packets,timing:store.timing,early:store.early,end:await store.snapshot(),
+    stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release}))};
+  checkDeadlineReleaseHistory(history,f,genesis,schedule);
+  return history;
+}
+for(const [first,second] of [[0,60000],[0,90000],[30000,210000],[89999,90001],[30000,120000],[89999,300001]] as const){
+  test('M1.24ozh dependent run crosses search deadline then new release '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second});
+  });
+}
+test('M1.24ozh dependent run deadline release rejects wrong clock, missing time, premature stage release and prefix',async()=>{
+  const schedule={first:30000,second:210000};
+  await rejects(playDeadlineRelease(schedule,{...schedule,second:210001}),/deadline release (attempted commit census|actual hand-in times) differs/);
+  const h=await playDeadlineRelease(schedule),check=(actual:DeadlineReleaseHistory)=>checkDeadlineReleaseHistory(actual,begunSearch,genesis,schedule);
+  throws(()=>check({...h,timing:h.timing.slice(0,-1)}),/deadline release actual hand-in times differ/);
+  throws(()=>check({...h,stageRelease:h.stageRelease.map(s=>({...s,release:begunSearch.current}))}),/deadline release stages used wrong release/);
+  throws(()=>check({...h,early:h.early.slice(1)}),/deadline release pre-deadline prefixes differ/);
+  throws(()=>check({...h,reacquired:h.end}),/deadline release successor acquisition differs/);
 });
