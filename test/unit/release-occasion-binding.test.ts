@@ -923,7 +923,12 @@ test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, ea
   throws(()=>check([{...ns[0]!,raised:{}},...ns.slice(1)]),/deadline notice identity/);
   throws(()=>check([ns[0]!,{...ns[1]!,now:ns[1]!.now-1},ns[2]!]),/deadline notice send time/);
   throws(()=>check([{...ns[0]!,physical:h.acquired},...ns.slice(1)]),/deadline notice send durable boundary/);
-  throws(()=>check([{...ns[0]!,before:ns[0]!.before.filter(t=>!t.startsWith('reported:'))},...ns.slice(1)]),/deadline notice trace prefix/);
+  const before=ns[0]!.before,last=before.findLastIndex(t=>t.startsWith('reported:'));
+  ok(last>=0);
+  // A truncated genuine prefix lacks the last durable report; a substituted
+  // marker instead falsifies the trace itself.
+  throws(()=>check([{...ns[0]!,before:before.slice(0,last)},...ns.slice(1)]),/deadline notice prior report/);
+  throws(()=>check([{...ns[0]!,before:['not-acquire',...before.slice(1)]},...ns.slice(1)]),/deadline notice trace prefix/);
   throws(()=>check([ns[0]!,ns[1]!,{...ns[2]!,physical:h.end}]),/deadline notice send durable boundary/);
 });
 
