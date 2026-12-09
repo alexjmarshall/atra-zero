@@ -8,7 +8,7 @@
 // generation's engine is live records its intent in the journal the generation holds and, in the same synchronous step,
 // fences the generation's store: the engine writes nothing more, and its next write is refused. The installation is then
 // witnessed, the old generation never opens again, and a request naming it is refused `generation-changed`.
-import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +29,8 @@ import { copyPort, createCampaign, openActive, openGeneration, type OpenedGenera
 import { BookDamaged } from '../../src/adapters/node/journal.ts';
 import { GenerationFenced } from '../../src/adapters/node/store.ts';
 import { playGenesis } from '../support/play-genesis.ts';
+import { readStatePrefix } from '../oracles/m1-invariant-gate.ts';
+import { checkSessionRestore, type SessionRestoreContract, type SessionRestoreObservation } from '../oracles/m1-session-restore.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const RELEASE = 'ab'.repeat(32);
@@ -613,6 +615,79 @@ test('M1.19c-r0-F3, node: once a restore supersedes it, the old desk answers no 
       life2.loop.halt(new Error('the process ends'));
     } finally {
       close(o2);
+    }
+  });
+});
+
+// Bind the independent restore history to the actual Node generations and
+// the real desk. Gen 2 reuses commits 3 and 4, but those commits do different
+// work in gen 1. Both histories are observed before either handle is closed.
+test('M1 restore audit checks the displaced session, witnessed copy and successor opening', async () => {
+  await withCampaign(async root => {
+    const { o, life, desk, copy } = await liveWithCopy(root);
+    const plan: SessionRestoreContract = {
+      sourceGeneration: 1, reservedGeneration: 2, copiedReceipt: 2, displacedReceipt: 4,
+      copiedToken: TOKEN, displacedToken: second.token, freshReceipt: 5,
+    };
+    const original = await desk.status(statusOf(TOKEN));
+    const firstAnchor = o.journal.latestAnchor(1);
+    const copyBytes = readFileSync(copy.file, 'utf8');
+    let displaced: Awaited<ReturnType<typeof readStatePrefix>>;
+    let afterFence: Awaited<ReturnType<typeof readStatePrefix>>;
+    let displacedAnchor: ReturnType<typeof o.journal.latestAnchor>;
+    try {
+      const response = await desk.request(second);
+      ok(wrote(response));
+      await life.loop.whenIdle();
+      deepStrictEqual(await desk.status(statusOf(second.token)), response);
+      displaced = await readStatePrefix(o.store);
+      displacedAnchor = o.journal.latestAnchor(1);
+      await o.restore(copy);
+      afterFence = await readStatePrefix(o.store);
+      deepStrictEqual(await desk.status(statusOf(second.token)), GC);
+    } finally {
+      life.loop.halt(new Error('the process ends'));
+      close(o);
+    }
+
+    const restored = await openActive(root, genesis);
+    try {
+      strictEqual(restored.generation, 2);
+      const installed = await readStatePrefix(restored.store);
+      const { life: restoredLife, desk: restoredDesk } = await engineOn(restored, copyPort(restored));
+      try {
+        deepStrictEqual(await restoredDesk.status(statusOf(TOKEN)), original);
+        deepStrictEqual(await restoredDesk.status(statusOf(second.token)), GC);
+        const opened = await readStatePrefix(restored.store);
+        const restoredAnchor = restored.journal.latestAnchor(2);
+        const freshReply = await restoredDesk.request({ ...second, generation: 2 });
+        const freshAnchor = restored.journal.latestAnchor(2);
+        await restoredLife.loop.whenIdle();
+        ok(wrote(freshReply));
+        const observed: SessionRestoreObservation = {
+          displaced, afterFence, installed, opened,
+          afterFreshReply: await readStatePrefix(restored.store),
+          freshAnchor,
+          copyIdentity: copy.identity, copyBytes, firstAnchor, displacedAnchor,
+          retainedAnchor: restored.journal.latestAnchor(1), restoredAnchor,
+          journal: restored.journal.state(),
+        };
+        checkSessionRestore(observed, plan);
+        const controls: ReadonlyArray<readonly [SessionRestoreObservation, RegExp]> = [
+          [{ ...observed, afterFence: { ...afterFence, commits: afterFence.commits.slice(0, -1) } }, /after fencing/],
+          [{ ...observed, installed: { ...installed, commits: displaced.commits.slice(0, 3) } }, /exactly its generation record/],
+          [{ ...observed, copyBytes: copyBytes.trimEnd() }, /checked copy bytes/],
+          [{ ...observed, displacedAnchor: firstAnchor }, /later session anchor/],
+          [{ ...observed, restoredAnchor: firstAnchor }, /inherited session became an anchor/],
+          [{ ...observed, freshAnchor: displacedAnchor }, /fresh session reply did not have its own generation anchor/],
+          [{ ...observed, journal: { ...observed.journal, latestWitness: null } }, /witness does not name/],
+        ];
+        for (const [mutant, diagnostic] of controls) throws(() => checkSessionRestore(mutant, plan), diagnostic);
+      } finally {
+        restoredLife.loop.halt(new Error('the process ends'));
+      }
+    } finally {
+      close(restored);
     }
   });
 });
