@@ -410,8 +410,10 @@ function checkCommonFaultHistory(actual:CommonFaultHistory,want:CommonFaultHisto
 // M1.24oze: one known failed phase-2 write, within one openEngine call.
 // A known failure has the same absent durable prefix as the corresponding
 // unknown-outcome cut, but requires an in-process restart, never a kill.
-// "acquire" is the read-only pre-hand-in prefix of the successor opening.
+// "acquire" is observed at the successor's first actual head read.
+// A separate pre-hand-in observation must still equal that acquired prefix.
 export interface KnownFailureHistory extends Phase3FaultHistory {
+  readonly preOpening:PhysicalStatePrefix;
   readonly invocations:number;
   readonly kills:number;
   readonly failedReports:number;
@@ -423,7 +425,10 @@ export function checkKnownFailureHistory(actual:KnownFailureHistory,f:Fixture,ge
   eq(actual.invocations,1,'P8-I2','known failure must reopen inside one invocation');
   eq(actual.kills,0,'P8-I2','known failure must not kill');
   eq(actual.failedReports,1,'P8-I2','known failure report census');
-  checkFaultHistory(actual,knownFailureScript(f,genesis,target),'known failure');
+  const want=knownFailureScript(f,genesis,target);
+  checkFaultHistory(actual,want,'known failure');
+  eq(actual.preOpening,want.cut,'P7-I1','known failure pre-opening prefix differs');
+  raw(actual.preOpening,want.cut,new SchemaInvariant());
 }
 
 // The notice payload and position are scripted from the seed, not obtained
