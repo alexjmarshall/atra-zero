@@ -28,7 +28,7 @@ import type { BookEntry } from '../../src/core/audience.ts';
 import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
-import { openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
+import { openEngine, type EngineOpening, type Life, type ReleaseMissingNotice } from '../../src/core/engine-opening.ts';
 import { requestDigest, submissionToken, type OccasionKind, type RecordDraft } from '../../src/core/ledger.ts';
 import { buildRelease, ReleaseMissing, type Bundle, type ReleaseChecks } from '../../src/core/opening.ts';
 import { Occasions } from '../../src/core/occasions.ts';
@@ -255,11 +255,14 @@ interface Run {
   readonly asked: readonly string[];
   /** What the opening did, in order: its releases' check boundaries used, and its writes. */
   readonly events: readonly Event[];
+  /** The steward's notices sent from outside the store (`damaged.send`): only *release-missing*, at a refusal (M1.20b). */
+  readonly notices: readonly ReleaseMissingNotice[];
 }
 
 /** One opening by the engine of `store` under the oracle's bundle; `finish` says whether begun steps finish in it. */
 async function open(store: Campaign, clock: FakeClock, b: OracleBundle, finish: boolean, tamper?: Tamper, head?: Head): Promise<Run> {
   const asked: string[] = [];
+  const notices: ReleaseMissingNotice[] = [];
   trace = [];
   const events = trace;
   const carried = new Set(b.carries.map(idOf));
@@ -299,13 +302,19 @@ async function open(store: Campaign, clock: FakeClock, b: OracleBundle, finish: 
       life = base as Life<Item>;
       return stages;
     },
-    damaged: { generation: 1, report: (n) => `p05-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
+    damaged: {
+      generation: 1, report: (n) => `p05-log-1@${n}`,
+      send: (n) => {
+        if (n.kind !== 'release-missing') throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`);
+        notices.push(n);
+      },
+    },
   };
   try {
     life = await openEngine(options);
-    return { life, asked, events };
+    return { life, asked, events, notices };
   } catch (error) {
-    return { error, asked, events };
+    return { error, asked, events, notices };
   }
 }
 
@@ -404,6 +413,7 @@ async function play(sc: (typeof scenarios)[number], tamper?: Tamper): Promise<Pl
     const opts = { ...(st.kill === true ? { killAfterOpening: true } : {}), ...(st.finish === true ? { finish: true } : {}) };
     if (st.kill === true) store.killAfterNext();
     const run = await open(store, clock, st.bundle, st.finish === true, tamper, before);
+    if (!(run.error instanceof ReleaseMissing)) deepStrictEqual(run.notices, [], 'no notice from outside the store when no release is missing');
     if (run.error instanceof ReleaseMissing) {
       // Refused before checking, writing nothing (section 9, step 1; M1.20-r0-F1): no write asked of the store, no
       // check of any release run, and the whole durable store, every commit's row, entries and records, as it was.
@@ -411,6 +421,9 @@ async function play(sc: (typeof scenarios)[number], tamper?: Tamper): Promise<Pl
       deepStrictEqual(run.events.filter((e) => 'write' in e), [], 'the refusal asked the store for no write');
       deepStrictEqual(run.events.filter((e) => 'use' in e), [], 'nor ran any release\'s checks');
       deepStrictEqual(await durable(store), whole, 'the durable store is as it was, whole');
+      // The steward told once, from outside the store, of the release the store's latest opening names (M1.20b).
+      const latest = whole.commits.findLast((c) => c.records.some((r) => (JSON.parse(r.text) as { kind: string }).kind === 'opening'))!;
+      deepStrictEqual(run.notices, [{ campaign: CAMPAIGN, generation: 1, kind: 'release-missing', cause: { report: `p05-log-1@${latest.commit}` }, release: run.error.release }], 'the steward told of the missing release, once');
       out.push({ given, bundle: st.bundle, opts, opened: { refused: 'release-missing', release: nameOf(run.error.release), store: await summarise(store) } });
       continue;
     }

@@ -22,7 +22,7 @@ import { test } from 'node:test';
 import { createCampaign, openActive } from '../../src/adapters/node/generations.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
 import type { EntryDraft } from '../../src/core/book.ts';
-import { openEngine, type Life } from '../../src/core/engine-opening.ts';
+import { openEngine, type Life, type ReleaseMissingNotice } from '../../src/core/engine-opening.ts';
 import { admitGenesis, playSecrets } from '../../src/core/genesis.ts';
 import { buildRelease, ReleaseMissing, type Bundle } from '../../src/core/opening.ts';
 import type { Item } from '../../src/core/order.ts';
@@ -133,11 +133,12 @@ function dispatch(current: () => Life<Item>, finished: Finished, bundle: Bundle,
 /** One process: an opening by the engine of the held store under `bundle`; `then` runs in its life before it ends. */
 async function life(
   adapter: Adapter, clock: FakeClock, bundle: Bundle, then?: (life: Life<Item>) => Promise<void>, broken = false,
-): Promise<{ error?: unknown; written: readonly StoredCommit[]; finished: Finished }> {
+): Promise<{ error?: unknown; written: readonly StoredCommit[]; finished: Finished; notices: readonly ReleaseMissingNotice[] }> {
   const held = await adapter.open();
   const finished: Finished = [];
   try {
     const before = await held.store.head();
+    const notices: ReleaseMissingNotice[] = [];
     let current: Life<Item> | undefined;
     const stagesOf = dispatch(() => current!, finished, bundle, broken);
     let opened: Life<Item>;
@@ -152,11 +153,17 @@ async function life(
           current = base as Life<Item>;
           return stagesOf(base, release);
         },
-        damaged: { generation: 1, report: (n) => `pin-3@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
+        damaged: {
+          generation: 1, report: (n) => `pin-3@${n}`,
+          send: (n) => {
+            if (n.kind !== 'release-missing') throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`);
+            notices.push(n);
+          },
+        },
       });
     } catch (error) {
       await settle();
-      return { error, written: [], finished };
+      return { error, written: [], finished, notices };
     }
     await opened.loop.whenIdle();
     if (then !== undefined) await then(opened);
@@ -164,7 +171,7 @@ async function life(
     opened.loop.halt(new Error('the process ends'));
     await settle();
     const head = await held.store.head();
-    return { written: head.commit > before.commit ? await held.store.commits(before.commit + 1, head.commit) : [], finished };
+    return { written: head.commit > before.commit ? await held.store.commits(before.commit + 1, head.commit) : [], finished, notices };
   } finally {
     held.close();
   }
@@ -252,6 +259,10 @@ for (const [name, make] of ADAPTERS) {
       const refused = await life(adapter, clock, carrying(R3, R1, R3));
       ok(refused.error instanceof ReleaseMissing, `release-missing: ${String(refused.error)}`);
       strictEqual(refused.error.release, R2, 'it names the release the store\'s latest opening names');
+      // The steward told once, from outside the store (M1.20b): life 4's opening, the latest, names r2.
+      const latest = afterFourth.commits.findLast((c) => c.records.some((r) => (JSON.parse(r.text) as { kind: string }).kind === 'opening'))!;
+      deepStrictEqual(refused.notices, [{ campaign: CAMPAIGN, generation: 1, kind: 'release-missing', cause: { report: `pin-3@${latest.commit}` }, release: R2 }], 'the steward told of the missing release, once');
+      deepStrictEqual([second, third, fourth].map((l) => l.notices.length), [0, 0, 0], 'no notice from outside the store when no release is missing');
       deepStrictEqual(await snapshot(adapter), afterFourth, 'the refused opening wrote nothing');
     } finally {
       adapter.dispose();

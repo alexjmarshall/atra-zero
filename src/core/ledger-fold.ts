@@ -607,6 +607,7 @@ export class LedgerFold {
         case 'copy-failed':
           return true; // The failed attempt leaves no record of its own.
         case 'book-damaged':
+        case 'release-missing':
           return false; // Sent from outside a store that won't open: never a record.
       }
     };

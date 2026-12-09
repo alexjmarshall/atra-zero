@@ -140,11 +140,13 @@ export interface Released extends Of<'released'> {
 export interface Notice {
   readonly campaign: string;
   readonly generation: number;
-  readonly kind: 'tail-dropped' | 'book-damaged' | 'preparer-exhausted' | 'committed-empty' | 'copy-failed';
+  readonly kind: 'tail-dropped' | 'book-damaged' | 'release-missing' | 'preparer-exhausted' | 'committed-empty' | 'copy-failed';
   readonly cause: Position | { readonly report: string };
   readonly concerns?: { readonly entry?: number; readonly key?: string; readonly n?: number };
   readonly bytes?: number;
   readonly report?: string;
+  /** For *release-missing* only: the release the store's latest opening names, which the bundle lacks (section 44). */
+  readonly release?: string;
 }
 
 export interface NoticeRaised extends Of<'notice raised'> {
