@@ -773,8 +773,7 @@ test('M1.24ozh a stray head/packet read and audit do not count as a successor op
   const head=await store.head();
   await store.commits(1,head.commit);
   await readStatePrefix(store);
-  strictEqual(store.knownReacquired,undefined);
-  strictEqual(store.knownReads,undefined);
+  deepStrictEqual([store.knownReacquired,store.knownReads],[undefined,undefined]);
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   await life(store,clock,f,bundle,sent);
   deepStrictEqual(store.knownReacquired,store.knownCut);
