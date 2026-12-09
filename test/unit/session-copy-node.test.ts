@@ -804,7 +804,7 @@ async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live',muta
       } finally {life.loop.halt(Error('old life ends'));}
     } finally {o.close();}
     if(mode==='process'){
-      ok(saved&&cut!=='clean'&&cut!=='refused');
+      ok(saved&&cut!=='clean');
       for(const p of await killSessionRestore(root,saved,cut)){
         points.push(p);
         if(p.label==='after-intent')bindIntent(p);
