@@ -766,16 +766,16 @@ test('actual B1 requires its observer contract and reconciles settled state with
 
 test('the actual runner owns the settled census, even when a binding omits its own checks', async () => {
   const real = actualB1();
-  await rejects(play({ ...real, bindState: (s, from, observe) => ({
+  await rejects(play({ ...real, bindState: (s: Schedule, from: Checkpoint | undefined, observe: StateObservation) => ({
     ...real.bindState(s, from, observe), finish: async () => {},
   }) }), /P9-I1: unreached combined state obligations/);
-  await rejects(play({ ...real, bindState: (s, from, _observe) =>
+  await rejects(play({ ...real, bindState: (s: Schedule, from: Checkpoint | undefined, _observe: StateObservation) =>
     real.bindState(s, from, () => {}) }), /P9-I1: unreached combined state obligations/);
-  await rejects(play({ ...real, bindState: (s, from, observe) => ({
+  await rejects(play({ ...real, bindState: (s: Schedule, from: Checkpoint | undefined, observe: StateObservation) => ({
     ...real.bindState(s, from, observe), plan: [],
   }) }), /P9-I1: empty or malformed independent state census/);
   for (const omitted of ['acquire', 'durable', 'end'] as const) {
-    await rejects(play({ ...real, bindState: (s, from, observe) => {
+    await rejects(play({ ...real, bindState: (s: Schedule, from: Checkpoint | undefined, observe: StateObservation) => {
       const bound = real.bindState(s, from, (actual, expected) => {
         if (actual.kind !== omitted) observe(actual, expected);
       });
@@ -784,7 +784,7 @@ test('the actual runner owns the settled census, even when a binding omits its o
   }
   const { checkpoints } = await rehearse(real);
   const cp = checkpoints.find(c => c.boundaries === 6)!;
-  await rejects(play({ ...real, bindState: (s, from, observe) => {
+  await rejects(play({ ...real, bindState: (s: Schedule, from: Checkpoint | undefined, observe: StateObservation) => {
     const bound = real.bindState(s, from, (actual, expected) => {
       if (actual.kind !== 'resume') observe(actual, expected);
     });
