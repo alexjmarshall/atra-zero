@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { deepStrictEqual } from 'node:assert/strict';
 import canonicalize from 'canonicalize';
 import { InvariantFailure } from './book-invariants.ts';
+import { checkNotInBookRemedy } from './refusal-invariants.ts';
 import type { StoredCommit } from '../../src/core/ports/store.ts';
 import type { Arrival, Answer, Sender, Stream } from '../../src/core/ports/transport.ts';
 import type { Observed } from '../support/harness.ts';
@@ -51,7 +52,7 @@ export interface TrafficObligations {
   readonly anchors?: readonly AnchorObservation[];
   // Independent canonical answer for every token admitted and answered in this script.
   // Replays may use only the separately scripted allowed marking, not a changed payload.
-  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string; readonly receiptReply?: string; readonly refusalProse?: 'request-invalid' }>>;
+  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string; readonly receiptReply?: string; readonly refusalProse?: 'request-invalid' | 'not-in-book' }>>;
 }
 type IndexedArrival = Extract<Arrival, { kind: 'request' | 'status' }>;
 
@@ -77,14 +78,14 @@ function resolveRefusalProse(events: readonly Observed[], expected: TrafficOblig
   let sends = [...expected.sends];
   for (const [token, want] of Object.entries(expected.answers)) {
     if (want.refusalProse === undefined) continue;
-    demand(want.refusalProse === 'request-invalid', 'P8-I4', 'unknown independent refusal prose contract');
+    demand(want.refusalProse === 'request-invalid' || want.refusalProse === 'not-in-book', 'P8-I4', 'unknown independent refusal prose contract');
     const receipts = events.flatMap(e => e.kind === 'commit' ? records(e.commit).filter(r => r.kind === 'receipt' && r.token === token) : []);
     demand(receipts.length === 1 && receipts[0]!.answer === 'refused', 'P8-I4', 'missing unique refusal receipt for prose contract');
     const internal = receipts[0]!.reply as Fields | undefined;
     const refused = internal?.refused;
-    demand(Array.isArray(refused) && refused.length === 1 && refused[0]?.code === 'request-invalid',
+    demand(Array.isArray(refused) && refused.length === 1 && refused[0]?.code === want.refusalProse,
       'P8-I4', 'wrong refusal receipt for prose contract');
-    const remedy = requestInvalidRemedy(refused[0].stands_if);
+    const remedy = want.refusalProse === 'not-in-book' ? checkNotInBookRemedy(refused[0].stands_if) : requestInvalidRemedy(refused[0].stands_if);
     const marker = json(refusalRemedyPlaceholder);
     const replace = (text: string): string => {
       demand(text.split(marker).length === 2, 'P8-I4', 'missing or repeated refusal prose placeholder');
