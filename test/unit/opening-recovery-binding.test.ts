@@ -3,7 +3,7 @@
 // ports, for the fixtures M1 has what they need: P8-L5's idle opening and its running pass (I2), and ruling #27's
 // glance settled by its timer and by its finding.
 //
-// Three observations of each run, none of them the engine's own account:
+// Four observations of each run, none of them the engine's own account:
 //
 // 1. **M1.18og's checks, unchanged,** on a projection of the engine's actual records onto the oracle's labels.
 //    The projection refuses any record kind it can't map, but it is lossy (the oracle's labels carry only what
@@ -34,6 +34,9 @@
 //    The checks themselves are read-only steps inside the engine. What can be seen of them from outside is that
 //    reading, so that is what this binding observes, and what its controls break.
 //
+// 4. **The physical prefix at each acquisition, durable write and end.** Reconcile the backing bytes against
+//    the initial acquisition and every append, including present kills and the restart that follows them.
+//
 // The sweep: every boundary of the first opening killed (in the store, both outcomes), then every boundary of the
 // opening after it, each run observed by (2) and (3). M1.18og's two-opening count belongs to its one scenario (the
 // first opening killed at *open*), which runs unchanged.
@@ -56,7 +59,7 @@
 //
 // Left to M3: the long `next` (F4) and P8-L12's admissions (F1, F7), which need a `next`'s stages, and the actual
 // operations (a submission's acceptance, a glance's reply).
-import { deepStrictEqual, ok } from 'node:assert/strict';
+import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -77,6 +80,8 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Observed, type Party, type Ports, type Schedule } from '../support/harness.ts';
 import { checkOpening, glanceToken, isGlance, kills, occasion, openingBoundaries, prefix, receipt, submission, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
+import type { DurablePoint } from '../support/invariant-history.ts';
+import { checkAppendOnlyHistory } from '../oracles/m1-boundary-invariants.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const RELEASE = 'ab'.repeat(32);
@@ -337,6 +342,7 @@ interface Outcome extends OpeningOutcome {
   /** What the harness saw, unprojected. */
   readonly raw: { readonly events: readonly Observed[]; readonly store: readonly StoredCommit[] };
   readonly seeded: readonly StoredCommit[];
+  readonly physical: readonly DurablePoint[];
   /** Every ledger-raised notice any life sent. */
   readonly notices: readonly Raised[];
 }
@@ -353,6 +359,7 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   const inputs: Schedule['inputs'] = isGlance(f) ? [{ at: 1001, kind: 'arrival', arrival: { kind: 'request', sender: NARRATOR, generation: 1, token: glanceToken, operation: GLANCE_OPERATION, payload: '{}' } }] : [];
   const schedule: Schedule = { start: Date.parse('2026-12-08T07:00:00Z'), until: 2000, latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'], seed: '1', inputs, faults };
   const notices: Raised[] = [];
+  const physical: DurablePoint[] = [];
   let harness!: Harness;
   const engine = async (ports: Ports): Promise<void> => {
     const at = (moment: string): boolean => harness.boundary({ class: 'opening', moment }) === 'go';
@@ -383,7 +390,13 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
     if (!milestones.rebuilt) return; // never rebuilt: it never reaches *open*, which the checks refuse
     if (!at('open')) return never();
   };
-  harness = new Harness({ schedule, store, engine, ...(f === 'glance-finding' ? { parties: { preparer: findingPreparer(PREPARER) } } : {}) });
+  harness = new Harness({ schedule, store, engine,
+    ...(f === 'glance-finding' ? { parties: { preparer: findingPreparer(PREPARER) } } : {}),
+    durableAudit: point => {
+      physical.push(point);
+      checkAppendOnlyHistory(harness.events, physical);
+    },
+  });
   await harness.run();
   const h = await store.head();
   const all = await store.commits(1, h.commit);
@@ -391,7 +404,7 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
     events: harness.events.map((e) => projectEvent(f, e)),
     store: all.map((c) => project(f, c)),
     recorded: harness.recorded, alive: harness.alive, devices: harness.devices,
-    raw: { events: harness.events, store: all }, seeded, notices,
+    raw: { events: harness.events, store: all }, seeded, physical, notices,
   };
 }
 
@@ -733,6 +746,13 @@ test('M1.18i: a start made durable whose report is lost to a kill is not launche
   const starts = o.raw.store.filter((c) => parse(c).some((r) => r['kind'] === 'run started')).map((c) => (parse(c)[0]!['run'] as Run).life);
   const launched = o.raw.events.flatMap((e) => (e.kind === 'run' ? [e.run.life] : []));
   deepStrictEqual([starts.slice(-2), launched], [[2, 3], [3]], 'life 2\'s start durable and never launched; life 3\'s launched');
+
+  const restart = o.physical.find(point => point.kind === 'acquire' && point.engine === 2);
+  ok(restart, 'the real second opening must have an independent physical acquisition');
+  deepStrictEqual(restart.commits.slice(0, o.seeded.length), o.seeded);
+  const changed = o.physical.map(point => point === restart ? { ...point, genesis: '{"campaign":"other"}' } : point);
+  throws(() => checkAppendOnlyHistory(o.raw.events, changed),
+    { name: 'InvariantFailure', message: 'P8-I1: physical prefix changed without an observed append' });
 });
 
 
