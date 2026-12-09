@@ -79,7 +79,7 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Observed, type Party, type Ports, type Schedule } from '../support/harness.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
-import { checkOpening as checkOpeningPhases, type OpeningObservation } from '../oracles/durability-invariants.ts';
+import { checkOpening as checkOpeningPhases, checkOpeningPrefix, type OpeningObservation } from '../oracles/durability-invariants.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { checkOpening, glanceToken, isGlance, kills, occasion, openingBoundaries, prefix, receipt, submission, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
@@ -409,12 +409,17 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   await harness.run();
   const h = await store.head();
   const all = await store.commits(1, h.commit);
-  return {
+  const result: Outcome = {
     events: harness.events.map((e) => projectEvent(f, e)),
     store: all.map((c) => project(f, c)),
     recorded: harness.recorded, alive: harness.alive, devices: harness.devices,
     raw: { events: harness.events, store: all }, seeded, physical, phaseChanges, notices,
   };
+  // Every actual opening sweep traverses the shared P8-I2 oracle, not only
+  // the named clean/twice-opened controls. Mutants of the phase-3 settlement
+  // still run it; their separate raw/reference controls judge that settlement.
+  checkActualOpeningPrefixes(f, result, faults);
+  return result;
 }
 
 const parse = (c: StoredCommit): Record<string, unknown>[] => c.records.map((r) => JSON.parse(r.text) as Record<string, unknown>);
@@ -671,6 +676,133 @@ function administrativeCommit(commit: number, life: number, at: number, interrup
     outcome: 'interrupted', position: { commit, at, n: 1 } }) });
   return { commit, row: commitRow(commit, [], records), entries: [], records };
 }
+
+
+/** Independent per-life schedule for the four real recovery fixtures in
+ * engineUnderTest. None has begun next/fight/turn work; a glance's ordinary
+ * timer/finding and a pass's run are phase 3, never phase 2. The first
+ * seven boundary identities are fixed by this fixture, not by the clean
+ * execution. The selected kill determines the surviving prefix. */
+const firstOpeningBoundaries = [
+  ['opening', 'acquired'], ['opening', 'checked'], ['store', 'before call'],
+  ['store', 'in the store'], ['store', 'reported'], ['opening', 'opened'], ['opening', 'rebuilt'],
+] as const;
+function checkActualOpeningPrefixes(f: Fixture, o: Outcome, faults: readonly Fault[]): void {
+  const demand = (ok: unknown, why: string): void => {
+    if (!ok) throw new InvariantFailure('P8-I2', why);
+  };
+  demand(['idle', 'pass', 'glance-timer', 'glance-finding'].includes(f), 'no independent actual opening script');
+  const events = o.raw.events;
+  const lives = faults.length + 1;
+  const acquisitions = o.physical.filter(p => p.kind === 'acquire');
+  demand(acquisitions.length === lives && o.alive, 'missing or extraneous actual opening life');
+  demand(o.phaseChanges.every(p => Number.isSafeInteger(p.engine) && p.engine >= 1 && p.engine <= lives),
+    'phase transition outside independent opening life census');
+  let ledgerLife = 1;
+  const key = f === 'glance-finding' ? FINDING : PASS;
+  let active: Run | undefined = f === 'pass' || f === 'glance-finding' ? { generation: 1, n: 1, key, life: 1 } : undefined;
+  let firstOrdinal = 1;
+  let expectedHead = prefix(f).length;
+  for (let engine = 1; engine <= lives; engine++) {
+    const fault = faults[engine - 1];
+    const cut = fault === undefined ? Infinity : fault.boundary.ordinal - firstOrdinal + 1;
+    if (fault !== undefined) {
+      demand(typeof fault.verdict === 'object' && fault.verdict.killed === true && Number.isSafeInteger(cut) && cut >= 1,
+        'no independent interrupted opening schedule');
+    }
+    const expectedCount = Math.min(cut, firstOpeningBoundaries.length);
+    const boundaries = events.flatMap((e, index) => e.engine === engine && e.kind === 'boundary' ? [{ ...e.boundary, index }] : []);
+    const want = firstOpeningBoundaries.slice(0, expectedCount).map(([cls, moment], i) => [firstOrdinal + i, cls, moment]);
+    const seen = boundaries.slice(0, expectedCount).map(b => [b.ordinal, b.class, b.moment]);
+    demand(same(seen, want) && seen.length === expectedCount, 'wrong or missing independent opening boundary prefix');
+    if (fault !== undefined) {
+      demand(boundaries.at(-1)?.ordinal === fault.boundary.ordinal &&
+        boundaries.at(-1)?.class === fault.boundary.class && boundaries.at(-1)?.moment === fault.boundary.moment,
+        'opening life did not stop at its selected fault');
+    } else {
+      demand(boundaries.filter(b => b.class === 'opening' && b.moment === 'open').length === 1,
+        'final opening did not reach open exactly once');
+    }
+    // A kill at the in-store boundary independently decides durable
+    // presence. Killing at reported/opened/rebuilt leaves the admin present.
+    const adminPresent = cut >= 5 || (cut === 4 && typeof fault?.verdict === 'object' && fault.verdict.present === true);
+    const complete = cut > 7;
+    const points = o.physical.filter(p => p.engine === engine);
+    const acquired = acquisitions[engine - 1];
+    demand(acquired?.engine === engine && acquired.head.commit === expectedHead && acquired.commits.length === expectedHead,
+      'wrong physical prefix at opening acquisition');
+    demand(points[0] === acquired, 'physical acquisition is not first in opening life');
+    const before = acquired!.commits;
+    const snapshot = (count: number): readonly StoredCommit[] => {
+      const p = points.findLast(p => p.events <= count);
+      if (p === undefined) throw new InvariantFailure('P8-I2', 'missing physical opening snapshot');
+      return p.commits;
+    };
+    const checked = boundaries[1];
+    // No completed check before the acquired kill. Even then, the entire
+    // surviving physical prefix must remain unchanged.
+    const beforeCheck = checked === undefined ? points.at(-1)!.commits : snapshot(checked.index);
+    const checkPassed = cut > 2;
+    demand(!boundaries.some(b => b.class === 'store' && b.moment === 'before call' &&
+      (!checkPassed || checked === undefined || b.index <= checked.index)), 'phase 1 attempted a write before check');
+    const marks = o.phaseChanges.filter(p => p.engine === engine);
+    demand(marks.length === (complete ? 2 : 0) &&
+      (!complete || (marks[0]?.phase === 2 && marks[1]?.phase === 3 &&
+        marks[0]!.events > boundaries[6]!.index && marks[1]!.events >= marks[0]!.events &&
+        marks[1]!.events <= events.length)), 'wrong or missing actual opening phase transitions');
+    if (complete) {
+      // No phase-3 write may be taken while phase 2 holds the writer.
+      const firstWork = boundaries.slice(7).find(b => b.class === 'store' && b.moment === 'before call');
+      demand(firstWork === undefined || firstWork.index >= marks[1]!.events, 'unrelated work attempted during empty phase 2');
+    }
+    const admin = administrativeCommit(expectedHead + 1, ledgerLife + 1, f === 'idle' ? 0 :
+      f === 'glance-finding' && active === undefined && before.some(c => parse(c).some(r => r.kind === 'occasion closed')) ? 2 : 1, active);
+    // The precommitted seed has one entry except idle. A found glance may
+    // add exactly one finding in a previous phase 3. Its existence was
+    // physically observed; the existing independent raw oracle validates
+    // that finding and the whole receipt/occasion transaction separately.
+    const phase1 = boundaries[5] === undefined ? points.at(-1)!.commits : snapshot(boundaries[5]!.index);
+    const phase2 = complete ? snapshot(marks[1]!.events) : points.at(-1)!.commits;
+    checkOpeningPrefix({ before, beforeCheck, phase1, phase2, attemptedBeforeCheck: [] },
+      { whole: true, administrative: admin, owed: [], administrativePresent: adminPresent,
+        owedWritten: 0, phase2Complete: complete });
+    if (adminPresent) { ledgerLife++; active = undefined; expectedHead++; }
+    const later = points.filter(p => p.kind === 'durable' && p.head.commit > expectedHead);
+    demand(complete || later.length === 0, 'work after an interrupted opening without phase 3');
+    // Reconcile later observed appends with the actual phase-3 record
+    // observations; their content and schedule are judged by recoveryProblems.
+    for (const p of later) {
+      demand(p.head.commit === ++expectedHead, 'gap after opening in phase 3');
+      const records = parse(p.commits.at(-1)!);
+      if (records.some(r => r.kind === 'run started')) active = { generation: 1, n: 1, key, life: ledgerLife };
+      if (records.some(r => r.kind === 'occasion closed')) active = undefined;
+    }
+    if (fault !== undefined) firstOrdinal = fault.boundary.ordinal + 1;
+  }
+  demand(o.physical.at(-1)?.kind === 'end' && o.physical.at(-1)?.head.commit === expectedHead,
+    'missing final physical opening prefix');
+}
+
+test('P8-I2 actual recovery requires the independent interrupted opening prefix and phase census', async () => {
+  const clean = await engineUnderTest('pass', []);
+  const inStore = openingBoundaries(clean, 1).find(b => b.class === 'store' && b.moment === 'in the store')!;
+  const [absent, present] = kills(inStore);
+  ok(absent && present);
+  const a = await engineUnderTest('pass', [absent]);
+  const b = await engineUnderTest('pass', [present]);
+  checkActualOpeningPrefixes('pass', a, [absent]);
+  checkActualOpeningPrefixes('pass', b, [present]);
+  throws(() => checkActualOpeningPrefixes('pass', b, [absent]), /P8-I2: wrong interrupted phase 1/);
+  throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.slice(0, 1) }, []),
+    /P8-I2: wrong or missing actual opening phase transitions/);
+  const firstWork = clean.raw.events.findIndex(e => e.kind === 'boundary' && e.boundary.class === 'store' &&
+    e.boundary.moment === 'before call' && e.boundary.ordinal > 7);
+  ok(firstWork >= 0);
+  throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.map(p => p.phase === 3 ?
+    { ...p, events: firstWork + 1 } : p) }, []), /P8-I2: unrelated work attempted during empty phase 2/);
+  throws(() => checkActualOpeningPrefixes('pass', { ...b, physical: b.physical.filter(p => p.kind !== 'acquire' || p.engine !== 2) }, [present]),
+    /P8-I2: missing or extraneous actual opening life/);
+});
 
 test('the shared P8-I2 checker audits both actual quiescent openings', async () => {
   const { o } = await openedTwice('idle');
