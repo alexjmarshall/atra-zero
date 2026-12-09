@@ -24,6 +24,10 @@ const vectors = read('../vectors/ledger/ledger.json') as {
 };
 const schemas = new SchemaSet(read('../../schemas/spec.json') as SchemaBundle);
 
+// Section 46's new negative controls run against the independent fold until
+// M1.AN12b implements these rules in the engine. Existing vectors still run here.
+const AN12_ORACLE_RULES = new Set(['copy-order', 'copy-source', 'copy-session-batch', 'copy-position']);
+
 /**
  * Each vector rule, by its id, and the fold's rules that name it. Where the vector's text is the fold's own
  * name, the map says so; three differ:
@@ -121,7 +125,7 @@ const stored = (c: Commit): StoredCommit => ({
 });
 
 test('the map names every rule the vectors use, and only fold rules', () => {
-  deepStrictEqual(Object.keys(MAP).sort(), Object.keys(vectors.rules).sort());
+  deepStrictEqual(Object.keys(MAP).sort(), Object.keys(vectors.rules).filter((rule) => !AN12_ORACLE_RULES.has(rule)).sort());
   // Where the map isn't the vector's own text, the header above says why.
   const differ = Object.entries(MAP).filter(([id, rules]) => !rules.includes(vectors.rules[id]!.rule as Rule)).map(([id]) => id);
   deepStrictEqual(differ.sort(), ['commit-order', 'release-nothing', 'run-again']);
@@ -130,6 +134,7 @@ test('the map names every rule the vectors use, and only fold rules', () => {
 test('the fold takes every lawful log whole, and refuses each unlawful one at its commit for its rule', () => {
   ok(vectors.cases.some((c) => !c.refused) && vectors.cases.some((c) => c.refused));
   for (const c of vectors.cases) {
+    if (c.refused && AN12_ORACLE_RULES.has(c.refused.rule)) continue;
     const fold = new LedgerFold(schemas);
     const take = c.refused ? c.refused.commit - 1 : c.commits.length;
     for (const commit of c.commits.slice(0, take)) {

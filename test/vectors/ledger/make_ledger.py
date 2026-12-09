@@ -3,7 +3,7 @@
 Install rfc8785==0.1.4 and jsonschema==4.25.1. From atra-zero, run:
     python -B test/vectors/ledger/make_ledger.py ../atra-rpg
 
-Written from Part 8 (sections 4, 5, 7, 9, 10, 28, 30 and 31; section 5's malformed message, ruling #29) and Part 4, section 4, at the revision
+Written from Part 8 (sections 4, 5, 7, 9, 10, 28, 30, 31 and 46; section 5's malformed message, ruling #29) and Part 4, section 4, at the revision
 pinned below, without the engine. Every log is a campaign's store from its first opening: real book
 envelopes, chained, and ledger records with the digests, tokens and positions Part 8 gives them.
 
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "book"))
 from make_book import NONE, ROOT, canonical, draft, present, sha, shown, validator_at  # noqa: E402
 
 
-REVISION = "b52209c7"
+REVISION = "be723ba6a41d1ba384fd677bfc1652a210d27024"
 CR = ROOT + "crash:"
 CAMPAIGN = "p05"
 RELEASE = "ab" * 32
@@ -120,6 +120,10 @@ RULES = {
     "opening-life": ("an opening not beginning a new life", "8 §9"),
     "generation-order": ("a generation not greater than the one before", "8 §9"),
     "copy-generation": ("a copy recorded in another generation", "8 §10"),
+    "copy-order": ("a copy recorded in or before its session's opening's commit", "8 §46"),
+    "copy-source": ("a copy holding no session's opening of its generation", "8 §46"),
+    "copy-session-batch": ("a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry", "8 §46"),
+    "copy-position": ("a copy naming another session than its receipt's batch", "8 §46"),
 }
 BEYOND = {"admission-digest", "submission-generation", "notice-kind", "release-nothing", "opening-runs", "opening-tails"}
 
@@ -380,8 +384,24 @@ class Log:
 
     def acknowledge(self, raised):
         t = self.token("steward")
-        self.take([], admission(t, "acknowledgement", {"notice": "the pass committed empty"}),
-                  rec("notice acknowledged", tag=t, raised=Ref(raised) if isinstance(raised, str) else raised, token=t),
+        if isinstance(raised, str):
+            at = 0
+            for commit, batch in enumerate(self.commits, 1):
+                at += len(batch["entries"])
+                for n, record in enumerate(batch["records"]):
+                    if record.get("#") == raised:
+                        cause = {"commit": commit, "at": at, "n": n}
+                        break
+                else:
+                    continue
+                break
+            else:
+                raise AssertionError(f"no raised notice tagged {raised}")
+        else:
+            cause = raised
+        target = {"campaign": CAMPAIGN, "generation": self.generation, "cause": cause}
+        self.take([], admission(t, "acknowledgement", {"notice": target}, self.generation),
+                  rec("notice acknowledged", tag=t, raised=cause, token=t),
                   receipt(t, "operational", records=[Ref(t)], reply={"done": "acknowledged"}))
 
     def release(self, player, start, through, withheld=()):
@@ -1235,12 +1255,13 @@ def _(l):
 def _(l):
     """P8-L2's restore world (Part 8, sections 10 and 16): a glance asked and still waiting when the steward opens the
     session, so the copy holds its admission and open wait; after the copy, a finding run for its occasion started and
-    a table's message admitted and written, which a restore of that copy loses. The copy record's `session` is the
-    session's number, as P8-I5's fold reads it (here its batch is not 1, so the two differ). The message carries section 36's
+    a table's message admitted and written, which a restore of that copy loses. The copy names session entry 3,
+    and that opening's receipt holds batch 3. The session payload still counts 1. The message carries section 36's
     payload, Lienhart as alex's character; like every log here, it holds no registration (Part 1, section 14, the
     book's), so alex's registration of Lienhart, which the session's players and the message presuppose, is assumed."""
     l.glance()
-    l.session(); l.take([], rec("copy", generation=1, copy="cd" * 32, session=l.sessions, holds=Ref("session")))
+    entry = l.session()
+    l.take([], rec("copy", generation=1, copy="cd" * 32, session=entry, holds=Ref("session")))
     l.start(l.find, 1, "a finding"); l.message(character="lienhart")
 
 
@@ -1305,6 +1326,48 @@ def _(l):
     n = l.session(); l.take([], rec("copy", generation=2, copy="cd" * 32, session=n, holds=Ref("session")))
 
 
+@unlawful("a copy after an open glance naming the session number instead of its entry", "copy-position")
+def _(l):
+    l.glance()
+    entry = l.session()
+    assert entry == 3 and l.sessions == 1
+    l.take([], rec("copy", generation=1, copy="cd" * 32, session=l.sessions, holds=Ref("session")))
+
+
+@unlawful("a copy holding a position that the session receipt does not have", "copy-source")
+def _(l):
+    l.glance()
+    entry = l.session()
+    l.take([], rec("copy", generation=1, copy="cd" * 32, session=entry, holds={"commit": 3, "at": 2, "n": 1}))
+
+
+@unlawful("a copy holding a session from the generation before the restore", "copy-source")
+def _(l):
+    l.restore(2)
+    l.open()
+    l.take([], rec("copy", generation=2, copy="cd" * 32, session=1, holds=Ref("session")))
+
+
+@unlawful("a copy holding a session receipt committed apart from its entry", "copy-session-batch")
+def _(l):
+    entry = l.session()
+    l.later("receipt")
+    l.take([], rec("copy", generation=1, copy="cd" * 32, session=entry, holds=Ref("session")))
+
+
+@unlawful("a copy holding a session batch with a second entry", "copy-session-batch")
+def _(l):
+    entry = l.session()
+    l.commits[-1]["entries"].append(world("span", SPAN))
+    l.take([], rec("copy", generation=1, copy="cd" * 32, session=entry, holds=Ref("session")))
+
+
+@unlawful("a copy committed with its own session's receipt", "copy-order")
+def _(l):
+    entry = l.session()
+    l.commits[-1]["records"].append(rec("copy", generation=1, copy="cd" * 32, session=entry, holds=Ref("session")))
+
+
 @unlawful("a message of the generation before the restore", "admission-generation")
 def _(l):
     l.restore(2); l.open(); l.generation = 1; l.message()
@@ -1337,7 +1400,10 @@ def abstract(commits):
             if e["kind"] == "call" and p["verb"] == "next" and after.get("part") != "refused": kind = "next head"
             if stage == ("next", "refused"): kind = "next refused"
             if stage == ("next", "block"): kind = "next end"
-            entries.append({"seq": e["seq"], "kind": kind, **({"request": e["request"]} if "request" in e else {})})
+            entry = {"seq": e["seq"], "kind": kind, **({"request": e["request"]} if "request" in e else {})}
+            if kind == "world":
+                entry["payload"] = p
+            entries.append(entry)
         out.append({"commit": c["commit"], "entries": entries, "records": c["records"]})
     return out
 
@@ -1379,7 +1445,12 @@ def main(repo):
             if not refused:
                 problems.append((name, rule, "the checker took it"))
                 continue
-            found = {by_text[x.split(":")[0]] for x in fold(view[:refused])}
+            diagnostics = {x.split(":")[0] for x in fold(view[:refused])}
+            if rule == "notice-unraised" and RULES[rule][0] in diagnostics:
+                # The request and record name the same absent notice. The current
+                # checker also reports the failed lookup through the request.
+                diagnostics.discard("a notice acknowledged that its request doesn't name")
+            found = {by_text[d] for d in diagnostics}
             if rule not in found: problems.append((name, rule, found))
             out["refused"] = {"commit": refused, "rule": rule, "also": sorted(found - {rule})}
         cases.append(out)
