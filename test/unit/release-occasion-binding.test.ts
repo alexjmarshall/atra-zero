@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -167,14 +167,21 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
       // The dependency's run, which phase 2 starts again, is prepared: its submission accepted, the finding committed,
       // which settles the search's wait found; then the stand-in `next` ends.
       const key = f.runs[0]!.key;
-      for (let i = 0; i < 200 && current!.occasions.running(key) === undefined; i++) await new Promise((r) => setImmediate(r));
-      const run = current!.occasions.running(key);
-      ok(run !== undefined, 'phase 2 started the dependency\'s run');
-      const token = submissionToken(run, 1);
-      const request = { from: { run: { ...run }, ordinal: 1 }, items: [{ opaque: true }] };
-      const admission: RecordDraft = { kind: 'admission', token, sender: { party: 'preparer', campaign: CAMPAIGN }, generation: 1, operation: 'submission', digest: requestDigest('submission', request), request };
-      const batch = current!.writer.head.chain.seq + 1;
-      await guard(() => current!.write({ entries: [shown('The well is found.')], request: token, records: [admission, ...current!.occasions.onAccepted(run, batch)], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } }));
+      // Recovery resumes the scripted stages from the durable finding. A
+      // closed occasion owes no second submission. Stop polling a killed life.
+      if(current!.occasions.state(key)!=='closed'){
+        for (let i = 0; i < 200 && current!.occasions.running(key) === undefined; i++) {
+          if(current!.loop.stopped)throw current!.loop.stopReason;
+          await new Promise((r) => setImmediate(r));
+        }
+        const run = current!.occasions.running(key);
+        ok(run !== undefined, 'phase 2 started the dependency\'s run');
+        const token = submissionToken(run, 1);
+        const request = { from: { run: { ...run }, ordinal: 1 }, items: [{ opaque: true }] };
+        const admission: RecordDraft = { kind: 'admission', token, sender: { party: 'preparer', campaign: CAMPAIGN }, generation: 1, operation: 'submission', digest: requestDigest('submission', request), request };
+        const batch = current!.writer.head.chain.seq + 1;
+        await guard(() => current!.write({ entries: [shown('The well is found.')], request: token, records: [admission, ...current!.occasions.onAccepted(run, batch)], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } }));
+      }
       await guard(async () => {
         const w = await current!.write({ entries: [shown(FINISHED)] });
         sent.finishedBy.set(w.commit, nameOf(releaseId));
@@ -431,6 +438,9 @@ test('M1.24oz clean release-history gate rejects missing writes, premature publi
 async function playPhase3Fault(f:Fixture,fault:Phase3Cut,wrongBoundary=false):Promise<Phase3FaultHistory>{
   return playFault(f,fault,phase3FaultScript(f,genesis,fault),h=>checkPhase3FaultHistory(h,f,genesis,fault),wrongBoundary);
 }
+async function playPhase2Fault(f:Fixture,fault:Phase2Cut,wrongBoundary=false):Promise<Phase3FaultHistory>{
+  return playFault(f,fault,phase2FaultScript(f,genesis,fault),h=>checkPhase2FaultHistory(h,f,genesis,fault),wrongBoundary);
+}
 async function playOpeningFault(f:Fixture,fault:OpeningCut,wrongBoundary=false):Promise<Phase3FaultHistory>{
   return playFault(f,fault,openingFaultScript(f,genesis,fault),h=>checkOpeningFaultHistory(h,f,genesis,fault),wrongBoundary);
 }
@@ -497,4 +507,25 @@ test('M1.24ozb opening history requires exactly one interruption and the success
   throws(()=>check({...h,packets:h.packets.map(p=>({...p,release:f.current}))}),/P8-I1: opening request publication/);
   throws(()=>checkOpeningFaultHistory(h,f,genesis,{...fault,present:false}),/P8-I1: opening cut durable prefix/);
   throws(()=>checkOpeningFaultHistory(h,f,genesis,{...fault,downtimeMs:0}),/P8-I2: opening attempted commit census/);
+});
+
+// M1.24ozc: the release of begun mechanical work survives a cut until its
+// end is durable. The finding settles its wait and ends its run atomically.
+const begunSearch=cases.find(c=>c.fixture.next)!.fixture;
+for(const target of ['run-start','finding','next-end'] as const)for(const present of [false,true])for(const [downtimeMs,clockStepMs] of [[0,0],[30000,0],[30000,-60000]] as const){
+  const fault:Phase2Cut={target,present,downtimeMs,clockStepMs};
+  test('M1.24ozc phase-2 '+target+' '+(present?'present':'absent')+' down '+downtimeMs+' step '+clockStepMs,
+    async()=>{await playPhase2Fault(begunSearch,fault);});
+}
+test('M1.24ozc wrong actual phase-2 cut is rejected',async()=>{
+  await rejects(playPhase2Fault(begunSearch,{target:'run-start',present:false,downtimeMs:0,clockStepMs:0},true),
+    /P8-I1: phase-2 cut durable prefix differs/);
+});
+test('M1.24ozc phase-2 history detects replay of a durable finding or early release',async()=>{
+  const fault:Phase2Cut={target:'finding',present:true,downtimeMs:30000,clockStepMs:0};
+  const h=await playPhase2Fault(begunSearch,fault);
+  const check=(a:Phase3FaultHistory)=>checkPhase2FaultHistory(a,begunSearch,genesis,fault);
+  throws(()=>check({...h,attempted:[...h.attempted,h.attempted.find(c=>c.records.some(r=>JSON.parse(r.text).kind==='wait settled'))!]}),/P8-I2: phase-2 attempted commit census/);
+  throws(()=>check({...h,packets:h.packets.map(p=>({...p,release:begunSearch.current}))}),/P8-I1: phase-2 request publication/);
+  throws(()=>checkPhase2FaultHistory(h,begunSearch,genesis,{...fault,present:false}),/P8-I1: phase-2 cut durable prefix/);
 });
