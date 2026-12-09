@@ -3,24 +3,28 @@
 // a full conformance run (the remaining bundle and other mechanisms are WIP).
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import canonicalize from 'canonicalize';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { canonicalJson } from '../../src/core/canonical.ts';
+import { ChainReader } from '../../src/core/book.ts';
+import type { Receipt } from '../../src/core/ledger.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
-import { LedgerFold } from '../../src/core/ledger-fold.ts';
+import { LedgerFold, type LedgerState } from '../../src/core/ledger-fold.ts';
 import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
 import { RequestDesk } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { BookEntry } from '../../src/core/audience.ts';
-import type { CommitPlan } from '../../src/core/ports/store.ts';
+import type { CommitPlan, StoredCommit } from '../../src/core/ports/store.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { readDurablePoint } from '../support/invariant-history.ts';
 import { Harness, type Boundary, type Checkpoint, type Ports, type Schedule } from '../support/harness.ts';
 import { faulted, play, rehearse, trace, type Scenario } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
-import { checkRefusal } from './refusal-invariants.ts';
+import { checkRefusal, type RefusalObservation } from './refusal-invariants.ts';
+import { m1StateAudit, readStatePrefix, type M1StateBoundaryIdentity, type M1StateObservation } from './m1-invariant-gate.ts';
 import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
 
@@ -30,24 +34,57 @@ const moment = { day: '1495-09-16', minute: 600 };
 const sender = { party: 'relay', campaign: 'p05', player: 'alex' } as const;
 const token = 'msg-token-00000001';
 const roster = { alex: 'hans' };
+const b1Payload = { character: 'hans', text: 'I wait.' };
 const schedule: Schedule = {
   start: 1000000, until: 100, seed: '7', latency: [1], ties: ['store', 'time', 'input'], faults: [],
   inputs: [
-    { at: 10, kind: 'arrival', arrival: { kind: 'request', sender, generation: 1, token, operation: 'message', payload: '{"character":"hans","text":"I wait."}' } },
+    { at: 10, kind: 'arrival', arrival: { kind: 'request', sender, generation: 1, token, operation: 'message', payload: JSON.stringify(b1Payload) } },
     { at: 40, kind: 'arrival', arrival: { kind: 'status', sender, generation: 1, token } },
   ],
 };
-async function engine({ store, transport }: Ports): Promise<void> {
+function messageBook(entries: () => readonly BookEntry[]): MessageBook {
+  return {
+    playerOf: c => c === 'hans' ? 'alex' : undefined, hasCharacter: p => p === 'alex',
+    pendingStop: () => undefined, now: () => ({ fiction: moment, scene: null }), sessions: () => 0,
+    entry: seq => entries().find(e => e.seq === seq),
+    asAt: () => ({ reader: { role: 'player', player: 'alex', character: 'hans' }, options: {} }),
+  };
+}
+
+function foldState(commits: readonly StoredCommit[]): LedgerFold {
+  const fold = new LedgerFold(schemas);
+  for (const commit of commits) deepStrictEqual(fold.take(commit), []);
+  return fold;
+}
+
+function messageState(entries: readonly BookEntry[]) {
+  return entries.map(({ kind, payload }) => ({ kind, payload }));
+}
+
+function operational(state: LedgerState) {
+  return { commit: state.commit, seq: state.seq, generation: state.generation, life: state.life,
+    requests: [...state.requests].map(([token, request]) => ({ token, receipt: request.receipt })),
+    occasions: [...state.occasions], frontiers: [...state.frontiers], notices: [...state.notices], tails: [...state.tails] };
+}
+
+const messageRelease = 'm1-message-fixture';
+const written = '2026-12-07T05:00:00Z';
+type CaptureMessageState = () => Promise<Pick<M1StateObservation, 'physical' | 'release' | 'held' | 'views' | 'reads' | 'probe'>>;
+type MessageObservations = {
+  readonly refusal?: (held: unknown) => void;
+  readonly settled?: (phase: 'start' | 'request', capture: CaptureMessageState) => Promise<void>;
+};
+
+async function engine({ store, transport }: Ports, observations: MessageObservations = {}): Promise<void> {
   // The same independent roster supplies both the message book and the
   // normal writer's semantic checks. A named options object is compatible
   // with the pre-M1.9c base as well as the repaired writer.
   const writerOptions = { store, schemas, secrets: conformanceSecrets(),
     registry: { characterOf: (player: string) => player === 'alex' ? roster.alex : undefined } };
   const writer = await BookWriter.open(writerOptions);
-  const fold = new LedgerFold(schemas);
   const prefix = await store.commits(1, (await store.head()).commit);
+  const fold = foldState(prefix);
   let entries = prefix.flatMap(c => c.entries.map(e => JSON.parse(e.text) as BookEntry));
-  for (const c of prefix) deepStrictEqual(fold.take(c), []);
   const watched = { write: async (order: WriteOrder) => {
     const result = await writer.write(order);
     const [commit] = await store.commits(result.commit, result.commit);
@@ -55,18 +92,55 @@ async function engine({ store, transport }: Ports): Promise<void> {
     entries = [...entries, ...commit!.entries.map(e => JSON.parse(e.text) as BookEntry)];
     return result;
   } };
-  const book: MessageBook = {
-    playerOf: c => c === 'hans' ? 'alex' : undefined, hasCharacter: p => p === 'alex',
-    pendingStop: () => undefined, now: () => ({ fiction: moment, scene: null }), sessions: () => 0,
-    entry: seq => entries.find(e => e.seq === seq),
-    asAt: () => ({ reader: { role: 'player', player: 'alex', character: 'hans' }, options: {} }),
-  };
   const desk = new RequestDesk({ writer: watched, generation: () => 1,
-    operations: messageOperations({ schemas, book, written: () => '2026-12-07T05:00:00Z' }) });
+    operations: messageOperations({ schemas, book: messageBook(() => entries), written: () => written }) });
+  const capture: CaptureMessageState = async () => {
+    const physical = await readStatePrefix(store);
+    const status = await desk.status({ sender, token, generation: 1 });
+    const held = {
+      world: { entries: messageState(entries), chain: { match: true, head: writer.head.chain } },
+      operational: operational(fold.state), released: {},
+      replies: status.kind === 'reply' ? { [token]: JSON.parse(status.body) } : {}, modelDeliveries: [],
+    };
+    return { physical, held, release: messageRelease, reads: [], views: {}, probe: {
+      world: input => ({ entries: messageState(input.entries.map(e => JSON.parse(e.text) as BookEntry)),
+        chain: new ChainReader(input.genesis, schemas).read(input.entries) }),
+      operational: input => {
+        const commits = physical.commits.map(commit => ({
+          ...commit, entries: input.entries.filter(e => commit.entries.some(old => old.seq === e.seq)),
+          records: input.ledger.filter(r => (r.position as { commit?: number } | undefined)?.commit === commit.commit)
+            .map(r => ({ text: json(r) })),
+        }));
+        deepStrictEqual(commits.flatMap(c => c.entries), input.entries);
+        deepStrictEqual(commits.flatMap(c => c.records.map(r => JSON.parse(r.text))), input.ledger);
+        return operational(foldState(commits).state);
+      },
+      released: () => { throw new Error('this message fixture has no release stream'); },
+      reply: (input, requestToken) => {
+        const rendered = messageOperations({ schemas, written: () => written,
+          book: messageBook(() => input.entries.map(e => JSON.parse(e.text) as BookEntry)) }).get('message')!;
+        const operation = 'message';
+        const digest = createHash('sha256').update(json({ operation, payload: b1Payload })).digest('hex');
+        return JSON.parse(rendered.render(input.receipt as unknown as Receipt, {
+          token: requestToken, sender, generation: 1, operation, digest, payload: b1Payload,
+        }));
+      },
+    } };
+  };
+  const sampleHeld = () => {
+    if (observations.refusal === undefined) return;
+    const { occasions, frontiers, notices, tails } = fold.state;
+    observations.refusal(structuredClone({ entries, chain: writer.head.chain, occasions, frontiers, notices, tails }));
+  };
   desk.seed(fold.state);
+  sampleHeld();
+  await observations.settled?.('start', capture);
   transport.serve({ connected: () => undefined, arrive: async a => {
     if (a.kind === 'catch-up') throw new Error('no catch-up in this M1 mechanism');
-    return a.kind === 'status' ? desk.status(a) : desk.request(a);
+    const answer = await (a.kind === 'status' ? desk.status(a) : desk.request(a));
+    sampleHeld();
+    if (a.kind === 'request') await observations.settled?.('request', capture);
+    return answer;
   } });
 }
 // Independently scripted, fixed expected histories. A message lays no engine
@@ -270,7 +344,10 @@ test('actual B20 refusal and repeated token preserve the book and use the adopte
   const census = clean.map((p): DurablePrefixContract => ({ ...p, book: { genesis, batches: [] }, warrants: { players: roster, entries: [] },
     audiences: { players: roster, written: [] }, readable: p.commit === 0 ? {} : { [token]: [] } }));
   const seen: DurablePoint[] = [];
-  const outcome = await play({ ...scenario(census, seen), schedule: refusedSchedule });
+  const held: unknown[] = [];
+  const outcome = await play({ ...scenario(census, seen), schedule: refusedSchedule,
+    engine: ports => engine(ports, { refusal: state => held.push(state) }),
+  });
   const committed = outcome.store[0]!;
   strictEqual(outcome.store.length, 1);
   strictEqual(committed.entries.length, 0);
@@ -291,14 +368,23 @@ test('actual B20 refusal and repeated token preserve the book and use the adopte
   const bodies = outcome.events.flatMap(e => e.kind === 'delivery' && typeof e.body === 'object' && e.body.kind === 'reply'
     ? [JSON.parse(e.body.body)] : []);
   strictEqual(bodies.length, 2);
-  // This slice directly observes unchanged persisted fiction, not all held
-  // world/occasion state; the held-state binding is still outstanding.
+  // The raw prefix is separate from the state's live sample. The refusal
+  // may add one ledger-only receipt while leaving the held chain, fiction
+  // and occasion/disclosure state as the original desk held them.
+  strictEqual(held.length, 3, 'acquisition, refused request and exact replay must all be sampled');
   const before = seen[0]!, after = seen[1]!, replayed = seen.at(-1)!;
-  const bookState = (p: DurablePoint) => p.commits.flatMap(c => c.entries);
-  checkRefusal({ before: { commits: before.commits, state: bookState(before) },
-    after: { commits: after.commits, state: bookState(after) }, reply: bodies[0],
-    afterReplay: { commits: replayed.commits, state: bookState(replayed) }, replay: bodies[1] },
-    { token, generation: 1, sender, operation: 'message', payload, reply });
+  const observed: RefusalObservation = {
+    before: { commits: before.commits, state: held[0] },
+    after: { commits: after.commits, state: held[1] }, reply: bodies[0],
+    afterReplay: { commits: replayed.commits, state: held[2] }, replay: bodies[1],
+  };
+  const obligation = { token, generation: 1, sender, operation: 'message', payload, reply };
+  checkRefusal(observed, obligation);
+  const changedHeld = { ...observed, after: {
+    ...observed.after, state: { ...(held[1] as object), occasions: new Map([['unexpected', 'working']]) },
+  } };
+  throws(() => checkRefusal(changedHeld, obligation),
+    { name: 'InvariantFailure', message: 'P7-I12: refusal changes world or occasion state' });
 });
 
 // M1.24oj: this is a reference script, not a transcript of a clean run.
@@ -573,4 +659,88 @@ test('actual checkpoint resume rejects a changed historical acquisition even whe
     index === 0 ? { ...point, genesis: '{"campaign":"another-campaign"}' } : point) };
   await rejects(play(s, changed),
     { name: 'InvariantFailure', message: 'P8-I1: physical prefix changed without an observed append' });
+});
+
+// The held census is fixed before running, alongside the separate physical
+// and traffic scripts. A present kill leaves a physical B1 write but cannot
+// produce a held reply observation from the dead first engine.
+async function playB1WithState(s: Schedule, from?: Checkpoint,
+    alter: (point: M1StateObservation) => M1StateObservation = point => point) {
+  const fault = b1Fault(s);
+  if (from !== undefined && (from.lives !== 1 || ![6, 9].includes(from.boundaries) || fault === 'present')) {
+    throw new InvariantFailure('P9-I1', 'no independent held-state census for this checkpoint');
+  }
+  const boundary = (kind: M1StateBoundaryIdentity['kind'], engine: number, commit: number): M1StateBoundaryIdentity =>
+    ({ id: kind + ':' + engine, kind, engine, commit });
+  const plan = from !== undefined ? [boundary('resume', 1, 1), boundary('end', 1, 1)] : [
+    boundary('acquire', 1, 0),
+    ...(fault === 'present' ? [boundary('acquire', 2, 1), boundary('end', 2, 1)] :
+      [boundary('durable', 1, 1), boundary('end', 1, 1)]),
+  ];
+  const audit = m1StateAudit(plan);
+  let next = 0;
+  let engineNumber = 0;
+  let lastCapture: CaptureMessageState | undefined;
+  const sample = async (kind: M1StateBoundaryIdentity['kind'], capture: CaptureMessageState) => {
+    const expected = plan[next++];
+    if (expected === undefined || expected.kind !== kind || expected.engine !== engineNumber) {
+      throw new InvariantFailure('P9-I1', 'unexpected settled B1 observation');
+    }
+    const observed = await capture();
+    const n = expected.commit;
+    const digest = createHash('sha256').update(observed.physical.commits[n - 1]?.entries.at(-1)?.text ?? genesis).digest('hex');
+    audit.observe(alter({ id: expected.id, kind, engine: engineNumber, ...observed }), {
+      id: expected.id, prefix: point(kind, engineNumber, n), release: messageRelease, reads: [], viewSchemas: {},
+      rebuild: {
+        world: { chain: { match: true, head: { seq: n, digest } }, entries: n === 0 ? [] : [
+          { kind: 'said', payload: { player: 'alex', character: 'hans', text: 'I wait.' } },
+        ] },
+        operational: { commit: n, seq: n, generation: 1, life: 0, occasions: [], frontiers: [], notices: [], tails: [],
+          requests: n === 0 ? [] : [{ token, receipt: JSON.parse(wroteReceipt) }] },
+        released: {}, replies: n === 0 ? {} : { [token]: JSON.parse(wrote) }, modelDeliveries: [],
+        ledgerCanaries: [token],
+      },
+    });
+  };
+  const outcome = await play({
+    ...auditedB1(), schedule: s,
+    engine: ports => engine(ports, { settled: async (phase, capture) => {
+      if (phase === 'request') {
+        await sample('durable', capture);
+      } else {
+        engineNumber++;
+        lastCapture = capture;
+        await sample(from === undefined ? 'acquire' : 'resume', capture);
+      }
+    } }),
+  }, from);
+  if (lastCapture === undefined) throw new InvariantFailure('P9-I1', 'missing settled B1 end observation');
+  await sample('end', lastCapture);
+  audit.finish();
+  return outcome;
+}
+
+test('actual B1 runs the held-state gate alongside physical and traffic checks', async () => {
+  const clean = await playB1WithState(schedule);
+  const { checkpoints } = await rehearse(auditedB1());
+  const afterReply = checkpoints.find(cp => cp.boundaries === 6);
+  ok(afterReply, 'the baseline rehearses the actual post-reply checkpoint');
+  deepStrictEqual(await playB1WithState(schedule, afterReply), clean);
+  const lost: Boundary = { class: 'send', ordinal: 9, moment: 'sent', message: 'status answer' };
+  const paused = await playB1WithState({ ...schedule, faults: [{ boundary: lost, verdict: 'lost' }] }, afterReply);
+  strictEqual(paused.events.filter(event => event.kind === 'lost').length, 1);
+  const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
+  const restarted = await playB1WithState({ ...schedule, faults: [
+    { boundary: present, verdict: { killed: true, present: true, down: 5 } },
+  ] });
+  strictEqual(restarted.events.filter(event => event.kind === 'delivery').length, 1);
+});
+
+test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {
+  await rejects(playB1WithState(schedule, undefined, point => point.kind !== 'durable' ? point : {
+    ...point, held: { ...point.held, world: { entries: [] } },
+  }), { name: 'InvariantFailure', message: 'P7-I11: held world differs from independent expectation' });
+  await rejects(playB1WithState(schedule, undefined, point => point.kind !== 'end' ? point : {
+    ...point, held: { ...point.held, replies: {} },
+  }), { name: 'InvariantFailure', message: 'P8-I3: held replies differ' });
 });

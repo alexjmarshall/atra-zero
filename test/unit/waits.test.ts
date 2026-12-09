@@ -18,6 +18,8 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { isWaitTimer, Waits } from '../../src/core/waits.ts';
 import { BookWriter, WAIT_MS, type SettleOrder, type Written } from '../../src/core/writer.ts';
+import { checkDependencies, type CommitMoment } from '../oracles/dependency-invariants.ts';
+import { decodeLedger } from '../oracles/ledger-invariants.ts';
 import { check, type DurableRecord, type Outcome, type Settlement, type Step, type WaitsUnderTest } from '../oracles/waits-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -441,4 +443,98 @@ test('the waits, rebuilt from the store, settle once: a finding every wait open 
   const receipts = w.records.map((r) => JSON.parse(r.text) as Record<string, unknown>).filter((r) => r.kind === 'receipt');
   deepStrictEqual(receipts.map((r) => [r.token, r.answer, r.refers, r.batches]), [[g, 'found', [3], [1]], [a, 'found', [3], undefined]]);
   throws(() => waits.observe(w), /settled, and it wasn't open/);
+});
+
+// Part 8 §§8 and 15, P8-I6. Script two synthetic M1 stages and a real
+// writer/loop wait. M3 supplies the next's fiction, not these mechanism checks.
+test('actual P8-I6 binding holds unrelated writes until the next dependency settles', async () => {
+  const start = Date.parse(WRITTEN);
+  const deadline = start + 90_000;
+  const next = 'next-audit-00001';
+  const occasion = 'audit-search';
+  const request = { verb: 'next', fields: { to: { place: 'the press' }, company: [], unentered: 'none' } } as const;
+  const plan = { token: next, head: 1, by: deadline, dependencies: [{ created: 2, occasion, wait: next, by: deadline }] };
+  const own = { ...plan, end: 4, stages: [1, 2, 4] };
+
+  async function exercise(mode: 'lawful' | 'released-hold' | 'late') {
+    const clock = new FakeClock(start);
+    clock.onWake(() => undefined);
+    const wakeUps = new HarnessWakeUps(clock);
+    const moments: CommitMoment[] = [];
+    class TimedStore extends MemoryStore {
+      override async commit(plan: CommitPlan): Promise<Head> {
+        const handed = clock.now();
+        const head = await super.commit(plan);
+        moments.push({ commit: head.commit, handed, durable: clock.now() });
+        return head;
+      }
+    }
+    const store = new TimedStore(genesis);
+    const writer = await BookWriter.open({ store, schemas, secrets, clock });
+    const waits = Waits.from([]);
+    const loop = new WriterLoop<Item>({
+      clock, wakeUps, serve: async item => {
+        if (!isWaitTimer(item)) {
+          await writer.write({ entries: [world('unrelated delivery')], written: WRITTEN });
+          return;
+        }
+        const settled = waits.onTimer(item.wait);
+        ok(settled, 'the actual wait must settle');
+        const change = await writer.write({ settles: [settled], written: WRITTEN });
+        waits.observe(change);
+        loop.setHold(holdFor([]));
+        const seq = writer.head.chain.seq + 1;
+        await writer.write({
+          entries: [{ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: { day: '1495-09-16' },
+            answers: 1, payload: { verb: 'next', part: 'block', fields: { day: { feast: 'St Cornelius',
+              kind: 'a working day', hour: 'terce', weather: 'dry' }, place: 'the press' } } }],
+          request: next, records: [{ kind: 'receipt', token: next, generation: 1, as_of: seq, answer: 'wrote',
+            batches: [1, 2, seq] }], written: WRITTEN,
+        });
+        loop.setHold(undefined);
+      },
+    });
+    const headed = await writer.write({
+      entries: [{ kind: 'call', writer: 'narrator', class: 'sealed', audience: { none: true },
+        fiction: { day: '1495-09-16' }, key: ['z1', 'next', 0], payload: request }],
+      request: next, written: WRITTEN,
+      records: [{ kind: 'admission', token: next, sender: { party: 'narrator', campaign: 'f1' },
+        generation: 1, operation: 'next', digest: requestDigest('next', request), request }],
+    });
+    waits.observe(headed);
+    const waiting = await loop.armFor(start + WAIT_MS, covered => writer.write({
+      entries: [world('the search is waiting')], request: next, wait: { token: next, occasion }, covered, written: WRITTEN,
+    }));
+    waits.observe(waiting);
+    loop.setHold(mode === 'released-hold' ? undefined : holdFor([{ occasion, wait: next, ended: false }]));
+    loop.add(...waits.timers());
+    clock.set(start + 1_000);
+    loop.add({ kind: 'delivery', at: clock.now(), arrival: loop.arrival() });
+    await settle();
+    const beforeTimer = decodeLedger(await store.commits(1, (await store.head()).commit));
+    const beforeMoments = moments.slice();
+    clock.set(deadline + (mode === 'late' ? 1 : 0));
+    wakeUps.fire();
+    await loop.whenIdle();
+    await settle();
+    ok(!loop.stopped, String(loop.stopReason));
+    const log = decodeLedger(await store.commits(1, (await store.head()).commit));
+    return { log, moments, beforeTimer, beforeMoments, end: clock.now() };
+  }
+
+  const good = await exercise('lawful');
+  checkDependencies(good.beforeTimer, good.beforeMoments, [{ ...plan, stages: [1, 2] }], start + 1_000);
+  deepStrictEqual(good.moments, [
+    { commit: 1, handed: start, durable: start }, { commit: 2, handed: start, durable: start },
+    { commit: 3, handed: deadline, durable: deadline }, { commit: 4, handed: deadline, durable: deadline },
+    { commit: 5, handed: deadline, durable: deadline },
+  ]);
+  checkDependencies(good.log, good.moments, [own], good.end);
+
+  const released = await exercise('released-hold');
+  throws(() => checkDependencies(released.log, released.moments, [own], released.end),
+    { name: 'InvariantFailure', message: 'P8-I6: unrelated world batch in held next at commit 3' });
+  const late = await exercise('late');
+  throws(() => checkDependencies(late.log, late.moments, [own], late.end),
+    { name: 'InvariantFailure', message: 'P8-I6: dependency exceeded completion bound: audit-search' });
 });

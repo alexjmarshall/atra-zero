@@ -27,6 +27,8 @@ import { RequestDesk, WorkerBroken, type OperationHandler, type Step } from '../
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
 import type { SessionCopy } from '../../src/core/copies.ts';
+import { checkDependencies, type CommitMoment } from '../oracles/dependency-invariants.ts';
+import { decodeLedger } from '../oracles/ledger-invariants.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const [A, B] = ['aa', 'bb'].map((x) => x.repeat(32)) as [string, string];
@@ -809,9 +811,10 @@ test('M1.18d-r0-F1: a reconnect reported while the opening gathers its items sen
 const NEXT = 'narr-next-00000001';
 const nextRequest = { verb: 'next', fields: { to: { place: 'the press' }, company: [], unentered: 'none' } };
 
-async function headed(): Promise<{ store: Dying; clock: FakeClock; headSeq: number }> {
+async function headed(observe?: (store: Dying, clock: FakeClock) => void): Promise<{ store: Dying; clock: FakeClock; headSeq: number }> {
   const clock = new FakeClock(0);
   const store = new Dying(canonicalJson({ campaign: 'arrivals while opening' }));
+  observe?.(store, clock);
   const life = await openEngine(options(store, clock, A));
   life.loop.halt(new Error('the process ends'));
   const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets() });
@@ -2105,5 +2108,77 @@ test('M1.19b: a session refused in the ledger alone is not copied, nor is a mess
   await settle();
   equal(asked.length, 1, 'a session that opens is copied');
   equal(asked[0]!.commit, (await receiptOf(store, 'session-token-0002')).commit);
+  life.loop.halt(new Error('the process ends'));
+});
+
+// P8-I6 must also hold when recovery opens a durable next with a live wait.
+// The M1 fixture supplies the synthetic next stages while the real opening,
+// loop, store and wait timer finish them.
+test('actual phase 2 closes a durable search wait before releasing unrelated play', async () => {
+  const moments: CommitMoment[] = [];
+  const handing = new Map<number, number>();
+  const { store, clock, headSeq } = await headed((store, clock) => {
+    store.onCommit = plan => { handing.set(plan.commit, clock.now()); };
+    store.report = async plan => {
+      const handed = handing.get(plan.commit);
+      ok(handed !== undefined, 'the durable commit has its own store hand-in');
+      moments.push({ commit: plan.commit, handed, durable: clock.now() });
+    };
+  });
+  const occasion = 'search-audit';
+  const deadline = 90_000;
+  const writer = await BookWriter.open({ store, schemas, secrets: conformanceSecrets(), clock });
+  await writer.write({
+    entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY,
+      payload: { text: 'The search is waiting.' } }],
+    request: NEXT, wait: { token: NEXT, occasion }, written: '2026-12-07T16:00:00Z',
+  });
+  const dependency = { created: 3, occasion, wait: NEXT, by: deadline };
+  const seeded = decodeLedger(await store.commits(1, 3));
+  checkDependencies(seeded, moments, [{ token: NEXT, head: 2, by: deadline, stages: [2, 3],
+    dependencies: [dependency] }], clock.now());
+
+  clock.set(deadline);
+  const phases: { phase: 2 | 3; commit: number }[] = [];
+  let writeUnrelated: (() => Promise<unknown>) | undefined;
+  const life = await openEngine<Item>({
+    ...options(store, clock, A),
+    onPhase: phase => phases.push({ phase, commit: moments.at(-1)!.commit }),
+    arrivals: accept => accept(arrival('after the dependency')),
+    next: life => {
+      writeUnrelated = () => life.write({
+        entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY,
+          payload: { text: 'After the next.' } }],
+      });
+      return {
+        dependencies: () => [{ occasion, wait: NEXT, ended: life.waits.isSettled(NEXT) }],
+        finish: async (token, hold, guard) => {
+          equal(token, NEXT);
+          await life.loop.whenIdle();
+          ok(life.waits.isSettled(NEXT), 'the actual due wait settled while phase 2 held the writer');
+          hold([]);
+          await guard(() => life.write({
+            entries: [{ kind: 'return', writer: 'engine', class: 'sealed', audience: { none: true }, fiction: DAY,
+              answers: headSeq, payload: { verb: 'next', part: 'block', fields: { day: { feast: 'St Cornelius',
+                kind: 'a working day', hour: 'terce', weather: 'dry' }, place: 'the press' } } }],
+            request: token, records: [{ kind: 'receipt', token, generation: 1, as_of: 3, answer: 'wrote',
+              batches: [1, 2, 3] }],
+          }));
+        },
+      };
+    },
+    serve: async item => {
+      equal(labelOf(item), 'after the dependency');
+      ok(writeUnrelated);
+      await writeUnrelated();
+    },
+  });
+  await life.loop.whenIdle();
+  ok(!life.loop.stopped, String(life.loop.stopReason));
+  deepStrictEqual(phases, [{ phase: 2, commit: 4 }, { phase: 3, commit: 6 }]);
+  const log = decodeLedger(await store.commits(1, (await store.head()).commit));
+  equal(log.length, 7);
+  checkDependencies(log, moments, [{ token: NEXT, head: 2, end: 6, by: deadline, stages: [2, 3, 6],
+    dependencies: [dependency] }], clock.now());
   life.loop.halt(new Error('the process ends'));
 });
