@@ -347,7 +347,7 @@ async function observe(store: Phased, f: Fixture, sent: Seen, observed: number):
 }
 
 /** Drives a case's fixture through the engine: its store built, then the observed opening under the fixture's bundle. */
-async function play(f: Fixture, tamper?: Tamper): Promise<Observation> {
+async function playEvidence(f: Fixture, tamper?: Tamper): Promise<{observation:Observation;history:ReleaseHistory}> {
   const clock = new FakeClock(Date.parse(WRITTEN));
   const sent = seen();
   const store = await build(f, clock, sent);
@@ -356,8 +356,9 @@ async function play(f: Fixture, tamper?: Tamper): Promise<Observation> {
   await life(store, clock, f, bundle, sent, undefined, tamper);
   const history:ReleaseHistory={acquired,physical:store.physical,end:await readStatePrefix(store),trace:store.trace};
   checkReleaseHistory(history,f,genesis);
-  return observe(store, f, sent, f.life);
+  return {observation:await observe(store, f, sent, f.life),history};
 }
+async function play(f:Fixture,tamper?:Tamper):Promise<Observation>{return (await playEvidence(f,tamper)).observation;}
 
 /** The oracle's system under test, answered from the engine's played cases. */
 async function systemOf(tamper?: Tamper): Promise<{ system: Parameters<typeof check>[0]; asked: () => number }> {
@@ -394,4 +395,22 @@ test('M1.20d-r0-F1, control: a dispatcher finishing the begun next with the curr
     return /begun next/.test(String(a.message)) && a.actual?.events.find((x) => x.kind === 'next-end')?.release === 'r2'
       && a.expected?.events.find((x) => x.kind === 'next-end')?.release === 'r1';
   }, 'the next ended by the current release\'s stages, where the old release\'s are owed, is refused');
+});
+
+test('M1.24oz clean release-history gate rejects missing writes, premature publication and early phase 3',async()=>{
+  const f=cases.find(c=>c.fixture.next)!.fixture;
+  const {history}=await playEvidence(f);
+  const check=(h:ReleaseHistory)=>checkReleaseHistory(h,f,genesis);
+  throws(()=>check({...history,physical:history.physical.slice(0,-1)}),/P8-I1: release-occasion physical write census/);
+  throws(()=>check({...history,acquired:history.physical[0]!}),/P7-I1: release-occasion acquisition differs/);
+  throws(()=>check({...history,end:history.acquired}),/P8-I1: release-occasion final history differs/);
+  const trace=[...history.trace],request=trace.findIndex(t=>t.startsWith('request:'));
+  ok(request>0&&trace[request-1]!.startsWith('reported:'));
+  [trace[request-1],trace[request]]=[trace[request]!,trace[request-1]!];
+  throws(()=>check({...history,trace}),/P8-I2: release-occasion phase and request boundary census/);
+  const early=history.trace.filter(t=>t!=='phase:3');
+  early.splice(early.indexOf('phase:2')+1,0,'phase:3');
+  throws(()=>check({...history,trace:early}),/P8-I2: release-occasion phase and request boundary census/);
+  const changed=history.physical.map((p,i)=>i===1?history.physical[0]!:p);
+  throws(()=>check({...history,physical:changed}),/P7-I1: release-occasion physical history differs/);
 });

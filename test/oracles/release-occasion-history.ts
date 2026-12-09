@@ -23,7 +23,7 @@ const identity=(r:Run)=>({key:r.key,n:r.number,generation:1,life:r.life});
 const rid=(r:{key:string;n:number;generation:number;life:number})=>canonical([r.key,r.n,r.generation,r.life]);
 const shown=(text:string)=>({kind:'shown',writer:'narrator',class:'patent',audience:{none:true},fiction:day,payload:{text}});
 function eq(a:unknown,b:unknown,id:string,detail:string):void {
-  try{deepStrictEqual(a,b);}catch{throw new InvariantFailure(id,detail);}
+  try{deepStrictEqual(a,b);}catch(error){throw new InvariantFailure(id,detail+'; '+String(error).slice(0,1800));}
 }
 interface Script {
   readonly prefixes:readonly PhysicalStatePrefix[];
