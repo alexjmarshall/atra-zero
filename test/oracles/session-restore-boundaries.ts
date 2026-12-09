@@ -91,7 +91,7 @@ export interface RestorePlan {
 /** No actual observation enters this script. The only data are the genesis
  * input and three fixed tokens. Relative reply/copy ordering is allowed:
  * B12's reply may precede B21, but cannot precede the anchor. */
-export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [string,string,string],intentIdentity='scripted-opaque-intent'):RestorePlan {
+export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [string,string,string],intentIdentity='scripted-opaque-intent',mode:'live'|'process'='live'):RestorePlan {
   if(typeof intentIdentity!=='string'||intentIdentity.length<8)throw new InvariantFailure('P8-I5','missing durable restore intent identity');
   const [first,second,fresh]=tokens;
   const empty=prefix(genesis,[]), opened=opening(empty,1,1);
@@ -138,6 +138,8 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
   };
   // At reopening the journal may add the missing witness. The discarded
   // staged image is observed separately at the cut, not treated as installed.
+  const atCut=points.at(-1)!.image;
+  points.push({label:'before-reacquire',image:atCut});
   phase('reacquire',active===2?g2:d,stable,[ca,cc]);
   phase(activeLabel+':write:'+openedAgain.head.commit,openedAgain,stable,[ca,cc]);
   phase(activeLabel+':write:'+f.head.commit,f,stable,[ca,cc]);
@@ -151,7 +153,7 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
   const fixed=(label:string)=>({prefixLabels:[label],journalLabel:label,exactCopies:true});
   const b12=(receipt:string,copy:string)=>({prefixLabels:[receipt,copy],journalLabel:copy,exactCopies:false});
   const firstReply=wrote(first,1), secondReply=wrote(second,1);
-  return {points,active,freshSession:freshNumber,replies:[
+  const replies:RestorePlan['replies']=[
     {label:'first',answer:firstReply,anchor:{generation:1,commit:2},active:'old',...b12('old:write:2','old:write:3')},
     {label:'second',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...b12('old:write:4','old:write:5')},
     {label:'old-status',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...fixed('old:write:5')},
@@ -162,7 +164,8 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
     {label:'fresh-unknown',answer:unknown,active:route,...fixed(openedLabel)},
     {label:'fresh',answer:wrote(fresh,active),anchor:{generation:active,commit:f.head.commit},active:route,...b12(freshLabel,endLabel)},
     {label:'fresh-status',answer:wrote(fresh,active),anchor:{generation:active,commit:f.head.commit},active:route,...fixed(endLabel)},
-  ]};
+  ];
+  return {points,active,freshSession:freshNumber,replies:replies.filter(r=>mode==='live'||!r.label.startsWith('fenced-'))};
 }
 
 function eq(a:unknown,b:unknown,id:string,why:string):void {

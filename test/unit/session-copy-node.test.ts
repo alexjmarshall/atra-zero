@@ -13,10 +13,11 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DatabaseSync } from 'node:sqlite';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { rawRestoreImage } from '../support/restore-history.ts';
 import type { Store } from '../../src/core/ports/store.ts';
-import type { JournalView } from '../oracles/ledger-invariants.ts';
-import { restoreCuts, sessionRestorePlan, checkRestorePoints, checkRestoreReplies, type Cut, type RestoreImage, type RestorePoint, type ReplyPoint } from '../oracles/session-restore-boundaries.ts';
+import { restoreCuts, sessionRestorePlan, checkRestorePoints, checkRestoreReplies, type Cut, type RestoreCut, type RestorePoint, type ReplyPoint } from '../oracles/session-restore-boundaries.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { holdsSessionOpening, openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
@@ -700,54 +701,52 @@ test('M1 restore audit checks the displaced session, witnessed copy and successo
   });
 });
 
-// The raw read-only observer is test-only. It neither opens an engine nor
-// verifies/repairs a generation. Read the rows, including historical anchors
-// and both physical branches, rather than the adapter's latest-only summary.
-function rawImage(root:string):RestoreImage {
-  function physical(dir:string):Awaited<ReturnType<typeof readStatePrefix>>|null {
-    const path=join(root,dir,'store.sqlite');
-    if(!existsSync(path))return null;
-    const db=new DatabaseSync(path,{readOnly:true});
-    try {
-      const genesis=(db.prepare('SELECT text FROM genesis WHERE line=0').get() as {text:string}).text;
-      const rows=db.prepare('SELECT n,row FROM commits ORDER BY n').all() as {n:number;row:string}[];
-      const entries=db.prepare('SELECT seq,commit_n,text FROM entries ORDER BY seq').all() as {seq:number;commit_n:number;text:string}[];
-      const records=db.prepare('SELECT commit_n,i,text FROM records ORDER BY commit_n,i').all() as {commit_n:number;i:number;text:string}[];
-      const commits=rows.map(r=>({commit:r.n,row:{text:r.row},entries:entries.filter(e=>e.commit_n===r.n).map(e=>({seq:e.seq,text:e.text})),
-        records:records.filter(e=>e.commit_n===r.n).map(e=>({text:e.text}))}));
-      strictEqual(commits.flatMap(c=>c.entries).length,entries.length,'no orphan entries');
-      strictEqual(commits.flatMap(c=>c.records).length,records.length,'no orphan records');
-      for(const c of commits)deepStrictEqual(records.filter(r=>r.commit_n===c.commit).map(r=>r.i),c.records.map((_,i)=>i));
-      return {genesis,commits,head:{commit:rows.at(-1)?.n??0,seq:entries.at(-1)?.seq??0}};
-    } finally {db.close();}
-  }
-  const db=new DatabaseSync(join(root,'journal.sqlite'),{readOnly:true});
-  try {
-    const plain=<T>(rows:unknown):T=>JSON.parse(JSON.stringify(rows)) as T;
-    const journal:JournalView={
-      counter:(db.prepare('SELECT v FROM counter WHERE k=0').get() as {v:number}).v,
-      intents:plain(db.prepare('SELECT generation,id AS intent,copy,counter,source_generation AS sourceGeneration FROM intents ORDER BY generation').all()),
-      witnesses:plain(db.prepare('SELECT generation,intent,copy,counter FROM witnesses ORDER BY generation').all()),
-      anchors:plain(db.prepare('SELECT generation,commit_n AS "commit",digest FROM anchors ORDER BY generation,commit_n').all()),
-    };
-    const copies=(db.prepare('SELECT identity,source_generation AS sourceGeneration,at,file FROM copies ORDER BY identity').all() as {identity:string;sourceGeneration:number;at:number;file:string}[])
-      .map(({file,...c})=>({...c,bytes:readFileSync(file,'utf8')}));
-    const old=physical('g1');ok(old,'old generation is physically retained');
-    return {old,staged:physical('g2.tmp'),installed:physical('g2'),journal,copies};
-  } finally {db.close();}
+// The child observes every earlier physical restore step before pausing at the
+// selected step. The parent really kills it and reads the disk before reopening.
+function killSessionRestore(root:string,copy:RestoreCopy,cut:RestoreCut):Promise<RestorePoint[]> {
+  const child=fileURLToPath(new URL('../support/session-restore-cut-child.ts',import.meta.url));
+  return new Promise((resolve,reject)=>{
+    const proc=spawn(process.execPath,[child,root,genesis,JSON.stringify(copy),cut],{stdio:['ignore','pipe','pipe']});
+    let output='',stderr='',killed=false;
+    const watchdog=setTimeout(()=>proc.kill('SIGKILL'),20_000);
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data',(chunk:string)=>{
+      output+=chunk;
+      if(!killed&&output.includes('CUT '+cut+'\n'))killed=proc.kill('SIGKILL');
+    });
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data',(chunk:string)=>{stderr+=chunk;});
+    proc.on('error',error=>{clearTimeout(watchdog);reject(error);});
+    proc.on('close',(code,signal)=>{
+      clearTimeout(watchdog);
+      if(!killed||(code===0&&signal===null)){reject(Error('restore cut not reached: '+cut+' '+stderr));return;}
+      try {
+        const lines=output.trimEnd().split('\n');
+        strictEqual(lines.pop(),'CUT '+cut,'exact killed restore boundary');
+        resolve(lines.map(line=>JSON.parse(line) as RestorePoint));
+      } catch(error){reject(error);}
+    });
+  });
 }
-async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
+async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live'):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
   const freshToken='session-copy-00000005';
   const tokens=[TOKEN,second.token,freshToken] as const;
-  let plan=sessionRestorePlan(cut,genesis,tokens);
+  let plan=sessionRestorePlan(cut,genesis,tokens,'scripted-opaque-intent',mode);
+  if(mode==='process'&&cut==='clean')throw Error('process cut must be named');
   const points:RestorePoint[]=[],replies:ReplyPoint[]=[];
   await withCampaign(async root=>{
-    const point=(label:string)=>{points.push({label,image:rawImage(root)});};
-    const reply=async(label:string,p:Promise<Answer>)=>{const answer=await p;replies.push({label,answer,image:rawImage(root),afterPoint:points.length});};
+    const point=(label:string)=>{points.push({label,image:rawRestoreImage(root)});};
+    const reply=async(label:string,p:Promise<Answer>)=>{const answer=await p;replies.push({label,answer,image:rawRestoreImage(root),afterPoint:points.length});};
     const observedStore=(o:OpenedGeneration,label:string):Store=>({
       genesis:()=>o.store.genesis(),head:()=>o.store.head(),commits:(a,b)=>o.store.commits(a,b),tails:()=>o.store.tails(),
       async commit(p){const head=await o.store.commit(p);point(label+':write:'+head.commit);return head;},
     });
+    let saved:RestoreCopy|undefined;
+    const bindIntent=(p:RestorePoint)=>{
+      const id=p.image.journal.intents.find(i=>i.generation===2)?.intent;
+      ok(id,'the journal reserves a durable intent');
+      plan=sessionRestorePlan(cut,genesis,tokens,id,mode);
+    };
     const o=await openActive(root,genesis);
     try{
       point('acquire');
@@ -755,18 +754,18 @@ async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];r
       try{
         await reply('first',desk.request(session));await life.loop.whenIdle();
         const copy=await sessionCopyOf(o);
+        saved=copy;
         await reply('second',desk.request(second));await life.loop.whenIdle();
         await reply('old-status',desk.status(statusOf(second.token)));
         point('pre-restore');
+        if(mode==='live'){
         const kill=Error('restore boundary '+cut);
         const restoring=o.restore(copy,step=>{
           point(step);
           // A73/S7 fixes the relation, not the spelling of an opaque intent ID.
           // Bind just that externally durable identity at reservation, before any installation.
           if(step==='after-intent'){
-            const id=points.at(-1)!.image.journal.intents.find(i=>i.generation===2)?.intent;
-            ok(id,'the journal reserves a durable intent');
-            plan=sessionRestorePlan(cut,genesis,tokens,id);
+            bindIntent(points.at(-1)!);
           }
           if(step===cut)throw kill;
         });
@@ -774,14 +773,23 @@ async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];r
         ok(o.store.fenced,'intent fences the live store');
         await reply('fenced-status',desk.status(statusOf(second.token)));
         await reply('fenced-resend',desk.request(session));
+        }
       } finally {life.loop.halt(Error('old life ends'));}
     } finally {o.close();}
+    if(mode==='process'){
+      ok(saved&&cut!=='clean');
+      for(const p of await killSessionRestore(root,saved,cut)){
+        points.push(p);
+        if(p.label==='after-intent')bindIntent(p);
+      }
+    }
+    point('before-reacquire');
     const active=await openActive(root,genesis);
     try{
       strictEqual(active.generation,plan.active);
       point('reacquire');
       const {life,desk}=await engineOn(active,copyPort(active),undefined,undefined,true,
-        {store:observedStore(active,plan.active===2?'new':'old'),sessions:plan.freshSession-1});
+        {store:observedStore(active,plan.active===2?'new':'old'),sessions:(await readStatePrefix(active.store)).commits.flatMap(c=>c.entries).filter(e=>JSON.parse(e.text).payload?.what==='session').length});
       try{
         await reply('copied-status',desk.status(statusOf(TOKEN)));
         await reply('displaced-status',desk.status(statusOf(second.token)));
@@ -801,6 +809,11 @@ async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];r
 for(const cut of ['clean',...restoreCuts] as const){
   test('actual restore boundary script: '+cut,async()=>{
     await actualRestoreBoundaries(cut);
+  });
+}
+for(const cut of restoreCuts){
+  test('actual session restore process kill: '+cut,{timeout:30_000},async()=>{
+    await actualRestoreBoundaries(cut,'process');
   });
 }
 test('actual restore boundary evidence rejects missing and changed branch, anchor, reply and census',async()=>{
