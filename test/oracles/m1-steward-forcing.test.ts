@@ -14,7 +14,8 @@ import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { stewardOperations } from '../../src/core/steward.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
-import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { IngressStore } from '../support/ingress-history.ts';
+import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -32,7 +33,8 @@ const table = { draws: [{ key: ['z1', 'account'], number: 0 }] };
 const invalidValues = [null, false, 0, 'forcing', [], {}, table] as const;
 
 async function fixture() {
-  const store = new MemoryStore(genesis);
+  const store = new IngressStore(genesis);
+  const acquired = await store.prefix();
   const clock = new FakeClock(Date.parse(written));
   const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis), clock });
   const fold = new LedgerFold(schemas);
@@ -72,7 +74,7 @@ async function fixture() {
       notice: notices.get(cause), outstanding: notices.unacknowledged(),
     } });
   };
-  return { desk, snapshot };
+  return { desk, snapshot, store, acquired };
 }
 
 type Case = { operation: 'release' | 'acknowledgement'; payload: unknown; paths: readonly string[]; done: 'granted' | 'acknowledged'; record: string };
@@ -133,11 +135,11 @@ async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: str
 
 async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   const f = await fixture(), request = send(c, payload);
-  const before = await f.snapshot();
-  const answer = await f.desk.request(request), after = await f.snapshot();
-  const replay = await f.desk.request(request);
+  const before = await f.snapshot(), beforePrefix=await f.store.prefix();
+  const answer = await f.desk.request(request), after = await f.snapshot(), replyPrefix=await f.store.prefix();
+  const replay = await f.desk.request(request), resendPrefix=await f.store.prefix();
   const status = await f.desk.status({ sender: steward, generation: 1, token: first });
-  const afterReplay = await f.snapshot();
+  const afterReplay = await f.snapshot(), statusPrefix=await f.store.prefix();
   // Section 19 gives the exact remedy; do not copy it from the reply.
   const expected: RefusalObligation = { token: first, generation: 1, sender: { ...steward },
     operation: c.operation, payload, reply: { refused: paths.map(path => ({
@@ -150,6 +152,11 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   deepStrictEqual(status, answer);
   deepStrictEqual(await f.desk.request(send(c, c.payload)), { kind: 'status', status: 'token-mismatch' });
   deepStrictEqual(await f.snapshot(), afterReplay);
+  const mismatchPrefix=await f.store.prefix();
+  checkIngressHistory({acquired:f.acquired,physical:f.store.physical,points:[
+    {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
+    {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
+  ]},'steward',genesis,expected);
   await valid(c, f, fresh);
   return { observed, expected };
 }

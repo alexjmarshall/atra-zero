@@ -13,7 +13,8 @@ import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { IngressStore } from '../support/ingress-history.ts';
+import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -32,12 +33,15 @@ const cases = [
   { name: 'void amendment', payload: { ...basePayload, does: 'amend', voids: [{ record: 'bond-1', why: 'Entered twice.' }] }, paths: ['', '/speaks_of', '/voids/0'] },
 ] as const;
 
+const forbiddenIngressValues = [null,false,0,'forcing',[],{},{draws:[{key:['z1','account'],number:0}]}] as const;
+
 // Deliberately fixed, nonpublished secrets; play admission checks them. Fresh
 // generation and forbidden genesis secrets are covered by M1.24oc's own tests.
 const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
 
 async function fixture() {
-  const store = new MemoryStore(genesis);
+  const store = new IngressStore(genesis);
+  const acquired = await store.prefix();
   const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis) });
   const fold = new LedgerFold(schemas);
   let held: BookEntry[] = [];
@@ -71,7 +75,7 @@ async function fixture() {
     return structuredClone({ commits: await store.commits(1, head.commit),
       state: { seq: head.seq, writerChain: writer.head.chain, held, narrowings: [...book.narrowings()], scene: book.scene() } });
   };
-  return { desk, snapshot };
+  return { desk, snapshot, store, acquired };
 }
 
 function send(payload: unknown, sender: Sender = steward, t = token) {
@@ -104,13 +108,14 @@ function variants(c: typeof cases[number]) {
 }
 
 async function observe(payload: unknown, path: string | readonly string[], code = 'request-invalid') {
-  const { desk, snapshot } = await fixture();
+  const { desk, snapshot, store, acquired } = await fixture();
   const req = send(payload);
   const before = await snapshot();
+  const beforePrefix = await store.prefix();
   const answer = await desk.request(req);
-  const after = await snapshot();
+  const after = await snapshot(), replyPrefix = await store.prefix();
   const replay = await desk.request(req);
-  const afterReplay = await snapshot();
+  const afterReplay = await snapshot(), resendPrefix = await store.prefix();
   const decoded = body(answer);
   // The prose remedy is not fixed in Part 8. Code, pointer, cardinality and
   // every other field are independently constrained; preserve the actual
@@ -129,6 +134,13 @@ async function observe(payload: unknown, path: string | readonly string[], code 
   deepStrictEqual(replay, answer);
   deepStrictEqual(await desk.status({ sender: steward, generation: 1, token }), answer);
   deepStrictEqual(await snapshot(), afterReplay);
+  const statusPrefix = await store.prefix();
+  deepStrictEqual(await desk.request(send(cases[0].payload)), {kind:'status',status:'token-mismatch'});
+  const mismatchPrefix = await store.prefix();
+  checkIngressHistory({acquired,physical:store.physical,points:[
+    {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
+    {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
+  ]},'correction',genesis,obligation);
   return { observation, obligation, desk, snapshot };
 }
 
@@ -141,8 +153,12 @@ for (const c of cases) {
     const original = await good.snapshot();
     strictEqual(original.commits.length, 2);
     deepStrictEqual(JSON.parse(original.commits[1]!.entries[0]!.text).payload, c.payload);
-    for (const { payload, path } of variants(c)) {
-      const { desk, snapshot } = await observe(payload, path);
+    for (const { payload, path } of variants(c)) for(const value of forbiddenIngressValues) {
+      const mutant=structuredClone(payload) as Record<string,unknown>;
+      let target=mutant;
+      for(const part of path.split('/').slice(1,-1))target=target[part] as Record<string,unknown>;
+      target.forcing=value;
+      const { desk, snapshot } = await observe(mutant, path);
       // Removing the forbidden member requires a fresh token, not a modified
       // retry. The original correction still stands after the refusal.
       const fixed = await desk.request(send(c.payload, steward, freshToken));
@@ -373,5 +389,20 @@ test('M1.24om correction: no other sender can admit a typed amendment', async ()
       deepStrictEqual(await snapshot(), before);
     }
     deepStrictEqual(await desk.status({ sender: steward, generation: 1, token }), { kind: 'token', state: 'unknown' });
+  }
+});
+
+test('M1.24oz correction: conformance metadata and published secrets refused at each object', async () => {
+  const metadata = [['conformance',true],['seed','000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'],
+    ['confessional_key','202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f']] as const;
+  for(const c of cases)for(const pointer of c.paths)for(const [key,value] of metadata){
+    const payload=structuredClone(c.payload) as Record<string,unknown>;
+    let target=payload;
+    for(const part of pointer.split('/').slice(1))target=target[part] as Record<string,unknown>;
+    target[key]=value;
+    const {desk,snapshot}=await observe(payload,pointer+'/'+key);
+    deepStrictEqual(body(await desk.request(send(c.payload,steward,freshToken))),
+      {token:freshToken,generation:1,answer:'wrote',batches:[2]});
+    strictEqual((await snapshot()).commits.length,3);
   }
 });
