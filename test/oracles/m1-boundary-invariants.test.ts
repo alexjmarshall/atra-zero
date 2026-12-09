@@ -21,10 +21,10 @@ import type { CommitPlan, StoredCommit } from '../../src/core/ports/store.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { readDurablePoint } from '../support/invariant-history.ts';
 import { Harness, type Boundary, type Checkpoint, type Ports, type Schedule } from '../support/harness.ts';
-import { faulted, play, rehearse, trace, type ActualScenario, type PartialScenario } from '../support/harness-runs.ts';
+import { faulted, play, rehearse, trace, type ActualScenario, type PartialScenario, type StateObservation } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal, type RefusalObservation } from './refusal-invariants.ts';
-import { m1StateAudit, readStatePrefix, type M1StateBoundaryIdentity, type M1StateObservation } from './m1-invariant-gate.ts';
+import { readStatePrefix, type M1StateBoundaryIdentity, type M1StateObservation } from './m1-invariant-gate.ts';
 import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
 
@@ -664,7 +664,7 @@ test('actual checkpoint resume rejects a changed historical acquisition even whe
 // The held census is fixed before running, alongside the separate physical
 // and traffic scripts. A present kill leaves a physical B1 write but cannot
 // produce a held reply observation from the dead first engine.
-function bindB1State(s: Schedule, from: Checkpoint | undefined, physicalPoints: readonly DurablePoint[],
+function bindB1State(s: Schedule, from: Checkpoint | undefined, observe: StateObservation,
     alter: (point: M1StateObservation) => M1StateObservation) {
   const fault = b1Fault(s);
   if (from !== undefined && (from.lives !== 1 || ![6, 9].includes(from.boundaries) || fault === 'present')) {
@@ -677,7 +677,6 @@ function bindB1State(s: Schedule, from: Checkpoint | undefined, physicalPoints: 
     ...(fault === 'present' ? [boundary('acquire', 2, 1), boundary('end', 2, 1)] :
       [boundary('durable', 1, 1), boundary('end', 1, 1)]),
   ];
-  const audit = m1StateAudit(plan);
   let next = 0;
   let engineNumber = 0;
   let lastCapture: CaptureMessageState | undefined;
@@ -688,17 +687,8 @@ function bindB1State(s: Schedule, from: Checkpoint | undefined, physicalPoints: 
     }
     const observed = alter({ id: expected.id, kind, engine: engineNumber, ...await capture() });
     const n = expected.commit;
-    const physical = physicalPoints.at(-1);
-    if (physical?.kind !== kind || physical.engine !== engineNumber || physical.head.commit !== n) {
-      throw new InvariantFailure('P9-I1', 'settled B1 observation has no matching physical boundary');
-    }
-    try {
-      deepStrictEqual(observed.physical, { head: physical.head, genesis: physical.genesis, commits: physical.commits });
-    } catch {
-      throw new InvariantFailure('P7-I1', 'settled B1 prefix differs from the harness backing store');
-    }
     const digest = createHash('sha256').update(observed.physical.commits[n - 1]?.entries.at(-1)?.text ?? genesis).digest('hex');
-    audit.observe(observed, {
+    observe(observed, {
       id: expected.id, prefix: point(kind, engineNumber, n), release: messageRelease, reads: [], viewSchemas: {},
       rebuild: {
         world: { chain: { match: true, head: { seq: n, digest } }, entries: n === 0 ? [] : [
@@ -712,6 +702,7 @@ function bindB1State(s: Schedule, from: Checkpoint | undefined, physicalPoints: 
     });
   };
   return {
+    plan,
     engine: (ports: Ports) => engine(ports, { settled: async (phase, capture) => {
       if (phase === 'request') {
         await sample('durable', capture);
@@ -724,7 +715,6 @@ function bindB1State(s: Schedule, from: Checkpoint | undefined, physicalPoints: 
     async finish() {
       if (lastCapture === undefined) throw new InvariantFailure('P9-I1', 'missing settled B1 end observation');
       await sample('end', lastCapture);
-      audit.finish();
     },
   };
 }
@@ -733,7 +723,7 @@ function actualB1(s: Schedule = schedule, alter: (point: M1StateObservation) => 
   return {
     ...auditedB1(),
     kind: 'actual', schedule: s,
-    bindState: (planned, from, physical) => bindB1State(planned, from, physical, alter),
+    bindState: (planned, from, observe) => bindB1State(planned, from, observe, alter),
   };
 }
 
@@ -771,5 +761,46 @@ test('actual B1 requires its observer contract and reconciles settled state with
   }
   await rejects(play(actualB1(schedule, point => point.kind !== 'durable' ? point : {
     ...point, physical: { ...point.physical, genesis: '{}' },
-  })), { name: 'InvariantFailure', message: 'P7-I1: settled B1 prefix differs from the harness backing store' });
+  })), { name: 'InvariantFailure', message: 'P7-I1: settled prefix differs from the harness backing store' });
+});
+
+test('the actual runner owns the settled census, even when a binding omits its own checks', async () => {
+  const real = actualB1();
+  await rejects(play({ ...real, bindState: (s, from, observe) => ({
+    ...real.bindState(s, from, observe), finish: async () => {},
+  }) }), /P9-I1: unreached combined state obligations/);
+  await rejects(play({ ...real, bindState: (s, from, _observe) =>
+    real.bindState(s, from, () => {}) }), /P9-I1: unreached combined state obligations/);
+  await rejects(play({ ...real, bindState: (s, from, observe) => ({
+    ...real.bindState(s, from, observe), plan: [],
+  }) }), /P9-I1: empty or malformed independent state census/);
+  for (const omitted of ['acquire', 'durable', 'end'] as const) {
+    await rejects(play({ ...real, bindState: (s, from, observe) => {
+      const bound = real.bindState(s, from, (actual, expected) => {
+        if (actual.kind !== omitted) observe(actual, expected);
+      });
+      return { ...bound, plan: bound.plan.filter(p => p.kind !== omitted) };
+    } }), new RegExp('P9-I1: missing settled observation at physical ' + omitted));
+  }
+  const { checkpoints } = await rehearse(real);
+  const cp = checkpoints.find(c => c.boundaries === 6)!;
+  await rejects(play({ ...real, bindState: (s, from, observe) => {
+    const bound = real.bindState(s, from, (actual, expected) => {
+      if (actual.kind !== 'resume') observe(actual, expected);
+    });
+    return { ...bound, plan: bound.plan.filter(p => p.kind !== 'resume') };
+  } }, cp), /P9-I1: missing settled observation at physical resume/);
+  await rejects(play({ ...real, kind: 'partial' } as unknown as PartialScenario),
+    /P9-I1: actual state binding cannot be run as a partial scenario/);
+});
+
+test('actual runner rejects bindings that return missing physical or traffic evidence', async () => {
+  const real = actualB1();
+  for (const altered of [
+    { ...real, durableAudit: () => undefined },
+    { ...real, trafficObligations: () => undefined },
+    { ...real, trafficPrefixes: () => undefined },
+  ]) {
+    await rejects(play(altered as unknown as ActualScenario), /P9-I1: actual run lacks/);
+  }
 });

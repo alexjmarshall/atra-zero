@@ -8,6 +8,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { DurableObserver, DurablePoint } from './invariant-history.ts';
 import { checkActualTraffic, trafficPrefixAudit, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
 import type { TrafficObligations } from '../oracles/durability-invariants.ts';
+import { m1StateAudit, type M1StateBoundaryIdentity, type M1StateContract, type M1StateObservation } from '../oracles/m1-invariant-gate.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
 interface ScenarioInputs {
@@ -36,12 +37,17 @@ export type PartialScenario = ScenarioInputs & {
   readonly engine: Engine;
 };
 
+export type StateObservation = (actual: M1StateObservation, expected: M1StateContract) => void;
+
 export type ActualScenario = ScenarioInputs & {
   readonly kind: 'actual';
   readonly durableAudit: NonNullable<ScenarioInputs['durableAudit']>;
   readonly trafficObligations: NonNullable<ScenarioInputs['trafficObligations']>;
   readonly trafficPrefixes: NonNullable<ScenarioInputs['trafficPrefixes']>;
-  readonly bindState: (schedule: Schedule, from: Checkpoint | undefined, points: readonly DurablePoint[]) => {
+  /** The runner owns the audit, physical pairing and completion check.
+   * The binding supplies a precommitted census and actual held observations. */
+  readonly bindState: (schedule: Schedule, from: Checkpoint | undefined, observe: StateObservation) => {
+    readonly plan: readonly M1StateBoundaryIdentity[];
     readonly engine: Engine;
     readonly finish: () => Promise<void>;
   };
@@ -59,34 +65,102 @@ export interface Outcome {
 
 export const trace = ({ events }: Outcome): Boundary[] => events.flatMap((e) => (e.kind === 'boundary' ? [e.boundary] : []));
 
+/** The held-state obligation belongs to the runner, not to a fixture's
+ * finish callback. An unreported durable write in a dead life is still
+ * checked physically; its held views can be observed only after acquisition.
+ * Match by physical observation position, not merely by commit number. */
+function actualState(scenario: ActualScenario, from: Checkpoint | undefined, points: readonly DurablePoint[]) {
+  let audit: ReturnType<typeof m1StateAudit> | undefined;
+  let failure: { error: unknown } | undefined;
+  const matched = new Set<number>();
+  const observe: StateObservation = (actual, expected) => {
+    if (failure !== undefined) throw failure.error;
+    try {
+      const index = points.length - 1;
+      const p = points[index];
+      if (audit === undefined || p === undefined || actual.kind !== p.kind || actual.engine !== p.engine ||
+          expected.prefix.commit !== p.head.commit) {
+        throw new InvariantFailure('P9-I1', 'settled observation has no matching physical boundary');
+      }
+      try {
+        deepStrictEqual(actual.physical, { head: p.head, genesis: p.genesis, commits: p.commits });
+      } catch {
+        throw new InvariantFailure('P7-I1', 'settled prefix differs from the harness backing store');
+      }
+      audit.observe(actual, expected);
+      matched.add(index);
+    } catch (error) {
+      failure = { error };
+      throw error;
+    }
+  };
+  const state = scenario.bindState(scenario.schedule, from, observe);
+  if (typeof state?.engine !== 'function' || typeof state.finish !== 'function' || !Array.isArray(state.plan)) {
+    throw new InvariantFailure('P9-I1', 'actual run lacks its engine, independent state census or completion check');
+  }
+  audit = m1StateAudit(state.plan);
+  const completedAudit = audit;
+  return {
+    engine: state.engine,
+    async finish(harness: Harness) {
+      if (failure !== undefined) throw failure.error;
+      await state.finish();
+      if (failure !== undefined) throw (failure as { error: unknown }).error;
+      completedAudit.finish();
+      // A fixture cannot evade the gate by omitting a settled boundary from
+      // both its plan and observations. A successful live report settles a
+      // batch. Present kills with no report, or kills at report, do not.
+      for (const [index, p] of points.entries()) {
+        let applicable = p.kind !== 'end' || harness.alive;
+        if (p.kind === 'durable') {
+          const report = harness.events[p.events];
+          applicable = report?.kind === 'boundary' && report.engine === p.engine &&
+            report.boundary.class === 'store' && report.boundary.moment === 'reported' &&
+            !scenario.schedule.faults.some(f => f.boundary.ordinal === report.boundary.ordinal &&
+              typeof f.verdict === 'object');
+        }
+        if (applicable && !matched.has(index)) {
+          throw new InvariantFailure('P9-I1', 'missing settled observation at physical ' + p.kind + ' point ' + (index + 1));
+        }
+      }
+    },
+  };
+}
+
 /** Plays a scenario, from a checkpoint if given one. */
 export async function play(scenario: Scenario, from?: Checkpoint, between?: (harness: Harness) => Promise<void>): Promise<Outcome> {
   const { schedule, parties = {} } = scenario;
   const points: DurablePoint[] = [];
   let engine: Engine;
-  let finishState: (() => Promise<void>) | undefined;
+  let finishState: ((harness: Harness) => Promise<void>) | undefined;
   if (scenario.kind === 'actual') {
     if (typeof scenario.bindState !== 'function' || typeof scenario.durableAudit !== 'function' ||
         typeof scenario.trafficObligations !== 'function' || typeof scenario.trafficPrefixes !== 'function') {
       throw new InvariantFailure('P9-I1', 'actual run lacks its physical, traffic or settled-state binding');
     }
-    const state = scenario.bindState(schedule, from, points);
-    if (typeof state?.engine !== 'function' || typeof state.finish !== 'function') {
-      throw new InvariantFailure('P9-I1', 'actual run lacks its engine or settled-state completion check');
-    }
+    const state = actualState(scenario, from, points);
     engine = state.engine;
     finishState = state.finish;
   } else {
+    if ('bindState' in scenario || typeof scenario.engine !== 'function') {
+      throw new InvariantFailure('P9-I1', 'actual state binding cannot be run as a partial scenario');
+    }
     engine = scenario.engine;
   }
   const store = scenario.store?.() ?? new MemoryStore('{}');
   for (const commit of from?.store ?? []) await store.commit(structuredClone(commit));
   const observer = scenario.durableAudit?.(schedule, from);
   const traffic = scenario.trafficObligations?.(schedule);
+  if (scenario.kind === 'actual' && (typeof observer !== 'function' || traffic === undefined || traffic === null)) {
+    throw new InvariantFailure('P9-I1', 'actual run lacks its physical observer or independent traffic obligations');
+  }
   if (scenario.trafficObligations !== undefined && (observer === undefined || traffic === undefined)) {
     throw new InvariantFailure('P8-I1', 'traffic binding needs independent obligations and a physical audit');
   }
   const prefixes = scenario.trafficPrefixes?.(schedule);
+  if (scenario.kind === 'actual' && !Array.isArray(prefixes)) {
+    throw new InvariantFailure('P9-I1', 'actual run lacks independent traffic prefixes');
+  }
   if (scenario.trafficPrefixes !== undefined && (prefixes === undefined || traffic === undefined || observer === undefined)) {
     throw new InvariantFailure('P8-I1', 'traffic prefixes need independent obligations and a physical audit');
   }
@@ -101,7 +175,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
     ...(eventTraffic === undefined ? {} : { eventAudit: eventTraffic.observe }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
   eventTraffic?.finish();
-  await finishState?.();
+  await finishState?.(harness);
   const { commit } = await store.head();
   const committed = commit === 0 ? [] : await store.commits(1, commit);
   if (scenario.bookObligations !== undefined) {
