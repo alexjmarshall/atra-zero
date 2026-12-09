@@ -481,6 +481,24 @@ export function checkOpeningNoticeSends(actual:readonly OpeningNoticeObservation
   raw(sent.physical,opening,new SchemaInvariant());
 }
 
+// M1.24ozi: observe the release at each synthetic stage's actual store
+// hand-in, including an unreported or lost write and repeated commit number.
+// The expected census comes only from the independent attempted-write plan.
+export interface StageWrite {
+  readonly commit:number;
+  readonly stage:'finding'|'end';
+  readonly release:string;
+}
+export function checkStageWriteReleases(actual:readonly StageWrite[],f:Fixture,attempted:readonly StoredCommit[]):void {
+  const want:StageWrite[]=[];
+  if(f.next)for(const c of attempted)for(const e of c.entries){
+    const v=JSON.parse(e.text);
+    if(v.kind==='shown'&&v.payload.text==='The well is found.')want.push({commit:c.commit,stage:'finding',release:f.previous});
+    if(v.kind==='shown'&&v.payload.text==='finished: the stand-in next')want.push({commit:c.commit,stage:'end',release:f.previous});
+  }
+  eq(actual,want,'P8-I2','attempted mechanical stage releases differ');
+}
+
 // M1.24ozh: a begun search's dependent run starts under the old release,
  // but no finding arrives before the wait deadline. The next's synthetic
  // end stays on that release; the next opening may adopt the new release,
@@ -497,14 +515,24 @@ export interface DeadlineReleaseHistory extends CommonFaultHistory {
   readonly timing:readonly DeadlineWrite[];
   readonly stageRelease:readonly {readonly commit:number;readonly release:string}[];
   readonly early:readonly {readonly at:number;readonly physical:PhysicalStatePrefix}[];
+  readonly stageWrites:readonly StageWrite[];
 }
 export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):DeadlineReleaseHistory {
-  if(!f.next||f.current===f.previous||f.grants.length!==0||f.runs.length!==1||
-    f.runs[0]?.end!=='running'||!Number.isSafeInteger(schedule.first)||schedule.first<0||schedule.first>=90000||
+  const old=f.runs.at(-1),failures=f.runs.slice(0,-1);
+  if(!f.next||f.current===f.previous||old?.end!=='running'||old.number!==failures.length+1||
+    failures.some(r=>r.end!=='failed'||r.key!==old.key||r.cutoff!==old.cutoff)||
+    !Number.isSafeInteger(schedule.first)||schedule.first<0||schedule.first>=90000||
     !Number.isSafeInteger(schedule.second)||schedule.second<0)
     throw Error('deadline release script requires a begun search, one running dependency and prescribed clocks');
   const clean=releaseHistoryScript(f,genesis);
-  let p=clean.seed,now=start+schedule.first,phase:1|2|3=1;
+  const base=start+failures.filter(r=>r.why==='timed out').length*300000;
+  const grant=f.grants.find(g=>g.id===old.grant&&g.number===old.number&&g.key===old.key);
+  if((old.grant!==null)!==(grant!==undefined)||f.grants.length!==(grant===undefined?0:1))
+    throw Error('deadline release script grant history');
+  const grantRecord=grant===undefined?undefined:clean.seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields))
+    .find(r=>r.kind==='release granted'&&r.token==='steward-release-'+grant.id);
+  if(grant!==undefined&&grantRecord===undefined)throw Error('deadline release script lacks independently seeded grant');
+  let p=clean.seed,now=base+schedule.first,phase:1|2|3=1;
   const acquired=p,physical=clean.prefixes.slice(0,p.head.commit),attempted=physical.map(s=>s.commits.at(-1)!);
   const trace=['acquire'],packets:SentPacket[]=[],timing:DeadlineWrite[]=[],stageRelease:DeadlineReleaseHistory['stageRelease'][number][]=[];
   const early:DeadlineReleaseHistory['early'][number][]=[];
@@ -522,7 +550,7 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
     physical.push(p);attempted.push(c);timing.push({commit,at:now,phase});
     for(const mark of ['hand-in','physical','reported'])trace.push(mark+':'+commit+':'+phase);
   };
-  const old=f.runs[0]!,retry={...identity(old),life:f.life};
+  const retry={...identity(old),life:f.life};
   const opening=(life:number,release:string,interrupted:ReturnType<typeof identity>)=>append([],[
     {kind:'opening',generation:1,life,release:ids[release]},
     {kind:'run ended',run:interrupted,outcome:'interrupted'},
@@ -530,14 +558,17 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
   const beginPhase=(n:2|3)=>{phase=n;trace.push('phase:'+n);};
   const run=(r:ReturnType<typeof identity>,release:string)=>{
     append([],[{kind:'run started',run:r,occasion_kind:kind(old.key),as_of:old.cutoff,
-      deadline:new Date(now+300000).toISOString()}]);
+      deadline:new Date(now+300000).toISOString(),...(grantRecord===undefined?{}:{grant:grantRecord.position})}]);
     const id=rid(r);trace.push('request:'+id);
     packets.push({id,release,packet:f.prefix[release+':'+old.cutoff]!});
   };
   opening(f.life,f.previous,identity(old));beginPhase(2);run(retry,f.previous);
   early.push({at:now,physical:p});
-  if(now<start+89999)early.push({at:start+89999,physical:p});
-  now=start+90000;
+  // The outstanding notice's resend is an administrative wake-up, not
+  // the wait deadline. Probe its due time separately when strictly earlier.
+  if(f.notices.length>0&&now+60000<base+89999)early.push({at:now+60000,physical:p});
+  if(now<base+89999)early.push({at:base+89999,physical:p});
+  now=base+90000;
   const step=f.bookThrough+2;
   append([],[{kind:'wait settled',token:search,settled:'waiting'},
     {kind:'receipt',token:search,generation:1,as_of:step,answer:'waiting',batches:[step],refers:[step]}]);
@@ -545,13 +576,14 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
   stageRelease.push({commit:p.head.commit,release:f.previous});
   beginPhase(3);trace.push('end');
   const firstEnd=p,reacquired=p;
-  now=start+schedule.second;phase=1;trace.push('acquire');
+  now=base+schedule.second;phase=1;trace.push('acquire');
   opening(f.life+1,f.current,retry);beginPhase(2);beginPhase(3);
   append([{kind:'correction',writer:'steward',class:'patent',audience:{none:true},fiction:day,
     payload:{does:'release',release:ids[f.current],concerns:[],speaks_of:day,
       text:"From this day, a well is found by an hour's search, not a day's."}}],[]);
   run({...retry,life:f.life+1},f.current);trace.push('end');
-  return {acquired,physical,attempted,trace,packets,end:p,firstEnd,reacquired,timing,stageRelease,early};
+  const stageWrites:StageWrite[]=stageRelease.map(s=>({...s,stage:'end'}));
+  return {acquired,physical,attempted,trace,packets,end:p,firstEnd,reacquired,timing,stageRelease,early,stageWrites};
 }
 export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):void{
   const want=deadlineReleaseScript(f,genesis,schedule),schema=new SchemaInvariant();
@@ -560,6 +592,7 @@ export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixt
   eq(actual.reacquired,want.reacquired,'P7-I1','deadline release successor acquisition differs');
   eq(actual.timing,want.timing,'P8-I6','deadline release actual hand-in times differ');
   eq(actual.stageRelease,want.stageRelease,'P8-I2','deadline release stages used wrong release');
+  checkStageWriteReleases(actual.stageWrites,f,want.attempted);
   eq(actual.early,want.early,'P8-I6','deadline release pre-deadline prefixes differ');
   raw(actual.firstEnd,want.firstEnd,schema);
   raw(actual.reacquired,want.reacquired,schema);

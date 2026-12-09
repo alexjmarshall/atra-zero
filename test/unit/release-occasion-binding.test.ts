@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -93,6 +93,8 @@ class Phased extends MemoryStore {
   readonly phases = new Map<number, 1 | 2 | 3>();
   readonly physical: PhysicalStatePrefix[]=[];
   readonly attempted: StoredCommit[]=[];
+  readonly stageWrites:StageWrite[]=[];
+  stageContext:Omit<StageWrite,'commit'>|undefined;
   cut: {readonly commit:number;readonly present:boolean;readonly known?:boolean}|undefined;
   knownCut:PhysicalStatePrefix|undefined;
   knownReacquired:PhysicalStatePrefix|undefined;
@@ -153,6 +155,7 @@ class Phased extends MemoryStore {
     mark('hand-in');
     if(this.timingClock!==undefined)this.timing.push({commit:plan.commit,at:this.timingClock(),phase:this.phase});
     this.attempted.push(structuredClone(plan));
+    if(this.stageContext!==undefined)this.stageWrites.push({commit:plan.commit,...this.stageContext});
     const cut=this.cut?.commit===plan.commit?this.cut:undefined;
     if(cut!==undefined)this.cut=undefined;
     if(cut!==undefined&&!cut.present){
@@ -237,21 +240,27 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
         const run = current!.occasions.running(key);
         ok(run !== undefined, 'phase 2 started the dependency\'s run');
         if(deadlineMode){
-          // The fixture has one initial running dependency and no completed
-          // failures. Its wait was opened at WRITTEN, not at a time learned
-          // from the engine. With no finding delivered, the real timer
-          // must settle waiting before the synthetic end writes.
-          const deadline=Date.parse(WRITTEN)+90000;
+          // Prescribed seed clocks include all earlier timed-out runs.
+          // The independent wait deadline is not read from the engine.
+          // An outstanding notice may require an earlier actual alarm.
+          const deadline=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000+90000;
+          let noticeDue=f.notices.length>0?clock.now()+60000:Infinity;
           await current!.loop.whenIdle();await settle();
           const probe=async()=>{
             if(current!.loop.stopped)throw current!.loop.stopReason;
             ok(!current!.waits.isSettled(SEARCH),'deadline release search settled before its deadline');
-            strictEqual(clock.armed,deadline,'deadline release search requires an actual wake-up');
+            strictEqual(clock.armed,Math.min(deadline,noticeDue),'deadline release search requires an actual earliest wake-up');
             store.early.push({at:clock.now(),physical:await store.snapshot()});
           };
           await probe();
+          if(noticeDue<deadline-1){
+            clock.set(noticeDue);await current!.loop.whenIdle();await settle();
+            noticeDue+=60000;await probe();
+          }
           if(clock.now()<deadline-1){
-            clock.set(deadline-1);clock.spuriousWake();await current!.loop.whenIdle();await settle();await probe();
+            clock.set(deadline-1);clock.spuriousWake();await current!.loop.whenIdle();await settle();
+            if(noticeDue<=clock.now())noticeDue=clock.now()+60000;
+            await probe();
           }
           clock.set(deadline);await current!.loop.whenIdle();
           if(current!.loop.stopped)throw current!.loop.stopReason;
@@ -262,13 +271,20 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
         const request = { from: { run: { ...run }, ordinal: 1 }, items: [{ opaque: true }] };
         const admission: RecordDraft = { kind: 'admission', token, sender: { party: 'preparer', campaign: CAMPAIGN }, generation: 1, operation: 'submission', digest: requestDigest('submission', request), request };
         const batch = current!.writer.head.chain.seq + 1;
-        await guard(() => current!.write({ entries: [shown('The well is found.')], request: token, records: [admission, ...current!.occasions.onAccepted(run, batch)], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } }));
+        await guard(async () => {
+          store.stageContext={stage:'finding',release:nameOf(releaseId)};
+          try{return await current!.write({ entries: [shown('The well is found.')], request: token, records: [admission, ...current!.occasions.onAccepted(run, batch)], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } });}
+          finally{store.stageContext=undefined;}
+        });
         }
       }
       await guard(async () => {
-        const w = await current!.write({ entries: [shown(FINISHED)] });
-        sent.finishedBy.set(w.commit, nameOf(releaseId));
-        return w;
+        store.stageContext={stage:'end',release:nameOf(releaseId)};
+        try{
+          const w = await current!.write({ entries: [shown(FINISHED)] });
+          sent.finishedBy.set(w.commit, nameOf(releaseId));
+          return w;
+        }finally{store.stageContext=undefined;}
       });
     },
   });
@@ -532,24 +548,25 @@ async function playPhase2Fault(f:Fixture,fault:Phase2Cut,wrongBoundary=false):Pr
 async function playOpeningFault(f:Fixture,fault:OpeningCut,wrongBoundary=false):Promise<Phase3FaultHistory>{
   return playFault(f,fault,openingFaultScript(f,genesis,fault),h=>checkOpeningFaultHistory(h,f,genesis,fault),wrongBoundary);
 }
-async function playFault(f:Fixture,fault:OpeningCut,plan:{readonly cutAt:number},checkHistory:(h:Phase3FaultHistory)=>void,wrongBoundary=false):Promise<Phase3FaultHistory>{
+async function playFault(f:Fixture,fault:OpeningCut,plan:Phase3FaultHistory & {readonly cutAt:number},checkHistory:(h:Phase3FaultHistory)=>void,wrongBoundary=false,tamper?:Tamper):Promise<Phase3FaultHistory>{
   const clock=new FakeClock(Date.parse(WRITTEN)), sent=seen();
   const store=await build(f,clock,sent);
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await readStatePrefix(store);
   store.cut={commit:plan.cutAt+(wrongBoundary?1:0),present:fault.present};
-  await rejects(life(store,clock,f,bundle,sent),(error:unknown)=>error instanceof WriterKilled);
+  await rejects(life(store,clock,f,bundle,sent,undefined,tamper),(error:unknown)=>error instanceof WriterKilled);
   await settle();
   const cut=await readStatePrefix(store),trace=[...store.trace,'cut'];
   clock.advance(fault.downtimeMs);
   clock.advance(fault.clockStepMs);
   const reacquired=await readStatePrefix(store);
-  await life(store,clock,f,bundle,sent);
+  await life(store,clock,f,bundle,sent,undefined,tamper);
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
   const history:Phase3FaultHistory={acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
     trace:[...trace,...store.trace],packets,end:await readStatePrefix(store)};
   checkHistory(history);
+  checkStageWriteReleases(store.stageWrites,f,plan.attempted);
   return history;
 }
 const transition=cases.find(c=>c.fixture.current==='r2'&&!c.fixture.next&&c.fixture.grants.length>0)!.fixture;
@@ -641,6 +658,7 @@ async function playRepeatedOpening(f:Fixture,fault:RepeatedOpeningCut,wrongSecon
     .map(([id,p])=>({id,...p}));
   const history:RepeatedOpeningHistory={acquired,cuts,trace,packets,physical:store.physical,attempted:store.attempted,end:await readStatePrefix(store)};
   checkRepeatedOpeningHistory(history,f,genesis,fault);
+  checkStageWriteReleases(store.stageWrites,f,plan.attempted);
   return history;
 }
 for(const c of cases)for(const first of [false,true])for(const second of [false,true])for(const moving of [false,true]){
@@ -684,6 +702,7 @@ async function playKnownFailure(f:Fixture,target:Phase2Cut['target'],wrongBounda
   const history:KnownFailureHistory={acquired,cut:store.knownCut,reacquired:store.knownReacquired,acquisition:store.knownReads,preOpening:store.knownPreOpening,attempted:store.attempted,
     physical:store.physical,trace:store.trace,packets,end:await readStatePrefix(store),invocations,kills:store.kills,failedReports:store.failedReports};
   checkKnownFailureHistory(history,f,genesis,target);
+  checkStageWriteReleases(store.stageWrites,f,plan.attempted);
   return history;
 }
 for(const target of ['run-start','finding','next-end'] as const){
@@ -821,22 +840,23 @@ test('M1.24ozh known-failure acquisition census rejects missing, reordered or fa
 // dependency, then reopen under the new release. The old run survives
 // the wait as independent work and is interrupted/restarted only at
 // the next opening. No real M3 procedure or M2 renderer is claimed.
-async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule):Promise<DeadlineReleaseHistory>{
-  const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch):Promise<DeadlineReleaseHistory>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot();
   store.timingClock=()=>clock.now();
-  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.first);
+  await clock.disarm();clock.set(base+actual.first);
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   const firstEnd=await store.snapshot(),firstTrace=[...store.trace];
-  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.second);
+  await clock.disarm();clock.set(base+actual.second);
   const reacquired=await store.snapshot();
   await life(store,clock,f,bundle,sent);
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
   const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,physical:store.physical,attempted:store.attempted,
     trace:[...firstTrace,...store.trace],packets,timing:store.timing,early:store.early,end:await store.snapshot(),
-    stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release}))};
+    stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),stageWrites:store.stageWrites};
   checkDeadlineReleaseHistory(history,f,genesis,schedule);
   return history;
 }
@@ -853,4 +873,40 @@ test('M1.24ozh dependent run deadline release rejects wrong clock, missing time,
   throws(()=>check({...h,stageRelease:h.stageRelease.map(s=>({...s,release:begunSearch.current}))}),/deadline release stages used wrong release/);
   throws(()=>check({...h,early:h.early.slice(1)}),/deadline release pre-deadline prefixes differ/);
   throws(()=>check({...h,reacquired:h.end}),/deadline release successor acquisition differs/);
+});
+
+
+// M1.24ozi: completed failures and a durable authorisation must survive
+// the wait's expiration, interruption and new-release packet rebuild.
+// The earlier notice timer is deliberately present in the granted fixture.
+const failedDependency:Fixture={...transition,next:true,grants:[],notices:[],
+  runs:[transition.runs[0]!,{...transition.runs.at(-1)!,number:2,grant:null}]};
+const grantedDependency:Fixture={...transition,next:true};
+for(const [name,f] of [['one completed failure',failedDependency],['two failures and grant',grantedDependency]] as const)
+  for(const [first,second] of [[0,60000],[29998,90001],[30001,210000],[89999,300001]] as const){
+    test('M1.24ozi deadline release '+name+' '+first+'/'+second,async()=>{
+      await playDeadlineRelease({first,second},undefined,f);
+    });
+  }
+test('M1.24ozi wrong release on an actual lost or unreported stage hand-in is rejected',async()=>{
+  for(const target of ['finding','next-end'] as const)for(const present of [false,true]){
+    const fault:Phase2Cut={target,present,downtimeMs:30000,clockStepMs:0};
+    const plan=phase2FaultScript(begunSearch,genesis,fault);
+    await rejects(playFault(begunSearch,fault,plan,h=>checkPhase2FaultHistory(h,begunSearch,genesis,fault),false,'stages-of-current'),
+      /P8-I2: attempted mechanical stage releases differ/);
+  }
+});
+test('M1.24ozi stage hand-in census rejects lost, repeated and wrong-release evidence',async()=>{
+  const fault:Phase2Cut={target:'next-end',present:false,downtimeMs:0,clockStepMs:0};
+  const plan=phase2FaultScript(begunSearch,genesis,fault);
+  const h=await playPhase2Fault(begunSearch,fault);
+  // Expectations use the script, not the live attempted bytes.
+  deepStrictEqual(h.attempted,plan.attempted);
+  const want:StageWrite[]=[{commit:plan.cutAt-1,stage:'finding',release:begunSearch.previous},
+    {commit:plan.cutAt,stage:'end',release:begunSearch.previous},
+    {commit:plan.cutAt+1,stage:'end',release:begunSearch.previous}];
+  checkStageWriteReleases(want,begunSearch,plan.attempted);
+  throws(()=>checkStageWriteReleases(want.slice(0,-1),begunSearch,plan.attempted),/attempted mechanical stage releases differ/);
+  throws(()=>checkStageWriteReleases([...want,want[0]!],begunSearch,plan.attempted),/attempted mechanical stage releases differ/);
+  throws(()=>checkStageWriteReleases(want.map(w=>({...w,release:begunSearch.current})),begunSearch,plan.attempted),/attempted mechanical stage releases differ/);
 });
