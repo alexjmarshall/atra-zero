@@ -982,3 +982,30 @@ test('M1.24ozi deadline end cut rejects wrong actual boundary, recovery clock an
   throws(()=>check({...h,intermediate:h.cut}),/deadline end cut intermediate life differs/);
   throws(()=>check({...h,timing:h.timing.slice(0,-1)}),/deadline end cut actual hand-in times differ/);
 });
+
+// M1.24ozj: Part 8 §§8–9, 30. The outstanding notice's raising
+// position precedes the wait's. At an equal operational due time the
+// real writer must resend first; one millisecond either side exercises
+// the eligibility boundary rather than merely the same timer ordering.
+for(const first of [29999,30000,30001])for(const second of [89999,90000,210000]){
+  test('M1.24ozj dependent notice/settlement deadline tie '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second},undefined,grantedDependency);
+  });
+}
+test('M1.24ozj a resend after the tied settlement or without its report is rejected',async()=>{
+  const f=grantedDependency,schedule={first:30000,second:210000};
+  const h=await playDeadlineRelease(schedule,undefined,f),ns=h.noticeSends;
+  const check=(a:readonly OpeningNoticeObservation[])=>checkDeadlineNoticeSends(a,f,genesis,schedule);
+  strictEqual(ns.length,3);
+  const settlement=h.physical[h.firstEnd.head.commit-2]!;
+  const reported=h.trace.indexOf('reported:'+settlement.head.commit+':2');
+  ok(reported>=0);
+  // This observation would be internally consistent (correct bytes, time
+  // and trace) but puts the actual resend after the later-position timer.
+  throws(()=>check([ns[0]!,{...ns[1]!,physical:settlement,before:h.trace.slice(0,reported+1)},ns[2]!]),
+    /deadline notice send durable boundary/);
+  throws(()=>check([ns[0]!,ns[2]!]),/deadline notice send census/);
+  const before=ns[1]!.before,last=before.findLastIndex(x=>x.startsWith('reported:'));
+  ok(last>=0);
+  throws(()=>check([ns[0]!,{...ns[1]!,before:before.slice(0,last)},ns[2]!]),/deadline notice prior report/);
+});

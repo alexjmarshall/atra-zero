@@ -608,19 +608,25 @@ export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixt
 // possibility permits an end, release correction or unreported write.
 export function checkDeadlineNoticeSends(actual:readonly OpeningNoticeObservation[],f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):void{
   const plan=deadlineReleaseScript(f,genesis,schedule),schema=new SchemaInvariant();
-  const notices=plan.acquired.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).filter(r=>r.kind==='notice raised');
+  const seedRecords=plan.acquired.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields));
+  const notices=seedRecords.filter(r=>r.kind==='notice raised');
   if(notices.length!==f.notices.length||notices.length>1)throw Error('deadline notice fixture needs zero or one outstanding notice');
   if(notices.length===0){eq(actual,[],'P8-I1','deadline notice send census');return;}
   const n=notices[0]!,base=start+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const first=plan.acquired.head.commit+1,retry=first+1,successor=plan.firstEnd.head.commit+1;
   const expected=[
     {at:base+schedule.first,commits:[first,retry]},
-    ...(schedule.first+60000<90000?[{at:base+schedule.first+60000,commits:[retry]}]:[]),
+    ...(schedule.first+60000<=90000?[{at:base+schedule.first+60000,commits:[retry]}]:[]),
     {at:base+schedule.second,commits:[successor]},
   ];
-  // Exact tie between the notice resend and settlement is not a named
-  // schedule here; it needs its own ordering oracle.
-  if(schedule.first+60000===90000)throw Error('deadline notice script excludes simultaneous resend and settlement');
+  // Part 8 §8: equally due timers are ordered by their durable positions.
+  // In this independently built seed the exhausting failure's notice is
+  // earlier than the search wait; therefore the resend must precede the
+  // settlement hand-in, not merely the end, at their common deadline.
+  if(schedule.first+60000===90000){
+    const noticeAt=seedRecords.indexOf(n),waitAt=seedRecords.findIndex(r=>r.kind==='wait opened'&&r.token===search);
+    if(noticeAt<0||waitAt<=noticeAt)throw Error('deadline tie fixture requires notice before wait');
+  }
   eq(actual.length,expected.length,'P8-I1','deadline notice send census');
   for(const [i,send] of actual.entries()){
     const e=expected[i]!;
