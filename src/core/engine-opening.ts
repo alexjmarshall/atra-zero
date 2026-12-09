@@ -60,7 +60,7 @@ import { canonicalJson } from './canonical.ts';
 import { copiesOwed, copyFailedRecord, copyRecord, sessionOpened, type CopyTaken, type SessionCopy } from './copies.ts';
 import type { Secrets } from './draw.ts';
 import { ArmSpent, WriterLoop } from './loop.ts';
-import { checkStore, openPhase1, StoreDamaged, type Bundle, type CheckedStore, type Opened, type OpeningCheck } from './opening.ts';
+import { checkStore, openPhase1, ReleaseMissing, StoreDamaged, type Bundle, type CheckedStore, type Opened, type OpeningCheck } from './opening.ts';
 import { deliver, Occasions, RUN_MS, type Failure, type ReportDelivery, type RunTimer } from './occasions.ts';
 import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
 import type { SupervisorReport } from './ports/supervisor.ts';
@@ -203,6 +203,16 @@ export interface BookDamagedNotice extends Notice {
 }
 
 /**
+ * *release-missing* as it is sent (section 44): no ledger record raises it; its cause is the store's report of its
+ * latest *opening* record, and it names the release that record names, which the bundle doesn't carry.
+ */
+export interface ReleaseMissingNotice extends Notice {
+  readonly kind: 'release-missing';
+  readonly cause: { readonly report: string };
+  readonly release: string;
+}
+
+/**
  * Where a refused opening tells the steward (section 9, step 2, and *The steward's notices*): out of band, from
  * outside the store, once at each refused attempt. What only the platform knows it gives here: the generation it
  * opened and the store's report identity of a commit, the log instance and where the commit's line begins.
@@ -213,7 +223,7 @@ export interface DamageBoundary {
   /** The store's report identity of commit `commit`; of its genesis record for 0. */
   readonly report: (commit: number) => string;
   /** Sends the notice to the steward. */
-  readonly send: (notice: BookDamagedNotice) => void;
+  readonly send: (notice: BookDamagedNotice | ReleaseMissingNotice) => void;
 }
 
 export interface EngineOpening<T extends Item> {
@@ -301,7 +311,7 @@ export interface EngineOpening<T extends Item> {
   readonly onPhase?: (phase: 2 | 3) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
   readonly sendNotice?: (raised: Raised) => void;
-  /** A store refused book-damaged: the steward's one notice of it, at each refused attempt (M1.18h-r0-F1). */
+  /** A store refused book-damaged or release-missing: the steward's one notice of it, at each refused attempt (M1.18h-r0-F1; M1.20b). */
   readonly damaged: DamageBoundary;
   /** Called once, when a write's outcome can't be known: the engine stops (A72). */
   readonly onKill?: (reason: WriterKilled) => void;
@@ -362,6 +372,13 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       if (error instanceof StoreDamaged) {
         const { generation, report, send } = options.damaged;
         send({ campaign: options.campaign, generation, kind: 'book-damaged', cause: { report: report(error.commit) }, failed: error.failed });
+      }
+      // A whole store whose latest opening names a release the bundle lacks is refused release-missing before any
+      // check, writing nothing; the steward is told the same way, at each refused attempt, naming that release and the
+      // store's report of the opening record that names it (section 44). It stops when an opening succeeds.
+      if (error instanceof ReleaseMissing && error.commit !== undefined) {
+        const { generation, report, send } = options.damaged;
+        send({ campaign: options.campaign, generation, kind: 'release-missing', cause: { report: report(error.commit) }, release: error.release });
       }
       throw error;
     }

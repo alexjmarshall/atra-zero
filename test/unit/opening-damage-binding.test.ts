@@ -132,7 +132,11 @@ async function wholeOpening(handle: StoreHandle, writes: readonly Commit[]): Pro
       store, schemas, secrets: conformanceSecrets(), clock, wakeUps: new StillWakeUps(clock), bundle,
       owed: { changesViews: () => false }, campaign: handle.campaign, written: () => WRITTEN,
       admitGenesis: (g) => void admitGenesis(g),
-      damaged: { generation: handle.generation, report: (n) => handle.report(n), send: (n) => void damage.push(n) },
+      damaged: { generation: handle.generation, report: (n) => handle.report(n), send: (n) => {
+        // These stores are all of releases the bundle carries: a release-missing notice here is a fault.
+        if (n.kind !== 'book-damaged') throw new Error(`a store of a carried release reported ${n.kind}`);
+        damage.push(n);
+      } },
       sendNotice: (r) => void ordinary.push(r),
       correction: () => { throw new RangeError('no release correction is owed: each store opens under its own release'); },
       source: (o) => o.asOf,

@@ -63,13 +63,20 @@ export class StoreDamaged extends Error {
   }
 }
 
-/** The store last ran under a release this bundle doesn't carry: nothing is written. */
+/**
+ * The store last ran under a release this bundle doesn't carry: nothing is written. `commit` is the commit holding the
+ * store's latest *opening* record, the one naming the release, when the store has one: the steward's *release-missing*
+ * notice names the store's report of it (section 44).
+ */
 export class ReleaseMissing extends Error {
+  readonly status = 'release-missing' as const;
   readonly release: string;
-  constructor(release: string) {
-    super(`the store's latest opening names release ${release}, which this bundle doesn't carry`);
+  readonly commit: number | undefined;
+  constructor(release: string, commit?: number) {
+    super(`release-missing: the store's latest opening names release ${release}, which this bundle doesn't carry`);
     this.name = 'ReleaseMissing';
     this.release = release;
+    this.commit = commit;
   }
 }
 
@@ -152,8 +159,8 @@ export interface CheckedStore extends StoreReading {
 const RELEASE = /^[0-9a-f]{64}$/;
 
 /** The latest opening record; a record that isn't a JSON object, or an opening without a lawful release, is damage. */
-function latestOpening(commits: readonly StoredCommit[]): OpeningRecord | undefined {
-  let latest: OpeningRecord | undefined;
+function latestOpening(commits: readonly StoredCommit[]): { readonly record: OpeningRecord; readonly commit: number } | undefined {
+  let latest: { readonly record: OpeningRecord; readonly commit: number } | undefined;
   for (const c of commits) {
     for (const [n, r] of c.records.entries()) {
       let value: Json;
@@ -170,7 +177,7 @@ function latestOpening(commits: readonly StoredCommit[]): OpeningRecord | undefi
       if (typeof record.release !== 'string' || !RELEASE.test(record.release)) {
         throw new StoreDamaged('ledger', c.commit, `commit ${c.commit} record ${n}`, 'an opening naming no lawful release');
       }
-      latest = value as unknown as OpeningRecord;
+      latest = { record: value as unknown as OpeningRecord, commit: c.commit };
     }
   }
   return latest;
@@ -199,10 +206,11 @@ export async function checkStore(store: Store, bundle: Bundle, options: CheckOpt
   }
 
   // The release comes first: step 2's checks run under it.
-  const latest = latestOpening(commits);
+  const found = latestOpening(commits);
+  const latest = found?.record;
   const checkedUnder = latest?.release ?? bundle.current;
   const release = bundle.release(checkedUnder);
-  if (release === undefined) throw new ReleaseMissing(checkedUnder);
+  if (release === undefined) throw new ReleaseMissing(checkedUnder, found?.commit);
   const { checks } = release;
 
   const chain = release.chain(genesis).read(commits.flatMap((c) => c.entries));
