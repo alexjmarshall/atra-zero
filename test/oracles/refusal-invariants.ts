@@ -162,3 +162,22 @@ export function checkPlaySourceSeparation(imports: Readonly<Record<string, reado
     }
   }
 }
+
+export function checkNotInBookRemedy(text: unknown): string {
+  // Part 8 §19 requires both the reference repair and submission as a fresh
+  // item. The public words may vary. Check the two instructions independently
+  // of the reply that the engine happened to persist and replay.
+  if (typeof text !== 'string') throw new InvariantFailure('P7-I12', 'missing correction remedy');
+  const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  const heldReferences = /\b(?:in|held by) (?:the )?book\b/.test(words) ||
+    /\bthe book (?:already )?(?:holds|contains)\b/.test(words) ||
+    /\b(?:existing|recorded) (?:entries|records|references)\b/.test(words);
+  const freshItem = /\b(?:fresh|new) (?:outbox )?(?:item|request|token)\b/.test(words);
+  const wrongInstruction = /\b(?:absent|missing|not) (?:from|in) (?:the )?book\b/.test(words) ||
+    /\b(?:without|avoid|no) (?:a )?(?:fresh|new) (?:outbox )?(?:item|request|token)\b/.test(words) ||
+    /\b(?:as|using|with|resend|reuse) (?:the )?(?:same|old|original) (?:item|request|token)\b/.test(words);
+  if (!heldReferences || !freshItem || wrongInstruction) {
+    throw new InvariantFailure('P7-I12', 'correction remedy must name held references and a fresh item');
+  }
+  return text;
+}
