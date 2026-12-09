@@ -425,21 +425,22 @@ function b1Prefixes(s: Schedule): readonly TrafficPrefixContract[] {
   event(fault === 'lost' ? 'lost' : 'delivery');
   return result;
 }
+function b1PhysicalPrefixes(s: Schedule, from?: Checkpoint): readonly DurablePrefixContract[] {
+  const fault = b1Fault(s);
+  if (from === undefined) return fault === 'present' ? recovered : clean;
+  // The only quiescent checkpoints of this script are after the first
+  // reply (boundary 6) or the status answer (9). The independent plan
+  // names their durable census; from.input/store/lives are not its oracle.
+  if (fault === 'present' || ![6, 9].includes(from.boundaries))
+    throw new InvariantFailure('P9-I1', 'unlisted independent checkpoint boundary');
+  return [point('resume', 1, 1), point('end', 1, 1)];
+}
 function auditedB1() {
   return {
     ...scenario(clean),
     trafficObligations: (s: Schedule) => writtenTraffic(b1Fault(s) === 'present'),
     trafficPrefixes: b1Prefixes,
-    durableAudit: (s: Schedule, from?: Checkpoint) => {
-      const fault = b1Fault(s);
-      if (from === undefined) return durablePrefixObserver(fault === 'present' ? recovered : clean);
-      // The only quiescent checkpoints of this script are after the first
-      // reply (boundary 6) or the status answer (9). The independent plan
-      // names their durable census; from.input/store/lives are not its oracle.
-      if (fault === 'present' || ![6, 9].includes(from.boundaries))
-        throw new InvariantFailure('P9-I1', 'unlisted independent checkpoint boundary');
-      return durablePrefixObserver([point('resume', 1, 1), point('end', 1, 1)]);
-    },
+    durableAudit: (s: Schedule, from?: Checkpoint) => durablePrefixObserver(b1PhysicalPrefixes(s, from)),
   };
 }
 
@@ -721,8 +722,11 @@ function bindB1State(s: Schedule, from: Checkpoint | undefined, observe: StateOb
 
 function actualB1(s: Schedule = schedule, alter: (point: M1StateObservation) => M1StateObservation = point => point): ActualScenario {
   return {
-    ...auditedB1(),
     kind: 'actual', schedule: s,
+    store: () => new MemoryStore(genesis),
+    trafficObligations: planned => writtenTraffic(b1Fault(planned) === 'present'),
+    trafficPrefixes: b1Prefixes,
+    physicalPrefixes: b1PhysicalPrefixes,
     bindState: (planned, from, observe) => bindB1State(planned, from, observe, alter),
   };
 }
@@ -755,7 +759,7 @@ test('the combined actual B1 run rejects a corrupted held view despite unchanged
 
 test('actual B1 requires its observer contract and reconciles settled state with the backing store', async () => {
   const real = actualB1();
-  for (const key of ['bindState', 'durableAudit', 'trafficObligations', 'trafficPrefixes'] as const) {
+  for (const key of ['bindState', 'physicalPrefixes', 'trafficObligations', 'trafficPrefixes'] as const) {
     await rejects(play({ ...real, [key]: undefined } as unknown as ActualScenario),
       /P9-I1: actual run lacks its physical, traffic or settled-state binding/);
   }
@@ -797,10 +801,36 @@ test('the actual runner owns the settled census, even when a binding omits its o
 test('actual runner rejects bindings that return missing physical or traffic evidence', async () => {
   const real = actualB1();
   for (const altered of [
-    { ...real, durableAudit: () => undefined },
+    { ...real, physicalPrefixes: () => undefined },
     { ...real, trafficObligations: () => undefined },
     { ...real, trafficPrefixes: () => undefined },
   ]) {
     await rejects(play(altered as unknown as ActualScenario), /P9-I1: actual run lacks/);
   }
+});
+
+test('the actual runner owns the raw physical-prefix audit, including an unreported present write', async () => {
+  const real = actualB1();
+  await rejects(play({ ...real, physicalPrefixes: () => [] }),
+    /P9-I1: independent prefix census must begin with acquisition and end once/);
+  await rejects(play({ ...real, physicalPrefixes: () => clean.filter(p => p.kind !== 'durable') }),
+    /P9-I1: missing, extra or misplaced durable observation/);
+  await rejects(play({ ...real, physicalPrefixes: () => clean.map(p => p.kind !== 'durable' ? p :
+    { ...p, book: { ...p.book, genesis: '{}' } }) }),
+    /P7-I1: genesis differs from the independent input/);
+  await rejects(play({ ...real, physicalPrefixes: () => clean.map(p => p.kind !== 'durable' ? p :
+    { ...p, book: undefined }) } as unknown as ActualScenario),
+    /P9-I1: actual run lacks independent physical prefix contracts/);
+  const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
+  await rejects(faulted({ ...real,
+    physicalPrefixes: (s: Schedule, from?: Checkpoint) => b1PhysicalPrefixes(s, from).filter(p => p.kind !== 'durable'),
+  }, { boundary: present, verdict: { killed: true, present: true, down: 5 } }),
+    /P9-I1: missing, extra or misplaced durable observation/);
+  // A partial fixture's no-op observer is not a substitute for the actual
+  // independent contract. This fault occurs before any held observation of it.
+  await rejects(faulted({ ...real, durableAudit: () => () => {},
+    physicalPrefixes: (s: Schedule, from?: Checkpoint) => b1PhysicalPrefixes(s, from).map(p => p.kind !== 'durable' ? p :
+      { ...p, book: { ...p.book, genesis: '{}' } }),
+  } as unknown as ActualScenario, { boundary: present, verdict: { killed: true, present: true, down: 5 } }),
+    /P7-I1: genesis differs from the independent input/);
 });

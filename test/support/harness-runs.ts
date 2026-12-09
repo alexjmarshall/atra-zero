@@ -6,7 +6,7 @@ import type { Store, StoredCommit } from '../../src/core/ports/store.ts';
 import { checkBook, InvariantFailure, type BookObligations } from '../oracles/book-invariants.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { DurableObserver, DurablePoint } from './invariant-history.ts';
-import { checkActualTraffic, trafficPrefixAudit, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
+import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
 import type { TrafficObligations } from '../oracles/durability-invariants.ts';
 import { m1StateAudit, type M1StateBoundaryIdentity, type M1StateContract, type M1StateObservation } from '../oracles/m1-invariant-gate.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
@@ -39,9 +39,11 @@ export type PartialScenario = ScenarioInputs & {
 
 export type StateObservation = (actual: M1StateObservation, expected: M1StateContract) => void;
 
-export type ActualScenario = ScenarioInputs & {
+export type ActualScenario = Omit<ScenarioInputs, 'durableAudit'> & {
   readonly kind: 'actual';
-  readonly durableAudit: NonNullable<ScenarioInputs['durableAudit']>;
+  /** A detached, independently scripted contract for every backing-store
+   * observation, including writes which the killed life never hears about. */
+  readonly physicalPrefixes: (schedule: Schedule, from?: Checkpoint) => readonly DurablePrefixContract[];
   readonly trafficObligations: NonNullable<ScenarioInputs['trafficObligations']>;
   readonly trafficPrefixes: NonNullable<ScenarioInputs['trafficPrefixes']>;
   /** The runner owns the audit, physical pairing and completion check.
@@ -127,6 +129,27 @@ function actualState(scenario: ActualScenario, from: Checkpoint | undefined, poi
   };
 }
 
+/** Actual runs cannot supply a no-op physical audit. Construct the
+ * observer from its independent contract before running the engine. */
+function actualPhysicalAudit(scenario: ActualScenario, from?: Checkpoint): DurableObserver {
+  const plan = scenario.physicalPrefixes(scenario.schedule, from);
+  if (!Array.isArray(plan) || !plan.every(p => p !== null && typeof p === 'object' &&
+      ['acquire', 'resume', 'durable', 'end'].includes(p.kind) &&
+      Number.isSafeInteger(p.engine) && p.engine > 0 && Number.isSafeInteger(p.commit) && p.commit >= 0 &&
+      ['book', 'warrants', 'audiences', 'readable'].every(key =>
+        Object.hasOwn(p, key) && (p as unknown as Record<string, unknown>)[key] != null))) {
+    throw new InvariantFailure('P9-I1', 'actual run lacks independent physical prefix contracts');
+  }
+  const observer = durablePrefixObserver(structuredClone(plan));
+  return async point => {
+    try { await observer(point); }
+    catch (error) {
+      if (error instanceof InvariantFailure) throw error;
+      throw new InvariantFailure('P9-I1', 'invalid physical prefix evidence: ' + String(error));
+    }
+  };
+}
+
 /** Plays a scenario, from a checkpoint if given one. */
 export async function play(scenario: Scenario, from?: Checkpoint, between?: (harness: Harness) => Promise<void>): Promise<Outcome> {
   const { schedule, parties = {} } = scenario;
@@ -134,7 +157,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   let engine: Engine;
   let finishState: ((harness: Harness) => Promise<void>) | undefined;
   if (scenario.kind === 'actual') {
-    if (typeof scenario.bindState !== 'function' || typeof scenario.durableAudit !== 'function' ||
+    if (typeof scenario.bindState !== 'function' || typeof scenario.physicalPrefixes !== 'function' ||
         typeof scenario.trafficObligations !== 'function' || typeof scenario.trafficPrefixes !== 'function') {
       throw new InvariantFailure('P9-I1', 'actual run lacks its physical, traffic or settled-state binding');
     }
@@ -142,14 +165,14 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
     engine = state.engine;
     finishState = state.finish;
   } else {
-    if ('bindState' in scenario || typeof scenario.engine !== 'function') {
+    if ('bindState' in scenario || 'physicalPrefixes' in scenario || typeof scenario.engine !== 'function') {
       throw new InvariantFailure('P9-I1', 'actual state binding cannot be run as a partial scenario');
     }
     engine = scenario.engine;
   }
   const store = scenario.store?.() ?? new MemoryStore('{}');
   for (const commit of from?.store ?? []) await store.commit(structuredClone(commit));
-  const observer = scenario.durableAudit?.(schedule, from);
+  const observer = scenario.kind === 'actual' ? actualPhysicalAudit(scenario, from) : scenario.durableAudit?.(schedule, from);
   const traffic = scenario.trafficObligations?.(schedule);
   if (scenario.kind === 'actual' && (typeof observer !== 'function' || traffic === undefined || traffic === null)) {
     throw new InvariantFailure('P9-I1', 'actual run lacks its physical observer or independent traffic obligations');
