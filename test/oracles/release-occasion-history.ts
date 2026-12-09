@@ -656,6 +656,7 @@ export interface DeadlineEndCutSchedule {
   readonly recovery:number;
   readonly third:number;
   readonly present:boolean;
+  readonly target?:'end'|'settlement';
 }
 export interface DeadlineEndCutHistory extends CommonFaultHistory {
   readonly cut:PhysicalStatePrefix;
@@ -670,8 +671,11 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
   if(f.runs.length!==1||f.grants.length!==0||f.notices.length!==0||
     !Number.isSafeInteger(s.recovery)||s.recovery<0||!Number.isSafeInteger(s.third)||s.third<0)
     throw Error('end cut fixture needs one ungranted dependency, no notices, and prescribed clocks');
+  const settlementCut=s.target==='settlement';
+  if(settlementCut&&!s.present&&s.recovery>=90000)
+    throw Error('lost settlement slice requires reacquisition before the deadline');
   const clean=deadlineReleaseScript(f,genesis,{first:s.first,second:s.recovery});
-  const cutAt=clean.firstEnd.head.commit;
+  const cutAt=clean.firstEnd.head.commit-(settlementCut?1:0);
   const retained=cutAt-(s.present?0:1);
   const physical=clean.physical.slice(0,retained),attempted=clean.attempted.slice(0,cutAt);
   let p=physical.at(-1)!;
@@ -682,8 +686,9 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
   if(!s.present)trace.pop();
   trace.push('cut','acquire');
   const packets=clean.packets.slice(0,1),timing=clean.timing.filter(t=>t.commit<=cutAt);
-  const stageWrites:StageWrite[]=[{commit:cutAt,stage:'end',release:f.previous}];
+  const stageWrites:StageWrite[]=settlementCut?[]:[{commit:cutAt,stage:'end',release:f.previous}];
   const stageRelease:DeadlineReleaseHistory['stageRelease'][number][]=[];
+  const early=[...clean.early];
   let now=start+s.recovery,phase:1|2|3=1;
   const append=(drafts:readonly Fields[],records:readonly Fields[])=>{
     const commit=p.head.commit+1,at=p.head.seq+drafts.length;
@@ -712,15 +717,30 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
     packets.push({id,release,packet:f.prefix[release+':'+old.cutoff]!});
   };
   let next={...retry,life:f.life+1},intermediate:PhysicalStatePrefix|undefined;
-  opening(next.life,s.present?f.current:f.previous,retry);
+  const unfinished=settlementCut||!s.present;
+  opening(next.life,unfinished?f.previous:f.current,retry);
   beginPhase(2);
-  if(!s.present){
-    // Settlement is durable, so the dependent run is no longer owed in
-    // phase 2. The missing end alone is owed under the earlier release.
+  if(unfinished){
+    // M1.24ozj: if the settlement itself was lost, the wait is still
+    // open. A recovery before its deadline owes the dependent retry
+    // in phase 2 and the settlement at the original deadline. A present
+    // settlement owes only the end, even on a backward clock step.
+    const stillWaiting=settlementCut&&!s.present;
+    if(stillWaiting){
+      run(next,f.previous);
+      early.push({at:now,physical:p});
+      if(now<start+89999)early.push({at:start+89999,physical:p});
+      now=start+90000;
+      const step=f.bookThrough+2;
+      append([],[{kind:'wait settled',token:search,settled:'waiting'},
+        {kind:'receipt',token:search,generation:1,as_of:step,answer:'waiting',batches:[step],refers:[step]}]);
+    }
     append([shown('finished: the stand-in next')],[]);
     stageWrites.push({commit:p.head.commit,stage:'end',release:f.previous});
     stageRelease.push({commit:p.head.commit,release:f.previous});
-    beginPhase(3);run(next,f.previous);trace.push('end');
+    beginPhase(3);
+    if(!stillWaiting)run(next,f.previous);
+    trace.push('end');
     intermediate=p;
     now=start+s.third;phase=1;trace.push('acquire');
     const prior=next;next={...next,life:next.life+1};
@@ -732,7 +752,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
       text:"From this day, a well is found by an hour's search, not a day's."}}],[]);
   run(next,f.current);trace.push('end');
   return {cutAt,acquired:clean.acquired,cut,reacquired,physical,attempted,trace,packets,end:p,
-    timing,stageWrites,stageRelease,early:clean.early,...(intermediate===undefined?{}:{intermediate})};
+    timing,stageWrites,stageRelease,early,...(intermediate===undefined?{}:{intermediate})};
 }
 export function checkDeadlineEndCutHistory(actual:DeadlineEndCutHistory,f:Fixture,genesis:string,s:DeadlineEndCutSchedule):void{
   const want=deadlineEndCutScript(f,genesis,s),schema=new SchemaInvariant();

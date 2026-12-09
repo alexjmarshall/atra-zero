@@ -949,7 +949,7 @@ async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCut
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   trace.push(...store.trace);
   let intermediate:PhysicalStatePrefix|undefined;
-  if(!actual.present){
+  if(!actual.present||actual.target==='settlement'){
     intermediate=await store.snapshot();
     await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.third);
     await life(store,clock,f,bundle,sent);
@@ -1008,4 +1008,28 @@ test('M1.24ozj a resend after the tied settlement or without its report is rejec
   const before=ns[1]!.before,last=before.findLastIndex(x=>x.startsWith('reported:'));
   ok(last>=0);
   throws(()=>check([ns[0]!,{...ns[1]!,before:before.slice(0,last)},ns[2]!]),/deadline notice prior report/);
+});
+
+// M1.24ozj: the wait settlement, not the synthetic end, is the cut.
+// A lost settlement is retried at its original deadline, with the old
+// release's dependency still owed; a present one is never repeated.
+for(const present of [false,true])for(const [first,recovery,third] of [
+  [0,30000,60000],[30000,89999,90000],[89999,0,90001],[0,60000,300001],
+] as const){
+  test('M1.24ozj deadline settlement cut '+Number(present)+' '+first+'/'+recovery+'/'+third,async()=>{
+    await playDeadlineEndCut({first,recovery,third,present,target:'settlement'});
+  });
+}
+for(const recovery of [90000,90001,300001]){
+  test('M1.24ozj durable deadline settlement recovered after deadline '+recovery,async()=>{
+    await playDeadlineEndCut({first:30000,recovery,third:60000,present:true,target:'settlement'});
+  });
+}
+test('M1.24ozj settlement cut rejects wrong actual durability, hand-in and pre-deadline census',async()=>{
+  const s={first:30000,recovery:89999,third:120000,present:false,target:'settlement'} as const;
+  await rejects(playDeadlineEndCut(s,{...s,present:true}),/deadline end cut durable prefix differs/);
+  const h=await playDeadlineEndCut(s),check=(a:DeadlineEndCutHistory)=>checkDeadlineEndCutHistory(a,begunSearch,genesis,s);
+  throws(()=>check({...h,attempted:h.attempted.slice(0,-1)}),/deadline end cut attempted commit census differs/);
+  throws(()=>check({...h,early:h.early.slice(0,-1)}),/deadline end cut pre-deadline prefixes differ/);
+  throws(()=>check({...h,intermediate:h.cut}),/deadline end cut intermediate life differs/);
 });
