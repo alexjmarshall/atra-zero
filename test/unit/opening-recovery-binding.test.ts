@@ -370,7 +370,12 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   let harness!: Harness;
   const engine = async (ports: Ports): Promise<void> => {
     const engineNumber = ++engineCount;
-    const at = (moment: string): boolean => harness.boundary({ class: 'opening', moment }) === 'go';
+    // These milestones belong to the test shim, not to the engine's
+    // fenced ports. A dead life can still settle a local promise (e.g.
+    // when a preparer request is killed at its send); do not manufacture
+    // an opening boundary from that continuation, or from a stale life.
+    const at = (moment: string): boolean => harness.alive && engineNumber === engineCount &&
+      harness.boundary({ class: 'opening', moment }) === 'go';
     if (!at('acquired')) return never();
     const milestones = new Milestones(mutant === undefined ? ports.store : new Mutated(ports.store, mutant), at);
     // The engine's request desk, seeded by the opening and shown each commit it writes: a receipt a wait's settlement
@@ -726,7 +731,7 @@ function checkActualOpeningPrefixes(f: Fixture, o: Outcome, faults: readonly Fau
     if (fault !== undefined) {
       demand(boundaries.at(-1)?.ordinal === fault.boundary.ordinal &&
         boundaries.at(-1)?.class === fault.boundary.class && boundaries.at(-1)?.moment === fault.boundary.moment,
-        'opening life did not stop at its selected fault');
+        'opening life did not stop at its selected fault: ' + JSON.stringify({ engine, fault, last: boundaries.at(-1) }));
     } else {
       demand(boundaries.filter(b => b.class === 'opening' && b.moment === 'open').length === 1,
         'final opening did not reach open exactly once');
@@ -810,6 +815,19 @@ test('P8-I2 actual recovery requires the independent interrupted opening prefix 
     { ...p, events: firstWork + 1 } : p) }, []), /P8-I2: unrelated work attempted during empty phase 2/);
   throws(() => checkActualOpeningPrefixes('pass', { ...b, physical: b.physical.filter(p => p.kind !== 'acquire' || p.engine !== 2) }, [present]),
     /P8-I2: missing or extraneous actual opening life/);
+});
+
+test('P8-I2 a killed preparer send cannot manufacture a late opening milestone from the dead life', async () => {
+  const clean = await engineUnderTest('glance-finding', []);
+  const sends = openingBoundaries(clean, 1).filter(b => b.class === 'send' && b.message === 'preparer request');
+  deepStrictEqual(sends.map(b => b.moment), ['before send', 'sent']);
+  for (const boundary of sends) {
+    const faults = kills(boundary);
+    const o = await engineUnderTest('glance-finding', faults);
+    const boundaries = o.raw.events.flatMap(e => e.engine === 1 && e.kind === 'boundary' ? [e.boundary] : []);
+    deepStrictEqual(boundaries.at(-1), boundary, 'a dead shim cannot mark open');
+    checkActualOpeningPrefixes('glance-finding', o, faults);
+  }
 });
 
 test('the shared P8-I2 checker audits both actual quiescent openings', async () => {
