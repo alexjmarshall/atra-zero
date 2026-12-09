@@ -15,6 +15,7 @@ import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { IngressStore } from '../support/ingress-history.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
+import { createHash } from 'node:crypto';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -137,11 +138,12 @@ async function observe(payload: unknown, path: string | readonly string[], code 
   const statusPrefix = await store.prefix();
   deepStrictEqual(await desk.request(send(cases[0].payload)), {kind:'status',status:'token-mismatch'});
   const mismatchPrefix = await store.prefix();
-  checkIngressHistory({acquired,physical:store.physical,points:[
+  const history=structuredClone({acquired,physical:store.physical,points:[
     {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
     {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
-  ]},'correction',genesis,obligation);
-  return { observation, obligation, desk, snapshot };
+  ]});
+  checkIngressHistory(history,'correction',genesis,obligation);
+  return { observation, obligation, desk, snapshot, history };
 }
 
 for (const c of cases) {
@@ -405,4 +407,32 @@ test('M1.24oz correction: conformance metadata and published secrets refused at 
       {token:freshToken,generation:1,answer:'wrote',batches:[2]});
     strictEqual((await snapshot()).commits.length,3);
   }
+});
+
+test('M1.24oz physical ingress gate rejects missing, rewritten and premature observations from an actual refusal',async()=>{
+  const {payload,path}=variants(cases[0])[0]!;
+  const {history,obligation}=await observe(payload,path);
+  const check=(h:typeof history)=>checkIngressHistory(h,'correction',genesis,obligation);
+  throws(()=>check({...history,physical:history.physical.slice(0,-1)}),/P8-I1: ingress physical write census/);
+  throws(()=>check({...history,points:history.points.filter(p=>p.label!=='status')}),/P8-I4: ingress reply boundary census/);
+  const alterPoint=(label:string,prefix:typeof history.acquired)=>({...history,points:history.points.map(p=>p.label===label?{label,prefix}:p)});
+  throws(()=>check(alterPoint('reply',history.points[0]!.prefix)),/P8-I4: ingress reply or replay changes exact refusal history/);
+  const last=history.physical.at(-1)!;
+  const badRow={...last,commits:last.commits.map(c=>c.commit===2?{...c,row:{text:'{}'}}:c)};
+  throws(()=>check({...history,physical:[history.physical[0]!,badRow]}),/P7-I1: ingress physical row differs/);
+  const sha=(s:string)=>createHash('sha256').update(s,'utf8').digest('hex');
+  // Rebuild all row hashes, so the bad receipt cannot be rejected merely for
+  // a bad digest or row. The source of truth is the independently scripted B20.
+  const badRecord={...last,commits:last.commits.map(c=>{
+    if(c.commit!==2)return c;
+    const records=c.records.map(r=>{const v=JSON.parse(r.text);return v.kind==='receipt'?{text:canonical({...v,as_of:0})}:r;});
+    return {...c,records,row:{text:canonical({commit:2,entries:[],records:records.map(r=>sha(r.text))})}};
+  })};
+  throws(()=>check({...history,physical:[history.physical[0]!,badRecord]}),/P8-I5: receipt-as-of/);
+  const wrongReply={...last,commits:last.commits.map(c=>{
+    if(c.commit!==2)return c;
+    const records=c.records.map(r=>{const v=JSON.parse(r.text);return v.kind==='receipt'?{text:canonical({...v,reply:{refused:[{code:'request-invalid',path:'/other',stands_if:'repair and submit as a new item'}]}})}:r;});
+    return {...c,records,row:{text:canonical({commit:2,entries:[],records:records.map(r=>sha(r.text))})}};
+  })};
+  throws(()=>check({...history,physical:[history.physical[0]!,wrongReply]}),/P8-I1: ingress physical prefix differs from exact refusal history/);
 });
