@@ -25,6 +25,9 @@ function canonical(v: unknown): string {
 }
 const prefix = (commits: readonly Commit[]): string => [canonical({ genesis }), ...commits.map(canonical)].join('\n') + '\n';
 const report = (commits: readonly Commit[], n: number): string => `p8-l2-log-1@${n === 0 ? 0 : Buffer.byteLength(prefix(commits.slice(0, n - 1)), 'utf8')}`;
+export function missingReleaseNotice() {
+  return { campaign, generation, kind: 'release-missing', cause: { report: report(initial, 2) }, release: missing };
+}
 export interface Bundle { current: string; carries: readonly string[] }
 export interface Handle {
   readonly campaign: string;
@@ -46,7 +49,7 @@ type Event = { kind: 'check'; release: string } | { kind: 'write'; commit: Commi
 export async function checkReleaseMissing(open: OpeningUnderTest): Promise<void> {
   const commits = structuredClone(initial) as Commit[];
   const before = prefix(commits);
-  const expected = { campaign, generation, kind: 'release-missing', cause: { report: report(commits, 2) }, release: missing };
+  const expected = missingReleaseNotice();
   let events: Event[] = [];
   const store: Handle = {
     campaign, generation, genesis: () => canonical(genesis), read: () => structuredClone(commits),

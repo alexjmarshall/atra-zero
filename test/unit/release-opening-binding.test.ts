@@ -22,6 +22,7 @@
 // - a notice to send: a torn tail the store reports, which the opening records, raising *tail-dropped* (A71), not
 //   acknowledged.
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { BookEntry } from '../../src/core/audience.ts';
@@ -48,8 +49,11 @@ import {
   type Bundle as OracleBundle,
   type Opened,
   type ReleaseOpeningUnderTest,
+  type Step,
   type Store as Summary,
 } from '../oracles/release-opening-vectors.ts';
+import { InvariantFailure } from '../oracles/book-invariants.ts';
+import { canonical } from '../oracles/written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) };
@@ -136,7 +140,8 @@ function checkOrder(phases: readonly Phase[], o: { readonly killed: boolean; rea
 }
 
 /** A tampered run, for the controls that show the binding refuses what it must (never set by the oracle's test). */
-type Tamper = 'write-before-refusal' | 'checks-of-current' | 'correction-late' | 'correction-in-opening' | undefined;
+type Tamper = 'write-before-refusal' | 'checks-of-current' | 'correction-late' | 'correction-in-opening'
+  | 'missing-phase-3-observation' | undefined;
 
 /** The control's observed commits with the release's correction folded into the opening's commit, its own dropped. */
 function foldCorrection(written: readonly StoredCommit[]): StoredCommit[] {
@@ -211,8 +216,13 @@ const reader: BegunReader = {
     })),
 };
 
+type OpeningBoundary = { readonly kind: 'handed-in' | 'physical'; readonly commit: StoredCommit }
+  | { readonly kind: 'reported'; readonly head: Head }
+  | { readonly kind: 'phase'; readonly phase: 2 | 3 };
+
 /** A memory store that can die once its next commit is durable, and report a torn tail until an opening records it. */
 class Campaign extends MemoryStore {
+  observe: ((boundary: OpeningBoundary) => void) | undefined;
   #killNext = false;
   #tail: TailReport | null = null;
   killAfterNext(): void {
@@ -223,12 +233,18 @@ class Campaign extends MemoryStore {
   }
   override async commit(plan: CommitPlan): Promise<Head> {
     trace.push({ write: plan.commit });
+    this.observe?.({ kind: 'handed-in', commit: structuredClone(plan) });
     const head = await super.commit(plan);
+    if (this.observe !== undefined) {
+      const [physical] = await this.commits(head.commit, head.commit);
+      this.observe({ kind: 'physical', commit: structuredClone(physical!) });
+    }
     if (this.#tail !== null && plan.records.some((r) => r.text.includes(this.#tail!.identity))) this.#tail = null;
     if (this.#killNext) {
       this.#killNext = false;
       throw new Error('the engine was killed once its opening commit was durable');
     }
+    this.observe?.({ kind: 'reported', head: structuredClone(head) });
     return head;
   }
   override async tails(): Promise<TailReport[]> {
@@ -298,6 +314,9 @@ async function open(store: Campaign, clock: FakeClock, b: OracleBundle, finish: 
     empty: () => shown('The empty commit.'),
     owed: { changesViews: (from, to) => b.changes.some(([f, t]) => idOf(f) === from && idOf(t) === to), reader },
     campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => SOURCE,
+    onPhase: (phase) => {
+      if (tamper !== 'missing-phase-3-observation' || phase !== 3) store.observe?.({ kind: 'phase', phase });
+    },
     begun: (base) => {
       life = base as Life<Item>;
       return stages;
@@ -402,14 +421,60 @@ interface Played {
   readonly opened: Opened;
 }
 
+const hash = (bytes: string): string => createHash('sha256').update(bytes).digest('hex');
+
+/** Independent B15/administrative script for the fixtures with nothing
+ * begun. It uses the scripted transition and the pre-existing physical
+ * predecessor's bytes, never the ordered suffix returned by the engine. */
+function expectQuiescentOpening(before: Head, previousText: string, life: number, step: Step) {
+  const { expect } = step;
+  if ('refused' in expect) throw new InvariantFailure('P8-I2', 'quiescent opening fixture has no write contract');
+  function commit(no: number, entries: StoredCommit['entries'], records: StoredCommit['records']): StoredCommit {
+    const row = { text: canonical({ commit: no,
+      entries: entries.map(e => [e.seq, hash(e.text)]), records: records.map(r => hash(r.text)) }) };
+    return { commit: no, row, entries, records };
+  }
+  const record = { kind: 'opening', position: { commit: before.commit + 1, at: before.seq, n: 0 },
+    life, generation: 1, release: idOf(expect.opening) };
+  const admin = commit(before.commit + 1, [], [{ text: canonical(record) }]);
+  const boundaries: OpeningBoundary[] = [{ kind: 'handed-in', commit: admin }, { kind: 'physical', commit: admin }];
+  const administrativeHead = { commit: admin.commit, seq: before.seq };
+  if (!step.kill) boundaries.push({ kind: 'reported', head: administrativeHead }, { kind: 'phase', phase: 2 }, { kind: 'phase', phase: 3 });
+  const writes = [admin];
+  let after = administrativeHead;
+  if (expect.correction !== null) {
+    const seq = before.seq + 1;
+    const entry = { seq, batch: seq, prev: hash(previousText), written: WRITTEN,
+      ...correction({ release: idOf(expect.correction) }) };
+    const corrected = commit(before.commit + 2, [{ seq, text: canonical(entry) }], []);
+    after = { commit: corrected.commit, seq };
+    boundaries.push({ kind: 'handed-in', commit: corrected }, { kind: 'physical', commit: corrected },
+      { kind: 'reported', head: after });
+    writes.push(corrected);
+  }
+  return { boundaries, writes, after };
+}
+
 /** Plays a scenario through the engine, step by step, on one real store. */
 async function play(sc: (typeof scenarios)[number], tamper?: Tamper): Promise<Played[]> {
   const { store, clock } = await build(sc.store);
   const out: Played[] = [];
-  for (const st of sc.steps) {
+  let quiescentHead = sc.store.begun.length === 0 ? {
+    commit: sc.store.openings.length + sc.store.corrections.length + Number(sc.store.openings.length > 0),
+    seq: sc.store.corrections.length + 2 * Number(sc.store.openings.length > 0),
+  } : undefined;
+  for (const [index, st] of sc.steps.entries()) {
     const given = await summarise(store);
     const before = await store.head();
     const whole = await durable(store);
+    const boundaries: OpeningBoundary[] = [];
+    const expected = quiescentHead === undefined ? undefined : expectQuiescentOpening(quiescentHead,
+      whole.commits.flatMap(c => c.entries).at(-1)?.text ?? await store.genesis(),
+      sc.store.openings.length + index + 1, st);
+    if (expected !== undefined) {
+      deepStrictEqual(whole.head, quiescentHead, 'quiescent fixture begins at its independently planned head');
+      store.observe = boundary => { boundaries.push(boundary); };
+    }
     const opts = { ...(st.kill === true ? { killAfterOpening: true } : {}), ...(st.finish === true ? { finish: true } : {}) };
     if (st.kill === true) store.killAfterNext();
     const run = await open(store, clock, st.bundle, st.finish === true, tamper, before);
@@ -436,6 +501,16 @@ async function play(sc: (typeof scenarios)[number], tamper?: Tamper): Promise<Pl
     await settle();
     const head = await store.head();
     const durableWritten = head.commit > before.commit ? await store.commits(before.commit + 1, head.commit) : [];
+    store.observe = undefined;
+    if (expected !== undefined) {
+      try {
+        deepStrictEqual(boundaries, expected.boundaries);
+        deepStrictEqual(await durable(store), { head: expected.after, commits: [...whole.commits, ...expected.writes] });
+      } catch (cause) {
+        throw new InvariantFailure('P8-I2', 'quiescent release opening differs from its boundary script: ' + String(cause));
+      }
+      quiescentHead = expected.after;
+    }
     // The control moves the correction into the opening's commit, as an engine writing it in phase 1 would (M1.20-r1-F1).
     const written = tamper === 'correction-in-opening' ? foldCorrection(durableWritten) : durableWritten;
     // The commits in order, phase by phase (M1.20-r0-F2); the control moves the correction after the next commit.
@@ -497,6 +572,13 @@ test('M1.20: the release-opening oracle (M1.18oc as M1.20o revised it), every sc
   const { system, asked } = systemOf(played);
   check(system);
   ok(asked() === played.length, 'every opening the engine made was checked');
+});
+
+test('quiescent release changes require the actual phase-3 observation before B15', async () => {
+  const scenario = scenarios.find(sc => sc.store.openings.length === 1 && sc.store.begun.length === 0 &&
+    sc.steps.some(step => !('refused' in step.expect) && step.expect.correction !== null));
+  ok(scenario);
+  await rejects(play(scenario, 'missing-phase-3-observation'), /P8-I2: quiescent release opening differs from its boundary script/);
 });
 
 // The controls: each a broken run the binding must refuse (M1.20-r0-F1, F2, F3).

@@ -6,7 +6,7 @@
 // genesis admission, the bundle (each store's own release, so nothing is begun or changed), and who reads as
 // whom. The oracle's stores carry no registry, so who plays whom is read from the players' own said entries;
 // that is this binding's stand-in for the registry, not the engine's.
-import { deepStrictEqual, ok } from 'node:assert/strict';
+import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Reader as BookReader } from '../../src/core/audience.ts';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
@@ -20,6 +20,8 @@ import { openEngine, type BookDamagedNotice } from '../../src/core/engine-openin
 import type { Raised } from '../../src/core/notices.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
+import { checkRefusedOpening, type OpeningRefusalObservation, type OpeningRefusalObligation } from '../oracles/durability-invariants.ts';
+import { observeRefusedOpening } from '../support/refused-opening.ts';
 import { forks, lawful, openingDamageChecks, schemas, type Commit, type Fork, type LedgerRecord, type Notice, type OpeningUnderTest, type Store as OracleStore, type StoreHandle } from '../oracles/opening-damage-vectors.ts';
 
 const WRITTEN = '2026-12-05T09:00:00Z';
@@ -27,7 +29,8 @@ const WRITTEN = '2026-12-05T09:00:00Z';
 /** The store port over the oracle's handle: what it reads, as stored text; what the writer commits, back to the handle. */
 class HandleStore implements Store {
   readonly #h: StoreHandle;
-  constructor(h: StoreHandle) { this.#h = h; }
+  readonly #attempt: () => void;
+  constructor(h: StoreHandle, attempt: () => void) { this.#h = h; this.#attempt = attempt; }
   async genesis(): Promise<string> { return this.#h.genesis(); }
   async head(): Promise<Head> {
     const commits = this.#h.read();
@@ -41,6 +44,7 @@ class HandleStore implements Store {
     });
   }
   async commit(plan: CommitPlan): Promise<Head> {
+    this.#attempt();
     await this.#h.commit({ commit: plan.commit, entries: plan.entries.map((e) => JSON.parse(e.text)), records: plan.records.map((r) => JSON.parse(r.text)) } as Commit);
     return this.head();
   }
@@ -48,7 +52,7 @@ class HandleStore implements Store {
 }
 
 /** What the engine's platform supplies for one of the oracle's stores: its port, the release it was opened under, who reads as whom. */
-function platform(handle: StoreHandle): { store: HandleStore; bundle: Bundle } {
+function platform(handle: StoreHandle, attempt: () => void = () => {}): { store: HandleStore; bundle: Bundle } {
   const commits = handle.read();
   const roster = new Map<string, string>();
   for (const e of commits.flatMap((c) => c.entries)) {
@@ -67,7 +71,7 @@ function platform(handle: StoreHandle): { store: HandleStore; bundle: Bundle } {
     },
     readOptions: () => ({}),
   });
-  return { store: new HandleStore(handle), bundle: { current, release: (id) => (id === current ? checked : undefined) } };
+  return { store: new HandleStore(handle, attempt), bundle: { current, release: (id) => (id === current ? checked : undefined) } };
 }
 
 /** The refusal as the oracle reads it: book-damaged, with its one out-of-band notice naming the first failing commit's report. */
@@ -111,6 +115,7 @@ interface Attempt {
   readonly ordinary: readonly Raised[];
   /** Why its loop stopped, if it stopped before it was let go. */
   readonly stopped?: unknown;
+  readonly refusalEvidence: OpeningRefusalObservation;
 }
 
 /**
@@ -121,33 +126,42 @@ interface Attempt {
  * stopped first is reported as stopped.
  */
 async function wholeOpening(handle: StoreHandle, writes: readonly Commit[]): Promise<Attempt> {
-  const { store, bundle } = platform(handle);
+  const { store, bundle } = platform(handle, () => evidence.mark('write'));
+  const evidence = await observeRefusedOpening(store);
   const clock = new FakeClock(Date.parse(WRITTEN));
   const held = writes.length;
   const damage: BookDamagedNotice[] = [];
   const ordinary: Raised[] = [];
-  const seen = () => ({ writes: writes.slice(held), damage, ordinary });
+  let stopped: unknown;
+  let refusal: unknown;
   try {
     const life = await openEngine({
       store, schemas, secrets: conformanceSecrets(), clock, wakeUps: new StillWakeUps(clock), bundle,
       owed: { changesViews: () => false }, campaign: handle.campaign, written: () => WRITTEN,
       admitGenesis: (g) => void admitGenesis(g),
+      onPhase: () => evidence.mark('phase'),
+      onRunStarted: () => evidence.mark('projection'),
+      packet: () => { evidence.mark('projection'); return ''; },
+      requests: { seed: () => evidence.mark('admission'), observe: () => evidence.mark('admission') },
       damaged: { generation: handle.generation, report: (n) => handle.report(n), send: (n) => {
         // These stores are all of releases the bundle carries: a release-missing notice here is a fault.
         if (n.kind !== 'book-damaged') throw new Error(`a store of a carried release reported ${n.kind}`);
         damage.push(n);
+        evidence.notice('steward', n);
       } },
-      sendNotice: (r) => void ordinary.push(r),
+      sendNotice: (r) => { ordinary.push(r); evidence.mark('ledger-notice'); },
       correction: () => { throw new RangeError('no release correction is owed: each store opens under its own release'); },
       source: (o) => o.asOf,
     });
     await life.loop.whenIdle();
-    const stopped = life.loop.stopped ? { stopped: life.loop.stopReason ?? 'stopped' } : {};
+    if (life.loop.stopped) stopped = life.loop.stopReason ?? 'stopped';
     life.loop.halt(new Error('the binding is done with this life'));
-    return { ...seen(), ...stopped };
   } catch (e) {
-    return { ...seen(), refused: e };
+    refusal = e;
   }
+  const refusalEvidence = await evidence.finish(refusal instanceof StoreDamaged ? refusal.status : undefined);
+  return { writes: writes.slice(held), damage, ordinary, refusalEvidence,
+    ...(stopped === undefined ? {} : { stopped }), ...(refusal === undefined ? {} : { refused: refusal }) };
 }
 
 /** One of the oracle's stores behind a handle that keeps every write, as its checks keep them. `kill` makes the given write (1-based) an unknown outcome. */
@@ -176,10 +190,17 @@ function kept(s: OracleStore, kill?: number): { readonly handle: StoreHandle; re
  * through the ledger's, keeping its schema, naming the platform's campaign and generation and the store's report of
  * the first failing record with the check it failed, as the oracle finds them. Each problem is named; none is a pass.
  */
-function damageProblems(f: Fork, a: Attempt): string[] {
+function expectedDamage(f: Fork): OpeningRefusalObligation {
   const s = f.store;
   const reportOf = (n: number): string => (n === 0 ? s.genesisReport : s.reports[n - 1]!);
-  const accepted = [{ commit: f.commit, failed: f.failed }, ...(f.or ?? [])].map((x) => ({ report: reportOf(x.commit), failed: x.failed as readonly string[] }));
+  return { status: 'book-damaged', notices: [{ commit: f.commit, failed: f.failed }, ...(f.or ?? [])]
+    .flatMap(x => x.failed.map(failed => ({ campaign: s.campaign, generation: s.generation,
+      kind: 'book-damaged', cause: { report: reportOf(x.commit) }, failed }))) };
+}
+
+function damageProblems(f: Fork, a: Attempt): string[] {
+  const s = f.store;
+  const accepted = expectedDamage(f).notices;
   const problems: string[] = [];
   if (!(a.refused instanceof StoreDamaged)) problems.push(`not refused book-damaged (${String(a.refused)})`);
   if (a.writes.length > 0) problems.push(`${a.writes.length} commits written`);
@@ -189,9 +210,9 @@ function damageProblems(f: Fork, a: Attempt): string[] {
     if (!schemas.validate('urn:atra:zero:crash:notice', n).valid) problems.push('a notice breaks its schema');
     if (n.kind !== 'book-damaged') problems.push(`a notice of kind ${String(n.kind)}`);
     if (n.campaign !== s.campaign || n.generation !== s.generation) problems.push(`a notice for ${n.campaign} generation ${n.generation}`);
-    const named = accepted.find((x) => x.report === n.cause.report);
-    if (named === undefined) problems.push(`a notice naming report ${n.cause.report}, not the first failing record's`);
-    else if (!named.failed.includes(n.failed)) problems.push(`a notice naming check ${n.failed}, which ${n.cause.report} doesn't fail first`);
+    if (!accepted.some(x => canonicalJson(x as Json) === canonicalJson(n as unknown as Json))) {
+      problems.push(`a notice naming unexpected report ${n.cause.report} and check ${n.failed}`);
+    }
   }
   return problems;
 }
@@ -206,9 +227,63 @@ test("M1.18o's damage checks pass against M1.17's phase 1", async () => {
 test("M1.18h: every one of M1.18o's damage forks is refused book-damaged by the engine's whole opening, twice, writing nothing, with the one notice it sends the steward naming the oracle's first failing record", async () => {
   for (const f of forks) {
     const { handle, writes } = kept(f.store);
-    for (const attempt of [1, 2]) deepStrictEqual(damageProblems(f, await wholeOpening(handle, writes)), [], `${f.name}, attempt ${attempt}`);
+    let previous: OpeningRefusalObservation | undefined;
+    for (const attempt of [1, 2]) {
+      const seen = await wholeOpening(handle, writes);
+      checkRefusedOpening(seen.refusalEvidence, expectedDamage(f));
+      if (previous !== undefined) deepStrictEqual(seen.refusalEvidence.before, previous.after, `${f.name}: retry acquired another image`);
+      previous = seen.refusalEvidence;
+      deepStrictEqual(damageProblems(f, seen), [], `${f.name}, attempt ${attempt}`);
+    }
     deepStrictEqual(writes, [], `${f.name}: nothing written across both attempts`);
   }
+});
+
+test('a refused damage attempt needs its detached physical end and outside delivery', async () => {
+  const fork = forks.find(f => f.failed.includes('chain') && f.commit > 0)!;
+  const { handle, writes } = kept(fork.store);
+  const { refusalEvidence: actual } = await wholeOpening(handle, writes);
+  const expected = expectedDamage(fork);
+  checkRefusedOpening(actual, expected);
+  const notice = actual.events[0]!;
+  ok(notice.kind === 'outside-notice');
+  throws(() => checkRefusedOpening({ ...actual, events: [{ kind: 'write' }, notice] }, expected),
+    /P8-I2: refused opening performed an unowed action/);
+  throws(() => checkRefusedOpening({ ...actual, events: [notice, { kind: 'admission' }] }, expected),
+    /P8-I2: refused opening performed an unowed action/);
+  throws(() => checkRefusedOpening({ ...actual, events: [{ ...notice, recipient: 'preparer' }] }, expected),
+    /P8-I1: expected one final outside notice/);
+  throws(() => checkRefusedOpening({ ...actual, events: [notice, notice] }, expected),
+    /P8-I1: expected one final outside notice/);
+  throws(() => checkRefusedOpening({ ...actual, events: [{ ...notice, store: { ...notice.store, genesis: '{}' } }] }, expected),
+    /P8-I2: refused opening changed the store before its notice/);
+  throws(() => checkRefusedOpening({ ...actual, after: { ...actual.after, commits: actual.after.commits.slice(1) } }, expected),
+    /P8-I2: refused opening changed the store after its notice/);
+});
+
+test('the refused opening gate detects a backing store rewrite when the damage is reported', async () => {
+  const fork = forks.find(f => f.failed.includes('chain') && f.commit > 0 &&
+    f.store.commits.some(c => c.entries.length));
+  ok(fork, 'the chain-damage census includes a store with a book entry');
+  const entryCommit = fork.store.commits.findIndex(c => c.entries.length);
+  const { handle, writes } = kept(fork.store);
+  let reportingDamage = false;
+  const broken: StoreHandle = {
+    ...handle,
+    report(commit) {
+      reportingDamage = true;
+      return handle.report(commit);
+    },
+    read() {
+      return handle.read().map((commit, index) => !reportingDamage || index !== entryCommit ? commit : {
+        ...commit, entries: commit.entries.map((entry, n) => n === 0 ? { ...entry, prev: 'fa'.repeat(32) } : entry),
+      });
+    },
+  };
+  const observed = await wholeOpening(broken, writes);
+  deepStrictEqual(damageProblems(fork, observed), []);
+  throws(() => checkRefusedOpening(observed.refusalEvidence, expectedDamage(fork)),
+    /P8-I2: refused opening changed the store before its notice/);
 });
 
 test('M1.18h: the damage observer refuses a missing, doubled, misnamed or misdirected notice, and an ordinary one alongside', async () => {

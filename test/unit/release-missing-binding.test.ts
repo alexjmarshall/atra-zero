@@ -14,7 +14,7 @@
 // - `projection`: each request the engine hands the platform to send (`onRunStarted`, `packet`).
 // - `admission`: the request desk seeded or told of a commit (`requests`), which only an opened life does.
 // The refusal's code is the engine's error's own status.
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -33,11 +33,14 @@ import {
   earlier,
   initial,
   missing,
+  missingReleaseNotice,
   type Bundle as OracleBundle,
   type Commit,
   type Handle,
   type OpeningUnderTest,
 } from '../oracles/release-missing-vectors.ts';
+import { checkRefusedOpening, type OpeningRefusalObservation } from '../oracles/durability-invariants.ts';
+import { observeRefusedOpening } from '../support/refused-opening.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) };
@@ -51,8 +54,15 @@ let handle: Handle | undefined;
 let written = false;
 
 /** A release's own check boundaries, each use reported as a check under that release, until the opening's first write. */
-function instrumented(id: string): ReleaseChecks {
-  const use = (): void => { if (!written) handle?.check(id); };
+type RefusalRecorder = Awaited<ReturnType<typeof observeRefusedOpening>>;
+
+function instrumented(id: string, evidence?: RefusalRecorder): ReleaseChecks {
+  const use = (): void => {
+    if (!written) {
+      evidence?.mark('check');
+      handle?.check(id);
+    }
+  };
   return {
     schemas: base.schemas,
     chain: (genesis) => { use(); return base.chain(genesis); },
@@ -66,7 +76,9 @@ function instrumented(id: string): ReleaseChecks {
 
 /** A memory store reporting each commit, as it holds it, to the oracle's handle. */
 class Observed extends MemoryStore {
+  attempt: (() => void) | undefined;
   override async commit(plan: CommitPlan): Promise<Head> {
+    this.attempt?.();
     written = true;
     const head = await super.commit(plan);
     const [held] = await this.commits(plan.commit, plan.commit);
@@ -88,11 +100,18 @@ const settle = async (): Promise<void> => {
 };
 
 /** One opening by the engine under `b`, its life ended once it is idle. The handle's identity stands for the platform's. */
-async function open(store: Observed, clock: FakeClock, b: OracleBundle, h: { readonly campaign: string; readonly generation: number; report(n: number): string }): Promise<{ refused?: string }> {
+async function open(store: Observed, clock: FakeClock, b: OracleBundle,
+    h: { readonly campaign: string; readonly generation: number; report(n: number): string },
+    evidence?: RefusalRecorder): Promise<{ refused?: string }> {
   written = false;
-  const releases = new Map(b.carries.map((id) => [id, instrumented(id)]));
+  const releases = new Map(b.carries.map((id) => [id, instrumented(id, evidence)]));
   const bundle: Bundle = { current: b.current, release: (id) => releases.get(id) };
-  const steward = (channel: 'outside-store' | 'ledger') => (body: unknown): void => handle?.send('steward', channel, body);
+  const steward = (channel: 'outside-store' | 'ledger') => (body: unknown): void => {
+    if (channel === 'outside-store') evidence?.notice('steward', body);
+    else evidence?.mark('ledger-notice');
+    handle?.send('steward', channel, body);
+  };
+  store.attempt = () => evidence?.mark('write');
   const options: EngineOpening<Item> = {
     store, schemas, secrets: conformanceSecrets(), clock, wakeUps: new Wake(clock), bundle,
     empty: () => shown('The empty commit.'),
@@ -101,9 +120,13 @@ async function open(store: Observed, clock: FakeClock, b: OracleBundle, h: { rea
     correction: () => { throw new RangeError('no correction is owed: no release here changes views'); },
     damaged: { generation: h.generation, report: (n) => h.report(n), send: steward('outside-store') },
     sendNotice: (raised) => steward('ledger')(raised),
-    onRunStarted: () => handle?.projection(),
-    packet: () => { handle?.projection(); return ''; },
-    requests: { seed: () => handle?.admission(), observe: () => handle?.admission() },
+    onRunStarted: () => { evidence?.mark('projection'); handle?.projection(); },
+    packet: () => { evidence?.mark('projection'); handle?.projection(); return ''; },
+    onPhase: () => evidence?.mark('phase'),
+    requests: {
+      seed: () => { evidence?.mark('admission'); handle?.admission(); },
+      observe: () => { evidence?.mark('admission'); handle?.admission(); },
+    },
   };
   try {
     const life = await openEngine(options);
@@ -115,6 +138,8 @@ async function open(store: Observed, clock: FakeClock, b: OracleBundle, h: { rea
     if (error instanceof ReleaseMissing) return { refused: error.status };
     if (error instanceof StoreDamaged) return { refused: error.status };
     throw error;
+  } finally {
+    store.attempt = undefined;
   }
 }
 
@@ -147,7 +172,7 @@ async function build(identity: { readonly campaign: string; readonly generation:
 type Counts = Record<'check' | 'commit' | 'send' | 'projection' | 'admission', number>;
 
 /** The oracle's opening under test: each attempt, the engine's opening of the one real store built for it. */
-async function engineUnderTest(attempts: Counts[]): Promise<OpeningUnderTest> {
+async function engineUnderTest(attempts: Counts[], refused: OpeningRefusalObservation[]): Promise<OpeningUnderTest> {
   let built: { store: Observed; clock: FakeClock } | undefined;
   return async (h, b) => {
     built ??= await build(h);
@@ -162,7 +187,13 @@ async function engineUnderTest(attempts: Counts[]): Promise<OpeningUnderTest> {
       admission: () => { n.admission++; h.admission(); },
     };
     try {
-      return await open(built.store, built.clock, b, h);
+      if (b.carries.includes(missing)) return await open(built.store, built.clock, b, h);
+      const recorder = await observeRefusedOpening(built.store);
+      const result = await open(built.store, built.clock, b, h, recorder);
+      const seen = await recorder.finish(result.refused);
+      checkRefusedOpening(seen, { status: 'release-missing', notices: [missingReleaseNotice()] });
+      refused.push(seen);
+      return result;
     } finally {
       handle = undefined;
     }
@@ -172,11 +203,22 @@ async function engineUnderTest(attempts: Counts[]): Promise<OpeningUnderTest> {
 test('M1.20b: the missing-release case (M1.AMVo, P8-L2) bound to openEngine on a real store', async () => {
   ok(missing !== earlier);
   const attempts: Counts[] = [];
-  await checkReleaseMissing(await engineUnderTest(attempts));
+  const refused: OpeningRefusalObservation[] = [];
+  await checkReleaseMissing(await engineUnderTest(attempts, refused));
   // The oracle's three attempts: two refused, each telling the steward once; the third, with the release carried, opens.
   // Its checks, its commit and its admission were observed, so those observers are live, and silent on the refusals.
   strictEqual(attempts.length, 3);
   const [first, second, third] = attempts as [Counts, Counts, Counts];
   for (const refused of [first, second]) deepStrictEqual(refused, { check: 0, commit: 0, send: 1, projection: 0, admission: 0 });
   ok(third.check >= 4 && third.commit >= 1 && third.admission >= 1 && third.send === 0, `the opening observed: ${JSON.stringify(third)}`);
+  strictEqual(refused.length, 2);
+  const later = refused[1]!;
+  deepStrictEqual(refused[0]!.after, later.before, 'retry acquires the same backing bytes');
+  const expected = { status: 'release-missing', notices: [missingReleaseNotice()] } as const;
+  throws(() => checkRefusedOpening({ ...later, events: [{ kind: 'check' }, ...later.events] }, expected),
+    /P8-I2: refused opening performed an unowed action/);
+  const notice = later.events[0]!;
+  ok(notice.kind === 'outside-notice');
+  throws(() => checkRefusedOpening({ ...later, events: [{ ...notice, body: { ...missingReleaseNotice(), release: earlier } }] }, expected),
+    /P8-I1: outside notice differs/);
 });
