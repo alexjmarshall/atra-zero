@@ -1,9 +1,9 @@
 {
   "repository": "alexjmarshall/atra-rpg",
-  "commit": "6469e18de03183f45d0d61e1d8ca97b1d8b93919",
+  "commit": "be723ba6a41d1ba384fd677bfc1652a210d27024",
   "generator": "design/zero-runtime-probes/export_samples.py over zero/spec at the same commit",
   "tools": {
-    "python": "3.13",
+    "python": "3.12.10",
     "jsonschema": "4.26.0",
     "rfc8785": "0.1.4"
   },
@@ -12,7 +12,7 @@
     "cd <tree> && python3 -X utf8 -P design/zero-runtime-probes/export_samples.py zero/spec test/vectors/samples/samples.json"
   ],
   "file": "samples.json",
-  "sha256": "4b8e90252a06942a37a7f025fd0af87a2997d0aab9f882bf93652602222258e4",
+  "sha256": "c2471a3297f7646590942f62eef239f730ecd0df1ccf8468bbf67478f23d9c48",
   "counts": {
     "schemas": 225,
     "samples": 1156,
@@ -20,6 +20,6 @@
     "invalid": 606,
     "schemasCovered": 201
   },
-  "note": "M1.AMVo: delta reconstruction of export_samples.py's output from the previously reproduced byte-identical export at 22559e4eeadcad3ca38385093352e64e3a9712e3 (baseline SHA-256 verified). The pinned GitHub compare to 6469e18de03183f45d0d61e1d8ca97b1d8b93919 changes only Part 8 among schema-bearing files; all 29 extracted Part 8 schemas compared against the previous bundle, only crash:notice changed. The checker diff inserts exactly nine notice samples and one acknowledgement sample, at their original check() call positions. CPython/jsonschema 4.26.0 executed those ten checks plus 19 extra controls; the three compact schema hashes and ten-row compact SHA-256 matched the retrieved inputs before publication. Unchanged rows and their previously executed Python verdicts were preserved byte for byte. The complete exporter was not rerun at the new pin in this no-checkout Chat session; the commands above are the independent reproduction route. exported_at_commit retains the last full reproduction pin.",
-  "exported_at_commit": "22559e4eeadcad3ca38385093352e64e3a9712e3"
+  "note": "M1.AN12o reran the complete exporter at this revision. All 1,156 sample rows and Python verdicts match the previous export. The only schema difference is the descriptions of the copy record's session and holds fields in crash:record:store.",
+  "exported_at_commit": "be723ba6a41d1ba384fd677bfc1652a210d27024"
 }

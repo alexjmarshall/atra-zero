@@ -1,4 +1,4 @@
-// P8-I5. Independent whole-commit fold; Part 8 §§4,5,7,9,10,15.
+// P8-I5. Independent whole-commit fold; Part 8 §§4,5,7,9,10,15,46.
 // The existing independent Python specification vectors exercise this fold;
 // no production ledger, receipt renderer, writer or hash function is imported.
 import { createHash } from 'node:crypto';
@@ -64,7 +64,7 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
   const refused = new Map<string, Set<number>>();
   const frontier = new Map<string, EventId>(), raised = new Map<string, RecordView>(), tailReports = new Set<string>();
   const entries = new Map<number, LedgerEntry>(), batchHeads = new Set<number>();
-  const sessionReceipts = new Map<string, { record: RecordView; session: unknown }>();
+  const sessionReceipts = new Map<string, { record: RecordView; entry?: number }>();
   let generation = 1, life = 0, seq = 0;
   for (const [index, c] of commits.entries()) {
     const check = (ok: unknown, rule: string): void => { if (!ok) throw new LedgerFailure(index + 1, rule); };
@@ -160,8 +160,9 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
       }
       receipts.set(a.token,a);
       if(req!.operation==='session'&&a.answer==='wrote'){
-        const session=c.entries.find(e=>e.kind==='world'&&e.payload.what==='session');
-        if(session) sessionReceipts.set(position(a.position),{record:a,session:(session.payload.fields as Fields).session});
+        const atomic = c.entries.length === 1 && first?.kind === 'world' && first.payload.what === 'session' &&
+          first.request === a.token && newAdm.includes(req!);
+        sessionReceipts.set(canon(a.position), atomic ? { record: a, entry: first.seq } : { record: a });
       }
     }
     if(terminal&&token&&waits.has(token)) check((waits.get(token)?.settledAt??Infinity)<c.commit,'next-wait-open');
@@ -242,9 +243,14 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
     }
     for(const a of here('notice acknowledged')) check(raised.has(position(a.raised)),'notice-unraised');
     for(const g of installs){check(g.generation>generation&&g.counter===g.generation,'generation-order');generation=g.generation;}
-    for(const cp of here('copy')){
-      check(cp.generation===generation,'copy-generation');
-      const session=sessionReceipts.get(position(cp.holds));check(session&&same(cp.holds,session.record.position)&&session.session===cp.session,'copy-position');
+    for (const cp of here('copy')) {
+      check(cp.generation === generation, 'copy-generation');
+      // B21 follows one durable B12. Its receipt and book sequence identify the same session.
+      check(cp.holds.commit < c.commit, 'copy-order');
+      const source = sessionReceipts.get(canon(cp.holds));
+      check(source?.record.generation === cp.generation, 'copy-source');
+      check(source?.entry !== undefined, 'copy-session-batch');
+      check(source?.entry === cp.session && same(source?.record.batches, [cp.session]), 'copy-position');
     }
   }
   return {generation,life,openTokens:[...admissions.keys()].filter(k=>!receipts.has(k)).sort(),waits:[...waits].filter(([,v])=>v.state==='open').map(([k])=>k).sort(),running:[...runs.values()].filter(x=>x.state==='running').map(x=>x.record.run),failures:Object.fromEntries(failures),closed:Object.fromEntries(closed)};

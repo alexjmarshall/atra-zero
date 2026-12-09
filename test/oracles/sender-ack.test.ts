@@ -41,8 +41,10 @@ test('AMX schema overlay pins precisely four adopted schemas and preserves ledge
   deepStrictEqual(Object.keys(pinned.schemas).sort(), [I,O,R,root+'reply:wrote'].sort());
   deepStrictEqual(senderAckBundle.schemas[root+'record:receipt'], shared.schemas[root+'record:receipt']);
   strictEqual(Object.keys(senderAckBundle.schemas).length, 225);
-  // M1.AMZ changes only book:fiction-time; M1.AMV changes only crash:notice. Neither changes the AMX overlay.
-  if (shared.source.commit === PIN || shared.source.commit === '22559e4eeadcad3ca38385093352e64e3a9712e3' || shared.source.commit === '6469e18de03183f45d0d61e1d8ca97b1d8b93919') {
+  // M1.AMZ changes book:fiction-time, M1.AMV changes crash:notice, and M1.AN12 documents copy fields in crash:record:store.
+  if (shared.source.commit === PIN || shared.source.commit === '22559e4eeadcad3ca38385093352e64e3a9712e3' ||
+      shared.source.commit === '6469e18de03183f45d0d61e1d8ca97b1d8b93919' ||
+      shared.source.commit === 'be723ba6a41d1ba384fd677bfc1652a210d27024') {
     for (const [id,s] of Object.entries(pinned.schemas)) deepStrictEqual(shared.schemas[id],s);
   } else strictEqual(shared.source.commit,pinned.source.base);
 });

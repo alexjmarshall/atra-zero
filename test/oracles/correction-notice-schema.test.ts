@@ -22,7 +22,8 @@ test('the vectors are pinned to the adopted amendment', () => {
   // crash:outbox-item changes and three crash:reply schemas are added. M1.AMZ (22559e4)
   // closes only book:fiction-time's span end; every directly exercised schema here is unchanged.
   // M1.AMV changes only crash:notice; the release and event schemas remain unchanged.
-  strictEqual(bundle.source.commit, '6469e18de03183f45d0d61e1d8ca97b1d8b93919');
+  // M1.AN12 documents the copy record's two references within crash:record:store.
+  strictEqual(bundle.source.commit, 'be723ba6a41d1ba384fd677bfc1652a210d27024');
 });
 
 test('each lawful vector folds to its handwritten projection', () => {
