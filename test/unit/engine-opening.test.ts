@@ -16,7 +16,7 @@ import { Occasions, RUN_MS, type RunTimer } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import { holdFor, type Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import { WriteFailed, type CommitPlan, type Head, type StoredCommit, type StoredEntry } from '../../src/core/ports/store.ts';
+import { WriteFailed, type CommitPlan, type Head, type Store, type StoredCommit, type StoredEntry } from '../../src/core/ports/store.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
@@ -2322,6 +2322,7 @@ interface SearchObservation {
   readonly physical: readonly DurablePoint[];
   readonly moments: readonly CommitMoment[];
   readonly phases: readonly { engine: number; phase: 2 | 3; point: number }[];
+  readonly checks: readonly { engine: number; prefix: DurablePoint; attemptedBeforeCheck: readonly StoredCommit[] }[];
 }
 async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise<void> {
   const physical = durablePrefixObserver(plan.prefixes);
@@ -2338,7 +2339,12 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise
   }
   if (actual.physical.length !== plan.prefixes.length)
     throw new InvariantFailure('P9-I1', 'missing actual search physical census');
+  if (actual.checks.length !== plan.lives.length)
+    throw new InvariantFailure('P8-I2', 'missing or extraneous actual search check observation');
   for (const l of plan.lives) {
+    const check = actual.checks[l.engine - 1];
+    if (check?.engine !== l.engine || check.prefix.head.commit !== l.before || check.prefix.genesis !== searchGenesis)
+      throw new InvariantFailure('P8-I2', 'wrong physical search check observation');
     const points = actual.physical.filter(p => p.engine === l.engine);
     const before = points[0]!.commits;
     const after = points.at(-1)!.commits;
@@ -2347,7 +2353,7 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation): Promise
     deepStrictEqual(phases.map(p => p.phase), expectedPhases, 'P8-I2: actual search phase census');
     const p1 = phases.length === 0 ? after : actual.physical[phases[0]!.point - 1]!.commits;
     const p2 = l.phase2Complete ? actual.physical[phases[1]!.point - 1]!.commits : after;
-    checkOpeningPrefix({ before, beforeCheck: before, phase1: p1, phase2: p2, attemptedBeforeCheck: [] },
+    checkOpeningPrefix({ before, beforeCheck: check.prefix.commits, phase1: p1, phase2: p2, attemptedBeforeCheck: check.attemptedBeforeCheck },
       { whole: true, administrative: l.administrative, owed: l.owed, administrativePresent: l.administrativePresent,
         owedWritten: l.owedWritten, phase2Complete: l.phase2Complete });
   }
@@ -2356,6 +2362,7 @@ async function actualSearch(kills: readonly SearchKill[] = []) {
   const plan = searchPlan(kills);
   const physical: DurablePoint[] = [], moments: CommitMoment[] = [];
   const phases: SearchObservation['phases'][number][] = [];
+  const checks: SearchObservation['checks'][number][] = [];
   const handing = new Map<number, number>();
   let engine = 0;
   const { store, clock, headSeq } = await headed((s, c) => {
@@ -2377,9 +2384,36 @@ async function actualSearch(kills: readonly SearchKill[] = []) {
     engine = l.engine;
     physical.push(await readDurablePoint(store, { kind: 'acquire', engine, at: clock.now(), events: physical.length }));
     store.arm(l.kill?.at, l.kill?.durable ?? false);
+    // Observe the actual opening's read-only acquisition separately from
+    // the independent audit's own backing-store reads. Before the admin
+    // hand-in require genesis, head, every commit and the pending tails.
+    let genesisRead = false, headRead = false, checked: DurablePoint | undefined;
+    const read = new Set<number>();
+    const earlyWrites: StoredCommit[] = [];
+    const port: Store = {
+      genesis: async () => { const value = await store.genesis(); genesisRead = true; return value; },
+      head: async () => { const value = await store.head(); headRead = true; return value; },
+      commits: async (from, to) => {
+        const value = await store.commits(from, to);
+        for (const c of value) read.add(c.commit);
+        return value;
+      },
+      tails: async () => {
+        const value = await store.tails();
+        if (checked === undefined && genesisRead && headRead && Array.from({ length: l.before }, (_, i) => i + 1).every(n => read.has(n))) {
+          checked = await readDurablePoint(store, { kind: 'acquire', engine, at: clock.now(), events: physical.length });
+          checks.push({ engine, prefix: checked, attemptedBeforeCheck: earlyWrites });
+        }
+        return value;
+      },
+      commit: async p => {
+        if (checked === undefined) earlyWrites.push(structuredClone(p));
+        return store.commit(p);
+      },
+    };
     let writeUnrelated: (() => Promise<unknown>) | undefined;
     const open = async () => {
-      const life = await openEngine<Item>({ ...options(store, clock, A),
+      const life = await openEngine<Item>({ ...options(store, clock, A), store: port,
         onPhase: phase => phases.push({ engine, phase, point: physical.length }),
         arrivals: accept => accept(arrival('after the dependency')),
         items: l => { writeUnrelated = () => l.write({
@@ -2412,7 +2446,7 @@ async function actualSearch(kills: readonly SearchKill[] = []) {
     else await open();
   }
   physical.push(await readDurablePoint(store, { kind: 'end', engine, at: clock.now(), events: physical.length }));
-  const observed = { physical, moments, phases };
+  const observed = { physical, moments, phases, checks };
   await auditSearch(plan, observed);
   return { plan, observed };
 }
@@ -2430,5 +2464,9 @@ test('P8-I2/P8-I6 actual search rejects missing durable prefix, false completion
     /actual search phase census/);
   await rejects(auditSearch(plan, { ...observed, moments: observed.moments.slice(0, -1) }),
     /P8-I6: missing commit timing observation/);
+  await rejects(auditSearch(plan, { ...observed, checks: observed.checks.slice(1) }),
+    /P8-I2: missing or extraneous actual search check observation/);
+  await rejects(auditSearch(plan, { ...observed, checks: observed.checks.map(c => c.engine === 1 ?
+    { ...c, attemptedBeforeCheck: [plan.lives[0]!.administrative] } : c) }), /P8-I2: phase 1 attempted a write before check/);
   throws(() => searchPlan([{ at: 4, durable: true }]), /no independent search kill schedule/);
 });
