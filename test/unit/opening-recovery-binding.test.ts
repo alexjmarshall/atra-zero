@@ -59,7 +59,7 @@
 //
 // Left to M3: the long `next` (F4) and P8-L12's admissions (F1, F7), which need a `next`'s stages, and the actual
 // operations (a submission's acceptance, a glance's reply).
-import { deepStrictEqual, ok, rejects, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -346,6 +346,7 @@ interface Outcome extends OpeningOutcome {
   readonly raw: { readonly events: readonly Observed[]; readonly store: readonly StoredCommit[] };
   readonly seeded: readonly StoredCommit[];
   readonly physical: readonly DurablePoint[];
+  readonly phaseChanges: readonly { engine: number; phase: 2 | 3; events: number }[];
   /** Every ledger-raised notice any life sent. */
   readonly notices: readonly Raised[];
 }
@@ -364,8 +365,11 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   const schedule: Schedule = { start: Date.parse('2026-12-08T07:00:00Z'), until: 2000, latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'], seed: '1', inputs, faults };
   const notices: Raised[] = [];
   const physical: DurablePoint[] = [];
+  const phaseChanges: Outcome['phaseChanges'][number][] = [];
+  let engineCount = 0;
   let harness!: Harness;
   const engine = async (ports: Ports): Promise<void> => {
+    const engineNumber = ++engineCount;
     const at = (moment: string): boolean => harness.boundary({ class: 'opening', moment }) === 'go';
     if (!at('acquired')) return never();
     const milestones = new Milestones(mutant === undefined ? ports.store : new Mutated(ports.store, mutant), at);
@@ -379,6 +383,7 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
         ports.supervisor.start(run);
         if (f === 'glance-finding') ports.transport.send(PREPARER, canonicalJson({ run } as unknown as Json));
       },
+      onPhase: phase => phaseChanges.push({ engine: engineNumber, phase, events: harness.events.length }),
       sendNotice: (r) => void notices.push(r),
       requests: desk,
     }));
@@ -408,7 +413,7 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
     events: harness.events.map((e) => projectEvent(f, e)),
     store: all.map((c) => project(f, c)),
     recorded: harness.recorded, alive: harness.alive, devices: harness.devices,
-    raw: { events: harness.events, store: all }, seeded, physical, notices,
+    raw: { events: harness.events, store: all }, seeded, physical, phaseChanges, notices,
   };
 }
 
@@ -625,11 +630,10 @@ async function openedTwice(f: Fixture): Promise<{ readonly o: Outcome; readonly 
   return { o: await engineUnderTest(f, faults), faults };
 }
 
-/** Join the real opening milestones to the backing-store snapshots. The
- * event number refers to an observed position, not to a count inferred from
- * the engine's phase name. This quiescent fixture owes no work between
- * the end of phase 2 and the final open milestone. */
-function observeQuiescentOpening(o: Outcome, engine: number): OpeningObservation {
+/** Join the actual opening milestones and phase transitions to the backing
+ * store. The transition callback reads the event position without adding a
+ * harness fault boundary or changing the recorded schedule. */
+function observeOpening(o: Outcome, engine: number): OpeningObservation {
   const { events } = o.raw;
   const milestone = (moment: string) => {
     const index = events.findIndex(event => event.engine === engine && event.kind === 'boundary' &&
@@ -641,7 +645,10 @@ function observeQuiescentOpening(o: Outcome, engine: number): OpeningObservation
   const checked = milestone('checked');
   const opened = milestone('opened');
   const complete = milestone('open');
-  if (!(acquire < checked && checked < opened && opened < complete)) {
+  const phases = o.phaseChanges.filter(mark => mark.engine === engine);
+  if (!(acquire < checked && checked < opened && opened < complete) ||
+      phases.length !== 2 || phases[0]?.phase !== 2 || phases[1]?.phase !== 3 ||
+      phases[0].events <= opened || phases[1].events < phases[0].events || phases[1].events > complete) {
     throw new InvariantFailure('P8-I2', 'opening milestones are out of order');
   }
   if (events.slice(acquire + 1, checked).some(event => event.engine === engine &&
@@ -654,21 +661,21 @@ function observeQuiescentOpening(o: Outcome, engine: number): OpeningObservation
     return point.commits;
   };
   return { before: snapshot(acquire), beforeCheck: snapshot(checked), phase1: snapshot(opened),
-    phase2: snapshot(complete), attemptedBeforeCheck: [] };
+    phase2: snapshot(phases[1].events), attemptedBeforeCheck: [] };
 }
 
-function idleAdministrativeCommit(commit: number, life: number): StoredCommit {
-  // This fixture enters both openings without an outstanding run, wait,
-  // tail or book entry. The only record is the planned administrative one.
+function administrativeCommit(commit: number, life: number, at: number, interrupted?: Run): StoredCommit {
   const records = [{ text: canonicalJson({ kind: 'opening', generation: 1, life, release: RELEASE,
-    position: { commit, at: 0, n: 0 } }) }];
+    position: { commit, at, n: 0 } }) }];
+  if (interrupted !== undefined) records.push({ text: canonicalJson({ kind: 'run ended', run: { ...interrupted },
+    outcome: 'interrupted', position: { commit, at, n: 1 } }) });
   return { commit, row: commitRow(commit, [], records), entries: [], records };
 }
 
 test('the shared P8-I2 checker audits both actual quiescent openings', async () => {
   const { o } = await openedTwice('idle');
-  const first = observeQuiescentOpening(o, 1);
-  const second = observeQuiescentOpening(o, 2);
+  const first = observeOpening(o, 1);
+  const second = observeOpening(o, 2);
   const prefix = (kind: DurablePrefixContract['kind'], engine: number, commit: number): DurablePrefixContract => ({
     kind, engine, commit, book: { genesis: GENESIS, batches: [] }, warrants: { players: {}, entries: [] },
     audiences: { players: {}, written: [] }, readable: {},
@@ -682,8 +689,8 @@ test('the shared P8-I2 checker audits both actual quiescent openings', async () 
   }
   const rawAudit = durablePrefixObserver(physicalPlan);
   for (const observation of o.physical) await rawAudit(observation);
-  const firstCommit = idleAdministrativeCommit(2, 2);
-  const secondCommit = idleAdministrativeCommit(3, 3);
+  const firstCommit = administrativeCommit(2, 2, 0);
+  const secondCommit = administrativeCommit(3, 3, 0);
   const firstPlan = { whole: true, administrative: firstCommit, owed: [] };
   const secondPlan = { whole: true, administrative: secondCommit, owed: [] };
   checkOpeningPhases(first, firstPlan);
@@ -692,7 +699,23 @@ test('the shared P8-I2 checker audits both actual quiescent openings', async () 
 
   throws(() => checkOpeningPhases({ ...second, phase1: [...second.before, firstCommit] }, secondPlan),
     { name: 'InvariantFailure', message: 'P8-I2: wrong phase 1 administrative commit' });
-  throws(() => checkOpeningPhases({ ...second, phase2: [...second.phase2, idleAdministrativeCommit(4, 4)] }, secondPlan),
+  throws(() => checkOpeningPhases({ ...second, phase2: [...second.phase2, administrativeCommit(4, 4, 0)] }, secondPlan),
+    { name: 'InvariantFailure', message: 'P8-I2: phase 2 writes other than exactly owed work' });
+});
+
+test('the shared P8-I2 checker excludes phase 3 work in both actual pass openings', async () => {
+  const { o } = await openedTwice('pass');
+  const first = observeOpening(o, 1);
+  const second = observeOpening(o, 2);
+  const run = (life: number): Run => ({ generation: 1, n: 1, key: PASS, life });
+  const firstPlan = { whole: true, administrative: administrativeCommit(4, 2, 1, run(1)), owed: [] };
+  const secondPlan = { whole: true, administrative: administrativeCommit(6, 3, 1, run(2)), owed: [] };
+  checkOpeningPhases(first, firstPlan);
+  checkOpeningPhases(second, secondPlan);
+  const phase3Start = o.raw.store[4]!;
+  strictEqual(phase3Start.commit, 5);
+  deepStrictEqual(parse(phase3Start).map(record => record.kind), ['run started']);
+  throws(() => checkOpeningPhases({ ...first, phase2: [...first.phase2, phase3Start] }, firstPlan),
     { name: 'InvariantFailure', message: 'P8-I2: phase 2 writes other than exactly owed work' });
 });
 
