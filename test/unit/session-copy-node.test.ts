@@ -13,6 +13,10 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import type { Store } from '../../src/core/ports/store.ts';
+import type { JournalView } from '../oracles/ledger-invariants.ts';
+import { restoreCuts, sessionRestorePlan, checkRestorePoints, checkRestoreReplies, type Cut, type RestoreImage, type RestorePoint, type ReplyPoint } from '../oracles/session-restore-boundaries.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { holdsSessionOpening, openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
@@ -51,10 +55,11 @@ async function engineOn(
   // The desk superseded once a restore fences the generation (M1.19c-r0-F3); `false` leaves only the writer's fence,
   // for the tests that show that fence through the engine's own write.
   gated = true,
+  observation?: { store: Store; sessions: number },
 ): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   const generation = o.generation;
   const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
-  let sessions = 0;
+  let sessions = observation?.sessions ?? 0;
   const book: MessageBook = {
     playerOf: () => undefined,
     hasCharacter: (p) => p === 'lienhart',
@@ -76,7 +81,7 @@ async function engineOn(
     ...(gated ? { superseded: () => o.superseded() } : {}),
   });
   const options: EngineOpening<Item> = {
-    store: o.store, schemas, secrets: playSecrets(genesis), clock, wakeUps: { arm: (at) => clock.arm(at), disarm: () => clock.disarm(), onWake: () => {} },
+    store: observation?.store ?? o.store, schemas, secrets: playSecrets(genesis), clock, wakeUps: { arm: (at) => clock.arm(at), disarm: () => clock.disarm(), onWake: () => {} },
     bundle, owed: { changesViews: () => false }, campaign: 'session-copy', written: () => '2026-12-08T12:00:00Z',
     admitGenesis: (record) => void admitGenesis(record),
     correction: () => { throw new RangeError('no release correction is owed here'); },
@@ -693,4 +698,109 @@ test('M1 restore audit checks the displaced session, witnessed copy and successo
       close(restored);
     }
   });
+});
+
+// The raw read-only observer is test-only. It neither opens an engine nor
+// verifies/repairs a generation. Read the rows, including historical anchors
+// and both physical branches, rather than the adapter's latest-only summary.
+function rawImage(root:string):RestoreImage {
+  function physical(dir:string):Awaited<ReturnType<typeof readStatePrefix>>|null {
+    const path=join(root,dir,'store.sqlite');
+    if(!existsSync(path))return null;
+    const db=new DatabaseSync(path,{readOnly:true});
+    try {
+      const genesis=(db.prepare('SELECT text FROM genesis WHERE line=0').get() as {text:string}).text;
+      const rows=db.prepare('SELECT n,row FROM commits ORDER BY n').all() as {n:number;row:string}[];
+      const entries=db.prepare('SELECT seq,commit_n,text FROM entries ORDER BY seq').all() as {seq:number;commit_n:number;text:string}[];
+      const records=db.prepare('SELECT commit_n,i,text FROM records ORDER BY commit_n,i').all() as {commit_n:number;i:number;text:string}[];
+      const commits=rows.map(r=>({commit:r.n,row:{text:r.row},entries:entries.filter(e=>e.commit_n===r.n).map(e=>({seq:e.seq,text:e.text})),
+        records:records.filter(e=>e.commit_n===r.n).map(e=>({text:e.text}))}));
+      strictEqual(commits.flatMap(c=>c.entries).length,entries.length,'no orphan entries');
+      strictEqual(commits.flatMap(c=>c.records).length,records.length,'no orphan records');
+      for(const c of commits)deepStrictEqual(records.filter(r=>r.commit_n===c.commit).map(r=>r.i),c.records.map((_,i)=>i));
+      return {genesis,commits,head:{commit:rows.at(-1)?.n??0,seq:entries.at(-1)?.seq??0}};
+    } finally {db.close();}
+  }
+  const db=new DatabaseSync(join(root,'journal.sqlite'),{readOnly:true});
+  try {
+    const plain=<T>(rows:unknown):T=>JSON.parse(JSON.stringify(rows)) as T;
+    const journal:JournalView={
+      counter:(db.prepare('SELECT v FROM counter WHERE k=0').get() as {v:number}).v,
+      intents:plain(db.prepare('SELECT generation,id AS intent,copy,counter,source_generation AS sourceGeneration FROM intents ORDER BY generation').all()),
+      witnesses:plain(db.prepare('SELECT generation,intent,copy,counter FROM witnesses ORDER BY generation').all()),
+      anchors:plain(db.prepare('SELECT generation,commit_n AS "commit",digest FROM anchors ORDER BY generation,commit_n').all()),
+    };
+    const copies=(db.prepare('SELECT identity,source_generation AS sourceGeneration,at,file FROM copies ORDER BY identity').all() as {identity:string;sourceGeneration:number;at:number;file:string}[])
+      .map(({file,...c})=>({...c,bytes:readFileSync(file,'utf8')}));
+    const old=physical('g1');ok(old,'old generation is physically retained');
+    return {old,staged:physical('g2.tmp'),installed:physical('g2'),journal,copies};
+  } finally {db.close();}
+}
+async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
+  const freshToken='session-copy-00000005';
+  const plan=sessionRestorePlan(cut,genesis,[TOKEN,second.token,freshToken]);
+  const points:RestorePoint[]=[],replies:ReplyPoint[]=[];
+  await withCampaign(async root=>{
+    const point=(label:string)=>{points.push({label,image:rawImage(root)});};
+    const reply=async(label:string,p:Promise<Answer>)=>{const answer=await p;replies.push({label,answer,image:rawImage(root)});};
+    const observedStore=(o:OpenedGeneration,label:string):Store=>({
+      genesis:()=>o.store.genesis(),head:()=>o.store.head(),commits:(a,b)=>o.store.commits(a,b),tails:()=>o.store.tails(),
+      async commit(p){const head=await o.store.commit(p);point(label+':write:'+head.commit);return head;},
+    });
+    const o=await openActive(root,genesis);
+    try{
+      point('acquire');
+      const {life,desk}=await engineOn(o,copyPort(o),undefined,undefined,true,{store:observedStore(o,'old'),sessions:0});
+      try{
+        await reply('first',desk.request(session));await life.loop.whenIdle();
+        const copy=await sessionCopyOf(o);
+        await reply('second',desk.request(second));await life.loop.whenIdle();
+        await reply('old-status',desk.status(statusOf(second.token)));
+        point('pre-restore');
+        const kill=Error('restore boundary '+cut);
+        const restoring=o.restore(copy,step=>{point(step);if(step===cut)throw kill;});
+        if(cut==='clean')await restoring;else await rejects(restoring,kill);
+        ok(o.store.fenced,'intent fences the live store');
+        await reply('fenced-status',desk.status(statusOf(second.token)));
+        await reply('fenced-resend',desk.request(session));
+      } finally {life.loop.halt(Error('old life ends'));}
+    } finally {o.close();}
+    const active=await openActive(root,genesis);
+    try{
+      strictEqual(active.generation,plan.active);
+      point('reacquire');
+      const {life,desk}=await engineOn(active,copyPort(active),undefined,undefined,true,
+        {store:observedStore(active,plan.active===2?'new':'old'),sessions:plan.freshSession-1});
+      try{
+        await reply('copied-status',desk.status(statusOf(TOKEN)));
+        await reply('displaced-status',desk.status(statusOf(second.token)));
+        await reply('fresh-unknown',desk.status(statusOf(freshToken,plan.active)));
+        await reply('fresh',desk.request({...session,token:freshToken,generation:plan.active}));
+        await life.loop.whenIdle();
+        await reply('fresh-status',desk.status(statusOf(freshToken,plan.active)));
+        point('end');
+      } finally {life.loop.halt(Error('restored life ends'));}
+    } finally {active.close();}
+  });
+  // No optional gate: the normal actual entry returns only after both checks.
+  checkRestorePoints(points,plan);
+  checkRestoreReplies(replies,plan);
+  return {points,replies,plan};
+}
+for(const cut of ['clean',...restoreCuts] as const){
+  test('actual restore boundary script: '+cut,async()=>{
+    await actualRestoreBoundaries(cut);
+  });
+}
+test('actual restore boundary evidence rejects missing and changed branch, anchor, reply and census',async()=>{
+  const {points,replies,plan}=await actualRestoreBoundaries('after-rename');
+  const change=(label:string,fn:(p:RestorePoint)=>RestorePoint)=>points.map(p=>p.label===label?fn(p):p);
+  throws(()=>checkRestorePoints(points.filter(p=>p.label!=='mid-build'),plan),/P8-I5: restore physical\/journal census/);
+  throws(()=>checkRestorePoints(change('after-rename',p=>({...p,image:{...p.image,old:p.image.installed!}})),plan),/P7-I1: displaced physical history/);
+  throws(()=>checkRestorePoints(change('after-rename',p=>({...p,image:{...p.image,installed:null}})),plan),/P7-I1: installed physical history/);
+  throws(()=>checkRestorePoints(change('reacquire',p=>({...p,image:{...p.image,journal:{...p.image.journal,anchors:p.image.journal.anchors.slice(1)}}})),plan),/P8-I5: journal intent, witness or anchor census/);
+  throws(()=>checkRestoreReplies(replies.filter(p=>p.label!=='displaced-status'),plan),/P8-I4: restore reply census/);
+  const mutate=(label:string,fn:(p:ReplyPoint)=>ReplyPoint)=>replies.map(p=>p.label===label?fn(p):p);
+  throws(()=>checkRestoreReplies(mutate('copied-status',p=>({...p,image:{...p.image,journal:{...p.image.journal,anchors:[]}}})),plan),/P8-I1: session reply precedes exact durable anchor/);
+  throws(()=>checkRestoreReplies(mutate('displaced-status',p=>({...p,answer:replies.find(r=>r.label==='second')!.answer})),plan),/P8-I4: restore answer differs/);
 });
