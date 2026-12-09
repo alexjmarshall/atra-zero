@@ -974,7 +974,8 @@ test('M1.24ozi deadline end cut rejects wrong actual boundary, recovery clock an
   const s={first:30000,recovery:89999,third:210000,present:false};
   const present={...s,present:true};
   await rejects(playDeadlineEndCut(present,present,true),/deadline end cut durable prefix differs/);
-  await rejects(playDeadlineEndCut(s,{...s,recovery:89998}),/deadline end cut attempted commit census differs/);
+  // The wrong clock already changes the intermediate retry's durable deadline.
+  await rejects(playDeadlineEndCut(s,{...s,recovery:89998}),/deadline end cut intermediate life differs/);
   const h=await playDeadlineEndCut(s),check=(a:DeadlineEndCutHistory)=>checkDeadlineEndCutHistory(a,begunSearch,genesis,s);
   throws(()=>check({...h,stageWrites:h.stageWrites.slice(1)}),/attempted mechanical stage releases differ/);
   throws(()=>check({...h,stageRelease:[{commit:h.stageWrites[0]!.commit,release:begunSearch.previous}]}),/reported stage releases differ/);
