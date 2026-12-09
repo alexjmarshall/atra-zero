@@ -13,7 +13,7 @@ import type { PhysicalStatePrefix } from './m1-invariant-gate.ts';
 
 export const restoreCuts = ['after-intent','mid-build','before-rename','after-rename','after-witness'] as const;
 export type RestoreCut = typeof restoreCuts[number];
-export type Cut = RestoreCut | 'clean';
+export type Cut = RestoreCut | 'clean' | 'refused';
 type Copy = { identity: string; sourceGeneration: number; at: number; bytes: string };
 export interface RestoreImage {
   readonly old: PhysicalStatePrefix;
@@ -88,8 +88,10 @@ export interface RestorePlan {
   readonly active: 1|2;
   readonly freshSession: number;
 }
-/** No actual observation enters this script. The only data are the genesis
- * input and three fixed tokens. Relative reply/copy ordering is allowed:
+/** The independent schedule supplies the genesis, tokens, mode and cut.
+ * Only the unprescribed intent identity is bound at the actual external
+ * journal reservation; no stored entry, receipt or outcome supplies the script.
+ * Relative reply/copy ordering is allowed:
  * B12's reply may precede B21, but cannot precede the anchor. */
 export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [string,string,string],intentIdentity='scripted-opaque-intent',mode:'live'|'process'='live'):RestorePlan {
   if(typeof intentIdentity!=='string'||intentIdentity.length<8)throw new InvariantFailure('P8-I5','missing durable restore intent identity');
@@ -114,7 +116,28 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
   add('old:write:3',b,j(1,[],[w1],[a1]),[ca]);
   add('old:write:4',c,j(1,[],[w1],[a1]),[ca]);
   add('old:write:5',d,j(1,[],[w1],[a1,a2]),[ca,cc]);
-  add('pre-restore',d,j(1,[],[w1],[a1,a2]),[ca,cc]);
+  const pre=j(1,[],[w1],[a1,a2]);
+  add('pre-restore',d,pre,[ca,cc]);
+  const fixed=(label:string)=>({prefixLabels:[label],journalLabel:label,exactCopies:true});
+  const b12=(receipt:string,copy:string)=>({prefixLabels:[receipt,copy],journalLabel:copy,exactCopies:false});
+  const firstReply=wrote(first,1), secondReply=wrote(second,1);
+  const initialReplies:RestorePlan['replies']=[
+    {label:'first',answer:firstReply,anchor:{generation:1,commit:2},active:'old',...b12('old:write:2','old:write:3')},
+    {label:'second',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...b12('old:write:4','old:write:5')},
+    {label:'old-status',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...fixed('old:write:5')},
+  ];
+  if(cut==='refused'){
+    for(const label of ['refused-identity','refused-position','refused-source','refused-genesis'])add(label,d,pre,[ca,cc]);
+    const f=session(d,1,fresh,3),cf=catalogue(f,1),end=copied(f,1,cf);
+    const final=j(1,[],[w1],[a1,a2,anchor(f,1)]);
+    add('old:write:6',f,pre,[ca,cc]);
+    add('old:write:7',end,final,[ca,cc,cf]);
+    add('end',end,final,[ca,cc,cf]);
+    return {points,active:1,freshSession:3,replies:[...initialReplies,
+      {label:'fresh',answer:wrote(fresh,1),anchor:{generation:1,commit:6},active:'old',...b12('old:write:6','old:write:7')},
+      {label:'fresh-status',answer:wrote(fresh,1),anchor:{generation:1,commit:6},active:'old',...fixed('old:write:7')},
+    ]};
+  }
   const pending=j(2,[i2],[w1],[a1,a2]), witnessed=j(2,[i2],[w1,w2],[a1,a2]);
   const layouts:readonly (readonly [RestoreCut,PhysicalStatePrefix|null,PhysicalStatePrefix|null,JournalView])[]=[
     ['after-intent',null,null,pending],['mid-build',a,null,pending],['before-rename',g2,null,pending],
@@ -125,8 +148,8 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
     if(label===cut)break;
   }
   const active= cut==='clean'||cut==='after-rename'||cut==='after-witness'?2:1;
-  // A thrown test hook unwinds the staged store (not a power loss); the
-  // installer may leave a staging directory. It is never an active image.
+  // At these named mid-installation cuts the Node adapter retains the staged
+  // image. It is observed separately and is never treated as active.
   const staged = cut==='mid-build'?a:cut==='before-rename'?g2:null;
   const stable=active===2?witnessed:pending;
   const openedAgain=opening(active===2?g2:d,active,2);
@@ -150,13 +173,7 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
   const fence=cut==='clean'?'after-witness':cut;
   const openedLabel=activeLabel+':write:'+openedAgain.head.commit;
   const freshLabel=activeLabel+':write:'+f.head.commit, endLabel=activeLabel+':write:'+end.head.commit;
-  const fixed=(label:string)=>({prefixLabels:[label],journalLabel:label,exactCopies:true});
-  const b12=(receipt:string,copy:string)=>({prefixLabels:[receipt,copy],journalLabel:copy,exactCopies:false});
-  const firstReply=wrote(first,1), secondReply=wrote(second,1);
-  const replies:RestorePlan['replies']=[
-    {label:'first',answer:firstReply,anchor:{generation:1,commit:2},active:'old',...b12('old:write:2','old:write:3')},
-    {label:'second',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...b12('old:write:4','old:write:5')},
-    {label:'old-status',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...fixed('old:write:5')},
+  const replies:RestorePlan['replies']=[...initialReplies,
     {label:'fenced-status',answer:gc,active:'old',...fixed(fence)},
     {label:'fenced-resend',answer:gc,active:'old',...fixed(fence)},
     {label:'copied-status',answer:firstReply,anchor:{generation:1,commit:2},active:route,...fixed(openedLabel)},

@@ -9,11 +9,12 @@
 // fences the generation's store: the engine writes nothing more, and its next write is refused. The installation is then
 // witnessed, the old generation never opens again, and a request naming it is refused `generation-changed`.
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { rawRestoreImage } from '../support/restore-history.ts';
 import type { Store } from '../../src/core/ports/store.ts';
@@ -728,11 +729,13 @@ function killSessionRestore(root:string,copy:RestoreCopy,cut:RestoreCut):Promise
     });
   });
 }
-async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live'):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
+type RestoreMutant='displaced-write'|'lost-old-anchor'|'ungated-old-desk';
+async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live',mutant?:RestoreMutant):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
   const freshToken='session-copy-00000005';
   const tokens=[TOKEN,second.token,freshToken] as const;
   let plan=sessionRestorePlan(cut,genesis,tokens,'scripted-opaque-intent',mode);
-  if(mode==='process'&&cut==='clean')throw Error('process cut must be named');
+  if(mode==='process'&&(cut==='clean'||cut==='refused'))throw Error('process cut must be named');
+  if(mutant!==undefined&&(cut!=='clean'||mode!=='live'))throw Error('mutant requires clean live restore');
   const points:RestorePoint[]=[],replies:ReplyPoint[]=[];
   await withCampaign(async root=>{
     const point=(label:string)=>{points.push({label,image:rawRestoreImage(root)});};
@@ -750,7 +753,7 @@ async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live'):Pro
     const o=await openActive(root,genesis);
     try{
       point('acquire');
-      const {life,desk}=await engineOn(o,copyPort(o),undefined,undefined,true,{store:observedStore(o,'old'),sessions:0});
+      const {life,desk}=await engineOn(o,copyPort(o),undefined,undefined,mutant!=='ungated-old-desk',{store:observedStore(o,'old'),sessions:0});
       try{
         await reply('first',desk.request(session));await life.loop.whenIdle();
         const copy=await sessionCopyOf(o);
@@ -758,30 +761,67 @@ async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live'):Pro
         await reply('second',desk.request(second));await life.loop.whenIdle();
         await reply('old-status',desk.status(statusOf(second.token)));
         point('pre-restore');
-        if(mode==='live'){
-        const kill=Error('restore boundary '+cut);
-        const restoring=o.restore(copy,step=>{
-          point(step);
-          // A73/S7 fixes the relation, not the spelling of an opaque intent ID.
-          // Bind just that externally durable identity at reservation, before any installation.
-          if(step==='after-intent'){
-            bindIntent(points.at(-1)!);
+        if(cut==='refused'){
+          const badFile=join(root,'refused-copy.jsonl');
+          const originalBytes=readFileSync(copy.file,'utf8');
+          const badBytes=originalBytes.replace('{"genesis":'+genesis+'}', '{"genesis":'+playGenesis('wrong-restore-genesis')+'}');
+          ok(badBytes!==originalBytes,'the independent damaged input differs');
+          writeFileSync(badFile,badBytes);
+          const badCopies:readonly (readonly [string,RestoreCopy])[]=[
+            ['identity',{...copy,identity:'ff'.repeat(32)}],
+            ['position',{...copy,at:copy.at-1}],
+            ['source',{...copy,sourceGeneration:2}],
+            ['genesis',{...copy,file:badFile}],
+          ];
+          for(const [name,bad] of badCopies){
+            let hooks=0;
+            await rejects(o.restore(bad,()=>{hooks++;}),BookDamaged);
+            strictEqual(hooks,0,'refused before restore intent');
+            ok(!o.store.fenced,'a refused restore does not fence the generation');
+            point('refused-'+name);
           }
-          if(step===cut)throw kill;
-        });
-        if(cut==='clean')await restoring;else await rejects(restoring,kill);
-        ok(o.store.fenced,'intent fences the live store');
-        await reply('fenced-status',desk.status(statusOf(second.token)));
-        await reply('fenced-resend',desk.request(session));
+          strictEqual(readFileSync(badFile,'utf8'),badBytes,'refusal leaves the supplied damaged copy unchanged');
+          strictEqual(readFileSync(copy.file,'utf8'),originalBytes,'and the checked copy unchanged');
+          await reply('fresh',desk.request({...session,token:freshToken}));
+          await life.loop.whenIdle();
+          await reply('fresh-status',desk.status(statusOf(freshToken)));
+          point('end');
+          return;
+        }
+        if(mode==='live'){
+          const kill=Error('restore boundary '+cut);
+          const restoring=o.restore(copy,step=>{
+            point(step);
+            // Bind only the opaque identity at the reservation, before installation.
+            if(step==='after-intent')bindIntent(points.at(-1)!);
+            if(step===cut)throw kill;
+          });
+          if(cut==='clean')await restoring;else await rejects(restoring,kill);
+          ok(o.store.fenced,'intent fences the live store');
+          await reply('fenced-status',desk.status(statusOf(second.token)));
+          await reply('fenced-resend',desk.request(session));
         }
       } finally {life.loop.halt(Error('old life ends'));}
     } finally {o.close();}
     if(mode==='process'){
-      ok(saved&&cut!=='clean');
+      ok(saved&&cut!=='clean'&&cut!=='refused');
       for(const p of await killSessionRestore(root,saved,cut)){
         points.push(p);
         if(p.label==='after-intent')bindIntent(p);
       }
+    }
+    // Deliberately break the actual backing store/journal after the witness,
+    // while the successor can still open normally. The invariant gate must
+    // retain the predecessor's bytes and *all* its anchors, not just latest.
+    if(mutant==='displaced-write'){
+      const db=new DatabaseSync(join(root,'g1','store.sqlite'));
+      try {strictEqual(Number(db.prepare("UPDATE entries SET text = text || ' ' WHERE seq=2").run().changes),1);}
+      finally {db.close();}
+    }
+    if(mutant==='lost-old-anchor'){
+      const db=new DatabaseSync(join(root,'journal.sqlite'));
+      try {strictEqual(Number(db.prepare('DELETE FROM anchors WHERE generation=1 AND commit_n=2').run().changes),1);}
+      finally {db.close();}
     }
     point('before-reacquire');
     const active=await openActive(root,genesis);
@@ -806,7 +846,7 @@ async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live'):Pro
   checkRestoreReplies(replies,plan);
   return {points,replies,plan};
 }
-for(const cut of ['clean',...restoreCuts] as const){
+for(const cut of ['clean','refused',...restoreCuts] as const){
   test('actual restore boundary script: '+cut,async()=>{
     await actualRestoreBoundaries(cut);
   });
@@ -827,4 +867,10 @@ test('actual restore boundary evidence rejects missing and changed branch, ancho
   const mutate=(label:string,fn:(p:ReplyPoint)=>ReplyPoint)=>replies.map(p=>p.label===label?fn(p):p);
   throws(()=>checkRestoreReplies(mutate('copied-status',p=>({...p,image:{...p.image,journal:{...p.image.journal,anchors:[]}}})),plan),/P8-I1: session reply precedes exact durable anchor/);
   throws(()=>checkRestoreReplies(mutate('displaced-status',p=>({...p,answer:replies.find(r=>r.label==='second')!.answer})),plan),/P8-I4: restore answer differs/);
+});
+
+test('actual restore gate rejects a rewritten displaced store, a lost historic anchor and an ungated old desk',async()=>{
+  await rejects(actualRestoreBoundaries('clean','live','displaced-write'),/P7-I1: displaced physical history differs at before-reacquire/);
+  await rejects(actualRestoreBoundaries('clean','live','lost-old-anchor'),/P8-I5: journal intent, witness or anchor census differs at before-reacquire/);
+  await rejects(actualRestoreBoundaries('clean','live','ungated-old-desk'),/P8-I4: restore answer differs at fenced-status/);
 });
