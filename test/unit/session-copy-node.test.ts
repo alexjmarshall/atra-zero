@@ -738,11 +738,12 @@ function rawImage(root:string):RestoreImage {
 }
 async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
   const freshToken='session-copy-00000005';
-  const plan=sessionRestorePlan(cut,genesis,[TOKEN,second.token,freshToken]);
+  const tokens=[TOKEN,second.token,freshToken] as const;
+  let plan=sessionRestorePlan(cut,genesis,tokens);
   const points:RestorePoint[]=[],replies:ReplyPoint[]=[];
   await withCampaign(async root=>{
     const point=(label:string)=>{points.push({label,image:rawImage(root)});};
-    const reply=async(label:string,p:Promise<Answer>)=>{const answer=await p;replies.push({label,answer,image:rawImage(root)});};
+    const reply=async(label:string,p:Promise<Answer>)=>{const answer=await p;replies.push({label,answer,image:rawImage(root),afterPoint:points.length});};
     const observedStore=(o:OpenedGeneration,label:string):Store=>({
       genesis:()=>o.store.genesis(),head:()=>o.store.head(),commits:(a,b)=>o.store.commits(a,b),tails:()=>o.store.tails(),
       async commit(p){const head=await o.store.commit(p);point(label+':write:'+head.commit);return head;},
@@ -758,7 +759,17 @@ async function actualRestoreBoundaries(cut:Cut):Promise<{points:RestorePoint[];r
         await reply('old-status',desk.status(statusOf(second.token)));
         point('pre-restore');
         const kill=Error('restore boundary '+cut);
-        const restoring=o.restore(copy,step=>{point(step);if(step===cut)throw kill;});
+        const restoring=o.restore(copy,step=>{
+          point(step);
+          // A73/S7 fixes the relation, not the spelling of an opaque intent ID.
+          // Bind just that externally durable identity at reservation, before any installation.
+          if(step==='after-intent'){
+            const id=points.at(-1)!.image.journal.intents.find(i=>i.generation===2)?.intent;
+            ok(id,'the journal reserves a durable intent');
+            plan=sessionRestorePlan(cut,genesis,tokens,id);
+          }
+          if(step===cut)throw kill;
+        });
         if(cut==='clean')await restoring;else await rejects(restoring,kill);
         ok(o.store.fenced,'intent fences the live store');
         await reply('fenced-status',desk.status(statusOf(second.token)));

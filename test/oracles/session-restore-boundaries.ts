@@ -5,9 +5,10 @@ import { createHash } from 'node:crypto';
 import { deepStrictEqual } from 'node:assert/strict';
 import type { StoredCommit, StoredEntry } from '../../src/core/ports/store.ts';
 import type { Answer } from '../../src/core/ports/transport.ts';
-import { InvariantFailure } from './book-invariants.ts';
-import { checkJournal, checkJournalProgress, decodeLedger, type JournalView } from './ledger-invariants.ts';
-import { durablePrefixObserver } from './m1-boundary-invariants.ts';
+import { checkBook, InvariantFailure } from './book-invariants.ts';
+import { checkAudiences, checkWarrants } from './warrant-audience-invariants.ts';
+import { SchemaInvariant, checkSchemaBoundary } from './schema-invariants.ts';
+import { checkJournal, checkJournalProgress, decodeLedger, foldLedger, type JournalView } from './ledger-invariants.ts';
 import type { PhysicalStatePrefix } from './m1-invariant-gate.ts';
 
 export const restoreCuts = ['after-intent','mid-build','before-rename','after-rename','after-witness'] as const;
@@ -27,6 +28,7 @@ export interface RestorePoint {
 }
 export interface ReplyPoint extends RestorePoint {
   readonly answer: Answer;
+  readonly afterPoint: number;
 }
 type Fields = Record<string, unknown>;
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -82,20 +84,21 @@ const unknown:Answer={kind:'token',state:'unknown'};
 const sortedCopies=(copies:readonly Copy[])=>[...copies].sort((a,b)=>a.identity.localeCompare(b.identity));
 export interface RestorePlan {
   readonly points: readonly RestorePoint[];
-  readonly replies: readonly {label:string;answer:Answer;anchor?:{generation:number;commit:number};active:'old'|'installed'}[];
+  readonly replies: readonly {label:string;answer:Answer;anchor?:{generation:number;commit:number};active:'old'|'installed';prefixLabels:readonly string[];journalLabel:string;exactCopies:boolean}[];
   readonly active: 1|2;
   readonly freshSession: number;
 }
 /** No actual observation enters this script. The only data are the genesis
  * input and three fixed tokens. Relative reply/copy ordering is allowed:
  * B12's reply may precede B21, but cannot precede the anchor. */
-export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [string,string,string]):RestorePlan {
+export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [string,string,string],intentIdentity='scripted-opaque-intent'):RestorePlan {
+  if(typeof intentIdentity!=='string'||intentIdentity.length<8)throw new InvariantFailure('P8-I5','missing durable restore intent identity');
   const [first,second,fresh]=tokens;
   const empty=prefix(genesis,[]), opened=opening(empty,1,1);
   const a=session(opened,1,first,1), ca=catalogue(a,1), b=copied(a,1,ca);
   const c=session(b,1,second,2), cc=catalogue(c,1), d=copied(c,1,cc);
   const w1={generation:1,counter:1,intent:null,copy:null};
-  const i2={generation:2,counter:2,intent:'intent-2-'+ca.identity.slice(0,16),copy:ca.identity,sourceGeneration:1};
+  const i2={generation:2,counter:2,intent:intentIdentity,copy:ca.identity,sourceGeneration:1};
   const w2={generation:2,counter:2,intent:i2.intent,copy:ca.identity};
   const g2=append(a,[],[{kind:'generation',generation:2,counter:2,copy:ca.identity,intent:i2.intent}]);
   const a1=anchor(a,1), a2=anchor(c,1);
@@ -142,38 +145,44 @@ export function sessionRestorePlan(cut:Cut,genesis:string,tokens:readonly [strin
   phase(activeLabel+':write:'+end.head.commit,end,finalJournal,[ca,cc,cf]);
   phase('end',end,finalJournal,[ca,cc,cf]);
   const route=active===2?'installed':'old';
+  const fence=cut==='clean'?'after-witness':cut;
+  const openedLabel=activeLabel+':write:'+openedAgain.head.commit;
+  const freshLabel=activeLabel+':write:'+f.head.commit, endLabel=activeLabel+':write:'+end.head.commit;
+  const fixed=(label:string)=>({prefixLabels:[label],journalLabel:label,exactCopies:true});
+  const b12=(receipt:string,copy:string)=>({prefixLabels:[receipt,copy],journalLabel:copy,exactCopies:false});
   const firstReply=wrote(first,1), secondReply=wrote(second,1);
   return {points,active,freshSession:freshNumber,replies:[
-    {label:'first',answer:firstReply,anchor:{generation:1,commit:2},active:'old'},
-    {label:'second',answer:secondReply,anchor:{generation:1,commit:4},active:'old'},
-    {label:'old-status',answer:secondReply,anchor:{generation:1,commit:4},active:'old'},
-    {label:'fenced-status',answer:gc,active:'old'},
-    {label:'fenced-resend',answer:gc,active:'old'},
-    {label:'copied-status',answer:firstReply,anchor:{generation:1,commit:2},active:route},
-    {label:'displaced-status',answer:active===2?gc:secondReply,...(active===1?{anchor:{generation:1,commit:4}}:{}),active:route},
-    {label:'fresh-unknown',answer:unknown,active:route},
-    {label:'fresh',answer:wrote(fresh,active),anchor:{generation:active,commit:f.head.commit},active:route},
-    {label:'fresh-status',answer:wrote(fresh,active),anchor:{generation:active,commit:f.head.commit},active:route},
+    {label:'first',answer:firstReply,anchor:{generation:1,commit:2},active:'old',...b12('old:write:2','old:write:3')},
+    {label:'second',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...b12('old:write:4','old:write:5')},
+    {label:'old-status',answer:secondReply,anchor:{generation:1,commit:4},active:'old',...fixed('old:write:5')},
+    {label:'fenced-status',answer:gc,active:'old',...fixed(fence)},
+    {label:'fenced-resend',answer:gc,active:'old',...fixed(fence)},
+    {label:'copied-status',answer:firstReply,anchor:{generation:1,commit:2},active:route,...fixed(openedLabel)},
+    {label:'displaced-status',answer:active===2?gc:secondReply,...(active===1?{anchor:{generation:1,commit:4}}:{}),active:route,...fixed(openedLabel)},
+    {label:'fresh-unknown',answer:unknown,active:route,...fixed(openedLabel)},
+    {label:'fresh',answer:wrote(fresh,active),anchor:{generation:active,commit:f.head.commit},active:route,...b12(freshLabel,endLabel)},
+    {label:'fresh-status',answer:wrote(fresh,active),anchor:{generation:active,commit:f.head.commit},active:route,...fixed(endLabel)},
   ]};
 }
 
 function eq(a:unknown,b:unknown,id:string,why:string):void {
   try{deepStrictEqual(a,b);}catch{throw new InvariantFailure(id,why);}
 }
-function raw(p:PhysicalStatePrefix):void {
-  // The physical byte script is checked separately, so these contracts are
-  // derived only from its expected entries, never from observed entries.
-  const batches=p.commits.filter(c=>c.entries.length).map(c=>({commit:c.commit,entries:['world:session'],moment}));
-  const entries=p.commits.flatMap(c=>c.entries).map(e=>({seq:e.seq,signature:'world:session',acts:[]}));
-  const contract={commit:p.head.commit,book:{genesis:p.genesis,batches},warrants:{players:{},entries},
-    audiences:{written:entries.map(e=>({seq:e.seq,audience:{none:true} as const}))},readable:{}};
-  const check=durablePrefixObserver([{...contract,kind:'acquire',engine:1},{...contract,kind:'end',engine:1}]);
-  check({...p,kind:'acquire',engine:1,at:0,events:0});
-  check({...p,kind:'end',engine:1,at:0,events:0});
+function raw(p:PhysicalStatePrefix,want:PhysicalStatePrefix,schema:SchemaInvariant,id:string):void {
+  const batches=want.commits.filter(c=>c.entries.length).map(c=>({commit:c.commit,entries:['world:session'],moment}));
+  const entries=want.commits.flatMap(c=>c.entries).map(e=>({seq:e.seq,signature:'world:session',acts:[]}));
+  // This fixture's steward plays no character and reads no patent entries.
+  const readable=Object.fromEntries(want.commits.flatMap(c=>c.entries).map(e=>[JSON.parse(e.text).request,[]]));
+  checkBook(p.genesis,p.commits,{genesis:want.genesis,batches});
+  checkWarrants(p.commits,{players:{},entries});
+  checkAudiences(p.commits,{players:{},written:entries.map(e=>({seq:e.seq,audience:{none:true}}))},[]);
+  checkSchemaBoundary(schema,{id,commits:p.commits,views:{}},{id,commit:want.head.commit,views:{}});
+  foldLedger(decodeLedger(p.commits),{validRecord:r=>schema.validate('urn:atra:zero:crash:record',r).valid,readable});
 }
 export function checkRestorePoints(actual:readonly RestorePoint[],plan:RestorePlan):void {
   eq(actual.map(x=>x.label),plan.points.map(x=>x.label),'P8-I5','restore physical/journal census differs');
   let previous:JournalView|undefined;
+  const schema=new SchemaInvariant();
   for(const [n,point] of actual.entries()){
     const want=plan.points[n]!.image, got=point.image;
     eq(got.old,want.old,'P7-I1','displaced physical history differs at '+point.label);
@@ -183,7 +192,10 @@ export function checkRestorePoints(actual:readonly RestorePoint[],plan:RestorePl
     eq(got.copies,want.copies,'P8-I5','checked copy catalogue/bytes differ at '+point.label);
     if(previous!==undefined)checkJournalProgress(previous,got.journal);
     previous=got.journal;
-    for(const p of [got.old,got.staged,got.installed])if(p!==null)raw(p);
+    for(const branch of ['old','staged','installed'] as const){
+      const p=got[branch], expected=want[branch];
+      if(p!==null&&expected!==null)raw(p,expected,schema,point.label+':'+branch);
+    }
     // Before witness an installed image is legal but not yet publishable;
     // never ask the acquisition checker to open the displaced predecessor.
     const active=got.installed??got.old;
@@ -198,9 +210,11 @@ export function checkRestoreReplies(actual:readonly ReplyPoint[],plan:RestorePla
     if(p===null)throw new InvariantFailure('P8-I1','reply has no active physical image');
     // Every reply is evaluated against the appropriate branch's scripted
     // prefix (not a commit at the same number in its displaced predecessor).
-    const candidates=plan.points.map(x=>x.image).filter(x=>x[want.active]?.head.commit===p.head.commit);
-    if(!candidates.some(x=>{try{deepStrictEqual(x[want.active],p);return true;}catch{return false;}}))
-      throw new InvariantFailure('P8-I1','reply does not have its exact physical prefix');
+    const at=plan.points[point.afterPoint-1];
+    if(at===undefined||!want.prefixLabels.includes(at.label))throw new InvariantFailure('P8-I1','reply at wrong physical boundary');
+    eq(got.old,at.image.old,'P8-I1','reply changed old physical prefix');
+    eq(got.installed,at.image.installed,'P8-I1','reply changed installed physical prefix');
+    eq(got.staged,at.image.staged,'P8-I1','reply changed staged physical prefix');
     if(want.anchor!==undefined){
       const {generation,commit}=want.anchor;
       const held=prefix(p.genesis,p.commits.slice(0,commit));
@@ -210,5 +224,10 @@ export function checkRestoreReplies(actual:readonly ReplyPoint[],plan:RestorePla
       if(!got.journal.witnesses.some(w=>w.generation===generationNow))
         throw new InvariantFailure('P8-I1','reply precedes active witness');
     }
+    const after=plan.points.find(x=>x.label===want.journalLabel)!.image;
+    eq(got.journal,after.journal,'P8-I5','reply journal differs from independent obligation');
+    if(want.exactCopies)eq(got.copies,after.copies,'P8-I1','reply changed checked copies');
+    else if(![at.image.copies,after.copies].some(copies=>{try{deepStrictEqual(got.copies,copies);return true;}catch{return false;}}))
+      throw new InvariantFailure('P8-I1','reply has unexpected checked copies');
   }
 }
