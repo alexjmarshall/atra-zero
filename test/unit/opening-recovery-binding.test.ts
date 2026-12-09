@@ -419,6 +419,14 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
   // the named clean/twice-opened controls. Mutants of the phase-3 settlement
   // still run it; their separate raw/reference controls judge that settlement.
   checkActualOpeningPrefixes(f, result, faults);
+  // The phase-prefix oracle deliberately judges only P8-I2. The existing
+  // independent raw-record/launch/receipt contract must also judge every
+  // normal actual run, not merely tests which remembered to call it.
+  // Explicit store mutants remain observations for their negative controls.
+  if (mutant === undefined) {
+    const problems = recoveryProblems(f, result);
+    if (problems.length > 0) throw new InvariantFailure('P8-I2', 'actual recovery raw contract: ' + problems.join('; '));
+  }
   return result;
 }
 
