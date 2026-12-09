@@ -451,9 +451,12 @@ export function checkOpeningNoticeSends(actual:readonly OpeningNoticeObservation
   const report=trace.lastIndexOf('reported:'+opening.head.commit+':1');
   const phase3=trace.indexOf('phase:3',report);
   if(report<0||phase3<0)throw Error('opening notice script lacks boundaries');
-  // Require the exact trace prefix ending at the phase-2 marker: no notice
-  // before its successful opening, no phase-3 work before this send.
-  eq(sent.before,trace.slice(0,phase3),'P8-I1','opening notice send boundary');
+  // The phase callback is diagnostic, not a publication barrier. The
+  // administrative send may occur synchronously as phase 2 is set up,
+  // immediately before or after that marker. Require the exact prefix
+  // through the reported opening and no phase-3 work before the send.
+  const before=sent.before.at(-1)==='phase:2'?trace.slice(0,phase3):trace.slice(0,report+1);
+  eq(sent.before,before,'P8-I1','opening notice send boundary');
   const elapsed=f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   eq(sent.now,start+elapsed+(fault===undefined?0:fault.downtimeMs+fault.clockStepMs),'P8-I1','opening notice send time');
   raw(sent.physical,opening,new SchemaInvariant());

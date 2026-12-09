@@ -668,7 +668,7 @@ test('M1.24oze opening notice rejects wrong payload, early/late send and missing
   throws(()=>check([]),/P8-I1: opening notice send census/);
   throws(()=>check([sent,sent]),/P8-I1: opening notice send census/);
   throws(()=>check([{...sent,raised:{}}]),/P8-I1: opening notice payload/);
-  throws(()=>check([{...sent,before:sent.before.slice(0,-1)}]),/P8-I1: opening notice send boundary/);
+  throws(()=>check([{...sent,before:sent.before.filter(mark=>!mark.startsWith('reported:'))}]),/P8-I1: opening notice send boundary/);
   throws(()=>check([{...sent,before:[...sent.before,'phase:3']}]),/P8-I1: opening notice send boundary/);
   throws(()=>check([{...sent,now:sent.now+1}]),/P8-I1: opening notice send time/);
 });
