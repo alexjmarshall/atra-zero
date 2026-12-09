@@ -46,7 +46,8 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, type ReleaseHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const release = buildRelease(schemas, { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) });
@@ -91,14 +92,22 @@ class Phased extends MemoryStore {
   phase: 1 | 2 | 3 = 1;
   readonly phases = new Map<number, 1 | 2 | 3>();
   readonly physical: PhysicalStatePrefix[]=[];
+  readonly attempted: StoredCommit[]=[];
+  cut: {readonly commit:number;readonly present:boolean}|undefined;
   trace: string[]=[];
   override async commit(plan: CommitPlan): Promise<Head> {
     this.phases.set(plan.commit, this.phase);
     const mark=(kind:string)=>this.trace.push(kind+':'+plan.commit+':'+this.phase);
     mark('hand-in');
+    this.attempted.push(structuredClone(plan));
+    const cut=this.cut?.commit===plan.commit?this.cut:undefined;
+    if(cut!==undefined)this.cut=undefined;
+    if(cut!==undefined&&!cut.present)throw new Error('phase-3 cut before durability');
     const head=await super.commit(plan);
     this.physical.push(await readStatePrefix(this));
-    mark('physical');mark('reported');
+    mark('physical');
+    if(cut!==undefined)throw new Error('phase-3 cut after durability before report');
+    mark('reported');
     return head;
   }
 }
@@ -204,6 +213,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   await l.loop.whenIdle();
   if (then !== undefined) await then(l, desk);
   await l.loop.whenIdle();
+  if(l.loop.stopped)throw l.loop.stopReason;
   l.loop.halt(new Error('the process ends'));
   await settle();
   store.trace.push('end');
@@ -413,4 +423,50 @@ test('M1.24oz clean release-history gate rejects missing writes, premature publi
   throws(()=>check({...history,trace:early}),/P8-I2: release-occasion phase and request boundary census/);
   const changed=history.physical.map((p,i)=>i===1?history.physical[0]!:p);
   throws(()=>check({...history,physical:changed}),/P7-I1: release-occasion physical history differs/);
+});
+
+
+/** Fault at the store port, not a process kill or physical power-loss test.
+ * The next life has a fresh writer, desk, views, loop and release opening. */
+async function playPhase3Fault(f:Fixture,fault:Phase3Cut,wrongBoundary=false):Promise<Phase3FaultHistory>{
+  const clock=new FakeClock(Date.parse(WRITTEN)), sent=seen();
+  const store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const acquired=await readStatePrefix(store);
+  const plan=phase3FaultScript(f,genesis,fault);
+  store.cut={commit:plan.cutAt+(wrongBoundary?1:0),present:fault.present};
+  await rejects(life(store,clock,f,bundle,sent),(error:unknown)=>error instanceof WriterKilled);
+  await settle();
+  const cut=await readStatePrefix(store),trace=[...store.trace,'cut'];
+  clock.advance(fault.downtimeMs);
+  clock.advance(fault.clockStepMs);
+  const reacquired=await readStatePrefix(store);
+  await life(store,clock,f,bundle,sent);
+  const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
+    .map(([id,p])=>({id,...p}));
+  const history:Phase3FaultHistory={acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
+    trace:[...trace,...store.trace],packets,end:await readStatePrefix(store)};
+  checkPhase3FaultHistory(history,f,genesis,fault);
+  return history;
+}
+const transition=cases.find(c=>c.fixture.current==='r2'&&!c.fixture.next&&c.fixture.grants.length>0)!.fixture;
+for(const target of ['correction','run-start'] as const)for(const present of [false,true])for(const [downtimeMs,clockStepMs] of [[0,0],[30000,0],[120000,0],[30000,-60000]] as const){
+  const fault:Phase3Cut={target,present,downtimeMs,clockStepMs};
+  test('M1.24oza phase-3 '+target+' '+(present?'present':'absent')+' down '+downtimeMs+' step '+clockStepMs,
+    async()=>{await playPhase3Fault(transition,fault);});
+}
+test('M1.24oza wrong actual phase-3 cut is not accepted as the scheduled cut',async()=>{
+  await rejects(playPhase3Fault(transition,{target:'correction',present:false,downtimeMs:30000,clockStepMs:0},true),
+    /P8-I1: phase-3 cut durable prefix differs/);
+});
+test('M1.24oza phase-3 history rejects an early request, changed recovery clock and missing attempted write',async()=>{
+  const fault:Phase3Cut={target:'run-start',present:true,downtimeMs:30000,clockStepMs:-60000};
+  const history=await playPhase3Fault(transition,fault);
+  const check=(h:Phase3FaultHistory)=>checkPhase3FaultHistory(h,transition,genesis,fault);
+  const trace=[...history.trace];
+  trace.splice(trace.indexOf('cut'),0,'request:unreported');
+  throws(()=>check({...history,trace}),/P8-I2: phase-3 physical\/report\/request boundary census/);
+  throws(()=>check({...history,packets:[]}),/P8-I1: phase-3 request publication/);
+  throws(()=>check({...history,attempted:history.attempted.slice(0,-1)}),/P8-I2: phase-3 attempted commit census/);
+  throws(()=>checkPhase3FaultHistory(history,transition,genesis,{...fault,clockStepMs:0}),/P8-I2: phase-3 attempted commit census/);
 });

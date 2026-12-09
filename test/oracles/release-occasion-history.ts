@@ -176,3 +176,92 @@ export function checkReleaseHistory(actual:ReleaseHistory,fixture:Fixture,genesi
   eq(actual.end,plan.end,'P8-I1','release-occasion final history differs');
   raw(actual.end,plan.end,schema);
 }
+
+
+// M1.24oza: a phase-3 cut is prescribed before the run, not selected
+// from the observed history. The clean script supplies independent bytes;
+// the successor opening has its own independently derived administrative
+// record, owed correction (if absent) and new-life deadline.
+export interface Phase3Cut {
+  readonly target:'correction'|'run-start';
+  readonly present:boolean;
+  readonly downtimeMs:number;
+  readonly clockStepMs:number;
+}
+type SentPacket={readonly id:string;readonly release:string;readonly packet:string};
+export interface Phase3FaultHistory extends ReleaseHistory {
+  readonly cut:PhysicalStatePrefix;
+  readonly reacquired:PhysicalStatePrefix;
+  readonly attempted:readonly StoredCommit[];
+  readonly packets:readonly SentPacket[];
+}
+export function phase3FaultScript(f:Fixture,genesis:string,fault:Phase3Cut):Phase3FaultHistory & {readonly cutAt:number} {
+  if(f.next||f.current===f.previous)throw Error('phase-3 fault script requires a release change with no begun mechanical work');
+  const clean=releaseHistoryScript(f,genesis);
+  const cutAt=clean.seed.head.commit+(fault.target==='correction'?2:3);
+  const retained=cutAt-(fault.present?0:1);
+  const cut=clean.prefixes[retained-1]!;
+  const physical=clean.prefixes.slice(0,retained);
+  const attempted=clean.prefixes.slice(0,cutAt).map(p=>p.commits.at(-1)!);
+  const report=clean.trace.indexOf('reported:'+cutAt+':3');
+  if(report<0)throw Error('no prescribed cut in clean script');
+  const trace=clean.trace.slice(0,report).filter(mark=>fault.present||mark!=='physical:'+cutAt+':3');
+  trace.push('cut','acquire');
+  let p=cut,phase:1|3=1;
+  const append=(drafts:readonly Fields[],records:readonly Fields[])=>{
+    const commit=p.head.commit+1,at=p.head.seq+drafts.length;
+    let prev=sha(p.commits.flatMap(c=>c.entries).at(-1)?.text??genesis);
+    const entries:StoredEntry[]=drafts.map((draft,i)=>{
+      const seq=p.head.seq+i+1;
+      const text=canonical({...draft,seq,prev,batch:p.head.seq+1,written});
+      prev=sha(text);return {seq,text};
+    });
+    const rs=records.map((record,n)=>({text:canonical({...record,position:{commit,at,n}})}));
+    const c:StoredCommit={commit,entries,records:rs,row:{text:canonical({commit,
+      entries:entries.map(e=>[e.seq,sha(e.text)]),records:rs.map(r=>sha(r.text))})}};
+    p={genesis,head:{commit,seq:at},commits:[...p.commits,c]};
+    physical.push(p);attempted.push(c);
+    for(const mark of ['hand-in','physical','reported'])trace.push(mark+':'+commit+':'+phase);
+  };
+  const first=f.runs[0]!,number=f.runs.filter(r=>r.key===first.key&&r.end==='failed').length+1;
+  const oldRun={key:first.key,n:number,generation:1,life:f.life};
+  const nextRun={...oldRun,life:f.life+1};
+  const durableStart=fault.target==='run-start'&&fault.present;
+  append([],[
+    {kind:'opening',generation:1,life:f.life+1,release:ids[f.current]},
+    ...(durableStart?[{kind:'run ended',run:oldRun,outcome:'interrupted'}]:[]),
+  ]);
+  trace.push('phase:2','phase:3');phase=3;
+  // A missing correction remains owed even though the latest opening
+  // already names the new release (§35); a present correction is never repeated.
+  if(fault.target==='correction'&&!fault.present)append([{
+    kind:'correction',writer:'steward',class:'patent',audience:{none:true},fiction:day,
+    payload:{does:'release',release:ids[f.current],concerns:[],speaks_of:day,text:"From this day, a well is found by an hour's search, not a day's."},
+  }],[]);
+  const plannedStart=JSON.parse(clean.end.commits.at(-1)!.records[0]!.text) as Fields;
+  if(plannedStart.kind!=='run started'||typeof plannedStart.deadline!=='string')throw Error('script lacks phase-3 run');
+  const {position:_position,...planned}=plannedStart;
+  append([],[{...planned,run:nextRun,deadline:new Date(Date.parse(plannedStart.deadline)+fault.downtimeMs+fault.clockStepMs).toISOString()}]);
+  const id=rid(nextRun);
+  trace.push('request:'+id,'end');
+  return {cutAt,acquired:clean.seed,cut,reacquired:cut,attempted,physical,end:p,trace,
+    packets:[{id,release:f.current,packet:f.prefix[f.current+':'+first.cutoff]!}]};
+}
+export function checkPhase3FaultHistory(actual:Phase3FaultHistory,f:Fixture,genesis:string,fault:Phase3Cut):void {
+  const want=phase3FaultScript(f,genesis,fault), schema=new SchemaInvariant();
+  eq(actual.acquired,want.acquired,'P7-I1','phase-3 acquisition differs');
+  eq(actual.cut,want.cut,'P8-I1','phase-3 cut durable prefix differs');
+  eq(actual.reacquired,want.reacquired,'P7-I1','phase-3 reacquisition differs from cut');
+  eq(actual.attempted,want.attempted,'P8-I2','phase-3 attempted commit census differs');
+  eq(actual.trace,want.trace,'P8-I2','phase-3 physical/report/request boundary census differs');
+  eq(actual.packets,want.packets,'P8-I1','phase-3 request publication differs');
+  eq(actual.physical.length,want.physical.length,'P8-I1','phase-3 physical write census differs');
+  for(const [i,p] of actual.physical.entries()){
+    eq(p,want.physical[i],'P7-I1','phase-3 physical prefix differs at '+(i+1));
+    raw(p,want.physical[i]!,schema);
+  }
+  eq(actual.end,want.end,'P8-I1','phase-3 final history differs');
+  raw(actual.cut,want.cut,schema);
+  raw(actual.reacquired,want.reacquired,schema);
+  raw(actual.end,want.end,schema);
+}
