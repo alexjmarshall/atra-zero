@@ -21,7 +21,7 @@ import type { CommitPlan, StoredCommit } from '../../src/core/ports/store.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { readDurablePoint } from '../support/invariant-history.ts';
 import { Harness, type Boundary, type Checkpoint, type Ports, type Schedule } from '../support/harness.ts';
-import { faulted, play, rehearse, trace, type Scenario } from '../support/harness-runs.ts';
+import { faulted, play, rehearse, trace, type ActualScenario, type PartialScenario } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal, type RefusalObservation } from './refusal-invariants.ts';
 import { m1StateAudit, readStatePrefix, type M1StateBoundaryIdentity, type M1StateObservation } from './m1-invariant-gate.ts';
@@ -156,7 +156,7 @@ function point(kind: DurablePrefixContract['kind'], engine: number, commit: numb
 }
 const clean = [point('acquire', 1, 0), point('durable', 1, 1), point('end', 1, 1)];
 const recovered = [point('acquire', 1, 0), point('durable', 1, 1), point('acquire', 2, 1), point('end', 2, 1)];
-function scenario(expected: readonly DurablePrefixContract[], observed: DurablePoint[] = [], store: () => MemoryStore = () => new MemoryStore(genesis)): Scenario {
+function scenario(expected: readonly DurablePrefixContract[], observed: DurablePoint[] = [], store: () => MemoryStore = () => new MemoryStore(genesis)): PartialScenario {
   return { schedule, engine, store, durableAudit: () => {
     const check = durablePrefixObserver(expected);
     return p => { observed.push(p); return check(p); };
@@ -287,7 +287,7 @@ test('actual B1 checkpoint resume observes the restored durable prefix and remai
     /P9-I1: missing, extra or misplaced/);
 });
 test('actual B1 traffic binding runs on clean, rehearsal and checkpoint-prefixed fault schedules', async () => {
-  const s: Scenario = {
+  const s: PartialScenario = {
     ...scenario(clean),
     durableAudit: (_schedule, from) => {
       if (from === undefined) return durablePrefixObserver(clean);
@@ -425,12 +425,12 @@ function b1Prefixes(s: Schedule): readonly TrafficPrefixContract[] {
   event(fault === 'lost' ? 'lost' : 'delivery');
   return result;
 }
-function auditedB1(): Scenario {
+function auditedB1() {
   return {
     ...scenario(clean),
-    trafficObligations: s => writtenTraffic(b1Fault(s) === 'present'),
+    trafficObligations: (s: Schedule) => writtenTraffic(b1Fault(s) === 'present'),
     trafficPrefixes: b1Prefixes,
-    durableAudit: (s, from) => {
+    durableAudit: (s: Schedule, from?: Checkpoint) => {
       const fault = b1Fault(s);
       if (from === undefined) return durablePrefixObserver(fault === 'present' ? recovered : clean);
       // The only quiescent checkpoints of this script are after the first
@@ -459,7 +459,7 @@ test('actual B1 checks each traffic prefix online: clean, rehearsed, lost status
 
 test('actual B1 prefix checks fail closed on omitted, extra, wrong boundary, receipt and send obligations', async () => {
   const s = auditedB1();
-  const alter = (f: (p: readonly TrafficPrefixContract[]) => readonly TrafficPrefixContract[]): Scenario =>
+  const alter = (f: (p: readonly TrafficPrefixContract[]) => readonly TrafficPrefixContract[]): PartialScenario =>
     ({ ...s, trafficPrefixes: schedule => f(b1Prefixes(schedule)) });
   await rejects(play(alter(p => p.slice(1))), /P8-I1: missing, extra or misplaced independent traffic prefix/);
   await rejects(play(alter(p => [...p, p.at(-1)!])), /P8-I1: unreached independent traffic prefix/);
@@ -664,8 +664,8 @@ test('actual checkpoint resume rejects a changed historical acquisition even whe
 // The held census is fixed before running, alongside the separate physical
 // and traffic scripts. A present kill leaves a physical B1 write but cannot
 // produce a held reply observation from the dead first engine.
-async function playB1WithState(s: Schedule, from?: Checkpoint,
-    alter: (point: M1StateObservation) => M1StateObservation = point => point) {
+function bindB1State(s: Schedule, from: Checkpoint | undefined, physicalPoints: readonly DurablePoint[],
+    alter: (point: M1StateObservation) => M1StateObservation) {
   const fault = b1Fault(s);
   if (from !== undefined && (from.lives !== 1 || ![6, 9].includes(from.boundaries) || fault === 'present')) {
     throw new InvariantFailure('P9-I1', 'no independent held-state census for this checkpoint');
@@ -686,10 +686,19 @@ async function playB1WithState(s: Schedule, from?: Checkpoint,
     if (expected === undefined || expected.kind !== kind || expected.engine !== engineNumber) {
       throw new InvariantFailure('P9-I1', 'unexpected settled B1 observation');
     }
-    const observed = await capture();
+    const observed = alter({ id: expected.id, kind, engine: engineNumber, ...await capture() });
     const n = expected.commit;
+    const physical = physicalPoints.at(-1);
+    if (physical?.kind !== kind || physical.engine !== engineNumber || physical.head.commit !== n) {
+      throw new InvariantFailure('P9-I1', 'settled B1 observation has no matching physical boundary');
+    }
+    try {
+      deepStrictEqual(observed.physical, { head: physical.head, genesis: physical.genesis, commits: physical.commits });
+    } catch {
+      throw new InvariantFailure('P7-I1', 'settled B1 prefix differs from the harness backing store');
+    }
     const digest = createHash('sha256').update(observed.physical.commits[n - 1]?.entries.at(-1)?.text ?? genesis).digest('hex');
-    audit.observe(alter({ id: expected.id, kind, engine: engineNumber, ...observed }), {
+    audit.observe(observed, {
       id: expected.id, prefix: point(kind, engineNumber, n), release: messageRelease, reads: [], viewSchemas: {},
       rebuild: {
         world: { chain: { match: true, head: { seq: n, digest } }, entries: n === 0 ? [] : [
@@ -702,9 +711,8 @@ async function playB1WithState(s: Schedule, from?: Checkpoint,
       },
     });
   };
-  const outcome = await play({
-    ...auditedB1(), schedule: s,
-    engine: ports => engine(ports, { settled: async (phase, capture) => {
+  return {
+    engine: (ports: Ports) => engine(ports, { settled: async (phase, capture) => {
       if (phase === 'request') {
         await sample('durable', capture);
       } else {
@@ -713,34 +721,55 @@ async function playB1WithState(s: Schedule, from?: Checkpoint,
         await sample(from === undefined ? 'acquire' : 'resume', capture);
       }
     } }),
-  }, from);
-  if (lastCapture === undefined) throw new InvariantFailure('P9-I1', 'missing settled B1 end observation');
-  await sample('end', lastCapture);
-  audit.finish();
-  return outcome;
+    async finish() {
+      if (lastCapture === undefined) throw new InvariantFailure('P9-I1', 'missing settled B1 end observation');
+      await sample('end', lastCapture);
+      audit.finish();
+    },
+  };
+}
+
+function actualB1(s: Schedule = schedule, alter: (point: M1StateObservation) => M1StateObservation = point => point): ActualScenario {
+  return {
+    ...auditedB1(),
+    kind: 'actual', schedule: s,
+    bindState: (planned, from, physical) => bindB1State(planned, from, physical, alter),
+  };
 }
 
 test('actual B1 runs the held-state gate alongside physical and traffic checks', async () => {
-  const clean = await playB1WithState(schedule);
-  const { checkpoints } = await rehearse(auditedB1());
+  const scenario = actualB1();
+  const { clean, checkpoints } = await rehearse(scenario);
   const afterReply = checkpoints.find(cp => cp.boundaries === 6);
   ok(afterReply, 'the baseline rehearses the actual post-reply checkpoint');
-  deepStrictEqual(await playB1WithState(schedule, afterReply), clean);
+  deepStrictEqual(await play(scenario, afterReply), clean);
   const lost: Boundary = { class: 'send', ordinal: 9, moment: 'sent', message: 'status answer' };
-  const paused = await playB1WithState({ ...schedule, faults: [{ boundary: lost, verdict: 'lost' }] }, afterReply);
+  const paused = await faulted(scenario, { boundary: lost, verdict: 'lost' }, checkpoints);
   strictEqual(paused.events.filter(event => event.kind === 'lost').length, 1);
   const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
-  const restarted = await playB1WithState({ ...schedule, faults: [
-    { boundary: present, verdict: { killed: true, present: true, down: 5 } },
-  ] });
+  const restarted = await faulted(scenario, { boundary: present, verdict: { killed: true, present: true, down: 5 } });
   strictEqual(restarted.events.filter(event => event.kind === 'delivery').length, 1);
 });
 
 test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {
-  await rejects(playB1WithState(schedule, undefined, point => point.kind !== 'durable' ? point : {
+  await rejects(play(actualB1(schedule, point => point.kind !== 'durable' ? point : {
     ...point, held: { ...point.held, world: { entries: [] } },
-  }), { name: 'InvariantFailure', message: 'P7-I11: held world differs from independent expectation' });
-  await rejects(playB1WithState(schedule, undefined, point => point.kind !== 'end' ? point : {
+  })), { name: 'InvariantFailure', message: 'P7-I11: held world differs from independent expectation' });
+  await rejects(rehearse(actualB1(schedule, point => point.kind !== 'resume' ? point : {
     ...point, held: { ...point.held, replies: {} },
-  }), { name: 'InvariantFailure', message: 'P8-I3: held replies differ' });
+  })), { name: 'InvariantFailure', message: 'P8-I3: held replies differ' });
+  await rejects(play(actualB1(schedule, point => point.kind !== 'end' ? point : {
+    ...point, held: { ...point.held, replies: {} },
+  })), { name: 'InvariantFailure', message: 'P8-I3: held replies differ' });
+});
+
+test('actual B1 requires its observer contract and reconciles settled state with the backing store', async () => {
+  const real = actualB1();
+  for (const key of ['bindState', 'durableAudit', 'trafficObligations', 'trafficPrefixes'] as const) {
+    await rejects(play({ ...real, [key]: undefined } as unknown as ActualScenario),
+      /P9-I1: actual run lacks its physical, traffic or settled-state binding/);
+  }
+  await rejects(play(actualB1(schedule, point => point.kind !== 'durable' ? point : {
+    ...point, physical: { ...point.physical, genesis: '{}' },
+  })), { name: 'InvariantFailure', message: 'P7-I1: settled B1 prefix differs from the harness backing store' });
 });

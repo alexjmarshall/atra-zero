@@ -10,23 +10,44 @@ import { checkActualTraffic, trafficPrefixAudit, type TrafficPrefixContract } fr
 import type { TrafficObligations } from '../oracles/durability-invariants.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
-export interface Scenario {
+interface ScenarioInputs {
   readonly schedule: Schedule;
-  readonly engine: (ports: Ports) => void | Promise<void>;
   readonly parties?: { readonly [name: string]: Party };
   /** A new store at the scenario's beginning. */
   readonly store?: () => Store;
   /** Independent schedule-derived book contract; shim self-tests use no real book. */
   readonly bookObligations?: (schedule: Schedule) => BookObligations;
-  /** WIP M1.24oh: per-execution observer; later the full actual-run bundle is compulsory. */
+  /** Per-execution observer of independent physical obligations. */
   readonly durableAudit?: (schedule: Schedule, from?: Checkpoint) => DurableObserver;
   /** Independent full-schedule traffic obligations (including the trusted checkpoint prefix).
-   * Optional during the split invariant integration; never skip the physical audit when supplied. */
+   * Partial runs may omit it; traffic always requires the physical audit. */
   readonly trafficObligations?: (schedule: Schedule) => TrafficObligations;
   /** Independently authored append-only event-prefix census for the whole schedule,
-   * including any resumed prefix. Optional until the full invariant gate is bound. */
+   * including any resumed prefix. */
   readonly trafficPrefixes?: (schedule: Schedule) => readonly TrafficPrefixContract[];
 }
+
+type Engine = (ports: Ports) => void | Promise<void>;
+
+/** Shim runs and focused checker exercises may use only one observer. A
+ * bound mechanism must also check its real settled state on every execution. */
+export type PartialScenario = ScenarioInputs & {
+  readonly kind?: 'partial';
+  readonly engine: Engine;
+};
+
+export type ActualScenario = ScenarioInputs & {
+  readonly kind: 'actual';
+  readonly durableAudit: NonNullable<ScenarioInputs['durableAudit']>;
+  readonly trafficObligations: NonNullable<ScenarioInputs['trafficObligations']>;
+  readonly trafficPrefixes: NonNullable<ScenarioInputs['trafficPrefixes']>;
+  readonly bindState: (schedule: Schedule, from: Checkpoint | undefined, points: readonly DurablePoint[]) => {
+    readonly engine: Engine;
+    readonly finish: () => Promise<void>;
+  };
+};
+
+export type Scenario = PartialScenario | ActualScenario;
 
 export interface Outcome {
   readonly events: readonly Observed[];
@@ -40,7 +61,24 @@ export const trace = ({ events }: Outcome): Boundary[] => events.flatMap((e) => 
 
 /** Plays a scenario, from a checkpoint if given one. */
 export async function play(scenario: Scenario, from?: Checkpoint, between?: (harness: Harness) => Promise<void>): Promise<Outcome> {
-  const { schedule, engine, parties = {} } = scenario;
+  const { schedule, parties = {} } = scenario;
+  const points: DurablePoint[] = [];
+  let engine: Engine;
+  let finishState: (() => Promise<void>) | undefined;
+  if (scenario.kind === 'actual') {
+    if (typeof scenario.bindState !== 'function' || typeof scenario.durableAudit !== 'function' ||
+        typeof scenario.trafficObligations !== 'function' || typeof scenario.trafficPrefixes !== 'function') {
+      throw new InvariantFailure('P9-I1', 'actual run lacks its physical, traffic or settled-state binding');
+    }
+    const state = scenario.bindState(schedule, from, points);
+    if (typeof state?.engine !== 'function' || typeof state.finish !== 'function') {
+      throw new InvariantFailure('P9-I1', 'actual run lacks its engine or settled-state completion check');
+    }
+    engine = state.engine;
+    finishState = state.finish;
+  } else {
+    engine = scenario.engine;
+  }
   const store = scenario.store?.() ?? new MemoryStore('{}');
   for (const commit of from?.store ?? []) await store.commit(structuredClone(commit));
   const observer = scenario.durableAudit?.(schedule, from);
@@ -53,7 +91,6 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
     throw new InvariantFailure('P8-I1', 'traffic prefixes need independent obligations and a physical audit');
   }
   const eventTraffic = prefixes === undefined || traffic === undefined ? undefined : trafficPrefixAudit(prefixes, traffic);
-  const points: DurablePoint[] = [];
   const durableAudit: DurableObserver | undefined = observer === undefined ? undefined : async point => {
     if (traffic !== undefined) points.push(structuredClone(point));
     eventTraffic?.physical(points, from);
@@ -64,6 +101,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
     ...(eventTraffic === undefined ? {} : { eventAudit: eventTraffic.observe }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
   eventTraffic?.finish();
+  await finishState?.();
   const { commit } = await store.head();
   const committed = commit === 0 ? [] : await store.commits(1, commit);
   if (scenario.bookObligations !== undefined) {

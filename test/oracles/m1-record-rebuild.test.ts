@@ -24,6 +24,7 @@ import { checkRebuild, type HeldRebuild, type RebuildInput, type RebuildObligati
 import { checkSchemaBoundary, SchemaInvariant, type SchemaBoundaryObligation } from './schema-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
 import { checkM1StatePrefix, m1StateAudit, readStatePrefix, type M1StateObservation, type M1StateContract, type M1StateBoundaryIdentity } from './m1-invariant-gate.ts';
+import { InvariantFailure } from './book-invariants.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
@@ -38,6 +39,24 @@ const death = { who: 'hans', when: { day: '1495-09-15' }, where: 'strasbourg',
   how: 'of-sickness', body: 'carried-home', writer: 1 } as const;
 const correction = { does: 'amend', concerns: [1], speaks_of: day, text: reason, voids: [{ record: '1', why: reason }] };
 const refusedPayload = { ...correction, voids: [{ record: '99', why: reason }] };
+function checkNotInBookRemedy(text: unknown): string {
+  // Part 8 §19 requires both the reference repair and submission as a fresh
+  // item. The public words may vary. Check the two instructions independently
+  // of the reply that the engine happened to persist and replay.
+  if (typeof text !== 'string') throw new InvariantFailure('P7-I12', 'missing correction remedy');
+  const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  const heldReferences = /\b(?:in|held by) (?:the )?book\b/.test(words) ||
+    /\bthe book (?:already )?(?:holds|contains)\b/.test(words) ||
+    /\b(?:existing|recorded) (?:entries|records|references)\b/.test(words);
+  const freshItem = /\b(?:fresh|new) (?:outbox )?(?:item|request|token)\b/.test(words);
+  const wrongInstruction = /\b(?:absent|missing|not) (?:from|in) (?:the )?book\b/.test(words) ||
+    /\b(?:without|avoid|no) (?:a )?(?:fresh|new) (?:outbox )?(?:item|request|token)\b/.test(words) ||
+    /\b(?:as|using|with|resend|reuse) (?:the )?(?:same|old|original) (?:item|request|token)\b/.test(words);
+  if (!heldReferences || !freshItem || wrongInstruction) {
+    throw new InvariantFailure('P7-I12', 'correction remedy must name held references and a fresh item');
+  }
+  return text;
+}
 const send = (token: string, payload: unknown) => ({ sender: steward, generation: 1, token, operation: 'correction', payload: canonical(payload) });
 const status = (token: string) => ({ sender: steward, generation: 1, token });
 const decode = (answer: Answer): unknown => {
@@ -224,11 +243,11 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
     audience: { none: true }, fiction: day, scene: null, payload: { what: 'death', record: death } }] });
   const before = await verify(store, live, 1, {}, {}, census[1]!, audit);
   const denied = decode(await live.desk.request(send(invalid, refusedPayload))) as { refused?: { stands_if?: string }[] };
-  // Part 8 fixes the code, path and meaning of its prose remedy. Compare the
-  // actual nonempty remedy byte-for-byte across the receipt, status and rebuild,
-  // without assuming a particular capitalization or paraphrase.
-  const remedy = denied.refused?.[0]?.stands_if;
-  ok(typeof remedy === 'string' && remedy.trim().length > 0);
+  const remedy = checkNotInBookRemedy(denied.refused?.[0]?.stands_if);
+  // The adopted repair of the reference is ineffective under the old token.
+  // It must be judged as a fresh item and cannot change the refused receipt.
+  deepStrictEqual(await live.desk.request(send(invalid, correction)),
+    { kind: 'status', status: 'token-mismatch' });
   const refused = { token: invalid, generation: 1, answer: 'refused',
     refused: [{ code: 'not-in-book', path: '/voids/0/record', stands_if: remedy }] };
   const after = await verify(store, live, 2, { [invalid]: denied }, { [invalid]: refused }, census[2]!, audit);
@@ -333,4 +352,22 @@ test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B
   throws(() => checkSchemaBoundary(schema, { ...end.actual, views: {} }, end.obligation), /missing or extraneous held view/);
   const { id: _id, ...noId } = { ...death, id: 1 };
   throws(() => checkSchemaBoundary(schema, { ...end.actual, views: { 'death/1': noId } }, end.obligation), /held death view missing computed id/);
+});
+
+test('the actual correction refusal must explain the reference repair and the fresh item', async () => {
+  const store = new MemoryStore(genesis);
+  const live = await acquire(store);
+  const reply = decode(await live.desk.request(send(invalid, refusedPayload))) as { refused: { stands_if: string }[] };
+  const actual = reply.refused[0]!.stands_if;
+  strictEqual(checkNotInBookRemedy(actual), actual);
+  checkNotInBookRemedy('Submit as a fresh request using only entries and records the book already contains.');
+  for (const broken of [
+    'The correction naming only existing entries and records.',
+    'Submit the correction as a new item.',
+    'Use entries and records in the book and resend the same token.',
+    'Use a new item with records absent from the book.',
+  ]) {
+    throws(() => checkNotInBookRemedy(broken),
+      { name: 'InvariantFailure', message: 'P7-I12: correction remedy must name held references and a fresh item' });
+  }
 });
