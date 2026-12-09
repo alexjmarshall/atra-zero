@@ -241,7 +241,7 @@ interface Seen {
 const seen = (): Seen => ({ requests: new Map(), finishedBy: new Map() });
 
 /** A tampered run, for the controls that show the binding refuses what it must (never set by the oracle's test). */
-type Tamper = 'request-names-current' | 'stages-of-current' | undefined;
+type Tamper = 'request-names-current' | 'stages-of-current' | 'stages-of-previous' | undefined;
 
 /** One process: an opening under `bundle`; `then` runs in its life before the process ends. Requests sent are recorded. */
 async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle, sent: Seen, then?: (l: Life<Item>, desk: RequestDesk) => Promise<void>, tamper?: Tamper, deadlineMode = false): Promise<Life<Item>> {
@@ -347,7 +347,8 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
     begun: (base, releaseId) => {
       current = base as Life<Item>;
       // The control's broken dispatcher gives the bundle's current release's stages, whatever the engine names.
-      return stagesOf(tamper === 'stages-of-current' ? bundle.current : releaseId);
+      return stagesOf(tamper === 'stages-of-current' ? bundle.current :
+        tamper === 'stages-of-previous' ? idOf(f.previous) : releaseId);
     },
     store, schemas, secrets: playSecrets(genesis), clock, wakeUps: deadlineMode?clock:new Wake(clock), bundle,
     admitGenesis: (record) => void admitGenesis(record), empty: () => shown('The empty commit.'),
@@ -891,7 +892,7 @@ test('M1.24ozh known-failure acquisition census rejects missing, reordered or fa
 // dependency, then reopen under the new release. The old run survives
 // the wait as independent work and is interrupted/restarted only at
 // the next opening. No real M3 procedure or M2 renderer is claimed.
-async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch):Promise<DeadlineReleaseHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
+async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch,wrongFreshStage=false):Promise<DeadlineReleaseHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
@@ -903,11 +904,22 @@ async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:Deadl
   store.noticeTracePrefix=firstTrace;
   await clock.disarm();clock.set(base+actual.second);
   const reacquired=await store.snapshot();
-  await life(store,clock,f,bundle,sent);
+  await life(store,clock,f,bundle,sent,actual.third===undefined?undefined:async(l)=>{
+    // M3's fresh step trigger is synthetic, but the actual writer
+    // persists it in the life that already adopted the new release.
+    await l.write({entries:[shown(BEGUN)]});
+  });
+  const trace=[...firstTrace,...store.trace];
+  if(actual.third!==undefined){
+    store.noticeTracePrefix=[...trace];
+    await clock.disarm();clock.set(base+actual.third);
+    await life(store,clock,f,bundle,sent,undefined,wrongFreshStage?'stages-of-previous':undefined,true);
+    trace.push(...store.trace);
+  }
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
   const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,acquisitions:store.deadlineAcquisitions,physical:store.physical,attempted:store.attempted,
-    trace:[...firstTrace,...store.trace],packets,timing:store.timing,early:store.early,end:await store.snapshot(),
+    trace,packets,timing:store.timing,early:store.early,end:await store.snapshot(),
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),stageWrites:store.stageWrites};
   checkDeadlineReleaseHistory(history,f,genesis,schedule);
   checkDeadlineNoticeSends(store.noticeSends,f,genesis,schedule);
@@ -1201,4 +1213,22 @@ test('M1.24ozk granted lost settlement notice census rejects omissions, wrong cl
   const before=n[3]!.before,last=before.findLastIndex(t=>t.startsWith('reported:'));
   ok(last>=0);
   throws(()=>check([n[0]!,n[1]!,n[2]!,{...n[3]!,before:before.slice(0,last)},n[4]!]),/deadline cut notice prior report/);
+});
+
+// M1.24ozi-r0-N1: after the first begun step finishes on r1 and
+// the next opening adopts r2, create a fresh synthetic begun step.
+// Its actual end hand-in belongs to r2, not the fixture's first
+// release. The former settled wait is no dependency of this step.
+for(const first of [30000,90000,90001])for(const third of [60000,90001,300001]){
+  test('M1.24ozk fresh mechanical stage uses its own opening release '+first+'/'+third,async()=>{
+    await playDeadlineRelease({first,second:90000,third});
+  });
+}
+test('M1.24ozk fresh mechanical stage rejects actual stale release dispatcher and false stage hand-in',async()=>{
+  const s={first:90001,second:90000,third:60000},f=begunSearch;
+  await rejects(playDeadlineRelease(s,undefined,f,true),/deadline release stages used wrong release/);
+  const h=await playDeadlineRelease(s);
+  const check=(a:DeadlineReleaseHistory)=>checkDeadlineReleaseHistory(a,f,genesis,s);
+  deepStrictEqual(h.stageWrites.map(w=>w.release),[f.previous,f.current]);
+  throws(()=>check({...h,stageWrites:h.stageWrites.map((w,i)=>i===1?{...w,release:f.previous}:w)}),/attempted mechanical stage releases differ/);
 });

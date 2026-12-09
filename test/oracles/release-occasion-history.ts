@@ -491,10 +491,28 @@ export interface StageWrite {
 }
 export function checkStageWriteReleases(actual:readonly StageWrite[],f:Fixture,attempted:readonly StoredCommit[]):void {
   const want:StageWrite[]=[];
-  if(f.next)for(const c of attempted)for(const e of c.entries){
-    const v=JSON.parse(e.text);
-    if(v.kind==='shown'&&v.payload.text==='The well is found.')want.push({commit:c.commit,stage:'finding',release:f.previous});
-    if(v.kind==='shown'&&v.payload.text==='finished: the stand-in next')want.push({commit:c.commit,stage:'end',release:f.previous});
+  // The independent attempted history names the release of every
+  // opening, not just the fixture's first release. A lost opening
+  // has no later stage until another opening; a stage's own lost
+  // write is still an attempt in the life that handed it in.
+  let active:string|undefined;
+  if(f.next)for(const c of attempted){
+    for(const r of c.records){
+      const v=JSON.parse(r.text) as Fields;
+      if(v.kind==='opening'){
+        active=Object.keys(ids).find(name=>ids[name]===v.release);
+        if(active===undefined)throw Error('stage script names an unknown opening release');
+      }
+    }
+    for(const e of c.entries){
+      const v=JSON.parse(e.text);
+      const stage=v.kind==='shown'&&v.payload.text==='The well is found.'?'finding':
+        v.kind==='shown'&&v.payload.text==='finished: the stand-in next'?'end':undefined;
+      if(stage!==undefined){
+        if(active===undefined)throw Error('stage script lacks its opening release');
+        want.push({commit:c.commit,stage,release:active});
+      }
+    }
   }
   eq(actual,want,'P8-I2','attempted mechanical stage releases differ');
 }
@@ -507,6 +525,9 @@ export function checkStageWriteReleases(actual:readonly StageWrite[],f:Fixture,a
 export interface DeadlineReleaseSchedule {
   readonly first:number;
   readonly second:number;
+  // A fresh synthetic step is left begun after the second life has
+  // adopted the new release; a third opening must finish it there.
+  readonly third?:number;
 }
 type DeadlineWrite={readonly commit:number;readonly at:number;readonly phase:1|2|3};
 // Whole read-port acquisition before the opening hand-in, independently
@@ -549,7 +570,8 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
   if(!f.next||f.current===f.previous||old?.end!=='running'||old.number!==failures.length+1||
     failures.some(r=>r.end!=='failed'||r.key!==old.key||r.cutoff!==old.cutoff)||
     !Number.isSafeInteger(schedule.first)||schedule.first<0||
-    !Number.isSafeInteger(schedule.second)||schedule.second<0)
+    !Number.isSafeInteger(schedule.second)||schedule.second<0||
+    (schedule.third!==undefined&&(!Number.isSafeInteger(schedule.third)||schedule.third<0||f.notices.length>0)))
     throw Error('deadline release script requires a begun search, one running dependency and prescribed clocks');
   const clean=releaseHistoryScript(f,genesis);
   const base=start+failures.filter(r=>r.why==='timed out').length*300000;
@@ -614,10 +636,24 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
   append([{kind:'correction',writer:'steward',class:'patent',audience:{none:true},fiction:day,
     payload:{does:'release',release:ids[f.current],concerns:[],speaks_of:day,
       text:"From this day, a well is found by an hour's search, not a day's."}}],[]);
-  run({...retry,life:f.life+1},f.current);trace.push('end');
+  const successor={...retry,life:f.life+1};
+  run(successor,f.current);
+  if(schedule.third!==undefined)append([shown('begun: the stand-in next')],[]);
+  trace.push('end');
+  const acquisitions=[deadlineAcquisition(acquired),deadlineAcquisition(reacquired)];
+  if(schedule.third!==undefined){
+    // This is new mechanical work, begun after the correction; the
+    // earlier wait has settled and does not hold back its retry.
+    acquisitions.push(deadlineAcquisition(p));
+    now=base+schedule.third;phase=1;trace.push('acquire');
+    const fresh={...successor,life:f.life+2};
+    opening(fresh.life,f.current,successor);beginPhase(2);
+    append([shown('finished: the stand-in next')],[]);
+    stageRelease.push({commit:p.head.commit,release:f.current});
+    beginPhase(3);run(fresh,f.current);trace.push('end');
+  }
   const stageWrites:StageWrite[]=stageRelease.map(s=>({...s,stage:'end'}));
-  return {acquired,physical,attempted,trace,packets,end:p,firstEnd,reacquired,timing,stageRelease,early,stageWrites,
-    acquisitions:[deadlineAcquisition(acquired),deadlineAcquisition(reacquired)]};
+  return {acquired,physical,attempted,trace,packets,end:p,firstEnd,reacquired,timing,stageRelease,early,stageWrites,acquisitions};
 }
 export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):void{
   const want=deadlineReleaseScript(f,genesis,schedule),schema=new SchemaInvariant();
