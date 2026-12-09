@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -225,14 +225,14 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   store.trace=['acquire'];
   // Each release's own stages for the stand-in `next`, traced by the release whose stages wrote each commit.
   const stagesOf = (releaseId: string): BegunStages => ({
-    dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: false }],
+    dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: deadlineMode&&current!.waits.isSettled(SEARCH) }],
     finish: async (_b, hold, guard) => {
       // The dependency's run, which phase 2 starts again, is prepared: its submission accepted, the finding committed,
       // which settles the search's wait found; then the stand-in `next` ends.
       const key = f.runs[0]!.key;
       // Recovery resumes the scripted stages from the durable finding. A
       // closed occasion owes no second submission. Stop polling a killed life.
-      if(current!.occasions.state(key)!=='closed'){
+      if(current!.occasions.state(key)!=='closed'&&(!deadlineMode||!current!.waits.isSettled(SEARCH))){
         for (let i = 0; i < 200 && current!.occasions.running(key) === undefined; i++) {
           if(current!.loop.stopped)throw current!.loop.stopReason;
           await new Promise((r) => setImmediate(r));
@@ -925,4 +925,54 @@ test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, ea
   throws(()=>check([{...ns[0]!,physical:h.acquired},...ns.slice(1)]),/deadline notice send durable boundary/);
   throws(()=>check([{...ns[0]!,before:ns[0]!.before.filter(t=>!t.startsWith('reported:'))},...ns.slice(1)]),/deadline notice trace prefix/);
   throws(()=>check([ns[0]!,ns[1]!,{...ns[2]!,physical:h.end}]),/deadline notice send durable boundary/);
+});
+
+
+// A real writer/loop/store-port cut of the deadline-driven end. The
+// backing store survives; this is not an OS process kill or a real M3 next.
+async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false):Promise<DeadlineEndCutHistory>{
+  const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const acquired=await store.snapshot(),plan=deadlineEndCutScript(f,genesis,s);
+  store.timingClock=()=>clock.now();store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
+  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.first);
+  await rejects(life(store,clock,f,bundle,sent,undefined,undefined,true),(error:unknown)=>error instanceof WriterKilled);
+  await settle();
+  const cut=await store.snapshot(),trace=[...store.trace,'cut'];
+  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.recovery);
+  const reacquired=await store.snapshot();
+  await life(store,clock,f,bundle,sent,undefined,undefined,true);
+  trace.push(...store.trace);
+  let intermediate:PhysicalStatePrefix|undefined;
+  if(!actual.present){
+    intermediate=await store.snapshot();
+    await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.third);
+    await life(store,clock,f,bundle,sent);
+    trace.push(...store.trace);
+  }
+  const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
+    .map(([id,p])=>({id,...p}));
+  const history:DeadlineEndCutHistory={acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
+    trace,packets,timing:store.timing,early:store.early,end:await store.snapshot(),stageWrites:store.stageWrites,
+    stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),...(intermediate===undefined?{}:{intermediate})};
+  checkDeadlineEndCutHistory(history,f,genesis,s);
+  return history;
+}
+for(const present of [false,true])for(const [first,recovery,third] of [
+  [0,89999,60000],[30000,90000,120000],[89999,90001,90002],[0,300001,60001],
+] as const){
+  test('M1.24ozi deadline end cut '+Number(present)+' '+first+'/'+recovery+'/'+third,async()=>{
+    await playDeadlineEndCut({first,recovery,third,present});
+  });
+}
+test('M1.24ozi deadline end cut rejects wrong actual boundary, recovery clock and missing stage attempt',async()=>{
+  const s={first:30000,recovery:89999,third:210000,present:false};
+  const present={...s,present:true};
+  await rejects(playDeadlineEndCut(present,present,true),/deadline end cut durable prefix differs/);
+  await rejects(playDeadlineEndCut(s,{...s,recovery:89998}),/deadline end cut attempted commit census differs/);
+  const h=await playDeadlineEndCut(s),check=(a:DeadlineEndCutHistory)=>checkDeadlineEndCutHistory(a,begunSearch,genesis,s);
+  throws(()=>check({...h,stageWrites:h.stageWrites.slice(1)}),/attempted mechanical stage releases differ/);
+  throws(()=>check({...h,stageRelease:[{commit:h.stageWrites[0]!.commit,release:begunSearch.previous}]}),/reported stage releases differ/);
+  throws(()=>check({...h,intermediate:h.cut}),/deadline end cut intermediate life differs/);
+  throws(()=>check({...h,timing:h.timing.slice(0,-1)}),/deadline end cut actual hand-in times differ/);
 });
