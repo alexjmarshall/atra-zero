@@ -45,6 +45,8 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
+import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
+import { checkReleaseHistory, type ReleaseHistory } from '../oracles/release-occasion-history.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const release = buildRelease(schemas, { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) });
@@ -88,9 +90,16 @@ const reader: BegunReader = {
 class Phased extends MemoryStore {
   phase: 1 | 2 | 3 = 1;
   readonly phases = new Map<number, 1 | 2 | 3>();
+  readonly physical: PhysicalStatePrefix[]=[];
+  trace: string[]=[];
   override async commit(plan: CommitPlan): Promise<Head> {
     this.phases.set(plan.commit, this.phase);
-    return super.commit(plan);
+    const mark=(kind:string)=>this.trace.push(kind+':'+plan.commit+':'+this.phase);
+    mark('hand-in');
+    const head=await super.commit(plan);
+    this.physical.push(await readStatePrefix(this));
+    mark('physical');mark('reported');
+    return head;
   }
 }
 
@@ -141,6 +150,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
     operations: stewardOperations({ schemas, occasions: () => current!.occasions, notices: () => current!.notices, written: () => WRITTEN }),
   });
   store.phase = 1;
+  store.trace=['acquire'];
   // Each release's own stages for the stand-in `next`, traced by the release whose stages wrote each commit.
   const stagesOf = (releaseId: string): BegunStages => ({
     dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: false }],
@@ -165,7 +175,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   });
   let built: string | undefined;
   const l = await openEngine<Item>({
-    onPhase: (phase) => { store.phase = phase; },
+    onPhase: (phase) => { store.phase = phase; store.trace.push('phase:'+phase); },
     begun: (base, releaseId) => {
       current = base as Life<Item>;
       // The control's broken dispatcher gives the bundle's current release's stages, whatever the engine names.
@@ -187,6 +197,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
       ok(request.packet !== undefined, 'the engine built the run\'s packet');
       strictEqual(nameOf(request.release), nameOf(built!), 'the request names the release that built its packet');
       sent.requests.set(runId(run), { release: nameOf(request.release), packet: request.packet });
+      store.trace.push('request:'+runId(run));
     },
   });
   current = l;
@@ -195,6 +206,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   await l.loop.whenIdle();
   l.loop.halt(new Error('the process ends'));
   await settle();
+  store.trace.push('end');
   return l;
 }
 
@@ -340,7 +352,10 @@ async function play(f: Fixture, tamper?: Tamper): Promise<Observation> {
   const sent = seen();
   const store = await build(f, clock, sent);
   const bundle: Bundle = { current: idOf(f.current), release: (id) => (id === idOf(f.previous) || id === idOf(f.current) ? release : undefined) };
+  const acquired=await readStatePrefix(store);
   await life(store, clock, f, bundle, sent, undefined, tamper);
+  const history:ReleaseHistory={acquired,physical:store.physical,end:await readStatePrefix(store),trace:store.trace};
+  checkReleaseHistory(history,f,genesis);
   return observe(store, f, sent, f.life);
 }
 
