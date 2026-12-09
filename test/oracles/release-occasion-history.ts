@@ -406,3 +406,55 @@ function checkCommonFaultHistory(actual:CommonFaultHistory,want:CommonFaultHisto
   eq(actual.end,want.end,'P8-I1',label+' final history differs');
   raw(actual.end,want.end,schema);
 }
+
+// M1.24oze: one known failed phase-2 write, within one openEngine call.
+// A known failure has the same absent durable prefix as the corresponding
+// unknown-outcome cut, but requires an in-process restart, never a kill.
+// "acquire" is the read-only pre-hand-in prefix of the successor opening.
+export interface KnownFailureHistory extends Phase3FaultHistory {
+  readonly invocations:number;
+  readonly kills:number;
+  readonly failedReports:number;
+}
+export function knownFailureScript(f:Fixture,genesis:string,target:Phase2Cut['target']):Phase3FaultHistory & {readonly cutAt:number} {
+  return phase2FaultScript(f,genesis,{target,present:false,downtimeMs:0,clockStepMs:0});
+}
+export function checkKnownFailureHistory(actual:KnownFailureHistory,f:Fixture,genesis:string,target:Phase2Cut['target']):void {
+  eq(actual.invocations,1,'P8-I2','known failure must reopen inside one invocation');
+  eq(actual.kills,0,'P8-I2','known failure must not kill');
+  eq(actual.failedReports,1,'P8-I2','known failure report census');
+  checkFaultHistory(actual,knownFailureScript(f,genesis,target),'known failure');
+}
+
+// The notice payload and position are scripted from the seed, not obtained
+// from the observed ledger. At opening the out-of-band send is administrative:
+// it must see the opening reported and precede the phase-3 release correction.
+export interface OpeningNoticeObservation {
+  readonly raised:unknown;
+  readonly physical:PhysicalStatePrefix;
+  readonly before:readonly string[];
+  readonly now:number;
+}
+export function checkOpeningNoticeSends(actual:readonly OpeningNoticeObservation[],f:Fixture,genesis:string,fault?:OpeningCut):void {
+  const clean=releaseHistoryScript(f,genesis);
+  const script=fault===undefined?undefined:openingFaultScript(f,genesis,fault);
+  const seed=clean.seed,opening=script===undefined?clean.prefixes[seed.head.commit]!:
+    script.physical[script.cut.head.commit]!;
+  const notices=seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields))
+    .filter(r=>r.kind==='notice raised');
+  if(f.next||notices.length!==1)throw Error('opening notice fixture requires one outstanding notice and no begun step');
+  eq(actual.length,1,'P8-I1','opening notice send census');
+  const sent=actual[0]!,n=notices[0]!;
+  eq(sent.raised,{notice:n.notice,position:n.position},'P8-I1','opening notice payload');
+  eq(sent.physical,opening,'P8-I1','opening notice durable prefix');
+  const trace=script?.trace??clean.trace;
+  const report=trace.lastIndexOf('reported:'+opening.head.commit+':1');
+  const phase3=trace.indexOf('phase:3',report);
+  if(report<0||phase3<0)throw Error('opening notice script lacks boundaries');
+  // Require the exact trace prefix ending at the phase-2 marker: no notice
+  // before its successful opening, no phase-3 work before this send.
+  eq(sent.before,trace.slice(0,phase3),'P8-I1','opening notice send boundary');
+  const elapsed=f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  eq(sent.now,start+elapsed+(fault===undefined?0:fault.downtimeMs+fault.clockStepMs),'P8-I1','opening notice send time');
+  raw(sent.physical,opening,new SchemaInvariant());
+}

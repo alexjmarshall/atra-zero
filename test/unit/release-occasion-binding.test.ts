@@ -34,7 +34,7 @@ import { deliver, type Failure } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import type { Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import type { CommitPlan, Head, StoredCommit } from '../../src/core/ports/store.ts';
+import { WriteFailed, type CommitPlan, type Head, type StoredCommit } from '../../src/core/ports/store.ts';
 import type { Begun, BegunReader } from '../../src/core/owed.ts';
 import type { BegunStages } from '../../src/core/recovery.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -93,16 +93,34 @@ class Phased extends MemoryStore {
   readonly phases = new Map<number, 1 | 2 | 3>();
   readonly physical: PhysicalStatePrefix[]=[];
   readonly attempted: StoredCommit[]=[];
-  cut: {readonly commit:number;readonly present:boolean}|undefined;
+  cut: {readonly commit:number;readonly present:boolean;readonly known?:boolean}|undefined;
+  knownCut:PhysicalStatePrefix|undefined;
+  knownReacquired:PhysicalStatePrefix|undefined;
+  failedReports=0;
+  kills=0;
+  observeNotices=false;
+  readonly noticeSends:OpeningNoticeObservation[]=[];
+  noticeTracePrefix:string[]=[];
   trace: string[]=[];
   override async commit(plan: CommitPlan): Promise<Head> {
+    if(this.knownCut!==undefined&&this.knownReacquired===undefined&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
+      this.knownReacquired=await readStatePrefix(this);
+      this.phase=1;this.trace.push('acquire');
+    }
     this.phases.set(plan.commit, this.phase);
     const mark=(kind:string)=>this.trace.push(kind+':'+plan.commit+':'+this.phase);
     mark('hand-in');
     this.attempted.push(structuredClone(plan));
     const cut=this.cut?.commit===plan.commit?this.cut:undefined;
     if(cut!==undefined)this.cut=undefined;
-    if(cut!==undefined&&!cut.present)throw new Error('phase-3 cut before durability');
+    if(cut!==undefined&&!cut.present){
+      if(cut.known){
+        this.knownCut=await readStatePrefix(this);
+        this.failedReports++;this.trace.push('cut');
+        throw new WriteFailed('known failed phase-2 write');
+      }
+      throw new Error('phase-3 cut before durability');
+    }
     const head=await super.commit(plan);
     this.physical.push(await readStatePrefix(this));
     mark('physical');
@@ -192,6 +210,11 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   let built: string | undefined;
   const l = await openEngine<Item>({
     onPhase: (phase) => { store.phase = phase; store.trace.push('phase:'+phase); },
+    onKill: () => {store.kills++;},
+    ...(store.observeNotices?{sendNotice:(raised:import('../../src/core/notices.ts').Raised)=>{
+      store.noticeSends.push({raised:structuredClone(raised),physical:structuredClone(store.physical.at(-1)!),
+        before:[...store.noticeTracePrefix,...store.trace],now:clock.now()});
+    }}:{}),
     begun: (base, releaseId) => {
       current = base as Life<Item>;
       // The control's broken dispatcher gives the bundle's current release's stages, whatever the engine names.
@@ -532,7 +555,7 @@ test('M1.24ozc phase-2 history detects replay of a durable finding or early rele
 
 // M1.24ozd: two independently prescribed opening kills, not two separately
 // reset single-kill histories. Observe every acquisition and every attempt.
-async function playRepeatedOpening(f:Fixture,fault:RepeatedOpeningCut,wrongSecond=false):Promise<RepeatedOpeningHistory>{
+async function playRepeatedOpening(f:Fixture,fault:RepeatedOpeningCut,wrongSecond=false,hideWrongTarget=false):Promise<RepeatedOpeningHistory>{
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const plan=repeatedOpeningScript(f,genesis,fault),acquired=await readStatePrefix(store);
@@ -545,7 +568,7 @@ async function playRepeatedOpening(f:Fixture,fault:RepeatedOpeningCut,wrongSecon
     const cut=await readStatePrefix(store);
     trace.push(...store.trace,'cut');
     clock.advance(scheduled.downtimeMs);clock.advance(scheduled.clockStepMs);
-    cuts.push({cutAt,cut,reacquired:await readStatePrefix(store)});
+    cuts.push({cutAt:hideWrongTarget?plan.cuts[i]!.cutAt:cutAt,cut,reacquired:await readStatePrefix(store)});
   }
   await life(store,clock,f,bundle,sent);
   trace.push(...store.trace);
@@ -579,4 +602,81 @@ test('M1.24ozd repeated opening rejects omitted or changed intermediate evidence
   throws(()=>check({...h,attempted:h.attempted.slice(0,-1)}),/P8-I2: repeated opening attempted commit census/);
   const trace=[...h.trace];trace.splice(trace.indexOf('cut'),0,'phase:2');
   throws(()=>check({...h,trace}),/P8-I2: repeated opening physical\/report\/request boundary census/);
+});
+
+async function playKnownFailure(f:Fixture,target:Phase2Cut['target'],wrongBoundary=false):Promise<KnownFailureHistory>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const plan=knownFailureScript(f,genesis,target),acquired=await readStatePrefix(store);
+  store.cut={commit:plan.cutAt+(wrongBoundary?1:0),present:false,known:true};
+  // Exactly one call, no catch-and-reopen in the test driver.
+  let invocations=0;
+  invocations++;await life(store,clock,f,bundle,sent);
+  ok(store.knownCut!==undefined&&store.knownReacquired!==undefined,'known failure and successor pre-hand-in read observed');
+  const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
+    .map(([id,p])=>({id,...p}));
+  const history:KnownFailureHistory={acquired,cut:store.knownCut,reacquired:store.knownReacquired,attempted:store.attempted,
+    physical:store.physical,trace:store.trace,packets,end:await readStatePrefix(store),invocations,kills:store.kills,failedReports:store.failedReports};
+  checkKnownFailureHistory(history,f,genesis,target);
+  return history;
+}
+for(const target of ['run-start','finding','next-end'] as const){
+  test('M1.24oze known phase-2 failure '+target+' reopens in one invocation',async()=>{await playKnownFailure(begunSearch,target);});
+}
+test('M1.24oze known failure rejects wrong actual cut and missing restart evidence',async()=>{
+  await rejects(playKnownFailure(begunSearch,'run-start',true),/P8-I1: known failure cut durable prefix differs/);
+  const h=await playKnownFailure(begunSearch,'finding');
+  const check=(a:KnownFailureHistory)=>checkKnownFailureHistory(a,begunSearch,genesis,'finding');
+  throws(()=>check({...h,invocations:2}),/P8-I2: known failure must reopen inside one invocation/);
+  throws(()=>check({...h,kills:1}),/P8-I2: known failure must not kill/);
+  throws(()=>check({...h,failedReports:0}),/P8-I2: known failure report census/);
+  throws(()=>check({...h,reacquired:h.acquired}),/P7-I1: known failure reacquisition differs/);
+});
+async function playOpeningNotices(f:Fixture,fault?:OpeningCut):Promise<readonly OpeningNoticeObservation[]>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const acquired=await readStatePrefix(store);store.observeNotices=true;
+  if(fault===undefined){
+    await life(store,clock,f,bundle,sent);
+    checkReleaseHistory({acquired,physical:store.physical,end:await readStatePrefix(store),trace:store.trace},f,genesis);
+  }else{
+    store.cut={commit:openingFaultScript(f,genesis,fault).cutAt,present:fault.present};
+    await rejects(life(store,clock,f,bundle,sent),(error:unknown)=>error instanceof WriterKilled);
+    await settle();
+    const cut=await readStatePrefix(store);
+    store.noticeTracePrefix=[...store.trace,'cut'];
+    clock.advance(fault.downtimeMs);clock.advance(fault.clockStepMs);
+    const reacquired=await readStatePrefix(store);
+    await life(store,clock,f,bundle,sent);
+    const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life).map(([id,p])=>({id,...p}));
+    checkOpeningFaultHistory({acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
+      trace:[...store.noticeTracePrefix,...store.trace],packets,end:await readStatePrefix(store)},f,genesis,fault);
+  }
+  checkOpeningNoticeSends(store.noticeSends,f,genesis,fault);
+  return store.noticeSends;
+}
+for(const c of cases.filter(c=>c.fixture.notices.length===1)){
+  test('M1.24oze outstanding notice clean opening: '+c.name,async()=>{await playOpeningNotices(c.fixture);});
+  for(const present of [false,true]){
+    test('M1.24oze outstanding notice opening cut '+Number(present)+': '+c.name,
+      async()=>{await playOpeningNotices(c.fixture,{present,downtimeMs:30000,clockStepMs:0});});
+  }
+}
+test('M1.24oze opening notice rejects wrong payload, early/late send and missing or duplicate send',async()=>{
+  const h=await playOpeningNotices(transition),sent=h[0]!;
+  const check=(a:readonly OpeningNoticeObservation[])=>checkOpeningNoticeSends(a,transition,genesis);
+  throws(()=>check([]),/P8-I1: opening notice send census/);
+  throws(()=>check([sent,sent]),/P8-I1: opening notice send census/);
+  throws(()=>check([{...sent,raised:{}}]),/P8-I1: opening notice payload/);
+  throws(()=>check([{...sent,before:sent.before.slice(0,-1)}]),/P8-I1: opening notice send boundary/);
+  throws(()=>check([{...sent,before:[...sent.before,'phase:3']}]),/P8-I1: opening notice send boundary/);
+  throws(()=>check([{...sent,now:sent.now+1}]),/P8-I1: opening notice send time/);
+});
+
+// The wrong injected cut must also fail on observed bytes with its echoed
+// target hidden (M1.24ozd-r0-N1).
+test('M1.24oze repeated opening wrong second cut fails on observed prefix',async()=>{
+  await rejects(playRepeatedOpening(transition,{openings:[
+    {present:true,downtimeMs:0,clockStepMs:0},{present:false,downtimeMs:0,clockStepMs:0},
+  ]},true,true),/P8-I1: repeated opening cut durable prefix differs at 1/);
 });
