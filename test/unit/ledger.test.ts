@@ -144,7 +144,10 @@ const finds =
     receipt(GLANCE, seq, 'found', { batches: [1], refers: [seq] }),
   ];
 const session: Writes = (seq) => [admission(SESSION, 'session'), receipt(SESSION, seq, 'wrote', { batches: [seq] })];
-const answered = (): Log => waiting().take(session, 1, SESSION);
+/** A session's opening's one entry: a world entry, its payload counting the session (Part 5's `knowledge:session`). */
+const SESSION_ENTRY = [{ kind: 'world', payload: { what: 'session', fields: { session: 1 } } }];
+/** The glance's entry is 1, so the session's entry is 2 while its number is 1 (Part 8, section 46). */
+const answered = (): Log => waiting().take(session, 1, SESSION, SESSION_ENTRY);
 
 const without =
   (writes: Writes, ...drop: number[]): Writes =>
@@ -425,8 +428,62 @@ const unlawful: readonly (readonly [Rule, () => Log, Writes, number?, string?])[
   ['a generation not greater than the one before', () => waiting().take(restored), restored],
   ['a generation greater than its counter', waiting, () => [{ kind: 'generation', generation: 3, copy: HEX, counter: 2, intent: 'intent-0002' }]],
   ['a copy recorded in another generation', answered, () => [{ kind: 'copy', generation: 2, copy: HEX, session: 2, holds: { commit: 3, at: 2, n: 1 } }]],
-  ["a copy holding no session's receipt", answered, () => [{ kind: 'copy', generation: 1, copy: HEX, session: 2, holds: { commit: 2, at: 1, n: 0 } }]],
+  ["a copy holding no session's opening of its generation", answered, () => [{ kind: 'copy', generation: 1, copy: HEX, session: 2, holds: { commit: 2, at: 1, n: 0 } }]],
 ];
+
+// M1.AN12b: which session a copy names (Part 8, section 46). The session's entry is 2 and its number 1.
+const copyOf = (session: number, holds: Position, generation = 1): RecordDraft => ({ kind: 'copy', generation, copy: HEX, session, holds });
+const SESSION_RECEIPT: Position = { commit: 3, at: 2, n: 1 };
+
+test('M1.AN12b a copy names its session entry, not the session number, and holds that whole B12 receipt', () => {
+  const log = answered();
+  strictEqual(log.fold.state.requests.get(SESSION)?.receipt?.position.commit, 3);
+  deepStrictEqual(log.fold.check(log.next(() => [copyOf(2, SESSION_RECEIPT)])), []);
+  const cases: readonly (readonly [Rule, RecordDraft])[] = [
+    ["a copy naming another session than its receipt's batch", copyOf(1, SESSION_RECEIPT)],
+    ["a copy naming another session than its receipt's batch", copyOf(3, SESSION_RECEIPT)],
+    ["a copy holding no session's opening of its generation", copyOf(2, { commit: 3, at: 2, n: 0 })],
+    ["a copy holding no session's opening of its generation", copyOf(2, { commit: 3, at: 2, n: 2 })],
+    ["a copy recorded in or before its session's opening's commit", copyOf(2, { commit: 9, at: 2, n: 1 })],
+    ["a copy recorded in or before its session's opening's commit", copyOf(2, { commit: 4, at: 2, n: 1 })],
+  ];
+  for (const [rule, copy] of cases) {
+    const was = structuredClone(log.fold.state);
+    const faults = log.fold.take(log.next(() => [copy]));
+    deepStrictEqual(faults.map((f) => f.rule), [rule], JSON.stringify(copy));
+    deepStrictEqual(structuredClone(log.fold.state), was);
+  }
+  log.take(() => [copyOf(2, SESSION_RECEIPT)]);
+});
+
+test("M1.AN12b a copy is never of its own commit's session, of a refused or split opening, or of a batch that isn't one session entry", () => {
+  const refuse = (log: Log, writes: Writes, rule: Rule): void => {
+    const faults = log.fold.take(log.next(writes));
+    deepStrictEqual(faults.map((f) => f.rule), [rule]);
+  };
+  // In the opening's own commit.
+  const own = waiting();
+  deepStrictEqual(
+    own.fold.take(own.next((seq, p) => [...session(seq, p), copyOf(seq, p(1))], 1, SESSION, SESSION_ENTRY)).map((f) => f.rule),
+    ["a copy recorded in or before its session's opening's commit"],
+  );
+  // A refused opening writes no session entry and owes no copy.
+  const refused = waiting().take(() => [admission(SESSION, 'session'), receipt(SESSION, 1, 'refused', refusal)]);
+  refuse(refused, () => [copyOf(2, { commit: 3, at: 1, n: 1 })], "a copy holding no session's opening of its generation");
+  // The receipt committed apart from its admission and entry.
+  const apart = waiting()
+    .take(() => [admission(SESSION, 'session')], 1, SESSION, SESSION_ENTRY)
+    .take(() => [receipt(SESSION, 2, 'wrote', { batches: [2] })]);
+  refuse(apart, () => [copyOf(2, { commit: 4, at: 2, n: 0 })], "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry");
+  // A said entry, and a second entry beside the session's.
+  const said = waiting().take(session, 1, SESSION, [{ kind: 'said' }]);
+  refuse(said, () => [copyOf(2, SESSION_RECEIPT)], "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry");
+  const two = waiting().take((seq) => [admission(SESSION, 'session'), receipt(SESSION, seq + 1, 'wrote', { batches: [seq] })], 2, SESSION, [...SESSION_ENTRY, { kind: 'world', payload: { what: 'span' } }]);
+  refuse(two, () => [copyOf(2, { commit: 3, at: 3, n: 1 })], "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry");
+  // The generation before a restore: the session is the installed copy's, not the new generation's.
+  const restoredLog = answered().take(restored).take(() => [opening(2, { generation: 2 })]);
+  refuse(restoredLog, () => [copyOf(2, SESSION_RECEIPT, 2)], "a copy holding no session's opening of its generation");
+});
 
 test('each rule refuses a commit that breaks it, and the commit changes nothing', () => {
   for (const [rule, before, writes, entries, token] of unlawful) {
@@ -474,7 +531,7 @@ test('a malformed commit is refused before anything in it is read as a record', 
 test("a fresh submission from the old generation's run is refused after a restore (Sol's round 0 finding 1)", () => {
   const old = run(FIND);
   const log = running(FIND)
-    .take(session, 1, SESSION)
+    .take(session, 1, SESSION, SESSION_ENTRY)
     .take(() => [{ kind: 'copy', generation: 1, copy: HEX, session: 2, holds: { commit: 4, at: 2, n: 1 } }])
     .take(restored);
   // The copy still holds the old run running until the opening interrupts it.
