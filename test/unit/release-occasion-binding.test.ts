@@ -34,7 +34,7 @@ import { deliver, type Failure } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import type { Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import { WriteFailed, type CommitPlan, type Head, type StoredCommit } from '../../src/core/ports/store.ts';
+import { WriteFailed, type CommitPlan, type Head, type StoredCommit, type TailReport } from '../../src/core/ports/store.ts';
 import type { Begun, BegunReader } from '../../src/core/owed.ts';
 import type { BegunStages } from '../../src/core/recovery.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -103,24 +103,47 @@ class Phased extends MemoryStore {
   readonly noticeSends:OpeningNoticeObservation[]=[];
   noticeTracePrefix:string[]=[];
   trace: string[]=[];
-  // Observe the first real store-head read after the failed report, not
-  // merely the later administrative hand-in. The observer's backing reads
-  // deliberately bypass this override; no acquisition is manufactured by
-  // a post-run read. BookWriter.open begins its standing read at this port.
-  override async head(): Promise<Head> {
-    const head=await super.head();
-    if(this.knownCut!==undefined&&this.knownReacquired===undefined){
-      const genesis=await super.genesis();
-      const commits=head.commit===0?[]:await super.commits(1,head.commit);
-      this.knownReacquired=structuredClone({head,genesis,commits});
+  knownReads:readonly KnownAcquisitionRead[]|undefined;
+  #readAttempt:KnownAcquisitionRead[]=[];
+  // Observe the values returned by the actual whole-store check at the
+  // port. A stray packet/head read, or the audit's own reads, cannot
+  // stand in for acquisition. Phase 1 is marked only after its tail read.
+  #note(read:KnownAcquisitionRead):void {
+    if(this.knownCut===undefined||this.knownReacquired!==undefined)return;
+    if(read.kind==='genesis'){this.#readAttempt=[structuredClone(read)];return;}
+    const next=['genesis','head','commits','tails'][this.#readAttempt.length];
+    if(read.kind!==next){this.#readAttempt=[];return;}
+    this.#readAttempt.push(structuredClone(read));
+    const [g,h,c,t]=this.#readAttempt;
+    if(g?.kind==='genesis'&&h?.kind==='head'&&c?.kind==='commits'&&t?.kind==='tails'){
+      this.knownReads=structuredClone(this.#readAttempt);
+      this.knownReacquired=structuredClone({head:h.value,genesis:g.value,commits:c.value});
       this.phase=1;this.trace.push('acquire');
     }
-    return head;
+  }
+  override async genesis():Promise<string>{
+    const value=await super.genesis();this.#note({kind:'genesis',value});return value;
+  }
+  override async head():Promise<Head>{
+    const value=await super.head();this.#note({kind:'head',value});return value;
+  }
+  override async commits(from:number,to:number):Promise<StoredCommit[]>{
+    const value=await super.commits(from,to);this.#note({kind:'commits',from,to,value});return value;
+  }
+  override async tails():Promise<TailReport[]>{
+    const value=await super.tails();this.#note({kind:'tails',value});return value;
+  }
+  // Independent backing snapshots deliberately bypass the observed port.
+  async snapshot():Promise<PhysicalStatePrefix>{
+    const head=await super.head(),genesis=await super.genesis();
+    const commits=head.commit===0?[]:await super.commits(1,head.commit);
+    deepStrictEqual(await super.head(),head,'backing prefix moved during observation');
+    return structuredClone({head,genesis,commits});
   }
   override async commit(plan: CommitPlan): Promise<Head> {
     if(this.knownCut!==undefined&&this.knownPreOpening===undefined&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
       ok(this.knownReacquired!==undefined,'successor opening must first read the backing store');
-      this.knownPreOpening=await readStatePrefix(this);
+      this.knownPreOpening=await this.snapshot();
     }
     this.phases.set(plan.commit, this.phase);
     const mark=(kind:string)=>this.trace.push(kind+':'+plan.commit+':'+this.phase);
@@ -130,14 +153,14 @@ class Phased extends MemoryStore {
     if(cut!==undefined)this.cut=undefined;
     if(cut!==undefined&&!cut.present){
       if(cut.known){
-        this.knownCut=await readStatePrefix(this);
+        this.knownCut=await this.snapshot();
         this.failedReports++;this.trace.push('cut');
         throw new WriteFailed('known failed phase-2 write');
       }
       throw new Error('phase-3 cut before durability');
     }
     const head=await super.commit(plan);
-    this.physical.push(await readStatePrefix(this));
+    this.physical.push(await this.snapshot());
     mark('physical');
     if(cut!==undefined)throw new Error('phase-3 cut after durability before report');
     mark('reported');
@@ -627,10 +650,11 @@ async function playKnownFailure(f:Fixture,target:Phase2Cut['target'],wrongBounda
   // Exactly one call, no catch-and-reopen in the test driver.
   let invocations=0;
   invocations++;await life(store,clock,f,bundle,sent);
-  ok(store.knownCut!==undefined&&store.knownReacquired!==undefined&&store.knownPreOpening!==undefined,'known failure, first successor store read and pre-hand-in prefix observed');
+  ok(store.knownCut!==undefined&&store.knownReacquired!==undefined&&store.knownPreOpening!==undefined&&store.knownReads!==undefined,
+    'known failure, whole successor acquisition and pre-hand-in prefix observed');
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
-  const history:KnownFailureHistory={acquired,cut:store.knownCut,reacquired:store.knownReacquired,preOpening:store.knownPreOpening,attempted:store.attempted,
+  const history:KnownFailureHistory={acquired,cut:store.knownCut,reacquired:store.knownReacquired,acquisition:store.knownReads,preOpening:store.knownPreOpening,attempted:store.attempted,
     physical:store.physical,trace:store.trace,packets,end:await readStatePrefix(store),invocations,kills:store.kills,failedReports:store.failedReports};
   checkKnownFailureHistory(history,f,genesis,target);
   return history;
@@ -739,4 +763,30 @@ test('M1.24ozf wrong recovery clock is rejected on actual attempted and durable 
   const h=await playOpeningFault(transition,actual);
   throws(()=>checkOpeningFaultHistory({...h,reacquired:h.end},transition,genesis,actual),
     /P7-I1: opening reacquisition differs/);
+});
+
+// M1.24ozh: distinguish the actual successor's complete acquisition from
+// a packet read or backing-state audit that happens to read its head.
+test('M1.24ozh a stray head/packet read and audit do not count as a successor opening',async()=>{
+  const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  store.knownCut=await store.snapshot();
+  const head=await store.head();
+  await store.commits(1,head.commit);
+  await readStatePrefix(store);
+  strictEqual(store.knownReacquired,undefined);
+  strictEqual(store.knownReads,undefined);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  await life(store,clock,f,bundle,sent);
+  deepStrictEqual(store.knownReacquired,store.knownCut);
+  deepStrictEqual(store.knownReads?.map(r=>r.kind),['genesis','head','commits','tails']);
+  deepStrictEqual(store.knownPreOpening,store.knownCut);
+});
+test('M1.24ozh known-failure acquisition census rejects missing, reordered or false reads',async()=>{
+  const h=await playKnownFailure(begunSearch,'finding');
+  const check=(a:KnownFailureHistory)=>checkKnownFailureHistory(a,begunSearch,genesis,'finding');
+  const reads=h.acquisition;
+  throws(()=>check({...h,acquisition:reads.slice(0,-1)}),/known failure whole acquisition reads differ/);
+  throws(()=>check({...h,acquisition:[reads[1]!,reads[0]!,...reads.slice(2)]}),/known failure whole acquisition reads differ/);
+  throws(()=>check({...h,acquisition:reads.map(r=>r.kind==='commits'?{...r,to:r.to-1}:r)}),/known failure whole acquisition reads differ/);
+  throws(()=>check({...h,acquisition:reads.map(r=>r.kind==='head'?{...r,value:{...r.value,commit:r.value.commit+1}}:r)}),/known failure whole acquisition reads differ/);
 });

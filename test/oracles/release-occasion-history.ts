@@ -4,7 +4,7 @@
 // No observed commit, deadline, release, grant, run or packet is an input.
 import { createHash } from 'node:crypto';
 import { deepStrictEqual } from 'node:assert/strict';
-import type { StoredCommit, StoredEntry } from '../../src/core/ports/store.ts';
+import type { Head, StoredCommit, StoredEntry, TailReport } from '../../src/core/ports/store.ts';
 import type { PhysicalStatePrefix } from './m1-invariant-gate.ts';
 import type { Fixture, Run } from './release-occasion-vectors.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -410,9 +410,16 @@ function checkCommonFaultHistory(actual:CommonFaultHistory,want:CommonFaultHisto
 // M1.24oze: one known failed phase-2 write, within one openEngine call.
 // A known failure has the same absent durable prefix as the corresponding
 // unknown-outcome cut, but requires an in-process restart, never a kill.
-// "acquire" is observed at the successor's first actual head read.
-// A separate pre-hand-in observation must still equal that acquired prefix.
+// A head/packet read alone is not an acquisition. Observe the whole
+// successor check's actual genesis, head, complete range and tail returns,
+// separately from the audit's own backing-store reads and pre-hand-in.
+export type KnownAcquisitionRead =
+  | {readonly kind:'genesis';readonly value:string}
+  | {readonly kind:'head';readonly value:Head}
+  | {readonly kind:'commits';readonly from:number;readonly to:number;readonly value:readonly StoredCommit[]}
+  | {readonly kind:'tails';readonly value:readonly TailReport[]};
 export interface KnownFailureHistory extends Phase3FaultHistory {
+  readonly acquisition:readonly KnownAcquisitionRead[];
   readonly preOpening:PhysicalStatePrefix;
   readonly invocations:number;
   readonly kills:number;
@@ -427,6 +434,13 @@ export function checkKnownFailureHistory(actual:KnownFailureHistory,f:Fixture,ge
   eq(actual.failedReports,1,'P8-I2','known failure report census');
   const want=knownFailureScript(f,genesis,target);
   checkFaultHistory(actual,want,'known failure');
+  const expected:readonly KnownAcquisitionRead[]=[
+    {kind:'genesis',value:want.cut.genesis},
+    {kind:'head',value:want.cut.head},
+    {kind:'commits',from:1,to:want.cut.head.commit,value:want.cut.commits},
+    {kind:'tails',value:[]},
+  ];
+  eq(actual.acquisition,expected,'P8-I2','known failure whole acquisition reads differ');
   eq(actual.preOpening,want.cut,'P7-I1','known failure pre-opening prefix differs');
   raw(actual.preOpening,want.cut,new SchemaInvariant());
 }
