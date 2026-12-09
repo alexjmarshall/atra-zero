@@ -51,14 +51,64 @@ export interface TrafficObligations {
   readonly anchors?: readonly AnchorObservation[];
   // Independent canonical answer for every token admitted and answered in this script.
   // Replays may use only the separately scripted allowed marking, not a changed payload.
-  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string; readonly receiptReply?: string }>>;
+  readonly answers: Readonly<Record<string, { readonly first: string; readonly replay?: string; readonly receiptReply?: string; readonly refusalProse?: 'request-invalid' }>>;
 }
 type IndexedArrival = Extract<Arrival, { kind: 'request' | 'status' }>;
+
+/** Part 8 §19 fixes the remedy's meaning, not its exact prose. Only this
+ * explicitly marked field is variable. The durable receipt supplies the
+ * actual words once their independent meaning is checked; every other
+ * byte of the receipt and all sends still has an exact expectation. */
+export const refusalRemedyPlaceholder = '__atra_independent_refusal_prose__';
+export function requestInvalidRemedy(value: unknown): string {
+  demand(typeof value === 'string', 'P7-I12', 'missing request-invalid remedy');
+  const words = value.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  demand(/\b(?:payload|request|message|input)\b/.test(words) &&
+    /\b(?:correct(?:ed|ing)?|fix(?:ed|ing)?|repair(?:ed|ing)?|amend(?:ed|ing)?)\b/.test(words) &&
+    /\b(?:submit(?:ted|ting)?|send(?:ing)?|resubmit(?:ted|ting)?)\b/.test(words) &&
+    /\b(?:new|fresh) (?:outbox )?(?:item|request|token)\b/.test(words) &&
+    !/\b(?:without|no|avoid|not) (?:a )?(?:new|fresh|correct|fix|repair|amend)\b/.test(words) &&
+    !/\b(?:same|old|original) (?:item|request|token)\b/.test(words),
+    'P7-I12', 'request-invalid remedy must repair the payload and submit a fresh item');
+  return value;
+}
+function resolveRefusalProse(events: readonly Observed[], expected: TrafficObligations): TrafficObligations {
+  const answers = { ...expected.answers };
+  let sends = [...expected.sends];
+  for (const [token, want] of Object.entries(expected.answers)) {
+    if (want.refusalProse === undefined) continue;
+    demand(want.refusalProse === 'request-invalid', 'P8-I4', 'unknown independent refusal prose contract');
+    const receipts = events.flatMap(e => e.kind === 'commit' ? records(e.commit).filter(r => r.kind === 'receipt' && r.token === token) : []);
+    demand(receipts.length === 1 && receipts[0]!.answer === 'refused', 'P8-I4', 'missing unique refusal receipt for prose contract');
+    const internal = receipts[0]!.reply as Fields | undefined;
+    const refused = internal?.refused;
+    demand(Array.isArray(refused) && refused.length === 1 && refused[0]?.code === 'request-invalid',
+      'P8-I4', 'wrong refusal receipt for prose contract');
+    const remedy = requestInvalidRemedy(refused[0].stands_if);
+    const marker = json(refusalRemedyPlaceholder);
+    const replace = (text: string): string => {
+      demand(text.split(marker).length === 2, 'P8-I4', 'missing or repeated refusal prose placeholder');
+      return text.replace(marker, () => json(remedy));
+    };
+    demand(want.receiptReply !== undefined, 'P8-I4', 'missing independent refusal receipt template');
+    answers[token] = { first: replace(want.first), receiptReply: replace(want.receiptReply),
+      ...(want.replay === undefined ? {} : { replay: replace(want.replay) }) };
+    sends = sends.map(send => {
+      if (send.token !== token) return send;
+      demand(typeof send.body === 'object' && send.body.kind === 'reply', 'P8-I4', 'refusal prose contract on non-reply send');
+      return { ...send, body: { kind: 'reply', body: replace(send.body.body) },
+        dependencies: send.dependencies.map(dep => dep.text.includes(marker) ? { ...dep, text: replace(dep.text) } : dep) };
+    });
+  }
+  return { ...expected, answers, sends };
+}
 
 /** Checks the complete ordered trace, not final-state presence. A physically
  * present, unreported commit becomes visible to a subsequent life through its
  * durable store, never to the killed life. A lost send is still a send. */
-export function checkTraffic(events: readonly Observed[], expected: TrafficObligations): void {
+export function checkTraffic(events: readonly Observed[], contract: TrafficObligations): void {
+  const expected = Object.values(contract.answers).some(a => a.refusalProse !== undefined)
+    ? resolveRefusalProse(events, contract) : contract;
   const durable = new Map<number, { c: StoredCommit; life: number; reported: boolean }>();
   const admissions = new Map<string, Fields>(), receipts = new Map<string, Fields>();
   const arrivals: { life: number; arrival: IndexedArrival; done: boolean }[] = [];

@@ -25,7 +25,7 @@ import { faulted, play, rehearse, trace, type ActualScenario, type PartialScenar
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal, type RefusalObservation } from './refusal-invariants.ts';
 import { readStatePrefix, type M1StateBoundaryIdentity, type M1StateObservation } from './m1-invariant-gate.ts';
-import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
+import { refusalRemedyPlaceholder, requestInvalidRemedy, type SendObligation, type TrafficObligations } from './durability-invariants.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -73,6 +73,7 @@ type CaptureMessageState = () => Promise<Pick<M1StateObservation, 'physical' | '
 type MessageObservations = {
   readonly refusal?: (held: unknown) => void;
   readonly settled?: (phase: 'start' | 'request', capture: CaptureMessageState) => Promise<void>;
+  readonly payload?: unknown;
 };
 
 async function engine({ store, transport }: Ports, observations: MessageObservations = {}): Promise<void> {
@@ -120,9 +121,10 @@ async function engine({ store, transport }: Ports, observations: MessageObservat
         const rendered = messageOperations({ schemas, written: () => written,
           book: messageBook(() => input.entries.map(e => JSON.parse(e.text) as BookEntry)) }).get('message')!;
         const operation = 'message';
-        const digest = createHash('sha256').update(json({ operation, payload: b1Payload })).digest('hex');
+        const payload = (observations.payload ?? b1Payload) as typeof b1Payload;
+        const digest = createHash('sha256').update(json({ operation, payload })).digest('hex');
         return JSON.parse(rendered.render(input.receipt as unknown as Receipt, {
-          token: requestToken, sender, generation: 1, operation, digest, payload: b1Payload,
+          token: requestToken, sender, generation: 1, operation, digest, payload,
         }));
       },
     } };
@@ -833,4 +835,176 @@ test('the actual runner owns the raw physical-prefix audit, including an unrepor
       { ...p, book: { ...p.book, genesis: '{}' } }),
   } as unknown as ActualScenario, { boundary: present, verdict: { killed: true, present: true, down: 5 } }),
     /P7-I1: genesis differs from the independent input/);
+});
+
+/** M1.24ou: B20 through the required actual-run path. The first request
+ * has no text; its ledger-only receipt is the single durable commit. Its
+ * exact retry must not write, including after the present-kill recovery. */
+const b20Payload = { character: 'hans' };
+const b20Request = { kind: 'request', sender, generation: 1, token, operation: 'message', payload: json(b20Payload) } as const;
+const b20Schedule: Schedule = { ...schedule, inputs: [
+  { at: 10, kind: 'arrival', arrival: b20Request },
+  { at: 40, kind: 'arrival', arrival: b20Request },
+] };
+function b20Fault(s: Schedule): 'clean' | 'lost' | 'present' {
+  if (s.faults.length === 0) return 'clean';
+  const f = s.faults[0]!;
+  if (s.faults.length === 1 && f.boundary.ordinal === 9 && f.boundary.class === 'send' &&
+      f.boundary.moment === 'sent' && f.boundary.message === 'reply' && f.verdict === 'lost') return 'lost';
+  if (s.faults.length === 1 && f.boundary.ordinal === 3 && f.boundary.class === 'store' &&
+      f.boundary.moment === 'in the store' && typeof f.verdict === 'object' &&
+      f.verdict.present && f.verdict.down === 5 && (f.verdict.step ?? 0) === 0) return 'present';
+  throw new InvariantFailure('P8-I1', 'no independent B20 traffic script for this fault');
+}
+function b20Point(kind: DurablePrefixContract['kind'], life: number, commit: number): DurablePrefixContract {
+  return { ...point(kind, life, 0), commit, readable: commit === 0 ? {} : { [token]: [] } };
+}
+function b20PhysicalPrefixes(s: Schedule, from?: Checkpoint): readonly DurablePrefixContract[] {
+  const fault = b20Fault(s);
+  if (from !== undefined) {
+    if (from.lives !== 1 || ![6, 9].includes(from.boundaries) || fault === 'present')
+      throw new InvariantFailure('P9-I1', 'unlisted independent B20 checkpoint');
+    return [b20Point('resume', 1, 1), b20Point('end', 1, 1)];
+  }
+  return [b20Point('acquire', 1, 0), b20Point('durable', 1, 1),
+    ...(fault === 'present' ? [b20Point('acquire', 2, 1)] : []),
+    b20Point('end', fault === 'present' ? 2 : 1, 1)];
+}
+const b20Reply = (remedy: string) => ({ refused: [{ code: 'request-invalid', path: '/text', stands_if: remedy }] });
+const b20Wire = (remedy: string) => ({ token, generation: 1, answer: 'refused', ...b20Reply(remedy) });
+const b20Receipt = (remedy: string) => ({ kind: 'receipt', token, generation: 1, answer: 'refused', reply: b20Reply(remedy),
+  as_of: 0, position: { commit: 1, at: 0, n: 1 } });
+function b20Traffic(s: Schedule): TrafficObligations {
+  const fault = b20Fault(s);
+  const remedy = refusalRemedyPlaceholder;
+  const wire = json(b20Wire(remedy)), receipt = json(b20Receipt(remedy));
+  return { sends: Array.from({ length: fault === 'present' ? 1 : 2 }, () => send('reply', wire, receipt)),
+    answers: { [token]: { first: wire, receiptReply: json(b20Reply(remedy)), refusalProse: 'request-invalid' } } };
+}
+function b20Prefixes(s: Schedule): readonly TrafficPrefixContract[] {
+  const fault = b20Fault(s);
+  let life = 1, ordinal = 0, sends = 0;
+  let receipts: readonly string[] = [];
+  const result: TrafficPrefixContract[] = [];
+  const event = (kind: TrafficPrefixContract['kind'], boundary?: Boundary) => {
+    if (kind === 'commit') receipts = [token];
+    if (kind === 'delivery' || kind === 'lost') sends++;
+    result.push({ kind, engine: life, sends, receipts, ...(boundary === undefined ? {} : { boundary }) });
+  };
+  const boundary = (cls: Boundary['class'], moment: string, message?: string) =>
+    event('boundary', { class: cls, ordinal: ++ordinal, moment, ...(message === undefined ? {} : { message }) });
+  event('arrival'); boundary('arrive', 'arrived', 'request');
+  boundary('store', 'before call'); boundary('store', 'in the store'); event('commit');
+  if (fault === 'present') life = 2;
+  else {
+    boundary('store', 'reported');
+    boundary('send', 'before send', 'reply'); boundary('send', 'sent', 'reply'); event('delivery');
+  }
+  event('arrival'); boundary('arrive', 'arrived', 'request');
+  boundary('send', 'before send', 'reply'); boundary('send', 'sent', 'reply');
+  event(fault === 'lost' ? 'lost' : 'delivery');
+  return result;
+}
+type MessageSample = Awaited<ReturnType<CaptureMessageState>>;
+function b20Remedy(p: MessageSample): string {
+  const r = p.physical.commits[0]?.records[1];
+  const reply = r === undefined ? undefined : JSON.parse(r.text).reply;
+  return requestInvalidRemedy(reply?.refused?.[0]?.stands_if);
+}
+function b20Snapshot(p: MessageSample) {
+  const { occasions, frontiers, notices, tails } = p.held.operational as ReturnType<typeof operational>;
+  return { commits: p.physical.commits, state: { world: p.held.world, occasions, frontiers, notices, tails } };
+}
+function actualB20(s: Schedule = b20Schedule, alter: (point: M1StateObservation) => M1StateObservation = p => p): ActualScenario {
+  return { kind: 'actual', schedule: s, store: () => new MemoryStore(genesis),
+    physicalPrefixes: b20PhysicalPrefixes, trafficObligations: b20Traffic, trafficPrefixes: b20Prefixes,
+    bindState(planned, from, observe) {
+      const fault = b20Fault(planned);
+      const plan: M1StateBoundaryIdentity[] = b20PhysicalPrefixes(planned, from)
+        .filter(p => !(fault === 'present' && p.kind === 'durable'))
+        .map(p => ({ id: p.kind + ':' + p.engine, kind: p.kind, engine: p.engine, commit: p.commit }));
+      let next = 0, life = 0;
+      let captureEnd: CaptureMessageState | undefined;
+      let before: MessageSample | undefined, first: MessageSample | undefined, replay: MessageSample | undefined;
+      const sample = (kind: M1StateBoundaryIdentity['kind'], p: MessageSample) => {
+        const expected = plan[next++];
+        if (expected?.kind !== kind || expected.engine !== life)
+          throw new InvariantFailure('P9-I1', 'unexpected settled B20 observation');
+        const n = expected.commit;
+        const remedy = n === 0 ? undefined : b20Remedy(p);
+        const observed = alter({ ...p, id: expected.id, kind, engine: life });
+        observe(observed, { id: expected.id, prefix: b20Point(kind, life, n), release: messageRelease,
+          reads: [], viewSchemas: {}, rebuild: {
+            world: { chain: { match: true, head: { seq: 0, digest: createHash('sha256').update(genesis).digest('hex') } }, entries: [] },
+            operational: { commit: n, seq: 0, generation: 1, life: 0, occasions: [], frontiers: [], notices: [], tails: [],
+              requests: remedy === undefined ? [] : [{ token, receipt: b20Receipt(remedy) }] },
+            released: {}, replies: remedy === undefined ? {} : { [token]: b20Wire(remedy) }, modelDeliveries: [], ledgerCanaries: [token],
+          },
+        });
+      };
+      return { plan, engine: ports => engine(ports, { payload: b20Payload, settled: async (phase, capture) => {
+        const p = await capture();
+        if (phase === 'start') {
+          life++;
+          captureEnd = capture;
+          sample(from === undefined ? 'acquire' : 'resume', p);
+          if (p.physical.head.commit === 0) before = p;
+          else first = p; // actual held receipt after acquisition; not a delivery by the killed life
+        } else if (first === undefined) {
+          sample('durable', p);
+          first = p;
+        } else {
+          if (replay !== undefined) throw new InvariantFailure('P7-I12', 'unexpected B20 replay observation');
+          replay = p;
+        }
+      } }), async finish() {
+        if (captureEnd === undefined || first === undefined) throw new InvariantFailure('P7-I12', 'missing B20 acquisition or refusal');
+        const end = await captureEnd();
+        sample('end', end);
+        const requiresReplay = from === undefined || from.boundaries === 6;
+        if (requiresReplay && replay === undefined) throw new InvariantFailure('P7-I12', 'missing actual B20 replay');
+        if (replay !== undefined) {
+          const remedy = b20Remedy(first);
+          if (before !== undefined) checkRefusal({ before: b20Snapshot(before), after: b20Snapshot(first),
+            reply: first.held.replies[token], afterReplay: b20Snapshot(replay), replay: replay.held.replies[token] },
+            { token, generation: 1, sender, operation: 'message', payload: b20Payload, reply: b20Reply(remedy) });
+          else {
+            deepStrictEqual(b20Snapshot(replay), b20Snapshot(first));
+            deepStrictEqual(replay.held.replies[token], b20Wire(remedy));
+          }
+        }
+      } };
+    },
+  };
+}
+test('actual B20 uses the required physical, settled, traffic and refusal gates on clean, resumed and faulted schedules', async () => {
+  const scenario = actualB20();
+  const { clean, checkpoints } = await rehearse(scenario);
+  const afterFirst = checkpoints.find(cp => cp.boundaries === 6);
+  ok(afterFirst, 'B20 must rehearse its post-refusal checkpoint');
+  deepStrictEqual(await play(scenario, afterFirst), clean);
+  strictEqual(clean.store.length, 1);
+  strictEqual(clean.store[0]!.entries.length, 0);
+  const lost: Boundary = { class: 'send', ordinal: 9, moment: 'sent', message: 'reply' };
+  const lostRun = await faulted(scenario, { boundary: lost, verdict: 'lost' }, checkpoints);
+  strictEqual(lostRun.events.filter(e => e.kind === 'lost').length, 1);
+  const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
+  const restarted = await faulted(scenario, { boundary: present, verdict: { killed: true, present: true, down: 5 } });
+  strictEqual(restarted.events.filter(e => e.kind === 'delivery').length, 1);
+  strictEqual(restarted.store.length, 1);
+});
+test('actual B20 rejects missing obligations and corrupt held state, without fixing the remedy wording', async () => {
+  requestInvalidRemedy('Fix the message and send it as a fresh request.');
+  for (const wrong of ['Submit as a fresh item.', 'Correct the payload.', 'Fix the payload and submit it as the same token.', 'Fix the payload and submit without a fresh item.'])
+    throws(() => requestInvalidRemedy(wrong), /P7-I12: request-invalid remedy/);
+  await rejects(play(actualB20(b20Schedule, p => p.kind !== 'durable' ? p : {
+    ...p, held: { ...p.held, replies: {} },
+  })), /P8-I3: held replies differ/);
+  const real = actualB20();
+  await rejects(play({ ...real, trafficPrefixes: (s: Schedule) => b20Prefixes(s).slice(0, -1) }),
+    /P8-I1: missing, extra or misplaced independent traffic prefix/);
+  await rejects(play({ ...real, trafficObligations: (s: Schedule) => {
+    const expected = b20Traffic(s);
+    return { ...expected, answers: { [token]: { ...expected.answers[token]!, first: json({ ...b20Wire(refusalRemedyPlaceholder), wrong: true }) } } };
+  } }), /P8-I4: wrong wire acknowledgement obligation/);
 });
