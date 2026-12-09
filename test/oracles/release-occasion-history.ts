@@ -598,3 +598,42 @@ export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixt
   raw(actual.reacquired,want.reacquired,schema);
   for(const [i,p] of actual.early.entries())raw(p.physical,want.early[i]!.physical,schema);
 }
+
+
+// M1.24ozi: the authorised dependency's outstanding notice is actually
+// delivered, including the earlier timed resend. Its identity and allowed
+// durable prefixes are independently scripted, not read from the live ledger.
+// The initial administrative send may occur as phase 2 is set up, before
+// its dependency is eligible, or after the dependency has started; neither
+// possibility permits an end, release correction or unreported write.
+export function checkDeadlineNoticeSends(actual:readonly OpeningNoticeObservation[],f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):void{
+  const plan=deadlineReleaseScript(f,genesis,schedule),schema=new SchemaInvariant();
+  const notices=plan.acquired.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).filter(r=>r.kind==='notice raised');
+  if(notices.length!==f.notices.length||notices.length>1)throw Error('deadline notice fixture needs zero or one outstanding notice');
+  if(notices.length===0){eq(actual,[],'P8-I1','deadline notice send census');return;}
+  const n=notices[0]!,base=start+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  const first=plan.acquired.head.commit+1,retry=first+1,successor=plan.firstEnd.head.commit+1;
+  const expected=[
+    {at:base+schedule.first,commits:[first,retry]},
+    ...(schedule.first+60000<90000?[{at:base+schedule.first+60000,commits:[retry]}]:[]),
+    {at:base+schedule.second,commits:[successor]},
+  ];
+  // Exact tie between the notice resend and settlement is not a named
+  // schedule here; it needs its own ordering oracle.
+  if(schedule.first+60000===90000)throw Error('deadline notice script excludes simultaneous resend and settlement');
+  eq(actual.length,expected.length,'P8-I1','deadline notice send census');
+  for(const [i,send] of actual.entries()){
+    const e=expected[i]!;
+    eq(send.raised,{notice:n.notice,position:n.position},'P8-I1','deadline notice identity');
+    eq(send.now,e.at,'P8-I1','deadline notice send time');
+    eq(e.commits.includes(send.physical.head.commit),true,'P8-I1','deadline notice send durable boundary');
+    const p=plan.physical[send.physical.head.commit-1]!;
+    eq(send.physical,p,'P8-I1','deadline notice physical prefix');
+    eq(send.before,plan.trace.slice(0,send.before.length),'P8-I1','deadline notice trace prefix');
+    const lastReport=send.before.findLast(t=>t.startsWith('reported:'));
+    eq(lastReport?.split(':')[1],String(p.head.commit),'P8-I1','deadline notice prior report');
+    eq(send.before.filter(t=>t.startsWith('hand-in:')).length,send.before.filter(t=>t.startsWith('reported:')).length,
+      'P8-I1','deadline notice during unreported write');
+    raw(send.physical,p,schema);
+  }
+}

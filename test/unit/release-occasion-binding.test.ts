@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -840,15 +840,16 @@ test('M1.24ozh known-failure acquisition census rejects missing, reordered or fa
 // dependency, then reopen under the new release. The old run survives
 // the wait as independent work and is interrupted/restarted only at
 // the next opening. No real M3 procedure or M2 renderer is claimed.
-async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch):Promise<DeadlineReleaseHistory>{
+async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch):Promise<DeadlineReleaseHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot();
-  store.timingClock=()=>clock.now();
+  store.timingClock=()=>clock.now();store.observeNotices=true;
   await clock.disarm();clock.set(base+actual.first);
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   const firstEnd=await store.snapshot(),firstTrace=[...store.trace];
+  store.noticeTracePrefix=firstTrace;
   await clock.disarm();clock.set(base+actual.second);
   const reacquired=await store.snapshot();
   await life(store,clock,f,bundle,sent);
@@ -858,7 +859,8 @@ async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:Deadl
     trace:[...firstTrace,...store.trace],packets,timing:store.timing,early:store.early,end:await store.snapshot(),
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),stageWrites:store.stageWrites};
   checkDeadlineReleaseHistory(history,f,genesis,schedule);
-  return history;
+  checkDeadlineNoticeSends(store.noticeSends,f,genesis,schedule);
+  return {...history,noticeSends:store.noticeSends};
 }
 for(const [first,second] of [[0,60000],[0,90000],[30000,210000],[89999,90001],[30000,120000],[89999,300001]] as const){
   test('M1.24ozh dependent run crosses search deadline then new release '+first+'/'+second,async()=>{
@@ -909,4 +911,18 @@ test('M1.24ozi stage hand-in census rejects lost, repeated and wrong-release evi
   throws(()=>checkStageWriteReleases(want.slice(0,-1),begunSearch,plan.attempted),/attempted mechanical stage releases differ/);
   throws(()=>checkStageWriteReleases([...want,want[0]!],begunSearch,plan.attempted),/attempted mechanical stage releases differ/);
   throws(()=>checkStageWriteReleases(want.map(w=>({...w,release:begunSearch.current})),begunSearch,plan.attempted),/attempted mechanical stage releases differ/);
+});
+
+
+test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, early or unreported send',async()=>{
+  const f=grantedDependency,schedule={first:0,second:120000};
+  const h=await playDeadlineRelease(schedule,undefined,f),ns=h.noticeSends;
+  const check=(a:readonly OpeningNoticeObservation[])=>checkDeadlineNoticeSends(a,f,genesis,schedule);
+  strictEqual(ns.length,3);
+  throws(()=>check([ns[0]!,ns[2]!]),/deadline notice send census/);
+  throws(()=>check([{...ns[0]!,raised:{}},...ns.slice(1)]),/deadline notice identity/);
+  throws(()=>check([ns[0]!,{...ns[1]!,now:ns[1]!.now-1},ns[2]!]),/deadline notice send time/);
+  throws(()=>check([{...ns[0]!,physical:h.acquired},...ns.slice(1)]),/deadline notice send durable boundary/);
+  throws(()=>check([{...ns[0]!,before:ns[0]!.before.filter(t=>!t.startsWith('reported:'))},...ns.slice(1)]),/deadline notice trace prefix/);
+  throws(()=>check([ns[0]!,ns[1]!,{...ns[2]!,physical:h.end}]),/deadline notice send durable boundary/);
 });
