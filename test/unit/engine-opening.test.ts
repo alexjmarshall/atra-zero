@@ -2237,7 +2237,7 @@ const searchOccasion = 'search-audit';
 const searchDeadline = 90_000;
 const searchWritten = '2026-12-07T16:00:00Z';
 const searchGenesis = '{"campaign":"arrivals while opening"}';
-type SearchWrite = 'admin' | 'settle' | 'end' | 'unrelated';
+type SearchWrite = 'admin' | 'settle' | 'end' | 'correction' | 'unrelated';
 interface SearchLifePlan {
   readonly engine: number;
   readonly before: number;
@@ -2264,7 +2264,8 @@ function scriptCommit(commit: number, at: number, entries: readonly StoredEntry[
     commit, entries: entries.map(e => [e.seq, scriptHash(e.text)]), records: records.map(r => scriptHash(r.text)),
   }) } };
 }
-function searchPlan(kills: readonly SearchKill[]) {
+function searchPlan(kills: readonly SearchKill[], current = A) {
+  if (current !== A && current !== B) throw new InvariantFailure('P8-I2', 'unknown search bundle release');
   const all: StoredCommit[] = [];
   let seq = 0, prev = scriptHash(searchGenesis), ledgerLife = 0;
   const batches: { commit: number; signature: string; seq: number }[] = [];
@@ -2280,8 +2281,8 @@ function searchPlan(kills: readonly SearchKill[]) {
     if (signature !== undefined) batches.push({ commit: c.commit, signature, seq });
     return c;
   };
-  const admin = (commit: number, at: number, life: number) =>
-    scriptCommit(commit, at, [], [{ kind: 'opening', generation: 1, life, release: A }]);
+  const admin = (commit: number, at: number, life: number, release = A) =>
+    scriptCommit(commit, at, [], [{ kind: 'opening', generation: 1, life, release }]);
   all.push(admin(1, 0, ++ledgerLife));
   append([makeEntry({ kind: 'call', writer: 'narrator', class: 'sealed', key: '["z1","next",0]', request: NEXT,
     payload: nextRequest })], [{ kind: 'admission', token: NEXT, generation: 1, operation: 'next',
@@ -2295,10 +2296,18 @@ function searchPlan(kills: readonly SearchKill[]) {
   for (let engine = 1; engine <= kills.length + 1; engine++) {
     const kill = kills[engine - 1];
     const before = all.length;
-    const administrative = admin(before + 1, seq, ledgerLife + 1);
+    // Ruling #93: a begun next holds its earlier release for the whole
+    // life, even if it ends during phase 2. Only a successor acquisition
+    // finding the end durable may install B and write its correction.
+    const release = ended ? current : A;
+    const owesCorrection = release === B && !batches.some(b => b.signature === 'correction:release');
+    const administrative = admin(before + 1, seq, ledgerLife + 1, release);
+    const phase2Writes = 1 + Number(!settled) + Number(!ended);
     const stages: SearchWrite[] = ['admin', ...(!settled ? ['settle' as const] : []),
-      ...(!ended ? ['end' as const] : []), 'unrelated'];
-    if (kill !== undefined && (!Number.isSafeInteger(kill.at) || kill.at < 1 || kill.at >= stages.length))
+      ...(!ended ? ['end' as const] : []), ...(owesCorrection ? ['correction' as const] : []), 'unrelated'];
+    // This focused family cuts only administrative and phase-2 writes,
+    // not the separate phase-3 correction or unrelated delivery.
+    if (kill !== undefined && (!Number.isSafeInteger(kill.at) || kill.at < 1 || kill.at > phase2Writes))
       throw new InvariantFailure('P8-I2', 'no independent search kill schedule');
     // Construct the entire owed plan without adopting any observed store
     // result. For absent writes the scripted counter/hash is rolled back.
@@ -2324,6 +2333,9 @@ function searchPlan(kills: readonly SearchKill[]) {
             hour: 'terce', weather: 'dry' }, place: 'the press' } } })],
           [{ kind: 'receipt', token: NEXT, generation: 1, as_of: 3, answer: 'wrote', batches: [1, 2, 3] }], 'return:next:block');
         ended = true; endCommit = c.commit; owed.push(c);
+      } else if (stage === 'correction') {
+        c = append([makeEntry({ kind: 'correction', writer: 'steward', class: 'patent',
+          payload: { does: 'release', release: B, concerns: [], speaks_of: DAY, text: 'New rules.' } })], [], 'correction:release');
       } else c = append([makeEntry({ kind: 'shown', writer: 'narrator', class: 'patent',
         payload: { text: 'After the next.' } })], [], 'shown');
       if (i < kept) writes.push(c);
@@ -2355,7 +2367,7 @@ function searchPlan(kills: readonly SearchKill[]) {
 }
 type SearchPlan = ReturnType<typeof searchPlan>;
 type SearchAttempt = { readonly engine: number; readonly at: number; readonly commit: StoredCommit };
-type SearchEarly = { readonly engine: number; readonly at: number; readonly prefix: DurablePoint };
+type SearchEarly = { readonly engine: number; readonly at: number; readonly armed: number | null; readonly prefix: DurablePoint };
 
 // The clock schedule is an input, never a value learned from the writer.
 // Compute attempted (including absent writes), durable and idle-prefix
@@ -2412,6 +2424,7 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation,
   deepStrictEqual(actual.early.map(p => ({ engine: p.engine, at: p.at, commit: p.prefix.head.commit })),
     timing.early, 'P8-I6: search pre-deadline observation census');
   for (const p of actual.early) {
+    equal(p.armed, searchDeadline, 'P8-I6: actual search wake-up must be armed at its deadline');
     equal(p.prefix.at, p.at, 'P8-I6: pre-deadline clock identity');
     equal(p.prefix.genesis, searchGenesis, 'P8-I6: pre-deadline genesis');
     equal(p.prefix.engine, p.engine, 'P8-I6: pre-deadline engine identity');
@@ -2463,8 +2476,8 @@ async function auditSearch(plan: SearchPlan, actual: SearchObservation,
   }
 }
 async function actualSearch(kills: readonly SearchKill[] = [], opens: readonly number[] = kills.map(() => searchDeadline).concat(searchDeadline),
-  actualOpens: readonly number[] = opens) {
-  const plan = searchPlan(kills);
+  actualOpens: readonly number[] = opens, armShift = 0, current = A, actualCurrent = current) {
+  const plan = searchPlan(kills, current);
   const timing = searchTiming(plan, opens);
   const physical: DurablePoint[] = [], moments: CommitMoment[] = [];
   const attempts: SearchAttempt[] = [], early: SearchEarly[] = [];
@@ -2491,8 +2504,16 @@ async function actualSearch(kills: readonly SearchKill[] = [], opens: readonly n
   deepStrictEqual(await store.commits(1, 3), plan.all.slice(0, 3), 'independently scripted initial prefix');
   for (const l of plan.lives) {
     engine = l.engine;
+    // A new local life recomputes its timers. Use the actual fake-clock
+    // wake-up port, not a harness callback fired unconditionally at the
+    // deadline. A wrong or missing engine arm must not pass the test.
+    await clock.disarm();
     clock.set(actualOpens[engine - 1]!);
-    const wakeUps = new HarnessWakeUps(clock);
+    const wakeUps: WakeUps = {
+      arm: at => clock.arm(at + armShift),
+      disarm: () => clock.disarm(),
+      onWake: listener => clock.onWake(listener),
+    };
     physical.push(await readDurablePoint(store, { kind: 'acquire', engine, at: clock.now(), events: physical.length }));
     store.arm(l.kill?.at, l.kill?.durable ?? false);
     // Observe the actual opening's read-only acquisition separately from
@@ -2524,7 +2545,7 @@ async function actualSearch(kills: readonly SearchKill[] = [], opens: readonly n
     };
     let writeUnrelated: (() => Promise<unknown>) | undefined;
     const open = async () => {
-      const life = await openEngine<Item>({ ...options(store, clock, A, wakeUps), store: port,
+      const life = await openEngine<Item>({ ...options(store, clock, actualCurrent), wakeUps, store: port,
         onPhase: phase => phases.push({ engine, phase, point: physical.length }),
         arrivals: accept => accept(arrival('after the dependency')),
         items: l => { writeUnrelated = () => l.write({
@@ -2535,6 +2556,7 @@ async function actualSearch(kills: readonly SearchKill[] = [], opens: readonly n
           dependencies: () => [{ occasion: searchOccasion, wait: NEXT, ended: life.waits.isSettled(NEXT) }],
           finish: async (token, hold, guard) => {
             equal(token, NEXT);
+            equal(life.opened.release, A, 'P8-I2: begun search stages must retain the original release');
             await life.loop.whenIdle();
             if (life.loop.stopped) throw life.loop.stopReason;
             // The synthetic M1 stage has no finding. If the durable wait
@@ -2542,20 +2564,26 @@ async function actualSearch(kills: readonly SearchKill[] = [], opens: readonly n
             // Probe an early wake-up before moving to the actual deadline.
             if (clock.now() < searchDeadline && l.owed.some(c => c.records.some(r => JSON.parse(r.text).kind === 'wait settled'))) {
               const probe = async () => {
+                // whenIdle concerns the writer, not its asynchronous arm
+                // confirmation. Let the port's microtasks finish, then
+                // inspect the actually set alarm, not the engine's queue.
+                await settle();
+                if (life.loop.stopped) throw life.loop.stopReason;
                 ok(!life.waits.isSettled(NEXT), 'search must remain unsettled before its deadline');
-                early.push({ engine, at: clock.now(),
+                equal(clock.armed, searchDeadline, 'P8-I6: actual search wake-up must be armed at its deadline');
+                early.push({ engine, at: clock.now(), armed: clock.armed,
                   prefix: await readDurablePoint(store, { kind: 'acquire', engine, at: clock.now(), events: physical.length }) });
               };
               await probe();
               if (clock.now() < searchDeadline - 1) {
                 clock.set(searchDeadline - 1);
-                wakeUps.fire();
+                clock.spuriousWake();
                 await life.loop.whenIdle();
                 if (life.loop.stopped) throw life.loop.stopReason;
                 await probe();
               }
+              // Only a confirmed arm can deliver this wake-up.
               clock.set(searchDeadline);
-              wakeUps.fire();
               await life.loop.whenIdle();
               if (life.loop.stopped) throw life.loop.stopReason;
             }
@@ -2636,4 +2664,36 @@ test('M1.24ozg actual search rejects wrong opening clock and missing or altered 
   await rejects(auditSearch(plan, { ...observed, attempts: observed.attempts.map((a, i) => i === 1 ?
     { ...a, at: a.at - 1 } : a) }, timing), /actual search attempt bytes and times/);
   throws(() => searchTiming(plan, [90_000]), /no independent search clock schedule/);
+});
+
+// M1.24ozh: the same actual search schedules now depend on the real
+// clock's arm, with an early/spurious wake followed by an exact deadline.
+test('M1.24ozh actual search rejects an early or late wake-up arm and altered alarm evidence', async () => {
+  for (const shift of [-1, 1]) {
+    await rejects(actualSearch([], [30_000], [30_000], shift), /actual search wake-up must be armed at its deadline/);
+  }
+  const { plan, observed, timing } = await actualSearch([{ at: 2, durable: false }], [30_000, 60_000]);
+  for (const armed of [null, searchDeadline - 1, searchDeadline + 1]) {
+    await rejects(auditSearch(plan, { ...observed, early: observed.early.map((p, i) => i === 0 ?
+      { ...p, armed } : p) }, timing), /actual search wake-up must be armed at its deadline/);
+  }
+});
+
+// M1.24ozh: cross the deadline with the new bundle already present.
+ // A present end cut is different from an absent end cut: only the former
+ // permits B at the following acquisition, and its correction must be the
+ // first phase-3 write, ahead of the unrelated delivery.
+for (const at of [30_000, 89_999, 90_000, 90_001, 120_000]) {
+  test('M1.24ozh changed bundle with begun search at '+at, async () => {
+    await actualSearch([], [at], [at], 0, B);
+  });
+}
+for (const at of [1, 2, 3]) for (const durable of [false, true])
+  for (const [first, second] of [[30_000, 90_001], [90_001, 60_001], [89_999, 90_000]] as const) {
+    test('M1.24ozh changed bundle search cut '+at+' present '+Number(durable)+' clocks '+first+'/'+second,
+      async () => { await actualSearch([{ at, durable }], [first, second], [first, second], 0, B); });
+  }
+test('M1.24ozh changed bundle search rejects omission of new release after a durable end', async () => {
+  await rejects(actualSearch([{ at: 3, durable: true }], [30_000, 120_000], [30_000, 120_000], 0, B, A),
+    /actual search attempt bytes and times|wrong independent search timing identity|missing or extraneous commit timing observation/);
 });
