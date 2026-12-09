@@ -65,7 +65,8 @@ import { deliver, Occasions, RUN_MS, type Failure, type ReportDelivery, type Run
 import { Notices, NOTICE_RESEND_MS, type Raised } from './notices.ts';
 import type { SupervisorReport } from './ports/supervisor.ts';
 import type { Delivery, Item, Owed, Timer } from './order.ts';
-import type { Notice, OccasionKind, Position, Run } from './ledger.ts';
+import type { Notice, OccasionKind, Position, Run, RunStarted } from './ledger.ts';
+import type { BookEntry } from './audience.ts';
 import type { LedgerState } from './ledger-fold.ts';
 import { owing, begunAtOpening, type OwedOptions, type Owing } from './owed.ts';
 import { NotYetDue, WakeUpLost, type Clock, type WakeUps } from './ports/clock.ts';
@@ -283,8 +284,21 @@ export interface EngineOpening<T extends Item> {
    * anchored (M1.19b-r1-F1).
    */
   readonly copy?: (session: SessionCopy) => Promise<CopyTaken>;
-  /** Called once a run's start is durable: its request is sent now (section 7). */
-  readonly onRunStarted?: (run: Run) => void;
+  /**
+   * A run's packet, as the release `release` builds it (Part 6, section 3; Part 8, section 7, as ruling #93 amends it):
+   * from the book through the occasion's cutoff, `book` holding exactly the entries numbered `asOf` or less. Within one
+   * release every run of an occasion gets the same bytes; a run under a later release may get its own. The engine
+   * calls it with the release this opening runs under, the one its record names, never the bundle's current one when
+   * they differ (A74). Part 6's renderer is not M1's, so the platform's dispatcher gives each release's (M1.20d).
+   */
+  readonly packet?: (release: string, occasion: RunOccasion, book: readonly BookEntry[]) => string;
+  /**
+   * Called once a run's start is durable: its request is sent now (section 7), carrying the release this opening runs
+   * under and, given `packet`, the packet that release built for it.
+   */
+  readonly onRunStarted?: (run: Run, request: RunRequest) => void;
+  /** Told as each phase begins after phase 1 (section 9): 2, as the hold is set and the opening's items given; then 3. */
+  readonly onPhase?: (phase: 2 | 3) => void;
   /** Sends a notice to the steward, out of band (section 9): never before its raising commit is durable. */
   readonly sendNotice?: (raised: Raised) => void;
   /** A store refused book-damaged: the steward's one notice of it, at each refused attempt (M1.18h-r0-F1). */
@@ -293,6 +307,26 @@ export interface EngineOpening<T extends Item> {
   readonly onKill?: (reason: WriterKilled) => void;
   /** At most this many openings in one process after known failed writes. */
   readonly limit?: number;
+}
+
+/** The occasion a run is of, as its packet is built for it: its key, kind and packet cutoff. */
+export interface RunOccasion {
+  readonly key: string;
+  readonly kind: OccasionKind;
+  readonly asOf: number;
+}
+
+/** What a run's request carries from the engine: the release it runs under and, if built, its packet. */
+export interface RunRequest {
+  readonly release: string;
+  readonly packet?: string;
+}
+
+/** The book's entries numbered `asOf` or less, read from the durable store. */
+async function bookThrough(store: Store, asOf: number): Promise<BookEntry[]> {
+  const head = await store.head();
+  const commits = head.commit === 0 ? [] : await store.commits(1, head.commit);
+  return commits.flatMap((c) => c.entries.map((e) => JSON.parse(e.text) as BookEntry)).filter((e) => e.seq <= asOf);
 }
 
 /** Opens the book from phase 1 to phase 3, and gives the life that took phase 3. */
@@ -530,10 +564,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           // before it (Part 11, section 7): a wake-up spent meanwhile refuses the write, which wrote nothing, and
           // the start is armed and handed in again. If the deadline itself is reached first, the start is made
           // afresh, with a new deadline; a start not written is never sent.
+          let drafts: NonNullable<ReturnType<Occasions['starting']>>;
           for (;;) {
             const now = options.clock.now();
-            const drafts = occasions.starting(item.occasion, generation, opened.life, now);
-            if (drafts === undefined) return;
+            const starting = occasions.starting(item.occasion, generation, opened.life, now);
+            if (starting === undefined) return;
+            drafts = starting;
             const deadline = now + RUN_MS;
             try {
               await loop.armFor(deadline, (covered) => write({ records: drafts, deadline, covered }));
@@ -544,7 +580,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           }
           const timers = occasions.timers().filter((t) => t.occasion === item.occasion);
           loop.add(...timers);
-          for (const t of timers) options.onRunStarted?.(t.run);
+          if (options.onRunStarted !== undefined) {
+            const started = drafts.find((d): d is RunStarted => d.kind === 'run started')!;
+            const occasion: RunOccasion = { key: item.occasion, kind: started.occasion_kind, asOf: started.as_of };
+            const packet = options.packet === undefined ? undefined : options.packet(opened.release, occasion, await bookThrough(options.store, started.as_of));
+            for (const t of timers) options.onRunStarted(t.run, { release: opened.release, ...(packet === undefined ? {} : { packet }) });
+          }
           return;
         }
         if (isRunTimer(item)) {
@@ -607,6 +648,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       // The hold is set and the opening's items given: what has arrived and not been taken, in order, is now the
       // loop's, at the instants it arrived, with this loop's arrival numbers; what arrives from now on goes straight in.
       onPhase: (phase) => {
+        options.onPhase?.(phase);
         if (phase !== 2) return;
         const given = pending.map((a) => ({ ...a, arrival: loop.arrival() }) as T);
         pending = given;

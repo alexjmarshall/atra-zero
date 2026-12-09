@@ -1,0 +1,382 @@
+// M1.20d: M1.20o's release-occasion oracle (`test/oracles/release-occasion-vectors.ts`, ruling #93; Part 8, sections 7,
+// 9 and 45; Part 6, section 3) bound to the engine, with M1.20o-r0-N1 observed: each run's release and packet bytes are
+// read at the engine's own boundaries, never from the expected result.
+//
+// Each case's fixture is built as a real store by the engine's own writer and views, in lives under the fixture's
+// previous release: the book through the fixture's `bookThrough`, the occasion owed at its cutoff, each past run started
+// and ended as the fixture has it (a timeout by its deadline's timer; a preparer's death by a supervisor's confirmed
+// exit), the exhaustion notice with the failure that exhausts, and the steward's release through the real request desk
+// (steward.ts). The case's observed opening is then `openEngine` under the fixture's bundle (current release, carrying the
+// previous), and the store and the requests it sent are read back.
+//
+// What is observed, and where:
+// - **opening**: the opening record the observed life wrote, its release.
+// - **runs**: every *run started* in the store, in order, with its life, its cutoff (`as_of`), the release its life's
+//   opening record names, its grant, and how it ended. Its **packet** is the bytes of the request sent for it: for a run
+//   the engine started (the observed life, or a builder life after its opening), what the engine handed `onRunStarted`,
+//   built by the release `packet` was called with. A first run started by hand in a builder life (the triggers that make
+//   an occasion owed and start its first run are M3's) has the request the builder sent for it, built by the same
+//   per-release renderer under its life's release; those are seeding, not the engine's choice, and every run the oracle
+//   tests (the rerun across the release) is the engine's.
+// - **grants** and **notices**: the store's *release granted* and unacknowledged *notice raised* records.
+// - **events**: in the observed life, in commit order, the release's correction and each run started, with the phase
+//   (3 unless work was begun at the opening: nothing is, in these cases) and the release of the life.
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { BookEntry } from '../../src/core/audience.ts';
+import type { EntryDraft } from '../../src/core/book.ts';
+import { canonicalJson } from '../../src/core/canonical.ts';
+import { openEngine, type Life } from '../../src/core/engine-opening.ts';
+import { admitGenesis, playSecrets } from '../../src/core/genesis.ts';
+import { requestDigest, submissionToken, type OccasionKind, type Position, type RecordDraft, type Run as LedgerRun } from '../../src/core/ledger.ts';
+import { deliver, type Failure } from '../../src/core/occasions.ts';
+import { buildRelease, type Bundle } from '../../src/core/opening.ts';
+import type { Item } from '../../src/core/order.ts';
+import type { WakeUps } from '../../src/core/ports/clock.ts';
+import type { CommitPlan, Head, StoredCommit } from '../../src/core/ports/store.ts';
+import type { Begun, BegunReader } from '../../src/core/owed.ts';
+import type { BegunStages } from '../../src/core/recovery.ts';
+import type { Sender } from '../../src/core/ports/transport.ts';
+import { RequestDesk } from '../../src/core/requests.ts';
+import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
+import { stewardOperations } from '../../src/core/steward.ts';
+import { FakeClock } from '../../src/core/testing/fake-clock.ts';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
+import { playGenesis } from '../support/play-genesis.ts';
+
+const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
+const release = buildRelease(schemas, { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) });
+const genesis = playGenesis('m1-20d-release-occasion');
+const DAY = { day: '1495-09-16' };
+const WRITTEN = '2026-12-08T23:00:00Z';
+const CAMPAIGN = 'occasion';
+const STEWARD: Sender = { party: 'steward', campaign: CAMPAIGN };
+
+/** The oracle's release names, as the 64-hex identities opening records carry. */
+const IDS: Readonly<Record<string, string>> = { r1: '11'.repeat(32), r2: '22'.repeat(32) };
+const idOf = (name: string): string => IDS[name]!;
+const nameOf = (id: string): string => Object.keys(IDS).find((k) => IDS[k] === id)!;
+
+const shown = (text: string): EntryDraft => ({ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text } });
+const correction = (c: { readonly release: string }): EntryDraft => ({
+  kind: 'correction', writer: 'steward', class: 'patent', audience: { none: true }, fiction: DAY,
+  payload: { does: 'release', release: c.release, concerns: [], speaks_of: DAY, text: 'From this day, a well is found by an hour\'s search, not a day\'s.' },
+});
+const KINDS: Readonly<Record<string, OccasionKind>> = { finding: 'a finding', prep: 'an answer' };
+const kindOf = (key: string): OccasionKind => KINDS[(JSON.parse(key) as string[])[0]!]!;
+
+const BEGUN = 'begun: the stand-in next';
+const FINISHED = 'finished: the stand-in next';
+const SEARCH = 'search-wait-00000001';
+const textOf = (e: BookEntry): string | undefined => (e.kind === 'shown' && typeof e.payload['text'] === 'string' ? e.payload['text'] : undefined);
+
+/**
+ * A `next` is M3's: it stands in as a begun step the release's own reader finds (a marker begun, not yet finished), whose
+ * search waits on the finding (`SEARCH`) and depends on its run, as section 9's step 5 finishes an open `next`.
+ */
+const reader: BegunReader = {
+  begun: (entries) => {
+    const begun = entries.findLast((e) => textOf(e) === BEGUN);
+    if (begun === undefined || entries.some((e) => e.seq > begun.seq && textOf(e) === FINISHED)) return [];
+    return [{ kind: 'step', token: 'stand-in-next', admission: { commit: begun.batch, at: begun.seq, n: 0 } } satisfies Begun];
+  },
+};
+
+/** A memory store that tags each commit with the opening's phase it was asked for in, as the engine tells it (`onPhase`). */
+class Phased extends MemoryStore {
+  phase: 1 | 2 | 3 = 1;
+  readonly phases = new Map<number, 1 | 2 | 3>();
+  override async commit(plan: CommitPlan): Promise<Head> {
+    this.phases.set(plan.commit, this.phase);
+    return super.commit(plan);
+  }
+}
+
+class Wake implements WakeUps {
+  readonly #clock: FakeClock;
+  constructor(clock: FakeClock) { this.#clock = clock; }
+  arm(at: number): Promise<void> { return this.#clock.arm(at); }
+  disarm(): Promise<void> { return this.#clock.disarm(); }
+  onWake(): void {}
+}
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+
+/** The fixture's scripted renderer of one release, over exactly the book through the cutoff (its UTF-8 bytes). */
+function renderer(f: Fixture): (releaseId: string, asOf: number, book: readonly BookEntry[]) => string {
+  return (releaseId, asOf, book) => {
+    deepStrictEqual(book.map((e) => e.seq), Array.from({ length: asOf }, (_, i) => i + 1), 'a packet is built from the book through its cutoff, exactly');
+    const bytes = f.prefix[`${nameOf(releaseId)}:${asOf}`];
+    ok(bytes !== undefined, `the fixture's renderer of ${nameOf(releaseId)} at ${asOf}`);
+    return bytes;
+  };
+}
+
+const runId = (r: LedgerRun): string => canonicalJson([r.key, r.n, r.generation, r.life]);
+
+/**
+ * What the engine handed the platform, at its own boundaries (M1.20d-r0-F1): for each run, the release its request
+ * named and the packet it carried (the engine having called the packet builder with that same release); and for each
+ * commit a begun step's stages wrote, the release whose stages they were (the engine names it: `begun(life, release)`).
+ */
+interface Seen {
+  readonly requests: Map<string, { readonly release: string; readonly packet: string }>;
+  readonly finishedBy: Map<number, string>;
+}
+const seen = (): Seen => ({ requests: new Map(), finishedBy: new Map() });
+
+/** A tampered run, for the controls that show the binding refuses what it must (never set by the oracle's test). */
+type Tamper = 'request-names-current' | 'stages-of-current' | undefined;
+
+/** One process: an opening under `bundle`; `then` runs in its life before the process ends. Requests sent are recorded. */
+async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle, sent: Seen, then?: (l: Life<Item>, desk: RequestDesk) => Promise<void>, tamper?: Tamper): Promise<Life<Item>> {
+  const render = renderer(f);
+  let current: Life<Item> | undefined;
+  const desk = new RequestDesk({
+    writer: { write: async ({ written: _w, ...order }) => current!.request(order) },
+    generation: () => 1,
+    operations: stewardOperations({ schemas, occasions: () => current!.occasions, notices: () => current!.notices, written: () => WRITTEN }),
+  });
+  store.phase = 1;
+  // Each release's own stages for the stand-in `next`, traced by the release whose stages wrote each commit.
+  const stagesOf = (releaseId: string): BegunStages => ({
+    dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: false }],
+    finish: async (_b, _h, guard) => {
+      // The dependency's run, which phase 2 starts again, is prepared: its submission accepted, the finding committed,
+      // which settles the search's wait found; then the stand-in `next` ends.
+      const key = f.runs[0]!.key;
+      for (let i = 0; i < 200 && current!.occasions.running(key) === undefined; i++) await new Promise((r) => setImmediate(r));
+      const run = current!.occasions.running(key);
+      ok(run !== undefined, 'phase 2 started the dependency\'s run');
+      const token = submissionToken(run, 1);
+      const request = { from: { run: { ...run }, ordinal: 1 }, items: [{ opaque: true }] };
+      const admission: RecordDraft = { kind: 'admission', token, sender: { party: 'preparer', campaign: CAMPAIGN }, generation: 1, operation: 'submission', digest: requestDigest('submission', request), request };
+      const batch = current!.writer.head.chain.seq + 1;
+      await guard(() => current!.write({ entries: [shown('The well is found.')], request: token, records: [admission, ...current!.occasions.onAccepted(run, batch)], receipt: { token, generation: 1, answer: 'wrote', earlier: [] } }));
+      await guard(async () => {
+        const w = await current!.write({ entries: [shown(FINISHED)] });
+        sent.finishedBy.set(w.commit, nameOf(releaseId));
+        return w;
+      });
+    },
+  });
+  let built: string | undefined;
+  const l = await openEngine<Item>({
+    onPhase: (phase) => { store.phase = phase; },
+    begun: (base, releaseId) => {
+      current = base as Life<Item>;
+      // The control's broken dispatcher gives the bundle's current release's stages, whatever the engine names.
+      return stagesOf(tamper === 'stages-of-current' ? bundle.current : releaseId);
+    },
+    store, schemas, secrets: playSecrets(genesis), clock, wakeUps: new Wake(clock), bundle,
+    admitGenesis: (record) => void admitGenesis(record), empty: () => shown('The empty commit.'),
+    owed: { changesViews: (from, to) => from === idOf(f.previous) && to !== from, reader },
+    campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => 1,
+    damaged: { generation: 1, report: (n) => `occasion@${n}`, send: (n) => { throw new Error(JSON.stringify(n)); } },
+    requests: { seed: (s) => desk.seed(s), observe: (w) => desk.observe(w) },
+    packet: (r, occasion, book) => {
+      built = r;
+      return render(r, occasion.asOf, book);
+    },
+    onRunStarted: (run, given) => {
+      // The control's broken engine names the bundle's current release in its request, its packet built as before.
+      const request = tamper === 'request-names-current' ? { ...given, release: bundle.current } : given;
+      ok(request.packet !== undefined, 'the engine built the run\'s packet');
+      strictEqual(nameOf(request.release), nameOf(built!), 'the request names the release that built its packet');
+      sent.requests.set(runId(run), { release: nameOf(request.release), packet: request.packet });
+    },
+  });
+  current = l;
+  await l.loop.whenIdle();
+  if (then !== undefined) await then(l, desk);
+  await l.loop.whenIdle();
+  l.loop.halt(new Error('the process ends'));
+  await settle();
+  return l;
+}
+
+/** Commits a failure as the engine's own fail path does: its records, and for an exhausting one its notice. */
+async function commitFailure(l: Life<Item>, fl: Failure): Promise<void> {
+  const head = l.writer.head;
+  if (fl.closes === undefined) await l.write({ records: fl.records });
+  else if (fl.closes === 'exhausted') await l.write({ records: [...fl.records, l.occasions.notice(fl, CAMPAIGN, { commit: head.commit + 1, at: head.chain.seq, n: fl.records.length })] });
+  else throw new RangeError(`a failure closing ${fl.closes} is not in these fixtures`);
+}
+
+/** Writes the book to entry `through`, ten entries a batch. */
+async function playTo(l: Life<Item>, through: number): Promise<void> {
+  for (let seq = l.writer.head.chain.seq; seq < through; ) {
+    const n = Math.min(10, through - seq);
+    await l.writer.write({ entries: Array.from({ length: n }, (_, i) => shown(`Entry ${seq + i + 1}.`)), written: WRITTEN });
+    seq += n;
+  }
+}
+
+/** Builds the fixture's store: its past runs in their lives, under the fixture's previous release. */
+async function build(f: Fixture, clock: FakeClock, sent: Seen): Promise<Phased> {
+  const store = new Phased(genesis);
+  const previous: Bundle = { current: idOf(f.previous), release: (id) => (id === idOf(f.previous) ? release : undefined) };
+  const render = renderer(f);
+  const first = f.runs[0]!;
+  const lives = [...new Set(f.runs.map((r) => r.life))].sort((a, b) => a - b);
+  for (let n = 1; n < f.life; n++) {
+    await life(store, clock, f, previous, sent, async (l, desk) => {
+      if (n === 1) await playTo(l, first.cutoff);
+      for (const r of f.runs.filter((x) => x.life === n)) {
+        // A first run is started by hand (its trigger is M3's); a later one the engine started at this life's opening.
+        if (l.occasions.running(r.key) === undefined && !l.occasions.runs(r.key).some((x) => x.run.n === r.number && x.run.life === n)) {
+          if (l.occasions.state(r.key) === undefined) l.occasions.owe(r.key, kindOf(r.key), r.cutoff);
+          const drafts = l.occasions.starting(r.key, 1, l.opened.life, clock.now());
+          ok(drafts !== undefined, `run ${r.number} of ${r.key} may start in life ${n}`);
+          await l.write({ records: drafts });
+          const started = l.occasions.running(r.key)!;
+          const head = await store.head();
+          const book = (await store.commits(1, head.commit)).flatMap((c) => c.entries.map((e) => JSON.parse(e.text) as BookEntry)).filter((e) => e.seq <= r.cutoff);
+          sent.requests.set(runId(started), { release: f.previous, packet: render(idOf(f.previous), r.cutoff, book) });
+        }
+        const running = l.occasions.running(r.key)!;
+        strictEqual(running.n, r.number, `the run numbered as the fixture's`);
+        if (r.end === 'failed') {
+          if (r.why === 'timed out') {
+            const due = l.occasions.timers().find((t) => t.occasion === r.key)!;
+            clock.set(due.at);
+            await commitFailure(l, l.occasions.onDeadline(due, clock.now())!);
+          } else if (r.why === 'preparer died') {
+            await commitFailure(l, l.occasions.onReport(deliver({ kind: 'exited', run: running }, clock.now(), 1))!);
+          } else throw new RangeError(`no failure ${r.why}`);
+          // The steward's release, when the fixture's grant authorises the number after this exhausting failure.
+          for (const g of f.grants.filter((x) => x.key === r.key && x.number === r.number + 1)) {
+            const answer = await desk.request({ sender: STEWARD, generation: 1, token: `steward-release-${g.id}`, operation: 'release', payload: canonicalJson({ occasion: g.key }) });
+            ok(answer.kind === 'reply' && answer.body.includes('"granted"'), `the steward's release granted: ${JSON.stringify(answer)}`);
+          }
+        }
+      }
+      if (n === lives.at(-1)) await playTo(l, f.bookThrough);
+      if (n === lives.at(-1) && f.next) {
+        // The stand-in `next`, begun; its search's wait on the finding, open (a glance's: Part 8, section 5).
+        await l.write({ entries: [shown(BEGUN)] });
+        const request = { token: SEARCH };
+        const admission: RecordDraft = { kind: 'admission', token: SEARCH, sender: { party: 'narrator', campaign: CAMPAIGN }, generation: 1, operation: 'call', digest: requestDigest('call', request), request };
+        await l.write({ entries: [shown('Lienhart searches for the well.')], request: SEARCH, records: [admission], wait: { token: SEARCH, occasion: first.key } });
+      }
+    });
+  }
+  return store;
+}
+
+/** Reads the store as the oracle's observation, the observed life being `observed`. */
+async function observe(store: Phased, f: Fixture, sent: Seen, observed: number): Promise<Observation> {
+  const head = await store.head();
+  const commits: readonly StoredCommit[] = await store.commits(1, head.commit);
+  type Rec = { kind: string; [k: string]: unknown };
+  const positioned = commits.flatMap((c) => c.records.map((r, n) => ({ commit: c.commit, n, record: JSON.parse(r.text) as Rec })));
+  const releaseOfLife = new Map(positioned.filter((p) => p.record.kind === 'opening').map((p) => [p.record['life'] as number, nameOf(p.record['release'] as string)]));
+  // Each grant, the number it authorises: the occasion's completed failures before it, plus one.
+  const grants = positioned.filter((p) => p.record.kind === 'release granted').map((p) => {
+    const key = p.record['occasion'] as string;
+    const failures = positioned.filter((q) => (q.commit < p.commit || (q.commit === p.commit && q.n < p.n)) && q.record.kind === 'run ended' && (q.record['run'] as LedgerRun).key === key && q.record['outcome'] === 'failed').length;
+    return { at: [p.commit, p.n] as const, grant: { key, number: failures + 1, id: `grant-${failures + 1}` } };
+  });
+  const grantAt = (pos: Position | undefined): string | null => {
+    if (pos === undefined) return null;
+    return grants.find((g) => g.at[0] === pos.commit && g.at[1] === pos.n)?.grant.id ?? null;
+  };
+  const ends = new Map(positioned.filter((p) => p.record.kind === 'run ended').map((p) => [runId(p.record['run'] as LedgerRun), p.record]));
+  const runs: Run[] = positioned.filter((p) => p.record.kind === 'run started').map((p) => {
+    const run = p.record['run'] as LedgerRun;
+    const end = ends.get(runId(run));
+    const request = sent.requests.get(runId(run));
+    ok(request !== undefined, `the request sent for ${runId(run)}`);
+    return {
+      key: run.key, number: run.n, life: run.life, cutoff: p.record['as_of'] as number, release: request.release, packet: request.packet,
+      grant: grantAt(p.record['grant'] as Position | undefined),
+      end: end === undefined ? 'running' : (end['outcome'] as Run['end']),
+      ...(end?.['failure'] === undefined ? {} : { why: end['failure'] as string }),
+    };
+  });
+  const raised = positioned.filter((p) => p.record.kind === 'notice raised');
+  const acknowledged = new Set(positioned.filter((p) => p.record.kind === 'notice acknowledged').map((p) => canonicalJson(p.record['raised'] as Position)));
+  const notices = raised
+    .filter((p) => !acknowledged.has(canonicalJson({ commit: p.commit, at: (p.record['notice'] as { cause: Position }).cause.at, n: p.n })))
+    .map((p) => `exhausted-${((p.record['notice'] as { concerns?: { n?: number } }).concerns?.n) ?? '?'}`);
+  const events: Observation['events'][number][] = [];
+  const firstOfLife = commits.findIndex((c) => c.records.some((r) => { const v = JSON.parse(r.text) as Rec; return v.kind === 'opening' && v['life'] === observed; }));
+  const lifeRelease = releaseOfLife.get(observed)!;
+  for (const c of commits.slice(firstOfLife)) {
+    const phase = store.phases.get(c.commit);
+    const at = (): 2 | 3 => {
+      ok(phase === 2 || phase === 3, `commit ${c.commit} written in phase 2 or 3, as the engine told: ${phase}`);
+      return phase;
+    };
+    for (const e of c.entries.map((x) => JSON.parse(x.text) as BookEntry)) {
+      if (e.kind === 'correction' && e.payload['does'] === 'release') events.push({ kind: 'correction', phase: at(), release: nameOf(String(e.payload['release'])) });
+    }
+    for (const r of c.records.map((x) => JSON.parse(x.text) as Rec)) {
+      // A run's start: the release its request named.
+      if (r.kind === 'run started') events.push({ kind: 'run-start', phase: at(), release: sent.requests.get(runId(r['run'] as LedgerRun))!.release });
+      // The search's wait settled: the release of the run whose accepted submission, in this commit, settled it.
+      if (r.kind === 'wait settled' && r['token'] === SEARCH) {
+        const committed = c.records.map((x) => JSON.parse(x.text) as Rec).find((x) => x.kind === 'run ended' && x['outcome'] === 'committed');
+        ok(committed !== undefined, 'the wait is settled by a run\'s accepted submission, in its commit');
+        events.push({ kind: 'wait-settled', phase: at(), release: sent.requests.get(runId(committed['run'] as LedgerRun))!.release });
+      }
+    }
+    // The stand-in `next` ended: the release whose stages wrote its end.
+    if (c.entries.some((x) => textOf(JSON.parse(x.text) as BookEntry) === FINISHED)) {
+      const by = sent.finishedBy.get(c.commit);
+      ok(by !== undefined, 'the next\'s end was written by a release\'s stages');
+      events.push({ kind: 'next-end', phase: at(), release: by });
+    }
+  }
+  return { opening: lifeRelease, runs, grants: grants.map((g) => g.grant), notices, events };
+}
+
+/** Drives a case's fixture through the engine: its store built, then the observed opening under the fixture's bundle. */
+async function play(f: Fixture, tamper?: Tamper): Promise<Observation> {
+  const clock = new FakeClock(Date.parse(WRITTEN));
+  const sent = seen();
+  const store = await build(f, clock, sent);
+  const bundle: Bundle = { current: idOf(f.current), release: (id) => (id === idOf(f.previous) || id === idOf(f.current) ? release : undefined) };
+  await life(store, clock, f, bundle, sent, undefined, tamper);
+  return observe(store, f, sent, f.life);
+}
+
+/** The oracle's system under test, answered from the engine's played cases. */
+async function systemOf(tamper?: Tamper): Promise<{ system: Parameters<typeof check>[0]; asked: () => number }> {
+  // The oracle's `check` is synchronous: each case is driven through the engine first, and the system under test
+  // answers each fixture it is given with what the engine did for that fixture.
+  const played: { fixture: Fixture; observed: Observation }[] = [];
+  for (const c of cases) played.push({ fixture: structuredClone(c.fixture), observed: await play(c.fixture, tamper) });
+  let asked = 0;
+  const system: Parameters<typeof check>[0] = (fixture) => {
+    asked++;
+    const p = played.find((x) => canonicalJson(x.fixture as never) === canonicalJson(fixture as never));
+    ok(p !== undefined, 'the oracle asks only for fixtures the engine was given');
+    return p.observed;
+  };
+  return { system, asked: () => asked };
+}
+
+test('M1.20d: the release-occasion oracle (M1.20o), every case, bound to openEngine on real stores', async () => {
+  const { system, asked } = await systemOf();
+  check(system);
+  strictEqual(asked(), cases.length, 'every case checked');
+});
+
+test('M1.20d-r0-F1, control: requests naming the bundle\'s current release, their packets built under the opening\'s, are caught', async () => {
+  // Only cases whose opening's release differs from the bundle's current one can show it: the begun next's (opening r1,
+  // current r2).
+  await rejects(systemOf('request-names-current'), /the request names the release that built its packet/);
+});
+
+test('M1.20d-r0-F1, control: a dispatcher finishing the begun next with the current release\'s stages is caught', async () => {
+  const { system } = await systemOf('stages-of-current');
+  throws(() => check(system), (e: unknown) => {
+    const a = e as { message?: string; actual?: Observation; expected?: Observation };
+    return /begun next/.test(String(a.message)) && a.actual?.events.find((x) => x.kind === 'next-end')?.release === 'r2'
+      && a.expected?.events.find((x) => x.kind === 'next-end')?.release === 'r1';
+  }, 'the next ended by the current release\'s stages, where the old release\'s are owed, is refused');
+});
