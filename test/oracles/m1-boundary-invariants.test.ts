@@ -20,7 +20,7 @@ import { readDurablePoint } from '../support/invariant-history.ts';
 import { Harness, type Boundary, type Checkpoint, type Ports, type Schedule } from '../support/harness.ts';
 import { faulted, play, rehearse, trace, type Scenario } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
-import { checkRefusal } from './refusal-invariants.ts';
+import { checkRefusal, type RefusalObservation } from './refusal-invariants.ts';
 import type { SendObligation, TrafficObligations } from './durability-invariants.ts';
 import type { DurablePoint } from '../support/invariant-history.ts';
 
@@ -37,7 +37,7 @@ const schedule: Schedule = {
     { at: 40, kind: 'arrival', arrival: { kind: 'status', sender, generation: 1, token } },
   ],
 };
-async function engine({ store, transport }: Ports): Promise<void> {
+async function engine({ store, transport }: Ports, observeHeld?: (held: unknown) => void): Promise<void> {
   // The same independent roster supplies both the message book and the
   // normal writer's semantic checks. A named options object is compatible
   // with the pre-M1.9c base as well as the repaired writer.
@@ -63,10 +63,18 @@ async function engine({ store, transport }: Ports): Promise<void> {
   };
   const desk = new RequestDesk({ writer: watched, generation: () => 1,
     operations: messageOperations({ schemas, book, written: () => '2026-12-07T05:00:00Z' }) });
+  const sampleHeld = () => {
+    if (observeHeld === undefined) return;
+    const { occasions, frontiers, notices, tails } = fold.state;
+    observeHeld(structuredClone({ entries, chain: writer.head.chain, occasions, frontiers, notices, tails }));
+  };
   desk.seed(fold.state);
+  sampleHeld();
   transport.serve({ connected: () => undefined, arrive: async a => {
     if (a.kind === 'catch-up') throw new Error('no catch-up in this M1 mechanism');
-    return a.kind === 'status' ? desk.status(a) : desk.request(a);
+    const answer = await (a.kind === 'status' ? desk.status(a) : desk.request(a));
+    sampleHeld();
+    return answer;
   } });
 }
 // Independently scripted, fixed expected histories. A message lays no engine
@@ -270,7 +278,10 @@ test('actual B20 refusal and repeated token preserve the book and use the adopte
   const census = clean.map((p): DurablePrefixContract => ({ ...p, book: { genesis, batches: [] }, warrants: { players: roster, entries: [] },
     audiences: { players: roster, written: [] }, readable: p.commit === 0 ? {} : { [token]: [] } }));
   const seen: DurablePoint[] = [];
-  const outcome = await play({ ...scenario(census, seen), schedule: refusedSchedule });
+  const held: unknown[] = [];
+  const outcome = await play({ ...scenario(census, seen), schedule: refusedSchedule,
+    engine: ports => engine(ports, state => held.push(state)),
+  });
   const committed = outcome.store[0]!;
   strictEqual(outcome.store.length, 1);
   strictEqual(committed.entries.length, 0);
@@ -291,14 +302,23 @@ test('actual B20 refusal and repeated token preserve the book and use the adopte
   const bodies = outcome.events.flatMap(e => e.kind === 'delivery' && typeof e.body === 'object' && e.body.kind === 'reply'
     ? [JSON.parse(e.body.body)] : []);
   strictEqual(bodies.length, 2);
-  // This slice directly observes unchanged persisted fiction, not all held
-  // world/occasion state; the held-state binding is still outstanding.
+  // The raw prefix is separate from the state's live sample. The refusal
+  // may add one ledger-only receipt while leaving the held chain, fiction
+  // and occasion/disclosure state as the original desk held them.
+  strictEqual(held.length, 3, 'acquisition, refused request and exact replay must all be sampled');
   const before = seen[0]!, after = seen[1]!, replayed = seen.at(-1)!;
-  const bookState = (p: DurablePoint) => p.commits.flatMap(c => c.entries);
-  checkRefusal({ before: { commits: before.commits, state: bookState(before) },
-    after: { commits: after.commits, state: bookState(after) }, reply: bodies[0],
-    afterReplay: { commits: replayed.commits, state: bookState(replayed) }, replay: bodies[1] },
-    { token, generation: 1, sender, operation: 'message', payload, reply });
+  const observed: RefusalObservation = {
+    before: { commits: before.commits, state: held[0] },
+    after: { commits: after.commits, state: held[1] }, reply: bodies[0],
+    afterReplay: { commits: replayed.commits, state: held[2] }, replay: bodies[1],
+  };
+  const obligation = { token, generation: 1, sender, operation: 'message', payload, reply };
+  checkRefusal(observed, obligation);
+  const changedHeld = { ...observed, after: {
+    ...observed.after, state: { ...(held[1] as object), occasions: new Map([['unexpected', 'working']]) },
+  } };
+  throws(() => checkRefusal(changedHeld, obligation),
+    { name: 'InvariantFailure', message: 'P7-I12: refusal changes world or occasion state' });
 });
 
 // M1.24oj: this is a reference script, not a transcript of a clean run.
