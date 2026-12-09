@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -108,12 +108,39 @@ class Phased extends MemoryStore {
   timingClock:(()=>number)|undefined;
   readonly timing:DeadlineReleaseHistory['timing'][number][]=[];
   readonly early:DeadlineReleaseHistory['early'][number][]=[];
+  // Each explicitly opened deadline life has its own read-port census.
+  // Capture complete read sequences, not just the last head seen.
+  observeDeadlineAcquisitions=false;
+  readonly deadlineAcquisitions:DeadlineAcquisition[]=[];
+  #deadlineReading=false;
+  #deadlineReadAttempt:KnownAcquisitionRead[]=[];
+  #deadlineReads:KnownAcquisitionRead[]=[];
+  beginDeadlineRead():void {
+    if(!this.observeDeadlineAcquisitions)return;
+    ok(!this.#deadlineReading,'prior deadline life did not hand in its opening');
+    this.#deadlineReading=true;
+    this.#deadlineReadAttempt=[];
+    this.#deadlineReads=[];
+  }
+  #noteDeadline(read:KnownAcquisitionRead):void {
+    if(!this.#deadlineReading)return;
+    if(read.kind==='genesis'){this.#deadlineReadAttempt=[structuredClone(read)];return;}
+    if(read.kind!==['genesis','head','commits','tails'][this.#deadlineReadAttempt.length]){
+      this.#deadlineReadAttempt=[];return;
+    }
+    this.#deadlineReadAttempt.push(structuredClone(read));
+    if(this.#deadlineReadAttempt.length===4){
+      this.#deadlineReads.push(...this.#deadlineReadAttempt);
+      this.#deadlineReadAttempt=[];
+    }
+  }
   knownReads:readonly KnownAcquisitionRead[]|undefined;
   #readAttempt:KnownAcquisitionRead[]=[];
   // Observe the values returned by the actual whole-store check at the
   // port. A stray packet/head read, or the audit's own reads, cannot
   // stand in for acquisition. Phase 1 is marked only after its tail read.
   #note(read:KnownAcquisitionRead):void {
+    this.#noteDeadline(read);
     if(this.knownCut===undefined||this.knownReacquired!==undefined)return;
     if(read.kind==='genesis'){this.#readAttempt=[structuredClone(read)];return;}
     const next=['genesis','head','commits','tails'][this.#readAttempt.length];
@@ -146,6 +173,10 @@ class Phased extends MemoryStore {
     return structuredClone({head,genesis,commits});
   }
   override async commit(plan: CommitPlan): Promise<Head> {
+    if(this.#deadlineReading&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
+      this.deadlineAcquisitions.push({opening:plan.commit,reads:structuredClone(this.#deadlineReads),before:await this.snapshot()});
+      this.#deadlineReading=false;
+    }
     if(this.knownCut!==undefined&&this.knownPreOpening===undefined&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
       ok(this.knownReacquired!==undefined,'successor opening must first read the backing store');
       this.knownPreOpening=await this.snapshot();
@@ -227,6 +258,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   });
   store.phase = 1;
   store.trace=['acquire'];
+  store.beginDeadlineRead();
   // Each release's own stages for the stand-in `next`, traced by the release whose stages wrote each commit.
   const stagesOf = (releaseId: string): BegunStages => ({
     dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: deadlineMode&&current!.waits.isSettled(SEARCH) }],
@@ -864,7 +896,7 @@ async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:Deadl
   const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot();
-  store.timingClock=()=>clock.now();store.observeNotices=true;
+  store.timingClock=()=>clock.now();store.observeNotices=true;store.observeDeadlineAcquisitions=true;
   await clock.disarm();clock.set(base+actual.first);
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   const firstEnd=await store.snapshot(),firstTrace=[...store.trace];
@@ -874,7 +906,7 @@ async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:Deadl
   await life(store,clock,f,bundle,sent);
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
-  const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,physical:store.physical,attempted:store.attempted,
+  const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,acquisitions:store.deadlineAcquisitions,physical:store.physical,attempted:store.attempted,
     trace:[...firstTrace,...store.trace],packets,timing:store.timing,early:store.early,end:await store.snapshot(),
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),stageWrites:store.stageWrites};
   checkDeadlineReleaseHistory(history,f,genesis,schedule);
@@ -958,7 +990,8 @@ async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCut
   const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot(),plan=deadlineEndCutScript(f,genesis,s);
-  store.timingClock=()=>clock.now();store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
+  store.timingClock=()=>clock.now();store.observeDeadlineAcquisitions=true;
+  store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
   await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.first);
   await rejects(life(store,clock,f,bundle,sent,undefined,undefined,true),(error:unknown)=>error instanceof WriterKilled);
   await settle();
@@ -976,7 +1009,7 @@ async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCut
   }
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
-  const history:DeadlineEndCutHistory={acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
+  const history:DeadlineEndCutHistory={acquired,cut,reacquired,acquisitions:store.deadlineAcquisitions,physical:store.physical,attempted:store.attempted,
     trace,packets,timing:store.timing,early:store.early,end:await store.snapshot(),stageWrites:store.stageWrites,
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),...(intermediate===undefined?{}:{intermediate})};
   checkDeadlineEndCutHistory(history,f,genesis,s);
@@ -1077,4 +1110,23 @@ test('M1.24ozk rejects wrong actual deadline tie or overdue recovery clock',asyn
   await rejects(playDeadlineEndCut(s,{...s,recovery:90001}),/deadline end cut intermediate life differs/);
   const h=await playDeadlineEndCut(s);
   throws(()=>checkDeadlineEndCutHistory({...h,timing:h.timing.map(w=>w.at===Date.parse(WRITTEN)+90000?{...w,at:w.at-1}:w)},begunSearch,genesis,s),/deadline end cut actual hand-in times differ/);
+});
+
+// Missing a whole acquisition, substituting backing state for the read
+// returns, mixing lives or shortening the actual returned range is not
+// evidence for phase 1. The three-life lost-cut control is intentionally
+// at the first millisecond after the deadline.
+test('M1.24ozk deadline opening acquisition requires every actual whole read and pre-opening prefix',async()=>{
+  const s={first:30000,recovery:90001,third:60000,present:false,target:'settlement'} as const;
+  const h=await playDeadlineEndCut(s),a=h.acquisitions;
+  const check=(acquisitions:readonly DeadlineAcquisition[])=>checkDeadlineEndCutHistory({...h,acquisitions},begunSearch,genesis,s);
+  strictEqual(a.length,3);
+  check(a);
+  throws(()=>check(a.slice(1)),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,reads:[]},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,reads:a[1]!.reads.map(r=>r.kind==='commits'?{...r,to:r.to-1}:r)},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,reads:a[0]!.reads},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,before:a[2]!.before},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,a[2]!,a[1]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([...a,a[2]!]),/deadline whole acquisition census differs/);
 });

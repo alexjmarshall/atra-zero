@@ -509,7 +509,28 @@ export interface DeadlineReleaseSchedule {
   readonly second:number;
 }
 type DeadlineWrite={readonly commit:number;readonly at:number;readonly phase:1|2|3};
+// Whole read-port acquisition before the opening hand-in, independently
+// prescribed by the prefix that survived the preceding life. A backing
+// snapshot (or a packet read) alone cannot establish this observation.
+export interface DeadlineAcquisition {
+  readonly opening:number;
+  readonly reads:readonly KnownAcquisitionRead[];
+  readonly before:PhysicalStatePrefix;
+}
+function deadlineAcquisition(p:PhysicalStatePrefix):DeadlineAcquisition {
+  return {opening:p.head.commit+1,before:p,reads:[
+    {kind:'genesis',value:p.genesis},
+    {kind:'head',value:p.head},
+    {kind:'commits',from:1,to:p.head.commit,value:p.commits},
+    {kind:'tails',value:[]},
+  ]};
+}
+function checkDeadlineAcquisitions(actual:readonly DeadlineAcquisition[],want:readonly DeadlineAcquisition[],schema:SchemaInvariant):void {
+  eq(actual,want,'P8-I2','deadline whole acquisition census differs');
+  for(const [i,a] of actual.entries())raw(a.before,want[i]!.before,schema);
+}
 export interface DeadlineReleaseHistory extends CommonFaultHistory {
+  readonly acquisitions:readonly DeadlineAcquisition[];
   readonly firstEnd:PhysicalStatePrefix;
   readonly reacquired:PhysicalStatePrefix;
   readonly timing:readonly DeadlineWrite[];
@@ -595,13 +616,15 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
       text:"From this day, a well is found by an hour's search, not a day's."}}],[]);
   run({...retry,life:f.life+1},f.current);trace.push('end');
   const stageWrites:StageWrite[]=stageRelease.map(s=>({...s,stage:'end'}));
-  return {acquired,physical,attempted,trace,packets,end:p,firstEnd,reacquired,timing,stageRelease,early,stageWrites};
+  return {acquired,physical,attempted,trace,packets,end:p,firstEnd,reacquired,timing,stageRelease,early,stageWrites,
+    acquisitions:[deadlineAcquisition(acquired),deadlineAcquisition(reacquired)]};
 }
 export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):void{
   const want=deadlineReleaseScript(f,genesis,schedule),schema=new SchemaInvariant();
   checkCommonFaultHistory(actual,want,'deadline release',schema);
   eq(actual.firstEnd,want.firstEnd,'P8-I2','deadline release first life end differs');
   eq(actual.reacquired,want.reacquired,'P7-I1','deadline release successor acquisition differs');
+  checkDeadlineAcquisitions(actual.acquisitions,want.acquisitions,schema);
   eq(actual.timing,want.timing,'P8-I6','deadline release actual hand-in times differ');
   eq(actual.stageRelease,want.stageRelease,'P8-I2','deadline release stages used wrong release');
   checkStageWriteReleases(actual.stageWrites,f,want.attempted);
@@ -671,6 +694,7 @@ export interface DeadlineEndCutSchedule {
   readonly target?:'end'|'settlement';
 }
 export interface DeadlineEndCutHistory extends CommonFaultHistory {
+  readonly acquisitions:readonly DeadlineAcquisition[];
   readonly cut:PhysicalStatePrefix;
   readonly reacquired:PhysicalStatePrefix;
   readonly intermediate?:PhysicalStatePrefix;
@@ -769,13 +793,16 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
       text:"From this day, a well is found by an hour's search, not a day's."}}],[]);
   run(next,f.current);trace.push('end');
   return {cutAt,acquired:clean.acquired,cut,reacquired,physical,attempted,trace,packets,end:p,
-    timing,stageWrites,stageRelease,early,...(intermediate===undefined?{}:{intermediate})};
+    timing,stageWrites,stageRelease,early,
+    acquisitions:[clean.acquired,reacquired,...(intermediate===undefined?[]:[intermediate])].map(deadlineAcquisition),
+    ...(intermediate===undefined?{}:{intermediate})};
 }
 export function checkDeadlineEndCutHistory(actual:DeadlineEndCutHistory,f:Fixture,genesis:string,s:DeadlineEndCutSchedule):void{
   const want=deadlineEndCutScript(f,genesis,s),schema=new SchemaInvariant();
   eq(actual.cut,want.cut,'P8-I1','deadline end cut durable prefix differs');
   eq(actual.reacquired,want.reacquired,'P7-I1','deadline end cut reacquisition differs');
   eq(actual.intermediate,want.intermediate,'P8-I2','deadline end cut intermediate life differs');
+  checkDeadlineAcquisitions(actual.acquisitions,want.acquisitions,schema);
   checkCommonFaultHistory(actual,want,'deadline end cut',schema);
   eq(actual.timing,want.timing,'P8-I6','deadline end cut actual hand-in times differ');
   checkStageWriteReleases(actual.stageWrites,f,want.attempted);
