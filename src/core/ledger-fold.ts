@@ -145,7 +145,11 @@ export type Rule =
   | 'a generation not greater than the one before'
   | 'a generation greater than its counter'
   | 'a copy recorded in another generation'
-  | "a copy holding no session's receipt";
+  // Which session a copy names (Part 8, section 46): one whole, earlier B12 of its generation.
+  | "a copy recorded in or before its session's opening's commit"
+  | "a copy holding no session's opening of its generation"
+  | "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry"
+  | "a copy naming another session than its receipt's batch";
 
 export interface Fault {
   readonly rule: Rule;
@@ -223,7 +227,14 @@ const STREAMS: Readonly<Record<Reader['party'], readonly Stream[]>> = {
 interface Parsed {
   readonly commit: number;
   readonly seq: number;
-  readonly batch?: { readonly first: number; readonly last: number; readonly request?: string; readonly kinds: readonly string[] };
+  readonly batch?: {
+    readonly first: number;
+    readonly last: number;
+    readonly request?: string;
+    readonly kinds: readonly string[];
+    /** The batch is one entry, a world entry opening a session (Part 1, section 3; B12). */
+    readonly session: boolean;
+  };
   readonly records: readonly LedgerRecord[];
 }
 
@@ -259,6 +270,12 @@ export class LedgerFold {
   readonly #heads = new Set<string>();
   /** The first entry of every batch. */
   readonly #batches = new Set<number>();
+  /**
+   * Each session's opening answered *wrote*, by its receipt's whole position: the receipt's generation, and its
+   * session entry when its commit is one whole B12 (its admission, its receipt and its one session entry), which a
+   * *copy* record must name (section 46).
+   */
+  readonly #sessions = new Map<string, { readonly generation: number; readonly entry?: number }>();
   #place: Place = { commit: 0, seq: 0, generation: 1, life: 0, release: undefined, opened: false };
 
   constructor(schemas: SchemaSet) {
@@ -306,6 +323,7 @@ export class LedgerFold {
     const first = this.#place.seq + 1;
     const last = this.#place.seq + stored.entries.length;
     let request: string | undefined;
+    let session = false;
     const kinds: string[] = [];
     for (const [i, { seq, text }] of stored.entries.entries()) {
       const entry = readObject(text);
@@ -316,6 +334,7 @@ export class LedgerFold {
       if (seq !== first + i || entry.seq !== seq) bad('a gap in the book', seq);
       if (entry.batch !== first) bad('a commit holding other than one batch', seq);
       if (i === 0) request = entry.request as string | undefined;
+      if (i === 0) session = entry.kind === 'world' && (entry.payload as { readonly what?: unknown } | undefined)?.what === 'session';
       kinds.push(stageOf(entry, stored.entries[i + 1]?.text));
     }
 
@@ -334,7 +353,7 @@ export class LedgerFold {
       if (!samePosition(record.position, { commit, at: last, n })) bad("a record out of its commit's place", record.kind);
       records.push(record);
     }
-    return { commit, seq: last, batch: stored.entries.length > 0 ? { first, last, request, kinds } : undefined, records };
+    return { commit, seq: last, batch: stored.entries.length > 0 ? { first, last, request, kinds, session: session && stored.entries.length === 1 } : undefined, records };
   }
 
   #check({ commit, seq, batch, records }: Parsed, bad: (rule: Rule, what: string | number) => void): void {
@@ -662,12 +681,15 @@ export class LedgerFold {
       if (g.generation <= generation) bad('a generation not greater than the one before', g.generation);
       if (g.generation > g.counter) bad('a generation greater than its counter', g.generation);
     }
+    // A copy holds one whole B12 already durable, of its own generation, and names its session entry: the one
+    // batch that opening's receipt names (section 46). A session's number is never what it names.
     for (const c of of('copy')) {
       if (c.generation !== generation) bad('a copy recorded in another generation', c.generation);
-      const holds = [...this.#requests.values()].some(
-        (r) => r.admission.operation === 'session' && r.receipt !== undefined && samePosition(r.receipt.position, c.holds),
-      );
-      if (!holds) bad("a copy holding no session's receipt", positionKey(c.holds));
+      const held = this.#sessions.get(positionKey(c.holds));
+      if (c.holds.commit >= commit) bad("a copy recorded in or before its session's opening's commit", positionKey(c.holds));
+      else if (held === undefined || held.generation !== c.generation) bad("a copy holding no session's opening of its generation", positionKey(c.holds));
+      else if (held.entry === undefined) bad("a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry", positionKey(c.holds));
+      else if (held.entry !== c.session) bad("a copy naming another session than its receipt's batch", c.session);
     }
   }
 
@@ -724,6 +746,10 @@ export class LedgerFold {
           break;
         case 'receipt': {
           request(r.token, { receipt: r });
+          if (r.answer === 'wrote' && this.#requests.get(r.token)!.admission.operation === 'session') {
+            const entry = batch?.session === true && batch.request === r.token && records.some((x) => x.kind === 'admission' && x.token === r.token) ? batch.first : undefined;
+            this.#sessions.set(positionKey(r.position), { generation: r.generation, ...(entry === undefined ? {} : { entry }) });
+          }
           const { admission } = this.#requests.get(r.token)!;
           const s = admission.operation === 'submission' && r.answer === 'refused' ? this.#from(admission) : undefined;
           const running = s && this.#occasions.get(s.run.key)?.running;

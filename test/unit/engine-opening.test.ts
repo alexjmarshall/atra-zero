@@ -17,6 +17,7 @@ import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import { holdFor, type Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
 import { WriteFailed, type CommitPlan, type Head, type Store, type StoredCommit, type StoredEntry } from '../../src/core/ports/store.ts';
+import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
@@ -1975,6 +1976,41 @@ for (const route of ROUTES) {
     equal(copy!.position.commit, commit + 1, 'in the commit after the session\'s');
     equal((await store.head()).commit, commit + 1, 'and nothing else is written');
     life.loop.halt(new Error('the process ends'));
+  });
+}
+
+// M1.AN12b (Part 8, section 46): a copy names its session's entry, the one batch its receipt names, never the
+// session's number. Play before the session makes the two differ: the actual copy is taken, the whole store folds,
+// and the same copy naming the number instead is refused by the engine's fold.
+for (const route of ROUTES) {
+  test(`M1.AN12b, ${route} route: after a message, the session's entry is not its number; the copy names the entry, and the fold refuses one naming the number`, async () => {
+    const { store, life, open, send } = await sessionLife(async () => {}, route, { copy: async () => ({ verified: COPY_ID }) });
+    const said = await send({ sender: RELAY, generation: 1, token: 'message-token-0001', operation: 'message', payload: canonicalJson({ character: 'hans', text: 'Hello.' }) });
+    ok(wrote(said), 'the message is written first');
+    ok(wrote(await open(['lienhart'])), 'then the session');
+    await life.loop.whenIdle();
+    await settle();
+    const { commit, receipt, entry } = await receiptOf(store);
+    const all = await store.commits(1, (await store.head()).commit);
+    const sessionEntry = JSON.parse(all[commit - 1]!.entries[0]!.text) as { seq: number; kind: string; payload: { what: string; fields: { session: number } } };
+    deepStrictEqual([sessionEntry.kind, sessionEntry.payload.what, sessionEntry.payload.fields.session], ['world', 'session', 1], 'the first session');
+    ok(entry > 1 && sessionEntry.seq === entry, `its entry ${entry} is not its number 1`);
+    const [copy] = await copiesIn(store);
+    deepStrictEqual({ session: copy!.session, holds: copy!.holds }, { session: entry, holds: receipt.position }, 'the copy names the entry and the receipt');
+    life.loop.halt(new Error('the process ends'));
+
+    const fold = new LedgerFold(schemas);
+    for (const c of all.slice(0, -1)) deepStrictEqual(fold.take(c), [], `commit ${c.commit} folds`);
+    const last = all.at(-1)!;
+    const renamed = {
+      ...last,
+      records: last.records.map((r) => {
+        const v = JSON.parse(r.text) as Rec;
+        return v.kind === 'copy' ? { text: canonicalJson({ ...v, session: 1 }) } : r;
+      }),
+    };
+    deepStrictEqual(fold.check(renamed).map((f) => f.rule), ["a copy naming another session than its receipt's batch"], 'naming the number is refused');
+    deepStrictEqual(fold.take(last), [], 'the actual copy folds');
   });
 }
 
