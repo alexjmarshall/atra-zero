@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, checkDeadlineEndCutNoticeSends, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -986,17 +986,18 @@ test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, ea
 
 // A real writer/loop/store-port cut of the deadline-driven end. The
 // backing store survives; this is not an OS process kill or a real M3 next.
-async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false,f:Fixture=begunSearch):Promise<DeadlineEndCutHistory>{
+async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false,f:Fixture=begunSearch):Promise<DeadlineEndCutHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot(),plan=deadlineEndCutScript(f,genesis,s);
-  store.timingClock=()=>clock.now();store.observeDeadlineAcquisitions=true;
+  store.timingClock=()=>clock.now();store.observeDeadlineAcquisitions=true;store.observeNotices=true;
   store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
   await clock.disarm();clock.set(base+actual.first);
   await rejects(life(store,clock,f,bundle,sent,undefined,undefined,true),(error:unknown)=>error instanceof WriterKilled);
   await settle();
   const cut=await store.snapshot(),trace=[...store.trace,'cut'];
+  store.noticeTracePrefix=[...trace];
   await clock.disarm();clock.set(base+actual.recovery);
   const reacquired=await store.snapshot();
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
@@ -1004,6 +1005,7 @@ async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCut
   let intermediate:PhysicalStatePrefix|undefined;
   if(!actual.present||actual.target==='settlement'){
     intermediate=await store.snapshot();
+    store.noticeTracePrefix=[...trace];
     await clock.disarm();clock.set(base+actual.third);
     await life(store,clock,f,bundle,sent);
     trace.push(...store.trace);
@@ -1014,7 +1016,8 @@ async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCut
     trace,packets,timing:store.timing,early:store.early,end:await store.snapshot(),stageWrites:store.stageWrites,
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),...(intermediate===undefined?{}:{intermediate})};
   checkDeadlineEndCutHistory(history,f,genesis,s);
-  return history;
+  checkDeadlineEndCutNoticeSends(store.noticeSends,f,genesis,s);
+  return {...history,noticeSends:store.noticeSends};
 }
 for(const present of [false,true])for(const [first,recovery,third] of [
   [0,89999,60000],[30000,90000,120000],[89999,90001,90002],[0,300001,60001],
@@ -1160,4 +1163,42 @@ test('M1.24ozk prior failure cut rejects a renumbered retry or substituted relea
   });
   throws(()=>check({...h,packets:renumbered}),/deadline end cut request publication differs/);
   throws(()=>check({...h,packets:h.packets.map((p,i)=>i===1?{...p,release:f.current}:p)}),/deadline end cut request publication differs/);
+});
+
+// Retain two completed failures, the durable authorisation of number
+// 3, its cutoff and the exact outstanding notice across both opening
+// and write cuts. These are not fresh attempts or fresh notices.
+for(const first of [90000,90001,300001])for(const second of [60000,90000,300002]){
+  test('M1.24ozk granted already-due opening '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second},undefined,grantedDependency);
+  });
+}
+for(const first of [0,30000,30001])for(const recovery of [29999,30000,30001,89999,90000,90001,300001]){
+  test('M1.24ozk granted lost settlement '+first+'/'+recovery,async()=>{
+    await playDeadlineEndCut({first,recovery,third:60000,present:false,target:'settlement'},undefined,false,grantedDependency);
+  });
+}
+for(const first of [0,30000,30001])for(const recovery of [0,90000,90001,300001]){
+  test('M1.24ozk granted present settlement '+first+'/'+recovery,async()=>{
+    await playDeadlineEndCut({first,recovery,third:90000,present:true,target:'settlement'},undefined,false,grantedDependency);
+  });
+}
+for(const first of [30000,30001])for(const present of [false,true])for(const recovery of [0,90000,90001,300001]){
+  test('M1.24ozk granted end cut '+Number(present)+' '+first+'/'+recovery,async()=>{
+    await playDeadlineEndCut({first,recovery,third:60000,present,target:'end'},undefined,false,grantedDependency);
+  });
+}
+test('M1.24ozk granted lost settlement notice census rejects omissions, wrong clock and previous-life report',async()=>{
+  const f=grantedDependency,s={first:30000,recovery:30000,third:60000,present:false,target:'settlement'} as const;
+  const h=await playDeadlineEndCut(s,undefined,false,f),n=h.noticeSends;
+  const check=(a:readonly OpeningNoticeObservation[])=>checkDeadlineEndCutNoticeSends(a,f,genesis,s);
+  strictEqual(n.length,5);
+  throws(()=>check([n[0]!,...n.slice(2)]),/deadline cut notice send census/);
+  throws(()=>check([n[0]!,n[1]!,{...n[2]!,raised:{}},...n.slice(3)]),/deadline cut notice identity/);
+  throws(()=>check([n[0]!,n[1]!,n[2]!,{...n[3]!,now:n[3]!.now+1},n[4]!]),/deadline cut notice send time/);
+  throws(()=>check([n[0]!,n[1]!,{...n[2]!,physical:n[0]!.physical},...n.slice(3)]),/deadline cut notice durable boundary/);
+  throws(()=>check([n[0]!,n[1]!,{...n[2]!,before:n[0]!.before},...n.slice(3)]),/deadline cut notice prior report/);
+  const before=n[3]!.before,last=before.findLastIndex(t=>t.startsWith('reported:'));
+  ok(last>=0);
+  throws(()=>check([n[0]!,n[1]!,n[2]!,{...n[3]!,before:before.slice(0,last)},n[4]!]),/deadline cut notice prior report/);
 });
