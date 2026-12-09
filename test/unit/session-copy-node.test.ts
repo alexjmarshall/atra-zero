@@ -9,10 +9,16 @@
 // fences the generation's store: the engine writes nothing more, and its next write is refused. The installation is then
 // witnessed, the old generation never opens again, and a request naming it is refused `generation-changed`.
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { rawRestoreImage } from '../support/restore-history.ts';
+import type { Store } from '../../src/core/ports/store.ts';
+import { restoreCuts, sessionRestorePlan, checkRestorePoints, checkRestoreReplies, type Cut, type RestoreCut, type RestorePoint, type ReplyPoint } from '../oracles/session-restore-boundaries.ts';
 import { canonicalJson } from '../../src/core/canonical.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { holdsSessionOpening, openEngine, type EngineOpening, type Life } from '../../src/core/engine-opening.ts';
@@ -51,10 +57,11 @@ async function engineOn(
   // The desk superseded once a restore fences the generation (M1.19c-r0-F3); `false` leaves only the writer's fence,
   // for the tests that show that fence through the engine's own write.
   gated = true,
+  observation?: { store: Store; sessions: number },
 ): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   const generation = o.generation;
   const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
-  let sessions = 0;
+  let sessions = observation?.sessions ?? 0;
   const book: MessageBook = {
     playerOf: () => undefined,
     hasCharacter: (p) => p === 'lienhart',
@@ -76,7 +83,7 @@ async function engineOn(
     ...(gated ? { superseded: () => o.superseded() } : {}),
   });
   const options: EngineOpening<Item> = {
-    store: o.store, schemas, secrets: playSecrets(genesis), clock, wakeUps: { arm: (at) => clock.arm(at), disarm: () => clock.disarm(), onWake: () => {} },
+    store: observation?.store ?? o.store, schemas, secrets: playSecrets(genesis), clock, wakeUps: { arm: (at) => clock.arm(at), disarm: () => clock.disarm(), onWake: () => {} },
     bundle, owed: { changesViews: () => false }, campaign: 'session-copy', written: () => '2026-12-08T12:00:00Z',
     admitGenesis: (record) => void admitGenesis(record),
     correction: () => { throw new RangeError('no release correction is owed here'); },
@@ -693,4 +700,177 @@ test('M1 restore audit checks the displaced session, witnessed copy and successo
       close(restored);
     }
   });
+});
+
+// The child observes every earlier physical restore step before pausing at the
+// selected step. The parent really kills it and reads the disk before reopening.
+function killSessionRestore(root:string,copy:RestoreCopy,cut:RestoreCut):Promise<RestorePoint[]> {
+  const child=fileURLToPath(new URL('../support/session-restore-cut-child.ts',import.meta.url));
+  return new Promise((resolve,reject)=>{
+    const proc=spawn(process.execPath,[child,root,genesis,JSON.stringify(copy),cut],{stdio:['ignore','pipe','pipe']});
+    let output='',stderr='',killed=false;
+    const watchdog=setTimeout(()=>proc.kill('SIGKILL'),20_000);
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data',(chunk:string)=>{
+      output+=chunk;
+      if(!killed&&output.includes('CUT '+cut+'\n'))killed=proc.kill('SIGKILL');
+    });
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data',(chunk:string)=>{stderr+=chunk;});
+    proc.on('error',error=>{clearTimeout(watchdog);reject(error);});
+    proc.on('close',(code,signal)=>{
+      clearTimeout(watchdog);
+      if(!killed||(code===0&&signal===null)){reject(Error('restore cut not reached: '+cut+' '+stderr));return;}
+      try {
+        const lines=output.trimEnd().split('\n');
+        strictEqual(lines.pop(),'CUT '+cut,'exact killed restore boundary');
+        resolve(lines.map(line=>JSON.parse(line) as RestorePoint));
+      } catch(error){reject(error);}
+    });
+  });
+}
+type RestoreMutant='displaced-write'|'lost-old-anchor'|'ungated-old-desk';
+async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live',mutant?:RestoreMutant):Promise<{points:RestorePoint[];replies:ReplyPoint[];plan:ReturnType<typeof sessionRestorePlan>}> {
+  const freshToken='session-copy-00000005';
+  const tokens=[TOKEN,second.token,freshToken] as const;
+  let plan=sessionRestorePlan(cut,genesis,tokens,'scripted-opaque-intent',mode);
+  if(mode==='process'&&(cut==='clean'||cut==='refused'))throw Error('process cut must be named');
+  if(mutant!==undefined&&(cut!=='clean'||mode!=='live'))throw Error('mutant requires clean live restore');
+  const points:RestorePoint[]=[],replies:ReplyPoint[]=[];
+  await withCampaign(async root=>{
+    const point=(label:string)=>{points.push({label,image:rawRestoreImage(root)});};
+    const reply=async(label:string,p:Promise<Answer>)=>{const answer=await p;replies.push({label,answer,image:rawRestoreImage(root),afterPoint:points.length});};
+    const observedStore=(o:OpenedGeneration,label:string):Store=>({
+      genesis:()=>o.store.genesis(),head:()=>o.store.head(),commits:(a,b)=>o.store.commits(a,b),tails:()=>o.store.tails(),
+      async commit(p){const head=await o.store.commit(p);point(label+':write:'+head.commit);return head;},
+    });
+    let saved:RestoreCopy|undefined;
+    const bindIntent=(p:RestorePoint)=>{
+      const id=p.image.journal.intents.find(i=>i.generation===2)?.intent;
+      ok(id,'the journal reserves a durable intent');
+      plan=sessionRestorePlan(cut,genesis,tokens,id,mode);
+    };
+    const o=await openActive(root,genesis);
+    try{
+      point('acquire');
+      const {life,desk}=await engineOn(o,copyPort(o),undefined,undefined,mutant!=='ungated-old-desk',{store:observedStore(o,'old'),sessions:0});
+      try{
+        await reply('first',desk.request(session));await life.loop.whenIdle();
+        const copy=await sessionCopyOf(o);
+        saved=copy;
+        await reply('second',desk.request(second));await life.loop.whenIdle();
+        await reply('old-status',desk.status(statusOf(second.token)));
+        point('pre-restore');
+        if(cut==='refused'){
+          const badFile=join(root,'refused-copy.jsonl');
+          const originalBytes=readFileSync(copy.file,'utf8');
+          const badBytes=originalBytes.replace('{"genesis":'+genesis+'}', '{"genesis":'+playGenesis('wrong-restore-genesis')+'}');
+          ok(badBytes!==originalBytes,'the independent damaged input differs');
+          writeFileSync(badFile,badBytes);
+          const badCopies:readonly (readonly [string,RestoreCopy])[]=[
+            ['identity',{...copy,identity:'ff'.repeat(32)}],
+            ['position',{...copy,at:copy.at-1}],
+            ['source',{...copy,sourceGeneration:2}],
+            ['genesis',{...copy,file:badFile}],
+          ];
+          for(const [name,bad] of badCopies){
+            let hooks=0;
+            await rejects(o.restore(bad,()=>{hooks++;}),BookDamaged);
+            strictEqual(hooks,0,'refused before restore intent');
+            ok(!o.store.fenced,'a refused restore does not fence the generation');
+            point('refused-'+name);
+          }
+          strictEqual(readFileSync(badFile,'utf8'),badBytes,'refusal leaves the supplied damaged copy unchanged');
+          strictEqual(readFileSync(copy.file,'utf8'),originalBytes,'and the checked copy unchanged');
+          await reply('fresh',desk.request({...session,token:freshToken}));
+          await life.loop.whenIdle();
+          await reply('fresh-status',desk.status(statusOf(freshToken)));
+          point('end');
+          return;
+        }
+        if(mode==='live'){
+          const kill=Error('restore boundary '+cut);
+          const restoring=o.restore(copy,step=>{
+            point(step);
+            // Bind only the opaque identity at the reservation, before installation.
+            if(step==='after-intent')bindIntent(points.at(-1)!);
+            if(step===cut)throw kill;
+          });
+          if(cut==='clean')await restoring;else await rejects(restoring,kill);
+          ok(o.store.fenced,'intent fences the live store');
+          await reply('fenced-status',desk.status(statusOf(second.token)));
+          await reply('fenced-resend',desk.request(session));
+        }
+      } finally {life.loop.halt(Error('old life ends'));}
+    } finally {o.close();}
+    if(mode==='process'){
+      ok(saved&&cut!=='clean');
+      for(const p of await killSessionRestore(root,saved,cut)){
+        points.push(p);
+        if(p.label==='after-intent')bindIntent(p);
+      }
+    }
+    // Deliberately break the actual backing store/journal after the witness,
+    // while the successor can still open normally. The invariant gate must
+    // retain the predecessor's bytes and *all* its anchors, not just latest.
+    if(mutant==='displaced-write'){
+      const db=new DatabaseSync(join(root,'g1','store.sqlite'));
+      try {strictEqual(Number(db.prepare("UPDATE entries SET text = text || ' ' WHERE seq=2").run().changes),1);}
+      finally {db.close();}
+    }
+    if(mutant==='lost-old-anchor'){
+      const db=new DatabaseSync(join(root,'journal.sqlite'));
+      try {strictEqual(Number(db.prepare('DELETE FROM anchors WHERE generation=1 AND commit_n=2').run().changes),1);}
+      finally {db.close();}
+    }
+    point('before-reacquire');
+    const active=await openActive(root,genesis);
+    try{
+      strictEqual(active.generation,plan.active);
+      point('reacquire');
+      const {life,desk}=await engineOn(active,copyPort(active),undefined,undefined,true,
+        {store:observedStore(active,plan.active===2?'new':'old'),sessions:(await readStatePrefix(active.store)).commits.flatMap(c=>c.entries).filter(e=>JSON.parse(e.text).payload?.what==='session').length});
+      try{
+        await reply('copied-status',desk.status(statusOf(TOKEN)));
+        await reply('displaced-status',desk.status(statusOf(second.token)));
+        await reply('fresh-unknown',desk.status(statusOf(freshToken,plan.active)));
+        await reply('fresh',desk.request({...session,token:freshToken,generation:plan.active}));
+        await life.loop.whenIdle();
+        await reply('fresh-status',desk.status(statusOf(freshToken,plan.active)));
+        point('end');
+      } finally {life.loop.halt(Error('restored life ends'));}
+    } finally {active.close();}
+  });
+  // No optional gate: the normal actual entry returns only after both checks.
+  checkRestorePoints(points,plan);
+  checkRestoreReplies(replies,plan);
+  return {points,replies,plan};
+}
+for(const cut of ['clean','refused',...restoreCuts] as const){
+  test('actual restore boundary script: '+cut,async()=>{
+    await actualRestoreBoundaries(cut);
+  });
+}
+for(const cut of restoreCuts){
+  test('actual session restore process kill: '+cut,{timeout:30_000},async()=>{
+    await actualRestoreBoundaries(cut,'process');
+  });
+}
+test('actual restore boundary evidence rejects missing and changed branch, anchor, reply and census',async()=>{
+  const {points,replies,plan}=await actualRestoreBoundaries('after-rename');
+  const change=(label:string,fn:(p:RestorePoint)=>RestorePoint)=>points.map(p=>p.label===label?fn(p):p);
+  throws(()=>checkRestorePoints(points.filter(p=>p.label!=='mid-build'),plan),/P8-I5: restore physical\/journal census/);
+  throws(()=>checkRestorePoints(change('after-rename',p=>({...p,image:{...p.image,old:p.image.installed!}})),plan),/P7-I1: displaced physical history/);
+  throws(()=>checkRestorePoints(change('after-rename',p=>({...p,image:{...p.image,installed:null}})),plan),/P7-I1: installed physical history/);
+  throws(()=>checkRestorePoints(change('reacquire',p=>({...p,image:{...p.image,journal:{...p.image.journal,anchors:p.image.journal.anchors.slice(1)}}})),plan),/P8-I5: journal intent, witness or anchor census/);
+  throws(()=>checkRestoreReplies(replies.filter(p=>p.label!=='displaced-status'),plan),/P8-I4: restore reply census/);
+  const mutate=(label:string,fn:(p:ReplyPoint)=>ReplyPoint)=>replies.map(p=>p.label===label?fn(p):p);
+  throws(()=>checkRestoreReplies(mutate('copied-status',p=>({...p,image:{...p.image,journal:{...p.image.journal,anchors:[]}}})),plan),/P8-I1: session reply precedes exact durable anchor/);
+  throws(()=>checkRestoreReplies(mutate('displaced-status',p=>({...p,answer:replies.find(r=>r.label==='second')!.answer})),plan),/P8-I4: restore answer differs/);
+});
+
+test('actual restore gate rejects a rewritten displaced store, a lost historic anchor and an ungated old desk',async()=>{
+  await rejects(actualRestoreBoundaries('clean','live','displaced-write'),/P7-I1: displaced physical history differs at before-reacquire/);
+  await rejects(actualRestoreBoundaries('clean','live','lost-old-anchor'),/P8-I5: journal intent, witness or anchor census differs at before-reacquire/);
+  await rejects(actualRestoreBoundaries('clean','live','ungated-old-desk'),/P8-I4: restore answer differs at fenced-status/);
 });
