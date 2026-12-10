@@ -8,7 +8,7 @@ import type { OutboxChange, OutboxItem, OutboxOperation } from '../../src/core/o
 import type { StoredCommit } from '../../src/core/ports/store.ts';
 import type { PhysicalStatePrefix } from './m1-invariant-gate.ts';
 import type { RefusalObligation, RefusalSnapshot } from './refusal-invariants.ts';
-import { checkRequestInvalidRemedy } from './refusal-invariants.ts';
+import { checkRequestInvalidRemedy, checkStewardTargetRemedy } from './refusal-invariants.ts';
 import { expectedB20 } from './ingress-refusal-history.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -38,6 +38,8 @@ export interface IngressOutboxSpec {
   readonly sender: Sender;
   readonly bad: Readonly<Record<string,unknown>>;
   readonly paths: readonly string[];
+  readonly refusalCode?: 'release-pending'|'notice-unknown';
+  readonly goodOperation?: OutboxOperation;
   readonly good: Readonly<Record<string,unknown>>;
   readonly seed: {readonly commit:number;readonly seq:number};
   readonly goodReply: GoodReply;
@@ -90,14 +92,15 @@ function faultBody(o:OutboxObservation,s:IngressOutboxSpec) {
   if(!Array.isArray(got.refused))throw new InvariantFailure('P7-I12','missing refusal list');
   eq(got.refused.length,s.paths.length,'P7-I12','refusal count');
   return {token:TOKENS[0],generation:1,answer:'refused',refused:s.paths.map((path,i)=>({
-    code:'request-invalid',path,stands_if:checkRequestInvalidRemedy(got.refused[i]?.stands_if),
+    code:s.refusalCode??'request-invalid',path,stands_if:s.refusalCode===undefined?
+      checkRequestInvalidRemedy(got.refused[i]?.stands_if):checkStewardTargetRemedy(s.refusalCode,got.refused[i]?.stands_if),
   }))};
 }
 /** Check the real sequence of desk calls, exact durable B20, atomic outbox
  * transitions and a distinct lawful item after the refused one. No reader
  * event delivery or true process kill is inferred from this mechanism. */
 export function checkIngressOutbox(s:IngressOutboxSpec,plan:OutboxSchedule,o:OutboxObservation):void {
-  const n=s.seed.commit, seq=s.seed.seq;
+  const n=s.seed.commit, seq=s.seed.seq, second=s.goodOperation??s.operation;
   const refused=faultBody(o,s);
   const good={token:TOKENS[1],generation:1,...s.goodReply};
   const obligation:RefusalObligation={token:TOKENS[0],generation:1,sender:{...s.sender},operation:s.operation,
@@ -116,7 +119,7 @@ export function checkIngressOutbox(s:IngressOutboxSpec,plan:OutboxSchedule,o:Out
   eq(last.row.text,row(last),'P8-I1','second item physical row');
   const admission=rows[0],receipt=rows.at(-1);
   eq([admission.kind,admission.token,admission.generation,admission.sender,admission.operation,admission.request,admission.digest],
-    ['admission',TOKENS[1],1,s.sender,s.operation,s.good,sha(canonical({operation:s.operation,payload:s.good}))],
+    ['admission',TOKENS[1],1,s.sender,second,s.good,sha(canonical({operation:second,payload:s.good}))],
     'P8-I4','second item admission');
   eq([receipt.kind,receipt.token,receipt.generation,receipt.answer],['receipt',TOKENS[1],1,s.goodReply.answer],
     'P8-I4','second item receipt');
@@ -136,7 +139,7 @@ export function checkIngressOutbox(s:IngressOutboxSpec,plan:OutboxSchedule,o:Out
       'P8-I4','second item entry identity/content');
   }
   const item=(i:1|2,state:OutboxItem['state'],receipt?:unknown)=>({
-    sender:s.sender,generation:1,seq:i,token:TOKENS[i-1],operation:s.operation,payload:i===1?s.bad:s.good,state,
+    sender:s.sender,generation:1,seq:i,token:TOKENS[i-1],operation:i===1?s.operation:second,payload:i===1?s.bad:s.good,state,
     ...(receipt===undefined?{}:{receipt}),
   });
   const one=item(1,'pending'), queued=item(2,'queued'), done=item(1,'refused',refused),

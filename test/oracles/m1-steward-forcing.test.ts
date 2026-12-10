@@ -18,6 +18,7 @@ import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from 
 import { refusalPathCases } from './refusal-path-vectors.ts';
 import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './ingress-outbox-history.ts';
 import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
+import { checkStewardTargetOutbox } from './steward-target-outbox-history.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
@@ -276,3 +277,44 @@ test('M1.24ozo actual steward schema refusal requires repair and fresh item with
       await rejects(refused(c,payload,paths,false,bad),/P7-I12: schema remedy must require repair and a fresh item/);
   }
 });
+
+ // M1.24ozp: a schema-valid but unavailable target must refuse and settle
+ // the device item even when its reply is lost. A distinct following item
+ // can use either steward operation. No actual process kill is claimed.
+ const targets = [
+   {id:'unknown occasion',operation:'release',bad:{occasion:canonical(['lienhart',['attic'],'search',9])},paths:['/occasion'],refusalCode:'release-pending'},
+   ...[
+     ['campaign',{...notice,campaign:'other'}],
+     ['generation',{...notice,generation:2}],
+     ['commit',{...notice,cause:{...cause,commit:8}}],
+     ['entry',{...notice,cause:{...cause,at:1}}],
+     ['record',{...notice,cause:{...cause,n:0}}],
+     ['nonexistent record',{...notice,cause:{...cause,n:2}}],
+   ].map(([id,target])=>({id,operation:'acknowledgement' as const,bad:{notice:target},paths:['/notice'],refusalCode:'notice-unknown' as const})),
+ ] as const;
+ for(const t of targets)for(const next of stewardOutboxes){
+   const s:IngressOutboxSpec={...next,operation:t.operation,bad:t.bad,paths:t.paths,refusalCode:t.refusalCode,goodOperation:next.operation};
+   for(const p of outboxSchedules)test('M1.24ozp target '+t.id+' then '+next.operation+': '+p.id,async()=>{
+     const o=await observeIngressOutbox(await fixture(),schemas,s,p);
+     checkStewardTargetOutbox(s,p,o);
+     if(p.id==='request, reply and status lost in succession'){
+       ingressOutboxControls(s,p,o);
+       throws(()=>checkStewardTargetOutbox(s,p,{...o,physical:o.physical.slice(1)}),/target exact physical census|write census/);
+       throws(()=>checkStewardTargetOutbox(s,p,{...o,before:{...o.before,state:{}},traffic:o.traffic.map(x=>({...x,before:{...x.before,state:{}},after:{...x.after,state:{}}}))}),/target seed held state/);
+     }
+   });
+ }
+ test('M1.24ozp target remedy controls through actual refusal writes and device replay',async()=>{
+   for(const t of targets.slice(0,2)){
+     const next=stewardOutboxes.find(x=>x.operation===t.operation)!;
+     const s:IngressOutboxSpec={...next,operation:t.operation,bad:t.bad,paths:t.paths,refusalCode:t.refusalCode};
+     const p=outboxSchedules[2]!;
+     const good=t.operation==='release'?'Wait until this attempt fails.':'Use the full identity of a received notice in a fresh request.';
+     checkStewardTargetOutbox(s,p,await observeIngressOutbox(await fixture(good),schemas,s,p));
+     for(const bad of t.operation==='release'?['Release before the run fails.','Wait until the run starts.']:
+       ['Use a received notice in a fresh request.','Use the full identity of a received notice with the same token.']){
+       const o=await observeIngressOutbox(await fixture(bad),schemas,s,p);
+       throws(()=>checkStewardTargetOutbox(s,p,o),/steward target remedy/);
+     }
+   }
+ });

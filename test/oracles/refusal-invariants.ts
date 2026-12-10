@@ -197,3 +197,23 @@ export function checkRequestInvalidRemedy(text: unknown): string {
   if (!repair || !fresh || opposite) throw new InvariantFailure('P7-I12', 'schema remedy must require repair and a fresh item');
   return text;
 }
+
+// Part 8 §19: bounded checks of the two distinct target remedies, not a
+// prescription of the exact prose. Target identity and status are checked
+// separately by the independent physical history.
+export function checkStewardTargetRemedy(code:'release-pending'|'notice-unknown',text:unknown):string {
+  if(typeof text!=='string')throw new InvariantFailure('P7-I12','missing steward target remedy');
+  const words=text.toLowerCase().replace(/[^a-z]+/g,' ').trim();
+  const reuse=/\b(?:reuse|keep|retain|using|with|under) (?:the |its )?(?:same|old|original) (?:token|item|request)\b/.test(words);
+  const wait=/\b(?:wait(?:ing)? until|only after|after)\b/.test(words);
+  const failed=/\b(?:run|number|attempt)\b.*\b(?:failed|fails|failure)\b/.test(words);
+  const premature=/\b(?:before|without waiting|do not wait|don t wait|never wait|not failed|has not failed)\b/.test(words);
+  const sent=/\b(?:sent|received|delivered)\b/.test(words)&&/\bnotice\b/.test(words);
+  const identity=/\b(?:whole|full|complete|entire) identity\b/.test(words)||
+    ['campaign','generation','cause'].every(k=>words.split(' ').includes(k));
+  const fresh=/\b(?:new|fresh) (?:outbox )?(?:item|token|request|acknowledgement|submission)\b/.test(words);
+  const wrong=/\b(?:not sent|never sent|unsent|not received|without|position alone|position only)\b/.test(words);
+  if(code==='release-pending'?(!wait||!failed||premature):(!sent||!identity||!fresh||reuse||wrong))
+    throw new InvariantFailure('P7-I12','steward target remedy does not describe the lawful next action');
+  return text;
+}
