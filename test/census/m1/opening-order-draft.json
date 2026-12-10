@@ -1,0 +1,206 @@
+{
+  "status": "WIP source reconciliation. AN13o owns independent vectors, AN13b owns production fold; G4 integrates actual opening histories under O2–O7/O12, no duplicate clean bases or matrix coordinates solely for focused §47 vectors.",
+  "authority": "atra-rpg@3d4a7c4af09a0e81a708036a26cc5b10f17cad1e Part 8 §47 (blob da00a8c52b72c7dafb1299774de0a4d4e93ac975)",
+  "positive": [
+    {
+      "id": "P8-47/two-tails-reverse-lexical",
+      "anchor": "two tails, whose notices' causes are `n` 1 and `n` 2",
+      "tails": [
+        "tail-z",
+        "tail-a"
+      ],
+      "starts": [],
+      "open": [],
+      "expected": [
+        "opening",
+        "tail-z",
+        "tail-a"
+      ],
+      "causes": [
+        1,
+        2
+      ],
+      "owner": "M1.AN13o; G4 actual opening observations",
+      "kind": "focused order vector plus live actual observation requirement",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/tail-open-run",
+      "anchor": "one tail and one open run",
+      "tails": [
+        "tail-a"
+      ],
+      "starts": [
+        "A"
+      ],
+      "open": [
+        "A/1"
+      ],
+      "expected": [
+        "opening",
+        "tail-a",
+        "A/1"
+      ],
+      "causes": [
+        1
+      ],
+      "owner": "M1.AN13o; G4 actual opening observations",
+      "kind": "focused order vector plus live actual observation requirement",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/two-same-number",
+      "anchor": "two open runs of the same number",
+      "tails": [],
+      "starts": [
+        "B",
+        "A"
+      ],
+      "open": [
+        "A/1",
+        "B/1"
+      ],
+      "expected": [
+        "opening",
+        "B/1",
+        "A/1"
+      ],
+      "causes": [],
+      "owner": "M1.AN13o; G4 actual opening observations",
+      "kind": "focused order vector plus live actual observation requirement",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/first-occasion-run-two",
+      "anchor": "the occasion that ran first is on run 2",
+      "tails": [],
+      "starts": [
+        "A",
+        "B"
+      ],
+      "open": [
+        "B/1",
+        "A/2"
+      ],
+      "expected": [
+        "opening",
+        "A/2",
+        "B/1"
+      ],
+      "causes": [],
+      "owner": "M1.AN13o; G4 actual opening observations",
+      "kind": "focused order vector plus live actual observation requirement",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/three-open-earlier-life",
+      "anchor": "three open runs where one occasion's first run was in an earlier life",
+      "tails": [],
+      "starts": [
+        "C",
+        "A",
+        "B"
+      ],
+      "open": [
+        "A/1",
+        "B/1",
+        "C/1"
+      ],
+      "expected": [
+        "opening",
+        "C/1",
+        "A/1",
+        "B/1"
+      ],
+      "causes": [],
+      "owner": "M1.AN13o; G4 actual opening observations",
+      "kind": "focused order vector plus live actual observation requirement",
+      "credit": "none"
+    }
+  ],
+  "negative": [
+    {
+      "id": "P8-47/swap-records",
+      "anchor": "Each is refused with two of its records exchanged",
+      "predicate": "Each named positive case with exchanged records; recompute all positions and causes where necessary so rejection tests order, not only malformed positions.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/wrong-cause",
+      "anchor": "a tail's notice is refused when its `cause` is another record's position",
+      "predicate": "Notice reports correct tail but cause points elsewhere; refuse fold.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/missing-one",
+      "anchor": "it lacks a listed tail's notice, or all of them",
+      "predicate": "Two listed tails, only one notice; positions and causes otherwise correct.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/missing-all",
+      "anchor": "it lacks a listed tail's notice, or all of them",
+      "predicate": "Nonempty tails, no notices; positions and causes otherwise correct.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/extra-beside",
+      "anchor": "it has a notice of a tail it doesn't list, beside the listed ones",
+      "predicate": "All expected notices plus unlisted tail; otherwise valid positions.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/substitution",
+      "anchor": "in place of one",
+      "predicate": "Replace one listed tail by unlisted tail, same count and valid positions.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/unlisted-with-no-tails",
+      "anchor": "when it lists none",
+      "predicate": "Opening tails empty, one tail notice.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/duplicate",
+      "anchor": "it tells one tail twice",
+      "predicate": "One tail notice repeated in place of another or extra; otherwise valid positions.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    },
+    {
+      "id": "P8-47/wrong-kind",
+      "anchor": "it has a notice of another kind",
+      "predicate": "Opening contains another kind instead of permitted tail notice; otherwise valid position and cause.",
+      "owner": "M1.AN13o and M1.AN13b",
+      "kind": "focused fold negative",
+      "credit": "none"
+    }
+  ],
+  "gateLinks": [
+    "P8-L5/opening-idle-twice",
+    "P8-L5/opening-pass-running-twice",
+    "P8-L13/opening-priority-expired-wait-and-pass",
+    "V2/tail-dropped"
+  ],
+  "requiredBeforeActualMisorderingCredit": [
+    "M1.AN13o",
+    "M1.AN13b"
+  ],
+  "note": "Symbolic tail/run identities and relative n only; actual commit and at derive from independent fixture predecessor. No engine check executed."
+}

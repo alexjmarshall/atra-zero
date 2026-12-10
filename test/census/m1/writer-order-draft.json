@@ -1,0 +1,87 @@
+{
+  "status": "WIP decomposition of broad writer-order manifest member, not final fixture equality or execution",
+  "authority": "atra-rpg@3d4a7c4af09a0e81a708036a26cc5b10f17cad1e Part 8 §8",
+  "rows": [
+    {
+      "id": "P8-8/owed-timer-delivery",
+      "anchor": "among items eligible at the same instant, owed occasions first, then timers, then deliveries",
+      "predicate": "Actual clean synthetic schedule with one eligible owed occasion, due timer and admissible delivery at same clock; owed then timer then delivery.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/owed-source-not-cutoff",
+      "anchor": "Owed occasions go in the order of the entries that made them owed",
+      "predicate": "Two distinct owed keys, entry order contrary to cutoff and key order; actual start order follows source entries.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/timers-by-position",
+      "anchor": "timers by their records' positions",
+      "predicate": "Two due waits and a separate wait/notice tie, both record orders as distinct fixture identities; V4 opposite order retained.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/deliveries-and-report",
+      "anchor": "deliveries, a confirmed death among them, in the order they were handed over",
+      "predicate": "Actual arrivals with request/submission and supervisor confirmation at same instant, both hand-over orders; late report to ended run separately inert.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/late-confirmation",
+      "anchor": "One that comes after its run has ended writes nothing",
+      "predicate": "End first, late death confirmation for that exact run, successor running; no failure or mutation of successor.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/clock-back",
+      "anchor": "A clock stepped back before a due timer is committed makes it not yet due again",
+      "predicate": "Timer due then operational clock stepped backwards before commit, no settlement until clock again reaches deadline.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/commit-not-overtaken",
+      "anchor": "A commit once begun is never overtaken",
+      "predicate": "Already handed-in finding before due wait timer, report after; finding settles found, timer inert (P8-L7 hand-in at 89).",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/earlier-delivery-not-starved",
+      "anchor": "The writer takes the eligible item that became eligible first",
+      "predicate": "Finding delivered at 89 behind slow commit begun later; then distinct delivery at 91; existing separate P8-L7 cases preserve found/waiting.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    },
+    {
+      "id": "P8-8/hold-admin",
+      "anchor": "Administrative records are exempt from the hold",
+      "predicate": "Synthetic begun next holds unrelated delivery; eligible administrative notice resend proceeds, then dependency/next end, then unrelated delivery.",
+      "owner": "M1.24G4",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none"
+    }
+  ]
+}

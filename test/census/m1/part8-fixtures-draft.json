@@ -491,13 +491,16 @@
       "id": "P8-L4/correction-outbox",
       "sourceCase": "P8-L4",
       "sourceAnchor": "A correction entering Gerbott's missed bond",
-      "route": "base",
+      "route": "mechanism",
       "owner": "M1.24G3",
       "manifestIds": [
         "P8-L4/correction-outbox"
       ],
       "fixtureAndOrder": "correction-outbox",
-      "whatMustHold": "Actual steward correction with typed amendment, one correction/bond in one commit and immutable ack; faults delegated to matrix over client and reply boundaries."
+      "whatMustHold": "Actual typed bond correction request refuses not-built /writes/0 (after earlier checks); ledger-only immutable refusal acknowledgement, replay/status and outbox finality; independently verify zero correction and zero bond. Preserve B13 successful non-amending clean histories under the other §16 correction rows; this is not the full missed-bond case.",
+      "approvedInventoryClass": "base scenario",
+      "completeCasePrerequisite": "M2 real typed enter handler and bond amendment semantics; M4 registered Gerbott fixture if required. M1's actual correction adapter refuses writes at /writes/0; P1-B1 likewise later. Do not claim one bond in M1.",
+      "classificationNote": "Proposed correction to approved manifest's base classification; O1 may move rows; designer freezes census and M1.30c must retarget actual full-case due, not erase it."
     },
     {
       "id": "P8-L4/session-opening-outbox",
@@ -627,8 +630,9 @@
       "owner": "M1.24G3",
       "manifestIds": [],
       "fixtureAndOrder": "amend-second-third-refuse",
-      "whatMustHold": "Actual steward adapter with independent injected enter fault outcomes; second fact only at /writes/1, third not judged, no partial correction or later judgment, replay.",
-      "completeCasePrerequisite": "M2 real enter semantics; no scripted refusal counted as full narrator adjudication."
+      "whatMustHold": "Actual M1 correction operation refuses otherwise valid writes at /writes/0 as not-built, ledger-only, no partial correction, exact replay. Existing injected enter-order oracle remains a focused reference control; never claim actual /writes/1 evaluation in M1.",
+      "completeCasePrerequisite": "M2 real enter handler must accept the first fact, refuse second and not judge third; full actual atomic amendment case.",
+      "classificationNote": "CorrectionBook does not inject enter behavior; src/core/corrections.ts:118 refuses first fact in M1."
     },
     {
       "id": "P8-L4/unknown-release-occasion",
@@ -705,22 +709,23 @@
       "id": "P8-L4/correction-still-blind-then-opened",
       "sourceCase": "P8-L4",
       "sourceAnchor": "a correction citing a still-blind entry",
-      "route": "base",
+      "route": "mechanism",
       "owner": "M1.24G3",
       "manifestIds": [],
       "fixtureAndOrder": "correction-still-blind-then-opened",
-      "whatMustHold": "Correction written but head blind, receipt names batch, ack names none; same ack bytes after opening; no invented event delivery."
+      "whatMustHold": "Actual blind correction commits with receipt owning batch; historical acknowledgement names no batch and remains the same on replay/status after independent read context changes. The caller-supplied historical opening context tests the acknowledgement predicate, not an actual reader opening.",
+      "completeCasePrerequisite": "M2 real opening/reader release and historical reader context; actual opening is required for the complete member."
     },
     {
       "id": "P8-L4/correction-patent-readable",
       "sourceCase": "P8-L4",
       "sourceAnchor": "a correction of a patent entry whose audience holds the character he plays",
-      "route": "base",
+      "route": "mechanism",
       "owner": "M1.24G3",
       "manifestIds": [],
       "fixtureAndOrder": "correction-patent-readable",
-      "whatMustHold": "Actual correction written, ack names batch, pending outbox until applied event/completed catch-up (actual supplied event mechanism).",
-      "completeCasePrerequisite": "M2 actual stream delivery."
+      "whatMustHold": "Actual written correction ack names batch, actual outbox stays pending until an independently supplied applied-event or completed-catchup indication; no claim of reader stream.",
+      "completeCasePrerequisite": "M2 real reader release and applied event/catch-up, not caller-supplied projection."
     },
     {
       "id": "P8-L4/correction-patent-intersection-excludes",
@@ -750,7 +755,7 @@
       "owner": "M1.24G3",
       "manifestIds": [],
       "fixtureAndOrder": "correction-own-close",
-      "whatMustHold": "Own close readable, ack names batch; pending until application indication."
+      "whatMustHold": "Actual own-close correction receipt and acknowledgement name its batch; own-close criterion in §16. The client pending/application behavior is separately exercised with supplied event indications and gains real stream coverage only in M2."
     },
     {
       "id": "P8-L4/correction-other-close",
@@ -776,12 +781,12 @@
       "id": "P8-L4/correction-later-narrowing",
       "sourceCase": "P8-L4",
       "sourceAnchor": "one excluding it after it, before its first release",
-      "route": "base",
+      "route": "mechanism",
       "owner": "M1.24G3",
       "manifestIds": [],
       "fixtureAndOrder": "correction-later-narrowing",
-      "whatMustHold": "Later narrowing does not alter immutable original ack, names batch despite later exclusion; M1 actual writer/outbox, no claim of real withheld stream.",
-      "completeCasePrerequisite": "M2 correction's first release withheld, no event/reason."
+      "whatMustHold": "Actual historical immutable original acknowledgement still names its batch after later narrowing; actual primitive reads at later cutoff withhold correction, but not actual release event.",
+      "completeCasePrerequisite": "M2 actual first release after narrowing withheld, no event, erratum or reason."
     },
     {
       "id": "P8-L4/nested-citation-narrowed",
@@ -863,25 +868,27 @@
       "id": "P8-L5/opening-idle-twice",
       "sourceCase": "P8-L5",
       "sourceAnchor": "the same book opened twice with nothing outstanding",
-      "route": "mechanism",
+      "route": "base",
       "owner": "M1.24G4",
       "manifestIds": [
         "P8-L5"
       ],
       "fixtureAndOrder": "opening-idle-twice",
-      "whatMustHold": "Actual two opens of quiet store: second writes opening only; no repeated records or publication."
+      "whatMustHold": "Actual two opens of quiet store: second writes opening only; no repeated records or publication.",
+      "classificationNote": "Distinct §16 named clean shape with no outstanding mechanical/domain procedure; actual M1 idle opening twice suffices for its own predicate. P8-L5's full long-next case remains M4."
     },
     {
       "id": "P8-L5/opening-pass-running-twice",
       "sourceCase": "P8-L5",
       "sourceAnchor": "twice with the pass's run still running",
-      "route": "mechanism",
+      "route": "base",
       "owner": "M1.24G4",
       "manifestIds": [
         "P8-L5"
       ],
       "fixtureAndOrder": "opening-pass-running-twice",
-      "whatMustHold": "Actual running pass interrupted/restarted under same number each life, no completed failure or extra records."
+      "whatMustHold": "Actual running pass interrupted/restarted under same number each life, no completed failure or extra records.",
+      "classificationNote": "Distinct §16 named clean shape: valid seed with scripted running pass, actual M1 interruption/restart protocol, no real pass execution needed for its own predicate. P8-L5's full long-next case remains M4."
     },
     {
       "id": "P8-L5/opening-dependent-release-change",
@@ -1802,7 +1809,7 @@
         "P8-L11/token-foreign-other-table"
       ],
       "fixtureAndOrder": "foreign-open",
-      "whatMustHold": "Lienhart's token while worker open, Barbara attempts; token-foreign no receipt/metadata, owner continues."
+      "whatMustHold": "Before restart, Barbara requests Lienhart's open token; token-foreign names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
     },
     {
       "id": "P8-L11/foreign-answered",
@@ -1814,7 +1821,7 @@
         "P8-L11/token-foreign-other-table"
       ],
       "fixtureAndOrder": "foreign-answered",
-      "whatMustHold": "Lienhart's answered token and Barbara attempts, before and after actual restart, no disclosure or receipt."
+      "whatMustHold": "Before restart, Barbara requests Lienhart's answered token; token-foreign names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
     },
     {
       "id": "P8-L11/mismatch-open",
@@ -1826,7 +1833,7 @@
         "P8-L11/token-mismatch-other-words"
       ],
       "fixtureAndOrder": "mismatch-open",
-      "whatMustHold": "Owner open token with different words; token-mismatch, no receipt/metadata, original worker unaffected."
+      "whatMustHold": "Before restart, Lienhart with different words requests Lienhart's open token; token-mismatch names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
     },
     {
       "id": "P8-L11/mismatch-answered",
@@ -1838,7 +1845,7 @@
         "P8-L11/token-mismatch-other-words"
       ],
       "fixtureAndOrder": "mismatch-answered",
-      "whatMustHold": "Owner answered token different words, before and after actual restart; no receipt or duplicate, original replay intact."
+      "whatMustHold": "Before restart, Lienhart with different words requests Lienhart's answered token; token-mismatch names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
     },
     {
       "id": "P8-L11/early-resend",
@@ -1874,8 +1881,8 @@
         "P8-L11/next-stage-write-failed-recovered"
       ],
       "fixtureAndOrder": "next-stage-write-failure-owner-recovery",
-      "whatMustHold": "Actual synthetic begun next, stage failure recovered by owner's automatic opening before caller sees engine-fault, same token gets one whole reply; V5 driver must use production route.",
-      "completeCasePrerequisite": " ",
+      "whatMustHold": "Real M1 opening/owner on known later-stage failure recovers the admitted synthetic next before caller receives engine-fault; resend returns its one whole reply, no duplicate stage. A caller-triggered explicit reopen alone does not prove this.",
+      "completeCasePrerequisite": "Actual M1 recovery protocol with scripted next stage; real next semantics M3. Known failure is an explicit case predicate; preserve as regression and matrix coordinate, not additional clean faulted base.",
       "matrixOrSpecialFaultRequirements": "Matrix known failure over later stage; no bespoke fault history."
     },
     {
@@ -2033,6 +2040,58 @@
       ],
       "fixtureAndOrder": "writer-order-ties-late-confirmation",
       "whatMustHold": "Part 8 §8/§30: actual same-time owed items before timers before deliveries, source-entry not cutoff order, positions order timers, delivery arrival order; deadline at/before supervisor confirmation wins, late report inert. Expand distinct lawful orders in final census."
+    },
+    {
+      "id": "P8-L11/foreign-open-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "The same token from Barbara's table",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-foreign-other-table"
+      ],
+      "fixtureAndOrder": "foreign-open-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission, no receipt, with resumed worker deliberately held, Barbara requests the open token; token-foreign, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    },
+    {
+      "id": "P8-L11/foreign-answered-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "both while the request is open, and after an engine restart",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-foreign-other-table"
+      ],
+      "fixtureAndOrder": "foreign-answered-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission and receipt, Barbara requests the answered token; token-foreign, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    },
+    {
+      "id": "P8-L11/mismatch-open-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "from Lienhart's with other words",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-mismatch-other-words"
+      ],
+      "fixtureAndOrder": "mismatch-open-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission, no receipt, with resumed worker deliberately held, Lienhart with different words requests the open token; token-mismatch, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    },
+    {
+      "id": "P8-L11/mismatch-answered-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "both while the request is open, and after an engine restart",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-mismatch-other-words"
+      ],
+      "fixtureAndOrder": "mismatch-answered-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission and receipt, Lienhart with different words requests the answered token; token-mismatch, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
     }
   ]
 }
