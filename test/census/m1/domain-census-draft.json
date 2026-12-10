@@ -6168,10 +6168,6 @@
       "reason": "direct record/view computation with constructed entries; not durable execution"
     },
     {
-      "path": "test/unit/occasions-ledger.test.ts",
-      "reason": "ledger fold and independently constructed records; no production request/engine loop"
-    },
-    {
       "path": "test/oracles/request-trace.test.ts",
       "reason": "independent reference trace oracle self-tests"
     },

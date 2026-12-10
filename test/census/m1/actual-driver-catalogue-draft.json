@@ -4431,6 +4431,136 @@
           "kind": "mechanism-regression-or-focused-site"
         }
       ]
+    },
+    {
+      "path": "test/oracles/refusal-invariants.test.ts",
+      "blob": "36c73164866fc7828460abceaeae171cfd8bef71",
+      "family": "refusal-invariants",
+      "owner": "M1.24G5",
+      "reason": "Actual Node campaign creation and opening refusal invariants; other constructed/focused controls retain separate identity.",
+      "sites": [
+        {
+          "id": "refusal-invariants/001",
+          "line": 37,
+          "anchor": "test('P7-I12 narrator refusal: exactly call/refusal, unchanged state and idempotent token', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/002",
+          "line": 44,
+          "anchor": "test('P7-I12 preparer and relay refusals: durable ledger-only answer, nothing in book', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/003",
+          "line": 51,
+          "anchor": "test('P7-I12 refusal gold is lawful by adopted shape; malformed gold cannot make a false positive', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/004",
+          "line": 78,
+          "anchor": "test('P7-I12 broken controls: partial effect, extra speech, missing admission, wrong receipt, replay write', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/005",
+          "line": 91,
+          "anchor": "test('P7-I13 nested forcing mutations and deliberately broken ingress controls', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/006",
+          "line": 103,
+          "anchor": "test('P7-I13 M1 non-conformance source inventory excludes forcing module dependencies', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/007",
+          "line": 141,
+          "anchor": "test('P7-I13 actual M1 offered genesis, all six supplied-record routes; persistent bytes unchanged', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/008",
+          "line": 162,
+          "anchor": "test('P7-I13 actual loading without supplied genesis rejects a stored conformance campaign; fresh play secrets differ', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "refusal-invariants/009",
+          "line": 183,
+          "anchor": "test('M1.24ozn schema remedy: repair and fresh submission, not frozen words', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/occasions-ledger.test.ts",
+      "blob": "0e33d3077a807ec832108313596d8af941d19609",
+      "family": "occasions-ledger",
+      "owner": "M1.24G4",
+      "reason": "Actual occasion commits through BookWriter.open and ledger; independently constructed record controls remain focused.",
+      "sites": [
+        {
+          "id": "occasions-ledger/001",
+          "line": 89,
+          "anchor": "test('M1.15: the pass fails twice: its second failure, close, empty commit and notice in one lawful commit', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "occasions-ledger/002",
+          "line": 103,
+          "anchor": "test('M1.15: a finding fails twice and is exhausted, with its notice; nothing more starts without a release', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "occasions-ledger/003",
+          "line": 116,
+          "anchor": "test('M1.15: a run interrupted by a restart is run again under its number with the first cutoff, and never counted', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "occasions-ledger/004",
+          "line": 128,
+          "anchor": "test(\"M1.15: the supervisor's confirmed exit of the running run fails it; a lost connection and an earlier life's exit don't\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "occasions-ledger/005",
+          "line": 156,
+          "anchor": "test('M1.15: an accepted submission commits its admission, receipt, batch, the run\\'s end and the close, in one lawful commit', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "occasions-ledger/006",
+          "line": 176,
+          "anchor": "test(\"M1.19c: a submission naming its run in another generation is attempt-closed; the running run's is live\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "occasions-ledger/007",
+          "line": 187,
+          "anchor": "test('M1.15: five distinct refusals, one ordinal resent: the fifth commits its receipt with the run\\'s failure, lawfully', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
     }
   ]
 }

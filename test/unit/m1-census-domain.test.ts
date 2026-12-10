@@ -112,6 +112,8 @@ function checkDrivers(files:Driver[], observed:Map<string,{line:number;anchor:st
   }
 }
 const expectedDriverPaths= [
+  'test/unit/occasions-ledger.test.ts',
+  'test/oracles/refusal-invariants.test.ts',
   'test/oracles/m1-boundary-invariants.test.ts',
   'test/oracles/m1-record-rebuild.test.ts',
   'test/oracles/m1-correction-forcing.test.ts',
@@ -168,7 +170,7 @@ test('O1 WIP: existing driver source registration sites are all classified at th
   // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
   const files=['oracles','unit'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).filter(n=>n.endsWith('.test.ts')).map(n=>'test/'+dir+'/'+n));
   const excluded=new Set(census.sourceControlExclusions.map(x=>x.path));
-  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|openEngine\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
+  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
   assert.deepEqual(suspicious,[],'unclassified possible actual driver; inspect, do not assume focused');
 });
 test('O1 WIP controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
