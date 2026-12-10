@@ -1,9 +1,21 @@
 {
  "root": "M1.24o",
- "round": 1,
+ "round": 2,
  "pins": {
-  "ops": "bace425",
-  "engine": "c9675ef"
+  "ops": "a2b8a6a9d47eeedf7f77fe319138df265da3c943",
+  "engine": "c9675ef5c13da833c90515128ae47ad26ed3d5cd",
+  "rpg": "ca2b441f31804c1a0e7df5ef89e8ad6ddde4798e",
+  "manifest": {
+   "path": "coverage/manifest.json",
+   "sha256": "bf84afe9dd1102124de2c15642d8f82d79df0d3dd2eacd0ec31e7ec7e9e7f598"
+  },
+  "s176": {
+   "path": "design/zero-spec-tests/ledger-map.csv",
+   "sha256": "80bda46798e5c952256d120a44b9d90aa69c3b1e6e602d2a96ad6040096fe392",
+   "rows": 261,
+   "own": 208,
+   "waits": 13
+  }
  },
  "tasks": {
   "M1.24G1": {
@@ -126,11 +138,11 @@
    "owner": [
     "M1.24G1"
    ],
-   "source": "F1; M1.24oh (bind M1 mechanisms, separate shims); M1.24oy (global inventory, absent mechanisms); M1.24ozr handoff (scenario inventory, reference-only oracles); Part 8 §§13, 14, 16; the manifest at the engine pin",
-   "applies": "Every row of the expected domain (section 3) and every inherited variant V1–V11",
-   "predicate": "A committed census, keyed by manifest row and member (or V-id), gives for each: its class from section 3; its fixture; each schedule or order the specification names for it, taken from Part 8's case text and not from tests; its oracle kind (clean base, P8-L2 special oracle, B0 setup, B22 installation, mechanism-only, later milestone); and either (a) the actual driver, test and revision that executes it with a positive clean or special-oracle run, or (b) the live task that will, or (c) a precise later prerequisite, or (d) an exclusion the designer approved. For each V-id it says whether a missing base shape, a missing driver capability or only a fault variation is owed, and assigns it. A test computes the expected set from the manifest and Part 8 alone, and fails on an omitted fixture or order, one execution claimed for two rows, a reference-only test standing in where M1 has the actual mechanism, or an actual execution in no row. The census is independently reviewed and approved by the designer before any other replacement task starts.",
+   "source": "F1 and r1-F1; M1.24oh (bind M1 mechanisms, separate shims); M1.24oy (global inventory, absent mechanisms); M1.24ozr handoff (scenario inventory, reference-only oracles); Part 8 §§13, 14, 16; the manifest at the engine pin",
+   "applies": "The M1 portions of three independent sources: the ledger index with the manifest's milestone projection (section 3); Part 8's case text; and the adopted S176 ledger map's own rows. Also every inherited variant V1–V11",
+   "predicate": "A committed census maps the M1 portion of each source. That covers manifest rows and members, including the mechanism-only rows and the implemented M1 mechanisms of cases whose full run is later; each named fixture and order in Part 8's case text; and each S176 own assertion. Each maps to (a) the actual driver, test and revision that executes it, with a positive clean or special-oracle run; (b) the live G3–G5 task that will; (c) a precise later prerequisite, marked as a complete-case prerequisite apart from M1 mechanism coverage; or (d) an exclusion the designer approved. Each entry also gives its class, fixture, oracle kind (clean base, P8-L2 special oracle, B0 setup, B22 installation, M1 mechanism, later milestone) and whether it is an actual conformance history or a focused or reference control. One execution may prove several compatible assertions where the whole of each is actually exercised. Distinct required fixtures or orders are never collapsed under one label, and S176 assertions needing M3's registration or procedures are not M1 work. For each V-id the census says whether a missing base shape, a missing driver capability or only a fault variation is owed, and assigns it. A test computes the expected set from the three sources alone. It fails on an omitted fixture, order, S176 mapping or M1 mechanism owner; on one execution claimed for distinct required rows; on a reference-only test standing in where M1 has the actual mechanism; and on an actual execution in no row. The census is independently reviewed and approved by the designer before any other replacement task starts. M1.30c records coverage; it owns no integration.",
    "disposition": "open",
-   "evidence": "Section 3 derives the expected domain from the manifest; nothing is yet bound row by row."
+   "evidence": "Section 3 derives the manifest projection (byte-checked at the engine pin) and counts the S176 map (byte-checked at the atra-rpg pin); nothing is yet bound row by row."
   },
   "M1.24o-O2": {
    "title": "Every census row executes through the mandatory gate",
@@ -140,8 +152,8 @@
     "M1.24G5"
    ],
    "source": "F2; M1.24oh (after every actual run; every boundary and restart); M1.24oc r0 F2; M1.24ozr bullets 1 and 4; M1.24oy; Part 7 §7; Part 8 §15",
-   "applies": "Every census row its task owns, including D1 and D2 and any driver family O1 finds",
-   "predicate": "Each owned row's actual executions run through the gate (O12), with every applicable check (O3, O4) at every applicable point. Where the census shows a fixture or named order missing, the owner creates it. What no task here may do is enumerate faults systematically (T1). Existing accepted histories are bound, not rewritten.",
+   "applies": "Every census row its task owns: base scenarios, special oracles, M1 mechanism histories, and existing non-base regression histories, including D1 and D2 and any driver family O1 finds",
+   "predicate": "Every actual conformance history among the owned rows runs through the gate (O12), including regressions outside the base domain and M1 mechanism histories, with every applicable check (O3, O4) at every applicable point. Where the census shows a fixture or named order missing, the owner creates it. What no task here may do is enumerate faults systematically (T1). Existing accepted histories are bound, not rewritten.",
    "disposition": "open",
    "evidence": "Selected histories of D1 (`m1-boundary-invariants.test.ts`) and D2 (`m1-record-rebuild.test.ts:557–571`) run as actual scenarios; neither file is wholly gated."
   },
@@ -253,7 +265,7 @@
    ],
    "source": "F2; M1.24oh (a real scenario without its obligations fails); M1.24oy (missing observations fail); Part 7 §7; Part 8 §15",
    "applies": "Every actual execution in the suite",
-   "predicate": "The gate is mandatory at the driver and adapter execution boundary, not chosen by the caller. Each actual execution carries a census id, and the run records which checks completed at which points (or the special-oracle failure expected). A suite-level check compares executions with the census, and fails on a missing or extra execution, an unknown applicability, a skipped boundary, a missing observation or an early return. A table states which checks apply at physical-only, settled, acquisition, send and receipt, phase, restart and displaced-branch points, without inventing a settled view from backing bytes; a damaged-store refusal is a special-oracle outcome, not a positive invariant run. Controls: a new bypassed execution in a known file; a wrong applicability; a skipped boundary; a missing observation. Focused and reference-only tests stay distinct; the existing physical-prefix and online traffic audits stay.",
+   "predicate": "The gate is mandatory at the driver and adapter execution boundary, not chosen by the caller. Each actual execution (base, special-oracle, mechanism or regression history; and, at M1.25o's phase, each generated fault run) carries a census id, and the run records which checks completed at which points (or the special-oracle failure expected). A suite-level check compares executions with the census, and fails on a missing or extra execution, an unknown applicability, a skipped boundary, a missing observation or an early return. A table states which checks apply at physical-only, settled, acquisition, send and receipt, phase, restart and displaced-branch points, without inventing a settled view from backing bytes; a damaged-store refusal is a special-oracle outcome, not a positive invariant run. Controls: a new bypassed execution in a known file; a wrong applicability; a skipped boundary; a missing observation. Focused and reference-only tests stay distinct; the existing physical-prefix and online traffic audits stay.",
    "disposition": "open",
    "evidence": "`ActualScenario` refuses missing contracts on the path that uses it (`harness-runs.ts:42–207`); callers can still take the partial path or bypass `play`."
   },
@@ -265,19 +277,19 @@
     "M1.24G5"
    ],
    "source": "F4; round 0's T3 and T4, withdrawn; the manifest's P8-L2, P8-L3, P8-L4, P8-L6, P8-L9, P8-L11, P8-L12 and P8-L13 members due in M1; C24, C33, C39, C49",
-   "applies": "Each base-scenario and special-oracle member section 3 assigns to the task",
+   "applies": "Each base-scenario, special-oracle and M1 mechanism row the census assigns to the task",
    "predicate": "For each member: either the exact pinned test, fixture and order, at a revision, with independent evidence that meets the member's adopted predicate, recorded in the census; or the owning task completes it. A gap in an archived task becomes a named follow-up here, never a rewritten archived claim. The member's own what-must-hold is checked as well as the gate. Projections that need M2's real tables wait for M2, with the reason; executable M1 receipt, writer, outbox and identity mechanisms do not.",
    "disposition": "open",
    "evidence": "All 97 non-passed M1 members are `waiting` in the manifest; the builders named in their `needs` are archived."
   },
   "M1.24o-O14": {
-   "title": "Refusal conformance for M1's refusals",
+   "title": "Refusal and status conformance for what M1 returns",
    "owner": [
     "M1.24R"
    ],
-   "source": "F4; round 0's T5, withdrawn; Part 8 §19; C29, C30, C39; the remedy notes",
-   "applies": "Every refusal M1 can return, at its exact paths and codes",
-   "predicate": "An independent oracle checks each M1 refusal's code and path as §19 gives them, its remedy by entailment against §19's meaning (not by keywords, and not freezing prose §19 does not fix), a lawful corrected fresh item after each, and the other unavailable release states. Removing an existing exact-prose assertion needs the designer's approval if it changes an adopted criterion. P7-I12's and P7-I13's refusal identity, no-write and replay checks stay in the gate (O3, O10). M1.Z verifies; it does not author.",
+   "source": "F4 and r1-F2; round 0's T5, withdrawn; Part 8 §§5, 9, 10, 19, and the rules §19 refers to (Part 6's unregistered, Part 2's widens, the enter refusals) and any adopted amendment; C29, C30, C39; the remedy notes",
+   "applies": "The finite set of refusal and status classes M1 actually implements, as the census lists them",
+   "predicate": "A table enumerates each implemented refusal or status class with its applicable codes, paths and precedence, its remedy's meaning and its next permitted action, each taken from its governing authority rather than from §19's table alone. The oracle then checks, independently, for each class: where the authority prescribes a corrected fresh item, a lawful one; where it prescribes a retry or replay of the same token (`engine-fault` resent with its token, answered by status and never the request's answer; `token-mismatch` with the original payload or a fresh token), exactly that; and elsewhere the operational recovery it names (`book-damaged`: a checked restore; `release-missing`: a bundle carrying the release). A status never carries a receipt; no path or fresh-item proof is required where none is prescribed. Each emitted remedy is judged by its meaning against the authority, by an independent reviewed control for each finite actual remedy, without a universal entailment algorithm and without freezing prose the authority leaves open. Removing an existing exact-prose assertion needs the designer's approval if it changes an adopted criterion. P7-I12's and P7-I13's refusal identity, no-write and replay checks stay in the gate (O3, O10), and existing tests stay. M1.Z verifies; it does not author.",
    "disposition": "open",
    "evidence": "M1.10o carried ruling #29's malformed-message conformance; other remedies are checked lexically or by exact prose (M1.24ou-r0-N1, M1.24ozn-r0-N2)."
   }
@@ -287,7 +299,7 @@
    "title": "Systematic fault enumeration over the frozen census",
    "to": "M1.25o",
    "state": "live",
-   "what": "Every fault at every boundary of every base scenario in the frozen census, each recovery boundary and second fault, downtimes and clock steps on operational waits, each named order, trace-derived coverage and checkpoint equivalence; judged by R, G and the case's own what-must-hold, with the gate. A missing base scenario fails before coverage is credited. Hand-written schedules already merged stay as regression tests, not coverage.",
+   "what": "Every fault at every boundary of every clean base scenario in the frozen census (not focused unit tests, mechanism-only histories or special oracles, whose own owners hold them), each recovery boundary and second fault, downtimes and clock steps on operational waits, each named order, trace-derived coverage and checkpoint equivalence; judged by R, G and the case's own what-must-hold, with the gate. A missing base scenario fails before coverage is credited. Hand-written schedules already merged stay as regression tests, not coverage.",
    "ack": "Its statement and the manifest's P8-M members already own this. On approval its brief gains a section acknowledging these ids; it waits for M1.24G6 and checks its traces against the census."
   },
   "M1.24o-T2": {
@@ -413,74 +425,74 @@
  "domain": [
   {
    "id": "P1-B1",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B2",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B3",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B4",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B5",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B6",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B7",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B8",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B9",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B10",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B11",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
    "id": "P1-B12",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G3",
    "needs": "P05's kit, registered"
   },
   {
@@ -707,8 +719,8 @@
   },
   {
    "id": "P8-L1",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G4",
    "needs": "P05's kit, registered"
   },
   {
@@ -947,8 +959,8 @@
   },
   {
    "id": "P8-L5",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G4",
    "needs": "P05's kit, registered"
   },
   {
@@ -1037,8 +1049,8 @@
   },
   {
    "id": "P8-L7",
-   "cls": "mechanism only (run M4)",
-   "owner": "M1.30c",
+   "cls": "M1 mechanism, full case M4",
+   "owner": "M1.24G4",
    "needs": "P05's kit, registered"
   },
   {
@@ -1555,7 +1567,7 @@
    "disposition": "Answered",
    "reason": "The gate folds the ledger with the oracle's own schema validation, not the engine's checker.",
    "evidence": "`m1-invariant-gate.ts:101` (`SchemaInvariant`, `schema.validate('urn:atra:zero:crash:record', r)`)",
-   "merge": "c9675ef"
+   "merge": "c9675ef5c13da833c90515128ae47ad26ed3d5cd"
   },
   "M1.24of-r0-N3": {
    "disposition": "Observation",
