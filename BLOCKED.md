@@ -10,10 +10,10 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#95](https://github.com/alexjmarshall/atra-zero/issues/95#issuecomment-7592134042), 2026-12-10T16:04:05Z, not yet carried out:
+- Ruling on [#95](https://github.com/alexjmarshall/atra-zero/issues/95#issuecomment-7592134042), 2026-12-10T16:04:05Z, not yet carried out · carrying: claude-a, lease 2026-12-10T16:59Z:
   > Ruling: this has been approved
 
-- Ruling on [#97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456), 2026-12-10T16:04:51Z, not yet carried out:
+- Ruling on [#97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456), 2026-12-10T16:04:51Z, not yet carried out · carrying: claude-a, lease 2026-12-10T16:59Z:
   > Ruling: A, adopt the engine's order.
 
 ## Closed
