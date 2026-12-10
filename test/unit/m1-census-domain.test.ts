@@ -12,11 +12,11 @@ type Member={milestone:string;needs?:string[];status?:string};
 type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record<string,Member>};
 type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
 type Binding={id:string;sourceScope:string;route:string;owner:string|string[]|null;fixtures:string[];completeCaseMilestone:string|null;prerequisites:string[];credit:string};
-type Exec={id:string;fixture:string;order:string;kind:string;owner:string;disposition:string;credit:string};
+type Exec={id:string;fixture:string;order:string;kind:string;owner:string;disposition:string;credit:string;actualHistoryId:string};
 type Site={id:string;line:number;anchor:string;owner:string;kind:string};
 type Driver={path:string;blob:string;family:string;owner:string;reason:string;sites:Site[]};
 type Own={id:string;completeCase:{milestone:string;assertion:string;prerequisite:string};m1:{kind:string;links:string[];why:string}};
-const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];sourceControlExclusions:{path:string;reason:string}[]}>('domain-census-draft.json');
+const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[]}>('domain-census-draft.json');
 const manifest=json<{rows:Manifest[]}>('source-manifest.json').rows;
 const index=json<{checks:{id:string}[]}>('source-index.json').checks;
 const named=json<{caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:{fixture:string;orders:string[]}[]}>('named-case-requirements.json');
@@ -68,9 +68,9 @@ function checkBindings(bindings:Binding[],own:Own[]){
 }
 const extraSlots:Record<string,string[]>={
 'P1-B1':['typed-write-refusal','existing-record-void-correction'],
-'S176M/prepared-dispatch-atomic':['invalid-prepared-bond','invalid-prepared-person'],
+'S176M/prepared-dispatch-atomic':['dated-missing-option-weights','invalid-presence'],
 'S176M/bond-fixed-fields':['two-distinct-bonds'],
-'S176M/two-keyed-findings':['settle-first-only','settle-second-only']
+'S176M/two-keyed-findings':['one-then-other']
 };
 function expectedExecutions(){
   const slots=new Map(named.distinctHistorySlots.map(x=>[x.fixture,x.orders]));
@@ -80,6 +80,14 @@ function expectedExecutions(){
 function checkExecutions(execs:Exec[]){
   same(execs.map(x=>x.id),expectedExecutions(),'missing, duplicate or unknown required execution identity');
   const traceKeys=new Set<string>();
+  const aliases=new Map(census.compatibleBindings.map(a=>[a.obligation,a]));
+  const byId=new Map(execs.map(e=>[e.id,e]));
+  assert.equal(aliases.size,census.compatibleBindings.length);
+  for(const a of aliases.values()){
+    const from=byId.get(a.obligation),to=byId.get(a.execution);
+    assert(from&&to&&from.owner===to.owner&&a.reason&&a.obligation!==a.execution&&!aliases.has(a.execution),'invalid compatible binding');
+    assert(from.fixture.startsWith('V')||from.fixture.startsWith('S157:')||from.fixture==='S176M/blind-distinct-salts','distinct named orders cannot share');
+  }
   for(const e of execs){
     assert.equal(e.id,e.fixture+'#'+e.order,'execution shared across distinct fixture/order');
     assert(!traceKeys.has(e.id),'duplicate execution identity');traceKeys.add(e.id);
@@ -87,7 +95,9 @@ function checkExecutions(execs:Exec[]){
     assert.equal(e.owner,f.owner);
     assert.equal(e.credit,'none');
     assert.equal(e.disposition,'live planned execution');
+    assert.equal(e.actualHistoryId,aliases.get(e.id)?.execution??e.id,'unapproved shared history');
   }
+  assert.equal(new Set(execs.map(e=>e.actualHistoryId)).size,census.physicalHistoryCount,'physical history count');
 }
 const source=(path:string)=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const gitBlob=(s:string)=>{const b=Buffer.from(s,'utf8');return createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');};
@@ -169,6 +179,7 @@ test('O1 WIP controls reject missing mechanism owner, omitted later/own row, ref
   assert.throws(()=>checkBindings(census.manifestRows,s176.rows.map(x=>x.m1.kind==='mechanism'?{...x,m1:{...x.m1,links:['S176F/draw-calendar']}}:x)),/reference-only/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.slice(1)),/execution identity/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,fixture:census.plannedExecutions[1]!.fixture,order:census.plannedExecutions[1]!.order}:x)),/shared across/);
+  assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,actualHistoryId:census.plannedExecutions[1]!.id}:x)),/unapproved shared history/);
   assert.throws(()=>checkDrivers(drivers.files.slice(1),observed),/file unclassified/);
   assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.slice(1)}:f),observed),/site unclassified/);
 });

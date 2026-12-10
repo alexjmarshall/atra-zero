@@ -14,10 +14,10 @@
   },
   "milestones": {
     "M4": 150,
-    "M1": 5,
+    "M1": 4,
     "M3": 44,
     "M0": 1,
-    "M2": 8
+    "M2": 9
   },
   "mechanisms": [
     {
@@ -3263,8 +3263,8 @@
       "id": "test/e4c-core.test.ts:197",
       "sourceOrdinal": 178,
       "completeCase": {
-        "milestone": "M1",
-        "prerequisite": "Actual production book/store, request desk or blind entry projections and deterministic salt primitive; no later tool/registration semantics is necessary for this assertion.",
+        "milestone": "M2",
+        "prerequisite": "Actual generic call route (Part 2 §2), client transmission and reconnect/retry, unknown committed state; M1 actual desk and scripted worker are mechanism only. Beyond next/post, per S176 note.",
         "assertion": "call fails after transmission with unknown commit state; retry same token; identical stored response if committed or resume once if begun",
         "priorProposedMilestone": "M1"
       },
@@ -3273,7 +3273,7 @@
         "links": [
           "P8-L9/generic-call-receipt-mechanism"
         ],
-        "why": "Same token after unknown commit status returns identical saved receipt or resumes one admitted operation; no duplicate effect."
+        "why": "Same token after unknown commit status returns identical saved receipt or resumes one admitted operation; no duplicate effect. The actual generic call route is not implemented in M1; its complete case requires M2."
       },
       "credit": "none"
     },

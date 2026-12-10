@@ -344,7 +344,6 @@
       ],
       "fixtureAndOrder": "two-messages-in-flight",
       "whatMustHold": "First item in flight while second durable; actual outbox/desk/transport preserves per-sender order, exactly one admission/batch/receipt per token, second never sent before first final, identical stored acknowledgement.",
-      "completeCasePrerequisite": " ",
       "matrixOrSpecialFaultRequirements": "Matrix must cover both items' durable/sent/answer/final party boundaries, relay holds, engine store before/present/reported and reply before/after; the four manifest names describe faults over the same clean fixture, not four different clean orders."
     },
     {

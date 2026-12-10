@@ -3338,17 +3338,6 @@
       "credit": "none"
     },
     {
-      "id": "S157:test/e4c-core.test.ts:197",
-      "kind": "clean base",
-      "fixture": "Own test/e4c-core.test.ts:197 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
-      "owner": "M1.24G3",
-      "assertion": "call fails after transmission with unknown commit state; retry same token; identical stored response if committed or resume once if begun",
-      "relatedMechanismIds": [
-        "P8-L9/generic-call-receipt-mechanism"
-      ],
-      "credit": "none"
-    },
-    {
       "id": "S157:test/store.test.ts:133",
       "kind": "clean base",
       "fixture": "Own test/store.test.ts:133 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
@@ -3408,7 +3397,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L1/torn-multi-entry-close-mechanism#own"
     },
     {
       "id": "P8-L2/damage-mid-book-byte#own",
@@ -3417,7 +3407,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-mid-book-byte#own"
     },
     {
       "id": "P8-L2/damage-entry-removed#own",
@@ -3426,7 +3417,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-entry-removed#own"
     },
     {
       "id": "P8-L2/damage-batch-missing-entry#own",
@@ -3435,7 +3427,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-batch-missing-entry#own"
     },
     {
       "id": "P8-L2/damage-gap#own",
@@ -3444,7 +3437,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-gap#own"
     },
     {
       "id": "P8-L2/damage-genesis-changed#own",
@@ -3453,7 +3447,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-genesis-changed#own"
     },
     {
       "id": "P8-L2/damage-receipt-names-batch-without-token#own",
@@ -3462,7 +3457,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-receipt-names-batch-without-token#own"
     },
     {
       "id": "P8-L2/damage-batch-token-missing-from-receipt#own",
@@ -3471,7 +3467,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-batch-token-missing-from-receipt#own"
     },
     {
       "id": "P8-L2/damage-run-ended-without-start#own",
@@ -3480,7 +3477,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-run-ended-without-start#own"
     },
     {
       "id": "P8-L2/damage-release-used-twice#own",
@@ -3489,7 +3487,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-release-used-twice#own"
     },
     {
       "id": "P8-L2/damage-fifth-refusal-split#own",
@@ -3498,7 +3497,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-fifth-refusal-split#own"
     },
     {
       "id": "P8-L2/damage-glance-deadline-receipt-missing#own",
@@ -3507,7 +3507,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-glance-deadline-receipt-missing#own"
     },
     {
       "id": "P8-L2/damage-glance-deadline-receipt-later-commit#own",
@@ -3516,7 +3517,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-glance-deadline-receipt-later-commit#own"
     },
     {
       "id": "P8-L2/damage-glance-finding-receipt-missing#own",
@@ -3525,7 +3527,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-glance-finding-receipt-missing#own"
     },
     {
       "id": "P8-L2/damage-glance-finding-receipt-later-commit#own",
@@ -3534,7 +3537,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-glance-finding-receipt-later-commit#own"
     },
     {
       "id": "P8-L2/damage-waiting-receipt-wrong-step#own",
@@ -3543,7 +3547,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-waiting-receipt-wrong-step#own"
     },
     {
       "id": "P8-L2/damage-generation-not-increasing#own",
@@ -3552,7 +3557,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/damage-generation-not-increasing#own"
     },
     {
       "id": "P8-L2/restore-table-outbox-mechanism#own",
@@ -3561,7 +3567,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-table-outbox-mechanism#own"
     },
     {
       "id": "P8-L2/restore-open-wait#own",
@@ -3570,7 +3577,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-open-wait#own"
     },
     {
       "id": "P8-L2/restore-same-copy-twice#own",
@@ -3579,7 +3587,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-same-copy-twice#own"
     },
     {
       "id": "P8-L2/restore-old-generation-submission#own",
@@ -3588,7 +3597,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-old-generation-submission#own"
     },
     {
       "id": "P8-L2/restore-window-intent-only#own",
@@ -3597,7 +3607,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-window-intent-only#own"
     },
     {
       "id": "P8-L2/restore-window-installed#own",
@@ -3606,7 +3617,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-window-installed#own"
     },
     {
       "id": "P8-L2/restore-installation-b22#own",
@@ -3615,7 +3627,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/restore-installation-b22#own"
     },
     {
       "id": "P8-L2/copy-unrecorded#own",
@@ -3624,7 +3637,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/copy-unrecorded#own"
     },
     {
       "id": "P8-L2/copy-interrupted#own",
@@ -3633,7 +3647,8 @@
       "kind": "special",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/copy-interrupted#own"
     },
     {
       "id": "P8-L2/release-missing#own",
@@ -3642,7 +3657,8 @@
       "kind": "special",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L2/release-missing#own"
     },
     {
       "id": "P8-L3/two-messages-in-flight#own",
@@ -3651,7 +3667,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/two-messages-in-flight#own"
     },
     {
       "id": "P8-L3/racing-resends#own",
@@ -3660,7 +3677,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/racing-resends#own"
     },
     {
       "id": "P8-L3/same-words-fresh-item#own",
@@ -3669,7 +3687,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/same-words-fresh-item#own"
     },
     {
       "id": "P8-L3/refused-tap#own",
@@ -3678,7 +3697,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/refused-tap#own"
     },
     {
       "id": "P8-L3/malformed-message-and-corrected#own",
@@ -3687,7 +3707,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/malformed-message-and-corrected#own"
     },
     {
       "id": "P8-L3/wrong-character-before-quotation#own",
@@ -3696,7 +3717,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/wrong-character-before-quotation#own"
     },
     {
       "id": "P8-L3/wrote-ack-message#own",
@@ -3705,7 +3727,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/wrote-ack-message#own"
     },
     {
       "id": "P8-L3/wrote-ack-aside#own",
@@ -3714,7 +3737,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/wrote-ack-aside#own"
     },
     {
       "id": "P8-L3/same-words-message-then-aside#own",
@@ -3723,7 +3747,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/same-words-message-then-aside#own"
     },
     {
       "id": "P8-L3/same-words-aside-then-message#own",
@@ -3732,7 +3757,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/same-words-aside-then-message#own"
     },
     {
       "id": "P8-L3/message-words-and-tap#own",
@@ -3741,7 +3767,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/message-words-and-tap#own"
     },
     {
       "id": "P8-L3/tap-alone-waits-other#own",
@@ -3750,7 +3777,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/tap-alone-waits-other#own"
     },
     {
       "id": "P8-L3/aside-catchup-interrupted#own",
@@ -3759,7 +3787,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/aside-catchup-interrupted#own"
     },
     {
       "id": "P8-L4/correction-outbox#own",
@@ -3768,7 +3797,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-outbox#own"
     },
     {
       "id": "P8-L4/session-opening-outbox#own",
@@ -3777,7 +3807,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/session-opening-outbox#own"
     },
     {
       "id": "P8-L4/release-outbox#own",
@@ -3786,7 +3817,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/release-outbox#own"
     },
     {
       "id": "P8-L4/notice-acknowledgement-outbox#own",
@@ -3795,7 +3827,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/notice-acknowledgement-outbox#own"
     },
     {
       "id": "P8-L4/notice-acknowledged-twice#own",
@@ -3804,7 +3837,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/notice-acknowledged-twice#own"
     },
     {
       "id": "P8-L4/session-opening-fresh-item#own",
@@ -3813,7 +3847,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/session-opening-fresh-item#own"
     },
     {
       "id": "P8-L4/session-refused-between-valid#own",
@@ -3822,7 +3857,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/session-refused-between-valid#own"
     },
     {
       "id": "P8-L4/correction-refused-then-fresh#own",
@@ -3831,7 +3867,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-refused-then-fresh#own"
     },
     {
       "id": "P8-L4/unknown-players-ab#own",
@@ -3840,7 +3877,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/unknown-players-ab#own"
     },
     {
       "id": "P8-L4/unknown-players-ba#own",
@@ -3849,7 +3887,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/unknown-players-ba#own"
     },
     {
       "id": "P8-L4/missing-concerns-ab#own",
@@ -3858,7 +3897,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/missing-concerns-ab#own"
     },
     {
       "id": "P8-L4/missing-concerns-ba#own",
@@ -3867,7 +3907,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/missing-concerns-ba#own"
     },
     {
       "id": "P8-L4/amend-second-third-refuse#own",
@@ -3876,7 +3917,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/amend-second-third-refuse#own"
     },
     {
       "id": "P8-L4/unknown-release-occasion#own",
@@ -3885,7 +3927,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/unknown-release-occasion#own"
     },
     {
       "id": "P8-L4/notice-unknown-position#own",
@@ -3894,7 +3937,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/notice-unknown-position#own"
     },
     {
       "id": "P8-L4/notice-wrong-generation#own",
@@ -3903,7 +3947,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/notice-wrong-generation#own"
     },
     {
       "id": "P8-L4/notice-report-not-ledger#own",
@@ -3912,7 +3957,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/notice-report-not-ledger#own"
     },
     {
       "id": "P8-L4/restore-notice-identities#own",
@@ -3921,7 +3967,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/restore-notice-identities#own"
     },
     {
       "id": "P8-L4/ack-correction-store-advanced#own",
@@ -3930,7 +3977,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/ack-correction-store-advanced#own"
     },
     {
       "id": "P8-L4/ack-session-anchor-store-advanced#own",
@@ -3939,7 +3987,8 @@
       "kind": "base",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/ack-session-anchor-store-advanced#own"
     },
     {
       "id": "P8-L4/correction-still-blind-then-opened#own",
@@ -3948,7 +3997,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-still-blind-then-opened#own"
     },
     {
       "id": "P8-L4/correction-patent-readable#own",
@@ -3957,7 +4007,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-patent-readable#own"
     },
     {
       "id": "P8-L4/correction-patent-intersection-excludes#own",
@@ -3966,7 +4017,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-patent-intersection-excludes#own"
     },
     {
       "id": "P8-L4/correction-patent-no-character#own",
@@ -3975,7 +4027,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-patent-no-character#own"
     },
     {
       "id": "P8-L4/correction-own-close#own",
@@ -3984,7 +4037,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-own-close#own"
     },
     {
       "id": "P8-L4/correction-other-close#own",
@@ -3993,7 +4047,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-other-close#own"
     },
     {
       "id": "P8-L4/correction-earlier-narrowing#own",
@@ -4002,7 +4057,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-earlier-narrowing#own"
     },
     {
       "id": "P8-L4/correction-later-narrowing#own",
@@ -4011,7 +4067,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/correction-later-narrowing#own"
     },
     {
       "id": "P8-L4/nested-citation-narrowed#own",
@@ -4020,7 +4077,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/nested-citation-narrowed#own"
     },
     {
       "id": "P8-L4/nested-citation-no-narrowing#own",
@@ -4029,7 +4087,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/nested-citation-no-narrowing#own"
     },
     {
       "id": "P8-L4/withheld-correction-catchup#interrupted",
@@ -4038,7 +4097,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/withheld-correction-catchup#interrupted"
     },
     {
       "id": "P8-L4/withheld-correction-catchup#completed",
@@ -4047,7 +4107,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/withheld-correction-catchup#completed"
     },
     {
       "id": "P8-L4/withheld-correction-restored-catchup#interrupted",
@@ -4056,7 +4117,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/withheld-correction-restored-catchup#interrupted"
     },
     {
       "id": "P8-L4/withheld-correction-restored-catchup#completed",
@@ -4065,7 +4127,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/withheld-correction-restored-catchup#completed"
     },
     {
       "id": "P8-L4/wrong-token-ack#own",
@@ -4074,7 +4137,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/wrong-token-ack#own"
     },
     {
       "id": "P8-L4/wrong-generation-ack#own",
@@ -4083,7 +4147,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/wrong-generation-ack#own"
     },
     {
       "id": "P8-L5/opening-interrupted-long-next#own",
@@ -4092,7 +4157,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L5/opening-interrupted-long-next#own"
     },
     {
       "id": "P8-L5/opening-idle-twice#own",
@@ -4101,7 +4167,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L5/opening-idle-twice#own"
     },
     {
       "id": "P8-L5/opening-pass-running-twice#own",
@@ -4110,7 +4177,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L5/opening-pass-running-twice#own"
     },
     {
       "id": "P8-L5/opening-dependent-release-change#own",
@@ -4119,7 +4187,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L5/opening-dependent-release-change#own"
     },
     {
       "id": "P8-L6/pass-fail-crash-fail#own",
@@ -4128,7 +4197,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/pass-fail-crash-fail#own"
     },
     {
       "id": "P8-L6/pass-fail-crash-succeed#own",
@@ -4137,7 +4207,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/pass-fail-crash-succeed#own"
     },
     {
       "id": "P8-L6/pass-death-confirmed-run-1#own",
@@ -4146,7 +4217,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/pass-death-confirmed-run-1#own"
     },
     {
       "id": "P8-L6/answer-interrupted-twice#own",
@@ -4155,7 +4227,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/answer-interrupted-twice#own"
     },
     {
       "id": "P8-L6/finding-exhausted-release-and-rerun#own",
@@ -4164,7 +4237,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/finding-exhausted-release-and-rerun#own"
     },
     {
       "id": "P8-L6/finding-cutoff-preserved#own",
@@ -4173,7 +4247,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/finding-cutoff-preserved#own"
     },
     {
       "id": "P8-L6/five-refusals-atomic-failure#own",
@@ -4182,7 +4257,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/five-refusals-atomic-failure#own"
     },
     {
       "id": "P8-L6/accepted-submission-reply-lost#own",
@@ -4191,7 +4267,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/accepted-submission-reply-lost#own"
     },
     {
       "id": "P8-L6/late-submission-from-interrupted-run#own",
@@ -4200,7 +4277,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/late-submission-from-interrupted-run#own"
     },
     {
       "id": "P8-L6/preparer-exit-mid-run#own",
@@ -4209,7 +4287,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/preparer-exit-mid-run#own"
     },
     {
       "id": "P8-L6/preparer-connection-lost-and-restored#own",
@@ -4218,7 +4297,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/preparer-connection-lost-and-restored#own"
     },
     {
       "id": "P8-L6/preparer-request-sent-again#own",
@@ -4227,7 +4307,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/preparer-request-sent-again#own"
     },
     {
       "id": "P8-L6/preparer-lost-to-deadline#own",
@@ -4236,7 +4317,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/preparer-lost-to-deadline#own"
     },
     {
       "id": "P8-L6/second-failure-empty-pass-atomic#own",
@@ -4245,7 +4327,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/second-failure-empty-pass-atomic#own"
     },
     {
       "id": "P8-L6/search-a34-three-batch#own",
@@ -4254,7 +4337,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/search-a34-three-batch#own"
     },
     {
       "id": "P8-L6/search-a34-two-batch#own",
@@ -4263,7 +4347,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/search-a34-two-batch#own"
     },
     {
       "id": "P8-L6/finding-across-changed-release#own",
@@ -4272,7 +4357,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/finding-across-changed-release#own"
     },
     {
       "id": "P8-L6/finding-across-unchanged-release#own",
@@ -4281,7 +4367,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L6/finding-across-unchanged-release#own"
     },
     {
       "id": "P8-L7/glance-wait-deadline#own",
@@ -4290,7 +4377,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/glance-wait-deadline#own"
     },
     {
       "id": "P8-L7/fresh-ask-still-waiting#own",
@@ -4299,7 +4387,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/fresh-ask-still-waiting#own"
     },
     {
       "id": "P8-L7/finding-committed-before-reply#own",
@@ -4308,7 +4397,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/finding-committed-before-reply#own"
     },
     {
       "id": "P8-L7/offered-but-late-finding#own",
@@ -4317,7 +4407,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/offered-but-late-finding#own"
     },
     {
       "id": "P8-L7/two-waits-tied#own",
@@ -4326,7 +4417,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/two-waits-tied#own"
     },
     {
       "id": "P8-L7/finding-handed-in-89-reported-94#own",
@@ -4335,7 +4427,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/finding-handed-in-89-reported-94#own"
     },
     {
       "id": "P8-L7/finding-delivered-89-begun-92#own",
@@ -4344,7 +4437,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/finding-delivered-89-begun-92#own"
     },
     {
       "id": "P8-L7/finding-delivered-91#own",
@@ -4353,7 +4447,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/finding-delivered-91#own"
     },
     {
       "id": "P8-L7/next-wait-late-finding#own",
@@ -4362,7 +4457,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/next-wait-late-finding#own"
     },
     {
       "id": "P8-L7/waiting-written-not-hand-in#own",
@@ -4371,7 +4467,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L7/waiting-written-not-hand-in#own"
     },
     {
       "id": "P8-L8/offline-opening#own",
@@ -4380,7 +4477,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/offline-opening#own"
     },
     {
       "id": "P8-L8/two-openings-table-killed#own",
@@ -4389,7 +4487,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/two-openings-table-killed#own"
     },
     {
       "id": "P8-L8/two-shown-parts-one-batch#own",
@@ -4398,7 +4497,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/two-shown-parts-one-batch#own"
     },
     {
       "id": "P8-L8/offline-narrowing-withheld#own",
@@ -4407,7 +4507,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/offline-narrowing-withheld#own"
     },
     {
       "id": "P8-L8/online-narrowing-kept#own",
@@ -4416,7 +4517,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/online-narrowing-kept#own"
     },
     {
       "id": "P8-L8/same-book-two-release-histories#released-before-correction",
@@ -4425,7 +4527,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/same-book-two-release-histories#released-before-correction"
     },
     {
       "id": "P8-L8/same-book-two-release-histories#withheld-after-correction",
@@ -4434,7 +4537,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/same-book-two-release-histories#withheld-after-correction"
     },
     {
       "id": "P8-L8/kill-before-release-record#own",
@@ -4443,7 +4547,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/kill-before-release-record#own"
     },
     {
       "id": "P8-L8/kill-after-release-record#own",
@@ -4452,7 +4557,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/kill-after-release-record#own"
     },
     {
       "id": "P8-L8/correction-between-pages#own",
@@ -4461,7 +4567,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/correction-between-pages#own"
     },
     {
       "id": "P8-L8/whisper-narrowed#own",
@@ -4470,7 +4577,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/whisper-narrowed#own"
     },
     {
       "id": "P8-L8/tap-handoff-between-batches#own",
@@ -4479,7 +4587,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/tap-handoff-between-batches#own"
     },
     {
       "id": "P8-L8/correction-citing-post-offline-until-narrowed#own",
@@ -4488,7 +4597,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/correction-citing-post-offline-until-narrowed#own"
     },
     {
       "id": "P8-L8/correction-citing-post-released-before-narrowing#own",
@@ -4497,7 +4607,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/correction-citing-post-released-before-narrowing#own"
     },
     {
       "id": "P8-L8/correction-released-before-narrowing-stays#own",
@@ -4506,7 +4617,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/correction-released-before-narrowing-stays#own"
     },
     {
       "id": "P8-L8/correction-citing-withheld-correction#own",
@@ -4515,7 +4627,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/correction-citing-withheld-correction#own"
     },
     {
       "id": "P8-L8/citations-readable-one-by-opening#own",
@@ -4524,7 +4637,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/citations-readable-one-by-opening#own"
     },
     {
       "id": "P8-L8/killed-before-post-corrections-and-narrowing-due#own",
@@ -4533,7 +4647,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/killed-before-post-corrections-and-narrowing-due#own"
     },
     {
       "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction#own",
@@ -4542,7 +4657,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L8/killed-before-post-sealed-opening-and-citing-correction#own"
     },
     {
       "id": "P8-L9/registration-invalid-last-item#own",
@@ -4551,7 +4667,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/registration-invalid-last-item#own"
     },
     {
       "id": "P8-L9/registration-invalid-restart#own",
@@ -4560,7 +4677,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/registration-invalid-restart#own"
     },
     {
       "id": "P8-L9/registration-failure-staged-items#own",
@@ -4569,7 +4687,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/registration-failure-staged-items#own"
     },
     {
       "id": "P8-L9/registration-failure-draw-boundary#own",
@@ -4578,7 +4697,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/registration-failure-draw-boundary#own"
     },
     {
       "id": "P8-L9/later-kit-registration-failure#own",
@@ -4587,7 +4707,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/later-kit-registration-failure#own"
     },
     {
       "id": "P8-L9/finding-write-failed#own",
@@ -4596,7 +4717,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/finding-write-failed#own"
     },
     {
       "id": "P8-L9/next-stage-write-failed#own",
@@ -4605,7 +4727,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/next-stage-write-failed#own"
     },
     {
       "id": "P8-L9/registration-and-next-kills#registration-shaped-batch",
@@ -4614,7 +4737,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/registration-and-next-kills#registration-shaped-batch"
     },
     {
       "id": "P8-L9/registration-and-next-kills#begun-next-stages",
@@ -4623,7 +4747,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/registration-and-next-kills#begun-next-stages"
     },
     {
       "id": "P8-L9/message-commit-reply-lost#own",
@@ -4632,7 +4757,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/message-commit-reply-lost#own"
     },
     {
       "id": "P8-L9/generic-call-receipt-mechanism#own",
@@ -4641,7 +4767,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/generic-call-receipt-mechanism#own"
     },
     {
       "id": "P8-L9/engine-kill-token-variant#own",
@@ -4650,7 +4777,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/engine-kill-token-variant#own"
     },
     {
       "id": "P8-L9/committed-book-reopened#own",
@@ -4659,7 +4787,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/committed-book-reopened#own"
     },
     {
       "id": "P8-L10/sealed-return-restart#own",
@@ -4668,7 +4797,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L10/sealed-return-restart#own"
     },
     {
       "id": "P8-L10/fight-stop-restart#own",
@@ -4677,7 +4807,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L10/fight-stop-restart#own"
     },
     {
       "id": "P8-L10/unanswered-message-restart#own",
@@ -4686,7 +4817,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L10/unanswered-message-restart#own"
     },
     {
       "id": "P8-L10/open-next-restart#own",
@@ -4695,7 +4827,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L10/open-next-restart#own"
     },
     {
       "id": "P8-L10/owed-tap-step-restart#own",
@@ -4704,7 +4837,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L10/owed-tap-step-restart#own"
     },
     {
       "id": "P8-L11/glance-waiting-reply-lost#own",
@@ -4713,7 +4847,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/glance-waiting-reply-lost#own"
     },
     {
       "id": "P8-L11/choose-reply-lost-scene-change#own",
@@ -4722,7 +4857,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/choose-reply-lost-scene-change#own"
     },
     {
       "id": "P8-L11/foreign-open#own",
@@ -4731,7 +4867,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/foreign-open#own"
     },
     {
       "id": "P8-L11/foreign-answered#own",
@@ -4740,7 +4877,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/foreign-answered#own"
     },
     {
       "id": "P8-L11/mismatch-open#own",
@@ -4749,7 +4887,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/mismatch-open#own"
     },
     {
       "id": "P8-L11/mismatch-answered#own",
@@ -4758,7 +4897,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/mismatch-answered#own"
     },
     {
       "id": "P8-L11/early-resend#own",
@@ -4767,7 +4907,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/early-resend#own"
     },
     {
       "id": "P8-L11/preparer-two-refusals#own",
@@ -4776,7 +4917,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/preparer-two-refusals#own"
     },
     {
       "id": "P8-L11/next-stage-write-failure-owner-recovery#own",
@@ -4785,7 +4927,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/next-stage-write-failure-owner-recovery#own"
     },
     {
       "id": "P8-L12/phase2-answer-submission#own",
@@ -4794,7 +4937,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L12/phase2-answer-submission#own"
     },
     {
       "id": "P8-L12/phase2-pass-submission#own",
@@ -4803,7 +4947,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L12/phase2-pass-submission#own"
     },
     {
       "id": "P8-L12/phase2-finding-submission#own",
@@ -4812,7 +4957,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L12/phase2-finding-submission#own"
     },
     {
       "id": "P8-L12/phase2-ruling-submission#own",
@@ -4821,7 +4967,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L12/phase2-ruling-submission#own"
     },
     {
       "id": "P8-L12/phase2-player-message-held#own",
@@ -4830,7 +4977,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L12/phase2-player-message-held#own"
     },
     {
       "id": "P8-L13/unrelated-pass-during-answer#own",
@@ -4839,7 +4987,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/unrelated-pass-during-answer#own"
     },
     {
       "id": "P8-L13/dependent-ruling-after-pass#own",
@@ -4848,7 +4997,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/dependent-ruling-after-pass#own"
     },
     {
       "id": "P8-L13/two-queued-player-messages#own",
@@ -4857,7 +5007,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/two-queued-player-messages#own"
     },
     {
       "id": "P8-L13/concurrent-lienhart-then-barbara#own",
@@ -4866,7 +5017,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/concurrent-lienhart-then-barbara#own"
     },
     {
       "id": "P8-L13/concurrent-barbara-then-lienhart#own",
@@ -4875,7 +5027,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/concurrent-barbara-then-lienhart#own"
     },
     {
       "id": "P8-L13/held-unrelated-transport-recovery#own",
@@ -4884,7 +5037,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/held-unrelated-transport-recovery#own"
     },
     {
       "id": "P8-L13/opening-priority-expired-wait-and-pass#own",
@@ -4893,7 +5047,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/opening-priority-expired-wait-and-pass#own"
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline",
@@ -4902,7 +5057,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline"
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#delivery-at-deadline",
@@ -4911,7 +5067,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#delivery-at-deadline"
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
@@ -4920,7 +5077,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position"
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
@@ -4929,7 +5087,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff"
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline",
@@ -4938,7 +5097,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline"
     },
     {
       "id": "P8-L11/foreign-open-after-restart#own",
@@ -4947,7 +5107,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/foreign-open-after-restart#own"
     },
     {
       "id": "P8-L11/foreign-answered-after-restart#own",
@@ -4956,7 +5117,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/foreign-answered-after-restart#own"
     },
     {
       "id": "P8-L11/mismatch-open-after-restart#own",
@@ -4965,7 +5127,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/mismatch-open-after-restart#own"
     },
     {
       "id": "P8-L11/mismatch-answered-after-restart#own",
@@ -4974,7 +5137,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L11/mismatch-answered-after-restart#own"
     },
     {
       "id": "P1-B1#typed-write-refusal",
@@ -4983,7 +5147,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B1#typed-write-refusal"
     },
     {
       "id": "P1-B1#existing-record-void-correction",
@@ -4992,7 +5157,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B1#existing-record-void-correction"
     },
     {
       "id": "P1-B2#own",
@@ -5001,7 +5167,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B2#own"
     },
     {
       "id": "P1-B3#own",
@@ -5010,7 +5177,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B3#own"
     },
     {
       "id": "P1-B4#own",
@@ -5019,7 +5187,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B4#own"
     },
     {
       "id": "P1-B5#own",
@@ -5028,7 +5197,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B5#own"
     },
     {
       "id": "P1-B6#own",
@@ -5037,7 +5207,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B6#own"
     },
     {
       "id": "P1-B7#own",
@@ -5046,7 +5217,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B7#own"
     },
     {
       "id": "P1-B8#own",
@@ -5055,7 +5227,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B8#own"
     },
     {
       "id": "P1-B9#own",
@@ -5064,7 +5237,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B9#own"
     },
     {
       "id": "P1-B10#own",
@@ -5073,7 +5247,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B10#own"
     },
     {
       "id": "P1-B11#own",
@@ -5082,7 +5257,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B11#own"
     },
     {
       "id": "P1-B12#own",
@@ -5091,7 +5267,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P1-B12#own"
     },
     {
       "id": "V1/first-opening-equal#own",
@@ -5100,7 +5277,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V1/first-opening-equal#own"
     },
     {
       "id": "V1/first-opening-overdue#own",
@@ -5109,7 +5287,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V1/first-opening-overdue#own"
     },
     {
       "id": "V2/tail-dropped#own",
@@ -5118,7 +5297,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V2/tail-dropped#own"
     },
     {
       "id": "V2/preparer-exhausted#own",
@@ -5127,7 +5307,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V2/preparer-exhausted#own"
     },
     {
       "id": "V2/committed-empty-answer#own",
@@ -5136,7 +5317,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V2/committed-empty-answer#own"
     },
     {
       "id": "V2/committed-empty-pass#own",
@@ -5145,7 +5327,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V2/committed-empty-pass#own"
     },
     {
       "id": "V2/committed-empty-ruling#own",
@@ -5154,7 +5337,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V2/committed-empty-ruling#own"
     },
     {
       "id": "V2/copy-failed#own",
@@ -5163,7 +5347,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V2/copy-failed#own"
     },
     {
       "id": "V3/answer#own",
@@ -5172,7 +5357,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V3/answer#own"
     },
     {
       "id": "V3/pass#own",
@@ -5181,7 +5367,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V3/pass#own"
     },
     {
       "id": "V3/ruling#own",
@@ -5190,7 +5377,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V3/ruling#own"
     },
     {
       "id": "V3/pass-to-ruling#own",
@@ -5199,7 +5387,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V3/pass-to-ruling#own"
     },
     {
       "id": "V4/wait-before-notice-tie#own",
@@ -5208,7 +5397,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V4/wait-before-notice-tie#own"
     },
     {
       "id": "V7/table-message-then-message#own",
@@ -5217,7 +5407,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/two-messages-in-flight#own"
     },
     {
       "id": "V7/table-message-then-aside#own",
@@ -5226,7 +5417,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/same-words-message-then-aside#own"
     },
     {
       "id": "V7/table-aside-then-message#own",
@@ -5235,7 +5427,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L3/same-words-aside-then-message#own"
     },
     {
       "id": "V7/table-aside-then-aside#own",
@@ -5244,7 +5437,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/table-aside-then-aside#own"
     },
     {
       "id": "V7/steward-correction-then-correction#own",
@@ -5253,7 +5447,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-correction-then-correction#own"
     },
     {
       "id": "V7/steward-correction-then-session#own",
@@ -5262,7 +5457,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-correction-then-session#own"
     },
     {
       "id": "V7/steward-correction-then-release#own",
@@ -5271,7 +5467,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-correction-then-release#own"
     },
     {
       "id": "V7/steward-correction-then-acknowledgement#own",
@@ -5280,7 +5477,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-correction-then-acknowledgement#own"
     },
     {
       "id": "V7/steward-session-then-correction#own",
@@ -5289,7 +5487,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-session-then-correction#own"
     },
     {
       "id": "V7/steward-session-then-session#own",
@@ -5298,7 +5497,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-session-then-session#own"
     },
     {
       "id": "V7/steward-session-then-release#own",
@@ -5307,7 +5507,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-session-then-release#own"
     },
     {
       "id": "V7/steward-session-then-acknowledgement#own",
@@ -5316,7 +5517,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-session-then-acknowledgement#own"
     },
     {
       "id": "V7/steward-release-then-correction#own",
@@ -5325,7 +5527,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-release-then-correction#own"
     },
     {
       "id": "V7/steward-release-then-session#own",
@@ -5334,7 +5537,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-release-then-session#own"
     },
     {
       "id": "V7/steward-release-then-release#own",
@@ -5343,7 +5547,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-release-then-release#own"
     },
     {
       "id": "V7/steward-release-then-acknowledgement#own",
@@ -5352,7 +5557,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-release-then-acknowledgement#own"
     },
     {
       "id": "V7/steward-acknowledgement-then-correction#own",
@@ -5361,7 +5567,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-acknowledgement-then-correction#own"
     },
     {
       "id": "V7/steward-acknowledgement-then-session#own",
@@ -5370,7 +5577,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-acknowledgement-then-session#own"
     },
     {
       "id": "V7/steward-acknowledgement-then-release#own",
@@ -5379,7 +5587,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-acknowledgement-then-release#own"
     },
     {
       "id": "V7/steward-acknowledgement-then-acknowledgement#own",
@@ -5388,7 +5597,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V7/steward-acknowledgement-then-acknowledgement#own"
     },
     {
       "id": "V9/a-closed-b-outstanding#own",
@@ -5397,7 +5607,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V9/a-closed-b-outstanding#own"
     },
     {
       "id": "V9/b-closed-a-outstanding#own",
@@ -5406,7 +5617,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V9/b-closed-a-outstanding#own"
     },
     {
       "id": "V10/begun-next#own",
@@ -5415,7 +5627,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/begun-next#own"
     },
     {
       "id": "V10/owed-correction#own",
@@ -5424,7 +5637,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/owed-correction#own"
     },
     {
       "id": "V10/independent-owed-finding#own",
@@ -5433,7 +5647,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/independent-owed-finding#own"
     },
     {
       "id": "V10/independent-owed-answer#own",
@@ -5442,7 +5657,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/independent-owed-answer#own"
     },
     {
       "id": "V10/independent-owed-pass#own",
@@ -5451,7 +5667,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/independent-owed-pass#own"
     },
     {
       "id": "V10/independent-owed-ruling#own",
@@ -5460,7 +5677,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/independent-owed-ruling#own"
     },
     {
       "id": "V10/independent-owed-notice#own",
@@ -5469,7 +5687,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V10/independent-owed-notice#own"
     },
     {
       "id": "V11/release-owed#own",
@@ -5478,7 +5697,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/release-owed#own"
     },
     {
       "id": "V11/release-running#own",
@@ -5487,7 +5707,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/release-running#own"
     },
     {
       "id": "V11/release-closed#own",
@@ -5496,7 +5717,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/release-closed#own"
     },
     {
       "id": "V11/release-authorised#own",
@@ -5505,7 +5727,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/release-authorised#own"
     },
     {
       "id": "V11/notice-wrong-campaign#own",
@@ -5514,7 +5737,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/notice-wrong-campaign#own"
     },
     {
       "id": "V11/notice-wrong-generation#own",
@@ -5523,7 +5747,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/notice-wrong-generation#own"
     },
     {
       "id": "V11/notice-wrong-commit#own",
@@ -5532,7 +5757,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/notice-wrong-commit#own"
     },
     {
       "id": "V11/notice-wrong-at#own",
@@ -5541,7 +5767,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/notice-wrong-at#own"
     },
     {
       "id": "V11/notice-wrong-n#own",
@@ -5550,7 +5777,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/notice-wrong-n#own"
     },
     {
       "id": "V11/notice-missing-position#own",
@@ -5559,7 +5787,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "V11/notice-missing-position#own"
     },
     {
       "id": "V11/restored-notice-identity#own",
@@ -5568,7 +5797,8 @@
       "kind": "mechanism",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L4/restore-notice-identities#own"
     },
     {
       "id": "S176M/fight-course#own",
@@ -5577,7 +5807,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/fight-course#own"
     },
     {
       "id": "S176M/account-blind#own",
@@ -5586,7 +5817,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/account-blind#own"
     },
     {
       "id": "S176M/blind-human#own",
@@ -5595,7 +5827,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/blind-human#own"
     },
     {
       "id": "S176M/heart-roll#own",
@@ -5604,7 +5837,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/heart-roll#own"
     },
     {
       "id": "S176M/block-day-held#own",
@@ -5613,7 +5847,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/block-day-held#own"
     },
     {
       "id": "S176M/price-held#own",
@@ -5622,7 +5857,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/price-held#own"
     },
     {
       "id": "S176M/choice-order#own",
@@ -5631,7 +5867,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/choice-order#own"
     },
     {
       "id": "S176M/finding-projection#own",
@@ -5640,7 +5877,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/finding-projection#own"
     },
     {
       "id": "S176M/account-reopen#own",
@@ -5649,7 +5887,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/account-reopen#own"
     },
     {
       "id": "S176M/body-write-atomic#own",
@@ -5658,7 +5897,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/body-write-atomic#own"
     },
     {
       "id": "S176M/weather-schema-refusal#own",
@@ -5667,7 +5907,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/weather-schema-refusal#own"
     },
     {
       "id": "S176M/blind-distinct-salts#own",
@@ -5676,7 +5917,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S157:test/store.test.ts:133#own"
     },
     {
       "id": "S176M/bond-fixed-fields#two-distinct-bonds",
@@ -5685,7 +5927,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/bond-fixed-fields#two-distinct-bonds"
     },
     {
       "id": "S176M/portrait-record-held#own",
@@ -5694,25 +5937,28 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/portrait-record-held#own"
     },
     {
-      "id": "S176M/prepared-dispatch-atomic#invalid-prepared-bond",
+      "id": "S176M/prepared-dispatch-atomic#dated-missing-option-weights",
       "fixture": "S176M/prepared-dispatch-atomic",
-      "order": "invalid-prepared-bond",
+      "order": "dated-missing-option-weights",
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/prepared-dispatch-atomic#dated-missing-option-weights"
     },
     {
-      "id": "S176M/prepared-dispatch-atomic#invalid-prepared-person",
+      "id": "S176M/prepared-dispatch-atomic#invalid-presence",
       "fixture": "S176M/prepared-dispatch-atomic",
-      "order": "invalid-prepared-person",
+      "order": "invalid-presence",
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/prepared-dispatch-atomic#invalid-presence"
     },
     {
       "id": "S176M/dated-adjustment-record#own",
@@ -5721,7 +5967,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/dated-adjustment-record#own"
     },
     {
       "id": "S176M/typed-unknown-record#own",
@@ -5730,7 +5977,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/typed-unknown-record#own"
     },
     {
       "id": "S176M/thing-contents-record#own",
@@ -5739,7 +5987,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/thing-contents-record#own"
     },
     {
       "id": "S176M/thing-owner-pledge-record#own",
@@ -5748,7 +5997,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/thing-owner-pledge-record#own"
     },
     {
       "id": "S176M/cleric-faculties-record#own",
@@ -5757,7 +6007,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/cleric-faculties-record#own"
     },
     {
       "id": "S176M/fresh-party-gate#own",
@@ -5766,25 +6017,18 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/fresh-party-gate#own"
     },
     {
-      "id": "S176M/two-keyed-findings#settle-first-only",
+      "id": "S176M/two-keyed-findings#one-then-other",
       "fixture": "S176M/two-keyed-findings",
-      "order": "settle-first-only",
+      "order": "one-then-other",
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
-    },
-    {
-      "id": "S176M/two-keyed-findings#settle-second-only",
-      "fixture": "S176M/two-keyed-findings",
-      "order": "settle-second-only",
-      "kind": "mechanism",
-      "owner": "M1.24G4",
-      "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/two-keyed-findings#one-then-other"
     },
     {
       "id": "S176M/close-entry-projection#own",
@@ -5793,7 +6037,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/close-entry-projection#own"
     },
     {
       "id": "S176M/post-batch-projection#own",
@@ -5802,7 +6047,8 @@
       "kind": "mechanism",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/post-batch-projection#own"
     },
     {
       "id": "S176M/stored-draw-reopen#own",
@@ -5811,7 +6057,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/stored-draw-reopen#own"
     },
     {
       "id": "S176M/next-disconnect-orders#own",
@@ -5820,7 +6067,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/next-disconnect-orders#own"
     },
     {
       "id": "S176M/fresh-stale-finding#own",
@@ -5829,7 +6077,8 @@
       "kind": "mechanism",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S176M/fresh-stale-finding#own"
     },
     {
       "id": "B0/setup-memory#own",
@@ -5838,7 +6087,8 @@
       "kind": "B0 setup",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "B0/setup-memory#own"
     },
     {
       "id": "B0/setup-node#own",
@@ -5847,7 +6097,8 @@
       "kind": "B0 setup",
       "owner": "M1.24G5",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "B0/setup-node#own"
     },
     {
       "id": "S157:test/e2a-files.test.ts:11#own",
@@ -5856,7 +6107,8 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/committed-book-reopened#own"
     },
     {
       "id": "S157:test/e2a-keys.test.ts:41#own",
@@ -5865,16 +6117,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
-    },
-    {
-      "id": "S157:test/e4c-core.test.ts:197#own",
-      "fixture": "S157:test/e4c-core.test.ts:197",
-      "order": "own",
-      "kind": "base",
-      "owner": "M1.24G3",
-      "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "P8-L9/message-commit-reply-lost#own"
     },
     {
       "id": "S157:test/store.test.ts:133#own",
@@ -5883,7 +6127,8 @@
       "kind": "base",
       "owner": "M1.24G3",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S157:test/store.test.ts:133#own"
     },
     {
       "id": "S157:test/store.test.ts:216#own",
@@ -5892,10 +6137,11 @@
       "kind": "base",
       "owner": "M1.24G4",
       "disposition": "live planned execution",
-      "credit": "none"
+      "credit": "none",
+      "actualHistoryId": "S157:test/store.test.ts:216#own"
     }
   ],
-  "executionIdentityRule": "Every fixture/order has its own planned execution identity; distinct required rows cannot share a trace identity. Compatible assertions link to a common fixture only where the entire predicate is exercised. Actual baseline/regression executions use their driver catalogue source site plus full runtime title and parameters; O12 binds and rejects unclassified runtime traces. The current catalogue records source sites, not runtime execution claims.",
+  "executionIdentityRule": "Logical fixture/order obligation IDs stay distinct. Only the explicitly compatible bindings listed here can share an actual history, which must meet both whole predicates; opposite orders and distinct source fixtures cannot share. Existing regressions can supply any planned execution if exact fixture and predicate match and O12 records it. No requirement to write a new test for each planned identity. Actual baseline/regression executions use driver source site + full runtime title, parameters and trace identity.",
   "sourceControlExclusions": [
     {
       "path": "test/oracles/harness.test.ts",
@@ -5941,5 +6187,43 @@
       "path": "test/oracles/correction-request-write.test.ts",
       "reason": "explicit no engine writer; B13 envelope controls"
     }
-  ]
+  ],
+  "compatibleBindings": [
+    {
+      "obligation": "V7/table-message-then-message#own",
+      "execution": "P8-L3/two-messages-in-flight#own",
+      "reason": "Same ordered outbox fixture, both distinct lawful messages, first in flight and second durable. Observe actual recipient, token, request, receipt and second item; matrix handles second-item cuts."
+    },
+    {
+      "obligation": "V7/table-message-then-aside#own",
+      "execution": "P8-L3/same-words-message-then-aside#own",
+      "reason": "Same ordered pair with identical words as the more discriminating named fixture; require actual first in flight, second durably queued, actual recipient/token, receipt and order; matrix handles cuts."
+    },
+    {
+      "obligation": "V7/table-aside-then-message#own",
+      "execution": "P8-L3/same-words-aside-then-message#own",
+      "reason": "Reverse pair independently, identical words and both real operations; require first in flight, second durably queued, actual recipient/token/receipt and order."
+    },
+    {
+      "obligation": "V11/restored-notice-identity#own",
+      "execution": "P8-L4/restore-notice-identities#own",
+      "reason": "Same old-generation notice restore fixture; include wrong generation acknowledgement refusal as separate transition in this history; actual new-generation transport, recipient and receipt."
+    },
+    {
+      "obligation": "S157:test/e2a-files.test.ts:11#own",
+      "execution": "P8-L9/committed-book-reopened#own",
+      "reason": "P8-L9 explicitly names this S176 source. Use its own source fixture and saved-response/reopen predicate; both IDs are obligations of that exact history, not separate arbitrary fixtures."
+    },
+    {
+      "obligation": "S157:test/e2a-keys.test.ts:41#own",
+      "execution": "P8-L9/message-commit-reply-lost#own",
+      "reason": "P8-L9 explicitly names the S176 publication/reply case; actual message fixture and retry, same stored acknowledgement, one committed act; matrix faults publication."
+    },
+    {
+      "obligation": "S176M/blind-distinct-salts#own",
+      "execution": "S157:test/store.test.ts:133#own",
+      "reason": "Exact own assertion and mechanism share the same two independently chosen keys, stored blind entries, derived salts and public projection; execute entire mechanism predicate including positive permitted projection; no other S176 case shared."
+    }
+  ],
+  "physicalHistoryCount": 268
 }
