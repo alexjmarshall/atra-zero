@@ -972,7 +972,7 @@ export function noticeTrafficTarget(f:Fixture,genesis:string):NoticeTarget {
   const notice=ns[0]!.notice as NoticeTarget;
   return {campaign:notice.campaign,generation:notice.generation,cause:notice.cause};
 }
-export function noticeTrafficScript(f:Fixture,genesis:string,s:NoticeTrafficSchedule):NoticeTrafficHistory & {readonly noticeSends:readonly ExpectedNotice[]} {
+export function noticeTrafficScript(f:Fixture,genesis:string,s:NoticeTrafficSchedule):Omit<NoticeTrafficHistory,'noticeSends'> & {readonly noticeSends:readonly ExpectedNotice[]} {
   const clean=releaseHistoryScript(f,genesis),target=noticeTrafficTarget(f,genesis);
   const raisedRecord=clean.seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).find(r=>r.kind==='notice raised')!;
   const raised={position:raisedRecord.position,notice:raisedRecord.notice};
