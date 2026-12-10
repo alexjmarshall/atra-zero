@@ -16,7 +16,7 @@ type Exec={id:string;fixture:string;order:string;kind:string;owner:string;dispos
 type Site={id:string;line:number;anchor:string;owner:string;kind:string};
 type Driver={path:string;blob:string;family:string;owner:string;reason:string;sites:Site[]};
 type Own={id:string;completeCase:{milestone:string;assertion:string;prerequisite:string};m1:{kind:string;links:string[];why:string}};
-const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[]}>('domain-census-draft.json');
+const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[];baselineTestFileAudit:{pin:string;paths:string[];rule:string}}>('domain-census-draft.json');
 const manifest=json<{rows:Manifest[]}>('source-manifest.json').rows;
 const index=json<{checks:{id:string}[]}>('source-index.json').checks;
 const named=json<{caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:{fixture:string;orders:string[]}[]}>('named-case-requirements.json');
@@ -112,6 +112,9 @@ function checkDrivers(files:Driver[], observed:Map<string,{line:number;anchor:st
   }
 }
 const expectedDriverPaths= [
+  'test/oracles/supervisor-p5.test.ts',
+  'test/unit/run-packet.test.ts',
+  'test/oracles/ledger-invariants.test.ts',
   'test/unit/occasions-ledger.test.ts',
   'test/oracles/refusal-invariants.test.ts',
   'test/oracles/m1-boundary-invariants.test.ts',
@@ -170,7 +173,10 @@ test('O1 WIP: existing driver source registration sites are all classified at th
   // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
   const files=['oracles','unit'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).filter(n=>n.endsWith('.test.ts')).map(n=>'test/'+dir+'/'+n));
   const excluded=new Set(census.sourceControlExclusions.map(x=>x.path));
-  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
+  same([...expectedDriverPaths,...excluded],census.baselineTestFileAudit.paths,'unclassified or duplicate baseline test file');
+  for(const p of census.baselineTestFileAudit.paths)assert(files.includes(p),'missing baseline test file '+p);
+  assert(census.sourceControlExclusions.every(x=>x.reason),'unclassified control file');
+  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine(?:<[^>\n]+>)?\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
   assert.deepEqual(suspicious,[],'unclassified possible actual driver; inspect, do not assume focused');
 });
 test('O1 WIP controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{

@@ -4561,6 +4561,110 @@
           "kind": "mechanism-regression-or-focused-site"
         }
       ]
+    },
+    {
+      "path": "test/oracles/ledger-invariants.test.ts",
+      "blob": "63cca96b6cac0716d216e06d05044642c2cf33fc",
+      "family": "ledger-invariants",
+      "owner": "M1.24G5",
+      "reason": "Actual local adapter session prefix, copy, abandoned reservation and two restores; independent fold/journal controls are not separate base histories.",
+      "sites": [
+        {
+          "id": "ledger-invariants/001",
+          "line": 23,
+          "anchor": "test('P8-I5 fold returns outstanding requests, waits, runs and completed failures',()=>{",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "ledger-invariants/002",
+          "line": 38,
+          "anchor": "test('P8-I5 journal: gap in reservations, matched witnessed installation, anchor, and pending latest installation',()=>{",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "ledger-invariants/003",
+          "line": 61,
+          "anchor": "test('P8-I5 actual local adapter: session prefix, checked copy, abandoned reservation and two restores of same copy',async()=>{",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/run-packet.test.ts",
+      "blob": "43bf11308bec7447cd4c738f95d386b3f2baf5fe",
+      "family": "run-packet",
+      "owner": "M1.24G4",
+      "reason": "Three actual engine-opening and writer histories, same-release and new-release and begun-work packet checks.",
+      "sites": [
+        {
+          "id": "run-packet/001",
+          "line": 117,
+          "anchor": "test('M1.20d: a rerun under the same release gets the same packet bytes, built from the book through its cutoff only', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "run-packet/002",
+          "line": 128,
+          "anchor": "test('M1.20d: across a release, the rerun\\'s packet is the new release\\'s, from the same cutoff', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "run-packet/003",
+          "line": 138,
+          "anchor": "test('M1.20d: begun work holds the opening on its release, and the run started in it gets that release\\'s packet', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/supervisor-p5.test.ts",
+      "blob": "2910e7896542bea21d502e7b85996538cdd147d9",
+      "family": "supervisor-p5",
+      "owner": "M1.24G5",
+      "reason": "Actual Node supervisor/process/transport probe; focused process-control cases do not claim a whole campaign fixture.",
+      "sites": [
+        {
+          "id": "supervisor-p5/001",
+          "line": 124,
+          "anchor": "test('P5 A & C: a preparer killed or terminated is a confirmed exit naming its run', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "supervisor-p5/002",
+          "line": 152,
+          "anchor": "test('P5 B: a lost connection with the process alive is never an exit', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "supervisor-p5/003",
+          "line": 175,
+          "anchor": "test('P5 pin 10: an exit of an earlier life, another generation or another run confirms nothing', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "supervisor-p5/004",
+          "line": 204,
+          "anchor": "test('P5 stop: a preparer watching its pipe exits and stops submitting; one not watching lives on and keeps submitting', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "supervisor-p5/005",
+          "line": 242,
+          "anchor": "test(",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
     }
   ]
 }

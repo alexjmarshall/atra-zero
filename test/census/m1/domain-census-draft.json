@@ -6182,6 +6182,310 @@
     {
       "path": "test/oracles/correction-request-write.test.ts",
       "reason": "explicit no engine writer; B13 envelope controls"
+    },
+    {
+      "path": "test/oracles/occasions.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/restore.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/restore-window.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/restored-messages.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-occasions-reference.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-occasions-second-fault.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-parties-reference.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-reference.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-timed-parties.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-waits-second-fault.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-waits.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/blind-correction.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/correction-identity.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/correction-notice.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/correction-request-refusal.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/draw.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/opening-damage.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/outbox.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/release-missing.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/release-occasion.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/release-opening.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/request-payload.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/requests.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/session-numbering.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/steward-outbox.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/steward-target-vectors.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/waits.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/writer-order.test.ts",
+      "reason": "Independent reference implementation, supplied fixture or mutant trace; not production execution"
+    },
+    {
+      "path": "test/oracles/book-invariants.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/correction-audience.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/correction-close-reader.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/correction-first-release.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/correction-notice-schema.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/correction-request-schema.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/death-identity.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/dependency-invariants.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/fiction-time-span.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/ledger-fold.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/outbox-schema.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/probe-vectors.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/quotations.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/rebuild-invariants.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/refusal-path.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/request-payload-schema.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/samples.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/schema-invariants.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/sender-ack.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/steward-target-schema.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/strict-json.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/warrant-audience-invariants.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/writer-checks.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/written-ack.test.ts",
+      "reason": "Schema, primitive, constructed record or oracle self-check; not independently observed production history"
+    },
+    {
+      "path": "test/oracles/durability-invariants.test.ts",
+      "reason": "Harness with real memory-store but explicitly synthetic shim, not actual engine"
+    },
+    {
+      "path": "test/oracles/m1-play-source-boundary.test.ts",
+      "reason": "Static source graph/package-boundary check; no actual execution history"
+    },
+    {
+      "path": "test/unit/audience.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/book.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/canonical.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/checks.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/copies.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/copy-session-vectors.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/draw-oracle.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/draw.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/format.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/hash.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/julian.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/ledger.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/order.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/ports-runtime.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/ports.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/refusal-paths.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/schema.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/speech.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/strict-json.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/warrant.test.ts",
+      "reason": "Primitive, schema, constructed records, direct fold or port controls; not integrated campaign execution"
+    },
+    {
+      "path": "test/unit/coverage.test.ts",
+      "reason": "Coverage/toolchain administrative self-check; not game history"
+    },
+    {
+      "path": "test/unit/toolchain.test.ts",
+      "reason": "Coverage/toolchain administrative self-check; not game history"
     }
   ],
   "compatibleBindings": [
@@ -6221,5 +6525,147 @@
       "reason": "Exact own assertion and mechanism share the same two independently chosen keys, stored blind entries, derived salts and public projection; execute entire mechanism predicate including positive permitted projection; no other S176 case shared."
     }
   ],
-  "physicalHistoryCount": 268
+  "physicalHistoryCount": 268,
+  "baselineTestFileAudit": {
+    "pin": "a1fedb3c0475580d40fc737dce1235a42f214f61",
+    "paths": [
+      "test/oracles/blind-correction.test.ts",
+      "test/oracles/book-invariant-harness.test.ts",
+      "test/oracles/book-invariants.test.ts",
+      "test/oracles/book.test.ts",
+      "test/oracles/checked-copy.test.ts",
+      "test/oracles/correction-audience.test.ts",
+      "test/oracles/correction-close-reader.test.ts",
+      "test/oracles/correction-first-release.test.ts",
+      "test/oracles/correction-identity.test.ts",
+      "test/oracles/correction-notice-schema.test.ts",
+      "test/oracles/correction-notice.test.ts",
+      "test/oracles/correction-request-refusal.test.ts",
+      "test/oracles/correction-request-schema.test.ts",
+      "test/oracles/correction-request-write.test.ts",
+      "test/oracles/death-identity.test.ts",
+      "test/oracles/dependency-invariants.test.ts",
+      "test/oracles/draw.test.ts",
+      "test/oracles/durability-invariants.test.ts",
+      "test/oracles/fiction-time-span.test.ts",
+      "test/oracles/generation-restore.test.ts",
+      "test/oracles/harness-parties.test.ts",
+      "test/oracles/harness.test.ts",
+      "test/oracles/inspector-crash.test.ts",
+      "test/oracles/journal-anchors.test.ts",
+      "test/oracles/journal-installation.test.ts",
+      "test/oracles/ledger-fold.test.ts",
+      "test/oracles/ledger-invariants.test.ts",
+      "test/oracles/ledger.test.ts",
+      "test/oracles/m1-boundary-invariants.test.ts",
+      "test/oracles/m1-correction-forcing.test.ts",
+      "test/oracles/m1-play-source-boundary.test.ts",
+      "test/oracles/m1-record-rebuild.test.ts",
+      "test/oracles/m1-relay-forcing.test.ts",
+      "test/oracles/m1-steward-forcing.test.ts",
+      "test/oracles/occasions.test.ts",
+      "test/oracles/opening-damage.test.ts",
+      "test/oracles/opening-recovery.test.ts",
+      "test/oracles/outbox-schema.test.ts",
+      "test/oracles/outbox.test.ts",
+      "test/oracles/play-genesis.test.ts",
+      "test/oracles/probe-vectors.test.ts",
+      "test/oracles/quotations.test.ts",
+      "test/oracles/rebuild-invariants.test.ts",
+      "test/oracles/refusal-invariants.test.ts",
+      "test/oracles/refusal-path.test.ts",
+      "test/oracles/release-missing.test.ts",
+      "test/oracles/release-occasion.test.ts",
+      "test/oracles/release-opening.test.ts",
+      "test/oracles/request-occasions-reference.test.ts",
+      "test/oracles/request-occasions-second-fault.test.ts",
+      "test/oracles/request-parties-reference.test.ts",
+      "test/oracles/request-payload-schema.test.ts",
+      "test/oracles/request-payload.test.ts",
+      "test/oracles/request-reference.test.ts",
+      "test/oracles/request-timed-parties.test.ts",
+      "test/oracles/request-trace.test.ts",
+      "test/oracles/request-waits-second-fault.test.ts",
+      "test/oracles/request-waits.test.ts",
+      "test/oracles/requests.test.ts",
+      "test/oracles/restore-window.test.ts",
+      "test/oracles/restore.test.ts",
+      "test/oracles/restored-messages.test.ts",
+      "test/oracles/samples.test.ts",
+      "test/oracles/schema-invariants.test.ts",
+      "test/oracles/sender-ack.test.ts",
+      "test/oracles/session-anchor.test.ts",
+      "test/oracles/session-numbering.test.ts",
+      "test/oracles/stale-wal.test.ts",
+      "test/oracles/steward-outbox.test.ts",
+      "test/oracles/steward-target-schema.test.ts",
+      "test/oracles/steward-target-vectors.test.ts",
+      "test/oracles/store-crash.test.ts",
+      "test/oracles/strict-json.test.ts",
+      "test/oracles/supervisor-p5.test.ts",
+      "test/oracles/waits.test.ts",
+      "test/oracles/warrant-audience-invariants.test.ts",
+      "test/oracles/writer-checks-binding.test.ts",
+      "test/oracles/writer-checks.test.ts",
+      "test/oracles/writer-order.test.ts",
+      "test/oracles/written-ack.test.ts",
+      "test/unit/audience.test.ts",
+      "test/unit/book.test.ts",
+      "test/unit/canonical.test.ts",
+      "test/unit/checks.test.ts",
+      "test/unit/copies.test.ts",
+      "test/unit/copy-session-vectors.test.ts",
+      "test/unit/correction-readers.test.ts",
+      "test/unit/corrections.test.ts",
+      "test/unit/coverage.test.ts",
+      "test/unit/draw-oracle.test.ts",
+      "test/unit/draw.test.ts",
+      "test/unit/durability.test.ts",
+      "test/unit/engine-opening.test.ts",
+      "test/unit/format.test.ts",
+      "test/unit/generations.test.ts",
+      "test/unit/genesis-barriers.test.ts",
+      "test/unit/genesis.test.ts",
+      "test/unit/hash.test.ts",
+      "test/unit/julian.test.ts",
+      "test/unit/ledger.test.ts",
+      "test/unit/log-inspector.test.ts",
+      "test/unit/loop.test.ts",
+      "test/unit/messages.test.ts",
+      "test/unit/node-store.test.ts",
+      "test/unit/node-supervisor.test.ts",
+      "test/unit/occasions-ledger.test.ts",
+      "test/unit/occasions.test.ts",
+      "test/unit/opening-damage-binding.test.ts",
+      "test/unit/opening-recovery-binding.test.ts",
+      "test/unit/opening.test.ts",
+      "test/unit/order.test.ts",
+      "test/unit/outbox-desk.test.ts",
+      "test/unit/outbox.test.ts",
+      "test/unit/owed.test.ts",
+      "test/unit/ports-runtime.test.ts",
+      "test/unit/ports.test.ts",
+      "test/unit/recovery.test.ts",
+      "test/unit/refusal-paths.test.ts",
+      "test/unit/release-missing-binding.test.ts",
+      "test/unit/release-occasion-binding.test.ts",
+      "test/unit/release-opening-binding.test.ts",
+      "test/unit/release-pin3.test.ts",
+      "test/unit/releases-notices.test.ts",
+      "test/unit/requests.test.ts",
+      "test/unit/run-packet.test.ts",
+      "test/unit/schema.test.ts",
+      "test/unit/session-anchor-node.test.ts",
+      "test/unit/session-copy-node.test.ts",
+      "test/unit/speech.test.ts",
+      "test/unit/steward-targets-binding.test.ts",
+      "test/unit/strict-json.test.ts",
+      "test/unit/toolchain.test.ts",
+      "test/unit/views.test.ts",
+      "test/unit/waits.test.ts",
+      "test/unit/warrant.test.ts",
+      "test/unit/writer.test.ts"
+    ],
+    "rule": "Whole pinned unit/oracle file set audited from imports, fixtures and test entry points. Driver entries are candidate actual-history source sites; exclusions are focused/reference/control-only files, not permission to omit underlying M1 mechanism obligations. Later additions/changes require audit."
+  }
 }
