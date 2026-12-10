@@ -63,3 +63,8 @@ The nine §8 clauses now have explicit execution identities and candidate existi
 ## Final census omission controls
 
 The composite validator independently checks approved manifest class and live owner, preserves all later-member M1 predicates, derives the S176 complete-case set from the row reconciliation, and checks both B0 adapter setups. Negative controls reject removal of a complete case or setup and moving an actual owned mechanism to later-only. These are census completeness controls, not evidence of execution. The review candidate still requires exact CI and independent review; the designer alone freezes it.
+
+
+### Round 1 — source-side omission control
+
+`part8-source-contract.json` is a source-clause interpretation separate from the mutable plan, fixtures and domain. It binds every scenario segment (semicolon outside parenthesis), whole outcome, and each substantive §8/§47 line to fixture/order requirements or an explicit disposition. It derives the expected named identities without consulting the census. This interpretation, compatible sharing, route labels and S176 milestone judgments remain designer-freeze judgments, not automatically inferred semantics or execution evidence. The test checks exact source anchors and coordinated fixture/order omissions even with the count adjusted. N3 CRLF portability remains a separate issue. No existing fixture, route, test or gate changed.
