@@ -48,7 +48,8 @@ import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, checkDeadlineEndCutNoticeSends, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { checkNoticeTraffic, noticeTrafficTarget, checkNoticeRaise, noticeRaiseScript, type NoticeRaiseHistory, type NoticeRaiseSchedule, type NoticeTrafficHistory, type NoticeTrafficSchedule, type NoticeTrafficStep } from '../oracles/release-occasion-history.ts';
-import { WriterKilled } from '../../src/core/writer.ts';
+import { checkNoticeAckCut, noticeAckCutScript, type NoticeAckCut, type NoticeAckCutHistory } from '../oracles/release-occasion-history.ts';
+import { EngineFault, WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const release = buildRelease(schemas, { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) });
@@ -152,7 +153,10 @@ class Phased extends MemoryStore {
     if(g?.kind==='genesis'&&h?.kind==='head'&&c?.kind==='commits'&&t?.kind==='tails'){
       this.knownReads=structuredClone(this.#readAttempt);
       this.knownReacquired=structuredClone({head:h.value,genesis:g.value,commits:c.value});
-      this.phase=1;this.trace.push('acquire');
+      this.phase=1;
+      // Explicit successor lives already mark acquisition on entry.
+      // The internal reopen after a known failure still needs its mark.
+      if(this.trace.at(-1)!=='acquire')this.trace.push('acquire');
     }
   }
   override async genesis():Promise<string>{
@@ -1439,4 +1443,86 @@ test('M1.24ozm notice raising rejects a wrong actual cut, unreported send and su
   throws(()=>check({...h,noticeSends:h.noticeSends.slice(0,-1)}),/notice raise send census/);
   throws(()=>check({...h,boundaries:h.boundaries.map(b=>({...b,sends:b.sends-1}))}),/notice raise selective acknowledgement traffic/);
   throws(()=>check({...h,packets:[]}),/notice raise run\/packet census/);
+});
+
+// M1.24ozo: cut the acknowledgement's actual engine write (not the
+// client's settlement). No reply may escape the killed life; recovery
+// must distinguish whole-present from whole-absent at the same token.
+async function playNoticeAckCut(f:Fixture,s:NoticeAckCut,actual:NoticeAckCut=s):Promise<NoticeAckCutHistory>{
+  const plan=noticeAckCutScript(f,genesis,s),clock=new FakeClock(Date.parse(WRITTEN)),sent=seen();
+  const store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  const acquired=await store.snapshot(),target=noticeTrafficTarget(f,genesis);
+  store.observeNotices=true;
+  store.observeDeadlineAcquisitions=true;
+  store.cut={commit:plan.cutAt,present:actual.present,...(actual.known?{known:true}:{})};
+  const boundaries:NoticeTrafficHistory['boundaries'][number][]=[],interruptedReplies:unknown[]=[];
+  const request=(token='traffic-ack-first-token-0001',notice=target)=>({
+    sender:STEWARD,generation:1,operation:'acknowledgement',token,payload:canonicalJson({notice})});
+  const idle=async(l:Life<Item>)=>{await l.loop.whenIdle();await settle();if(l.loop.stopped)throw l.loop.stopReason;};
+  const boundary=async(which:1|2,index:number,answer?:unknown)=>{
+    boundaries.push({life:which,index,at:clock.now(),prefix:await store.snapshot(),
+      before:[...store.noticeTracePrefix,...store.trace],sends:store.noticeSends.length,
+      ...(answer===undefined?{}:{answer})});
+  };
+  await rejects(life(store,clock,f,bundle,sent,async(l,desk)=>{
+    clock.set(base+actual.at);clock.spuriousWake();await idle(l);
+    await boundary(1,0);
+    // Do not await the answer of a killed process. Record either kind
+    // of settlement, if the worker incorrectly publishes one.
+    void desk.request(request()).then(a=>interruptedReplies.push(a),e=>interruptedReplies.push(e));
+    await settle();await l.loop.whenIdle();await settle();
+    strictEqual(desk.failures.length,1,'the acknowledgement reached its actual cut');
+    ok(desk.failures[0] instanceof (actual.known?EngineFault:WriterKilled));
+    if(l.loop.stopped)throw l.loop.stopReason;
+  },undefined,true), (e:unknown)=>e instanceof (actual.known?EngineFault:WriterKilled));
+  const firstEnd=await store.snapshot();
+  const firstTrace=actual.known?[...store.trace]:[...store.trace,'cut'];
+  store.noticeTracePrefix=firstTrace;
+  await clock.disarm();clock.set(base+actual.reopen);
+  const reacquired=await store.snapshot();
+  let statusBefore:unknown,statusPrefix:PhysicalStatePrefix|undefined;
+  await life(store,clock,f,bundle,sent,async(l,desk)=>{
+    statusBefore=await desk.status(request());
+    await idle(l);
+    statusPrefix=await store.snapshot();
+    for(const [index,step] of plan.second.entries()){
+      clock.set(base+step.at);clock.spuriousWake();await idle(l);
+      let answer:unknown;
+      if(step.kind==='reconnect')l.reconnected();
+      else if(step.kind!=='tick'){
+        const token=step.kind==='ack-second'?'traffic-ack-second-token-0002':'traffic-ack-first-token-0001';
+        const notice=step.kind==='mismatch'?{...target,cause:{...target.cause,n:target.cause.n+1}}:target;
+        answer=await desk.request(request(token,notice));
+      }
+      await idle(l);await boundary(2,index,answer);
+    }
+  },undefined,true);
+  ok(statusPrefix!==undefined);
+  const h:NoticeAckCutHistory={acquired,firstEnd,reacquired,physical:store.physical,attempted:store.attempted,
+    end:await store.snapshot(),trace:[...firstTrace,...store.trace],boundaries,noticeSends:store.noticeSends,
+    interruptedReplies,statusBefore,statusPrefix,kills:store.kills,failedReports:store.failedReports,
+    acquisitions:store.deadlineAcquisitions};
+  checkNoticeAckCut(h,f,genesis,s);return h;
+}
+for(const c of cases.filter(c=>c.fixture.notices.length===1))for(const [present,known] of [[false,false],[true,false],[false,true]] as const){
+  for(const [at,reopen] of [[59999,60001],[60000,60000],[60001,30000],[60001,180001]] as const){
+    test('M1.24ozo actual acknowledgement cut '+(known?'known-failed':Number(present))+' '+at+'/'+reopen+': '+c.name,
+      async()=>{await playNoticeAckCut(c.fixture,{present,known,at,reopen});});
+  }
+}
+test('M1.24ozo acknowledgement cut rejects a wrong actual durability, premature reply, missing write and false successor status',async()=>{
+  const s:NoticeAckCut={present:true,at:60000,reopen:60001};
+  const h=await playNoticeAckCut(transition,s);
+  await rejects(playNoticeAckCut(transition,s,{...s,present:false}),/ack cut first-life durable prefix|notice traffic/);
+  const check=(a:NoticeAckCutHistory)=>checkNoticeAckCut(a,transition,genesis,s);
+  throws(()=>check({...h,interruptedReplies:[h.statusBefore]}),/ack cut unreported answer/);
+  throws(()=>check({...h,failedReports:1}),/ack cut known failure census/);
+  throws(()=>check({...h,acquisitions:h.acquisitions.slice(1)}),/whole acquisition census/);
+  throws(()=>check({...h,statusBefore:{kind:'token',state:'unknown'}}),/ack cut successor status/);
+  throws(()=>check({...h,statusPrefix:h.firstEnd}),/ack cut status writes nothing/);
+  throws(()=>check({...h,attempted:h.attempted.slice(0,-1)}),/notice traffic attempted writes/);
+  throws(()=>check({...h,noticeSends:[]}),/notice traffic send census/);
+  throws(()=>check({...h,kills:0}),/ack cut kill census/);
 });

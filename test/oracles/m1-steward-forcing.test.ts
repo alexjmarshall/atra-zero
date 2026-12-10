@@ -35,7 +35,7 @@ const fresh = 'steward-forcing-token-00002';
 const table = { draws: [{ key: ['z1', 'account'], number: 0 }] };
 const invalidValues = [null, false, 0, 'forcing', [], {}, table] as const;
 
-async function fixture() {
+async function fixture(remedy?:string) {
   const store = new IngressStore(genesis);
   const acquired = await store.prefix();
   const clock = new FakeClock(Date.parse(written));
@@ -66,8 +66,22 @@ async function fixture() {
   }
   strictEqual(occasions.state(finding), 'exhausted');
   deepStrictEqual(notices.unacknowledged().map(r => r.position), [cause]);
-  const desk = new RequestDesk({ writer: watched, generation: () => 1,
-    operations: stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }) });
+  const operations=new Map(stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }));
+  // Control only: reword the actual handler's refusal before it reaches the
+  // real writer, leaving its chosen code, path, admission and renderer alone.
+  if(remedy!==undefined)for(const [operation,handler] of operations){
+    operations.set(operation,{...handler,serve:ctx=>handler.serve({...ctx,write:step=>{
+      if(step.settle?.answer!=='refused')return ctx.write(step);
+      const reply=step.settle.reply as {refused?:unknown};
+      if(!Array.isArray(reply.refused))throw Error('control requires a refusal list');
+      const refused=reply.refused.map((item:unknown)=>{
+        if(typeof item!=='object'||item===null||Array.isArray(item))throw Error('control requires a refusal');
+        return {...item as Record<string,string>,stands_if:remedy};
+      });
+      return ctx.write({...step,settle:{...step.settle,reply:{refused}}});
+    }})});
+  }
+  const desk = new RequestDesk({ writer: watched, generation: () => 1, operations });
   desk.seed(fold.state);
   const snapshot = async () => {
     const head = await store.head();
@@ -136,21 +150,25 @@ async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: str
   return after;
 }
 
-async function refused(c: Case, payload: unknown, paths: readonly string[], roles = false) {
-  const f = await fixture(), request = send(c, payload);
+async function refused(c: Case, payload: unknown, paths: readonly string[], roles = false, remedy?:string) {
+  const f = await fixture(remedy), request = send(c, payload);
   if (roles) await checkFreshIngressRoles(f.desk, request, f.snapshot);
   const before = await f.snapshot(), beforePrefix=await f.store.prefix();
   const answer = await f.desk.request(request), after = await f.snapshot(), replyPrefix=await f.store.prefix();
   const replay = await f.desk.request(request), resendPrefix=await f.store.prefix();
   const status = await f.desk.status({ sender: steward, generation: 1, token: first });
   const afterReplay = await f.snapshot(), statusPrefix=await f.store.prefix();
-  // Section 19 gives the exact remedy; do not copy it from the reply.
+  // Section 19 requires repair and a fresh item, not these exact English
+  // words. Validate the remedy independently; codes and path order still
+  // come only from the prescribed case. Check the validated wording against
+  // the durable receipt, exact resend/status and physical history.
+  const actual=body(answer).refused;
+  ok(Array.isArray(actual));strictEqual(actual.length,paths.length);
   const expected: RefusalObligation = { token: first, generation: 1, sender: { ...steward },
-    operation: c.operation, payload, reply: { refused: paths.map(path => ({
-      code: 'request-invalid', path, stands_if: 'The payload corrected and submitted as a new item',
+    operation: c.operation, payload, reply: { refused: paths.map((path,i) => ({
+      code: 'request-invalid', path, stands_if: checkRequestInvalidRemedy(actual[i]?.stands_if),
     })) } };
   const observed: RefusalObservation = { before, after, reply: body(answer), afterReplay, replay: body(replay) };
-  for (const refusal of body(answer).refused) checkRequestInvalidRemedy(refusal.stands_if);
   checkRefusal(observed, expected);
   checkRejectedIngress({ admitted: body(answer).answer !== 'refused', before: before.state, after: after.state });
   deepStrictEqual(replay, answer);
@@ -245,4 +263,16 @@ for(const s of stewardOutboxes)for(const p of outboxSchedules)test('M1.24ozn act
   const o=await observeIngressOutbox(await fixture(),schemas,s,p);
   checkIngressOutbox(s,p,o);
   if(p.id==='request, reply and status lost in succession')ingressOutboxControls(s,p,o);
+});
+
+test('M1.24ozo actual steward schema refusal requires repair and fresh item without fixing remedy prose',async()=>{
+  for(const c of cases){
+    const payload=c.operation==='release'?{occasion:[]}:{notice:null};
+    const paths=c.operation==='release'?['/occasion']:['/notice'];
+    const good='Repair the payload and send it as a fresh request.';
+    const {observed}=await refused(c,payload,paths,true,good);
+    strictEqual((observed.reply as {refused:{stands_if:string}[]}).refused[0]!.stands_if,good);
+    for(const bad of ['Submit a fresh item.','Repair the payload.','Repair the payload and reuse the same token.'])
+      await rejects(refused(c,payload,paths,false,bad),/P7-I12: schema remedy must require repair and a fresh item/);
+  }
 });
