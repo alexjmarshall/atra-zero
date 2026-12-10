@@ -15,6 +15,8 @@ import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
 import { refusalPathCases } from './refusal-path-vectors.ts';
+import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './ingress-outbox-history.ts';
+import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { createHash } from 'node:crypto';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
@@ -453,3 +455,14 @@ for (const v of refusalPathCases.filter(c => c.operation === 'correction' && c.p
     deepStrictEqual(JSON.parse(final.commits[2]!.entries[0]!.text).payload, cases[0].payload);
   });
 }
+
+const correctionOutbox: IngressOutboxSpec={
+  operation:'correction',sender:steward,bad:{},paths:['/concerns','/does','/speaks_of','/text'],
+  good:cases[0].payload,seed:{commit:1,seq:1},goodReply:{answer:'wrote',batches:[2]},goodOwned:[2],
+  goodEntry:{kind:'correction',writer:'steward',payload:cases[0].payload},
+};
+for(const p of outboxSchedules)test('M1.24ozn actual correction outbox: '+p.id,async()=>{
+  const o=await observeIngressOutbox(await fixture(),schemas,correctionOutbox,p);
+  checkIngressOutbox(correctionOutbox,p,o);
+  if(p.id==='request, reply and status lost in succession')ingressOutboxControls(correctionOutbox,p,o);
+});

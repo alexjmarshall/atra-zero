@@ -14,6 +14,8 @@ import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
 import { refusalPathCases } from './refusal-path-vectors.ts';
+import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './ingress-outbox-history.ts';
+import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
@@ -364,3 +366,20 @@ for (const v of refusalPathCases.filter(c => (c.operation === 'message' || c.ope
     await refused(lawful, v.payload, v.paths, true);
   });
 }
+
+const relayOutboxes:readonly IngressOutboxSpec[]=[
+  {operation:'message',sender:relay,bad:{character:'hans',text:3},paths:['/text'],good:cases[0]!.payload as Record<string,unknown>,
+    seed:{commit:0,seq:0},goodReply:{answer:'wrote',batches:[1]},goodOwned:[1],
+    goodEntry:{kind:'said',writer:'relay',payload:{player:'lienhart',character:'hans',text:'The forcing of the door.'}}},
+  {operation:'aside',sender:relay,bad:{},paths:['/text'],good:cases[6]!.payload as Record<string,unknown>,
+    seed:{commit:0,seq:0},goodReply:{answer:'wrote',batches:[1]},goodOwned:[1],
+    goodEntry:{kind:'aside',writer:'relay',payload:{from:'player',player:'lienhart',text:'What does forcing mean?'}}},
+  {operation:'session',sender:steward,bad:{players:7},paths:['/players'],good:cases[7]!.payload as Record<string,unknown>,
+    seed:{commit:0,seq:0},goodReply:{answer:'wrote',batches:[]},goodOwned:[1],
+    goodEntry:{kind:'world',writer:'engine',payload:{what:'session',fields:{session:1,players:['lienhart','barbara']}}}},
+];
+for(const s of relayOutboxes)for(const p of outboxSchedules)test('M1.24ozn actual '+s.operation+' outbox: '+p.id,async()=>{
+  const o=await observeIngressOutbox(await fixture(),schemas,s,p);
+  checkIngressOutbox(s,p,o);
+  if(p.id==='request, reply and status lost in succession')ingressOutboxControls(s,p,o);
+});

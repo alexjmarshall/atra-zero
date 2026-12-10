@@ -16,6 +16,8 @@ import { stewardOperations } from '../../src/core/steward.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
 import { refusalPathCases } from './refusal-path-vectors.ts';
+import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './ingress-outbox-history.ts';
+import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
@@ -230,3 +232,17 @@ for (const v of refusalPathCases.filter(c => (c.operation === 'release' || c.ope
     await refused(cases.find(c => c.operation === v.operation)!, v.payload, v.paths, true);
   });
 }
+
+const stewardOutboxes:readonly IngressOutboxSpec[]=[
+  {operation:'release',sender:steward,bad:{occasion:[]},paths:['/occasion'],good:{occasion:finding},
+    seed:{commit:5,seq:0},goodReply:{answer:'operational',done:'granted'},goodOwned:[],
+    operational:{kind:'release granted',member:'occasion',target:finding}},
+  {operation:'acknowledgement',sender:steward,bad:{notice:null},paths:['/notice'],good:{notice},
+    seed:{commit:5,seq:0},goodReply:{answer:'operational',done:'acknowledged'},goodOwned:[],
+    operational:{kind:'notice acknowledged',member:'raised',target:cause}},
+];
+for(const s of stewardOutboxes)for(const p of outboxSchedules)test('M1.24ozn actual '+s.operation+' outbox: '+p.id,async()=>{
+  const o=await observeIngressOutbox(await fixture(),schemas,s,p);
+  checkIngressOutbox(s,p,o);
+  if(p.id==='request, reply and status lost in succession')ingressOutboxControls(s,p,o);
+});
