@@ -856,7 +856,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
   run(next,f.current);trace.push('end');
   return {cutAt,acquired:clean.acquired,cut,reacquired,physical,attempted,trace,packets,end:p,
     timing,stageWrites,stageRelease,early,
-    acquisitions:[clean.acquired,reacquired,...(intermediate===undefined?[]:[intermediate])].map(deadlineAcquisition),
+    acquisitions:[clean.acquired,reacquired,...(intermediate===undefined?[]:[intermediate])].map(p=>deadlineAcquisition(p)),
     ...(intermediate===undefined?{}:{intermediate})};
 }
 export function checkDeadlineEndCutHistory(actual:DeadlineEndCutHistory,f:Fixture,genesis:string,s:DeadlineEndCutSchedule):void{
