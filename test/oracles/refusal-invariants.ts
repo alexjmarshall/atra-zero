@@ -181,3 +181,19 @@ export function checkNotInBookRemedy(text: unknown): string {
   }
   return text;
 }
+
+
+// Part 8 §19: both repair and fresh submission matter. Bounded semantic
+// control for short English remedies, not general language equivalence.
+export function checkRequestInvalidRemedy(text: unknown): string {
+  if (typeof text !== 'string') throw new InvariantFailure('P7-I12', 'missing schema remedy');
+  const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  const repair = /\b(?:correct(?:ed|ing)?|mend(?:ed|ing)?|fix(?:ed|ing)?|repair(?:ed|ing)?|valid|well formed)\b/.test(words)
+    || /\b(?:meet(?:s|ing)?|conform(?:s|ing)?) (?:to )?(?:its|the) schema\b/.test(words);
+  const fresh = /\b(?:fresh|new) (?:outbox )?(?:item|request|token|submission)\b/.test(words);
+  const opposite = /\b(?:without|no need to|do not|don t|never|not) (?:a )?(?:correct(?:ed|ing)?|mend(?:ed|ing)?|fix(?:ed|ing)?|repair(?:ed|ing)?|valid|fresh|new)\b/.test(words)
+    || /\b(?:with|using|reuse|keep|retain|under) (?:the |its )?(?:same|old|original) (?:outbox )?(?:item|request|token)\b/.test(words)
+    || /\b(?:invalid|malformed|unchanged) (?:payload|request|correction|message|fields)\b/.test(words) && !/\b(?:correct|mend|fix|repair) (?:the |its )?(?:invalid|malformed|unchanged)\b/.test(words);
+  if (!repair || !fresh || opposite) throw new InvariantFailure('P7-I12', 'schema remedy must require repair and a fresh item');
+  return text;
+}

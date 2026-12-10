@@ -13,11 +13,14 @@ import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { IngressStore } from '../support/ingress-history.ts';
+import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
+import { refusalPathCases } from './refusal-path-vectors.ts';
+import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './ingress-outbox-history.ts';
+import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { createHash } from 'node:crypto';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
-import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -108,9 +111,10 @@ function variants(c: typeof cases[number]) {
   });
 }
 
-async function observe(payload: unknown, path: string | readonly string[], code = 'request-invalid') {
+async function observe(payload: unknown, path: string | readonly string[], code = 'request-invalid', roles = false) {
   const { desk, snapshot, store, acquired } = await fixture();
   const req = send(payload);
+  if (roles) await checkFreshIngressRoles(desk, req, snapshot);
   const before = await snapshot();
   const beforePrefix = await store.prefix();
   const answer = await desk.request(req);
@@ -124,6 +128,7 @@ async function observe(payload: unknown, path: string | readonly string[], code 
   const paths = typeof path === 'string' ? [path] : path;
   const refused = paths.map((path, index) => {
     const remedy: unknown = decoded?.refused?.[index]?.stands_if;
+    if (code === 'request-invalid') checkRequestInvalidRemedy(remedy);
     ok(typeof remedy === 'string' && remedy.length > 0, `missing remedy at ${path}`);
     return { code, path, stands_if: remedy };
   });
@@ -138,6 +143,7 @@ async function observe(payload: unknown, path: string | readonly string[], code 
   const statusPrefix = await store.prefix();
   deepStrictEqual(await desk.request(send(cases[0].payload)), {kind:'status',status:'token-mismatch'});
   const mismatchPrefix = await store.prefix();
+  if (roles) await checkAnsweredIngressRoles(desk, req, snapshot);
   const history=structuredClone({acquired,physical:store.physical,points:[
     {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
     {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
@@ -435,4 +441,28 @@ test('M1.24oz physical ingress gate rejects missing, rewritten and premature obs
     return {...c,records,row:{text:canonical({commit:2,entries:[],records:records.map(r=>sha(r.text))})}};
   })};
   throws(()=>check({...history,physical:[history.physical[0]!,wrongReply]}),/P8-I1: ingress physical prefix differs from exact refusal history/);
+});
+
+// Full independent M1.AMYo invalid correction vector census through the
+// actual desk, exact B20, replay, credential isolation and a new valid item.
+for (const v of refusalPathCases.filter(c => c.operation === 'correction' && c.paths.length > 0)) {
+  test('M1.24ozn correction schema-vector ingress: ' + v.id, async () => {
+    const { desk, snapshot } = await observe(v.payload, v.paths, 'request-invalid', true);
+    deepStrictEqual(body(await desk.request(send(cases[0].payload, steward, freshToken))),
+      { token: freshToken, generation: 1, answer: 'wrote', batches: [2] });
+    const final = await snapshot();
+    strictEqual(final.commits.length, 3);
+    deepStrictEqual(JSON.parse(final.commits[2]!.entries[0]!.text).payload, cases[0].payload);
+  });
+}
+
+const correctionOutbox: IngressOutboxSpec={
+  operation:'correction',sender:steward,bad:{},paths:['/concerns','/does','/speaks_of','/text'],
+  good:cases[0].payload,seed:{commit:1,seq:1},goodReply:{answer:'wrote',batches:[2]},goodOwned:[2],
+  goodEntry:{kind:'correction',writer:'steward',payload:cases[0].payload},
+};
+for(const p of outboxSchedules)test('M1.24ozn actual correction outbox: '+p.id,async()=>{
+  const o=await observeIngressOutbox(await fixture(),schemas,correctionOutbox,p);
+  checkIngressOutbox(correctionOutbox,p,o);
+  if(p.id==='request, reply and status lost in succession')ingressOutboxControls(correctionOutbox,p,o);
 });
