@@ -1116,6 +1116,785 @@
           "kind": "regression-family"
         }
       ]
+    },
+    {
+      "path": "test/unit/release-opening-binding.test.ts",
+      "blob": "8c34f4a9ffcbec09004d98ada12488ac98db49e4",
+      "family": "release-opening",
+      "owner": "M1.24G4",
+      "reason": "Actual release-opening vectors and B15 phase ordering.",
+      "sites": [
+        {
+          "id": "release-opening/001",
+          "line": 569,
+          "anchor": "test('M1.20: the release-opening oracle (M1.18oc as M1.20o revised it), every scenario, bound to openEngine on real stores', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-opening/002",
+          "line": 577,
+          "anchor": "test('quiescent release changes require the actual phase-3 observation before B15', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-opening/003",
+          "line": 586,
+          "anchor": "test('M1.20-r0-F1, control: an engine that writes a record no summary shows before refusing release-missing is caught', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-opening/004",
+          "line": 592,
+          "anchor": "test('M1.20-r0-F2, control: a correction written after phase 3\\'s other work is caught', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-opening/005",
+          "line": 605,
+          "anchor": "test(\"M1.20-r1-F1, control: a correction written inside the opening's commit, not phase 3's first, is caught\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-opening/006",
+          "line": 615,
+          "anchor": "test('M1.20-r0-F3, control: an engine that asks for the old release but runs the current release\\'s checks is caught', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-opening/007",
+          "line": 623,
+          "anchor": "test('M1.20-r0-F3: the release whose checks ran is the one observed, not the one asked for', () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/release-missing-binding.test.ts",
+      "blob": "041d5639b68793eb9169cffe2018bde30519dbc1",
+      "family": "release-missing",
+      "owner": "M1.24G4",
+      "reason": "Actual missing release, two refusals then lawful opening.",
+      "sites": [
+        {
+          "id": "release-missing/001",
+          "line": 203,
+          "anchor": "test('M1.20b: the missing-release case (M1.AMVo, P8-L2) bound to openEngine on a real store', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/steward-targets-binding.test.ts",
+      "blob": "f1acb7fe843c2c30512c5460a9165455ed727e4c",
+      "family": "steward-target",
+      "owner": "M1.24G3",
+      "reason": "Actual desk, writer, outbox and target cases; restored notices coordinate G5.",
+      "sites": [
+        {
+          "id": "steward-target/001",
+          "line": 137,
+          "anchor": "test('M1.16: M1.AMSo steward target controls through the real desk, writer and steward outbox (restore deferred to M1.19)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/session-copy-node.test.ts",
+      "blob": "b1bc46c553b8b7d7bf331a13f1e9d68b686feb41",
+      "family": "session-copy-restore",
+      "owner": "M1.24G5",
+      "reason": "Actual Node journal/store/session/anchor/copy/restore, per-cut and child process.",
+      "sites": [
+        {
+          "id": "session-copy-restore/001",
+          "line": 128,
+          "anchor": "test('M1.19b, node: a session opened through the engine has its checked copy taken through its receipt\\'s commit, catalogued, and its copy record committed', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/002",
+          "line": 153,
+          "anchor": "test('M1.19b, node: a copy whose read-back fails its check raises copy-failed concerning the session\\'s entry, and nothing is catalogued or kept', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/003",
+          "line": 176,
+          "anchor": "test('M1.19b, node: a fault in the copy writes nothing and stops the life; the next opening takes it again and records it once', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/004",
+          "line": 217,
+          "anchor": "test('M1.19b, node: a fault after the copy is catalogued, before its copy record is durable, writes nothing; the next opening keeps the catalogued copy and records it once (M1.19b-r0-N1)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/005",
+          "line": 264,
+          "anchor": "test('M1.19b-r1-F1, node: an engine given a copy port without an anchor port is refused before anything is written, copied or catalogued', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/006",
+          "line": 296,
+          "anchor": "test('M1.19b-r1-F1, node: a session whose anchor fails is not copied; the next opening writes the anchor it owes, then takes the copy', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/007",
+          "line": 359,
+          "anchor": "test('M1.19c, node: a restore while the old engine is live fences it: once the intent is recorded it writes nothing more, its next write refused', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/008",
+          "line": 405,
+          "anchor": "test('M1.19c, node: two restores of one copy give two intents, two reservations and two generations; neither earlier one opens', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/009",
+          "line": 438,
+          "anchor": "test('M1.19c, node: a restore killed after its intent leaves the old generation fenced in that process; reopened, it opens in its old generation, the reservation spent', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/010",
+          "line": 467,
+          "anchor": "test('M1.19c, node: a restore given a copy that fails its check records no intent and fences nothing', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/011",
+          "line": 490,
+          "anchor": "test('M1.19c-r0-F1, node: a restore recorded while a session\\'s anchor is read refuses the anchor at the journal; the session\\'s reply is never published', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/012",
+          "line": 528,
+          "anchor": "test('M1.19c-r0-F1, node: a restore recorded during a session\\'s copy, between its publication and its read-back, leaves nothing kept or catalogued', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/013",
+          "line": 562,
+          "anchor": "test('M1.19c-r0-F2, node: a plan whose getter records a restore\\'s intent is refused after it is read; nothing of the old generation is written', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/014",
+          "line": 593,
+          "anchor": "test('M1.19c-r0-F3, node: once a restore supersedes it, the old desk answers no resend or status question; the restored owner\\'s status is answered on the restored ledger, and the new generation writes', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/015",
+          "line": 632,
+          "anchor": "test('M1 restore audit checks the displaced session, witnessed copy and successor opening', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/016",
+          "line": 850,
+          "anchor": "test('actual restore boundary script: '+cut,async()=>{",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/017",
+          "line": 855,
+          "anchor": "test('actual session restore process kill: '+cut,{timeout:30_000},async()=>{",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/018",
+          "line": 859,
+          "anchor": "test('actual restore boundary evidence rejects missing and changed branch, anchor, reply and census',async()=>{",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-copy-restore/019",
+          "line": 872,
+          "anchor": "test('actual restore gate rejects a rewritten displaced store, a lost historic anchor and an ungated old desk',async()=>{",
+          "owner": "M1.24G5",
+          "kind": "control-with-actual-baseline"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/session-anchor-node.test.ts",
+      "blob": "4ad337f5a990ae83b9d12fa91b80b87e0bc9a82e",
+      "family": "session-anchor",
+      "owner": "M1.24G5",
+      "reason": "Actual session opening, receipt commit and recovered journal anchor.",
+      "sites": [
+        {
+          "id": "session-anchor/001",
+          "line": 82,
+          "anchor": "test('M1.19, node: a session opened through the engine is anchored in the journal, at the commit holding its receipt, before its reply', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        },
+        {
+          "id": "session-anchor/002",
+          "line": 107,
+          "anchor": "test('M1.19, node: an anchor the engine never wrote (it stopped first) is written by the next opening before anything is published; the resend is then answered from the receipt', async () => {",
+          "owner": "M1.24G5",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/outbox-desk.test.ts",
+      "blob": "2a9f84ecc624be188f3927f4e79928d43d3347bf",
+      "family": "sender-ack",
+      "owner": "M1.24G3",
+      "reason": "Actual outbox, desk, writer and fold; immutable acknowledgements.",
+      "sites": [
+        {
+          "id": "sender-ack/001",
+          "line": 179,
+          "anchor": "test('a written answer through the real desk: the bytes, every resend, status and restore, and what the device keeps (M1.AMWo auditAnswers)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "sender-ack/002",
+          "line": 198,
+          "anchor": "test('a refused answer through the real desk is the one the oracle expects, kept whole (M1.AMXo auditKept and auditSettlement)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/release-pin3.test.ts",
+      "blob": "c91c3f70828c813e7a30747b8885feff0595f0a2",
+      "family": "pin3-release-adapters",
+      "owner": "M1.24G4",
+      "reason": "Actual memory and Node stores; old-release work and B15.",
+      "sites": [
+        {
+          "id": "pin3-release-adapters/001",
+          "line": 197,
+          "anchor": "test(`pin 3, control on ${name}: a dispatcher finishing begun work with the current release's stages, the opening still r1, is refused`, { timeout: 30_000 }, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "pin3-release-adapters/002",
+          "line": 215,
+          "anchor": "test(`pin 3 on ${name}: begun work finishes under its release; the new release's correction later, changing nothing delivered earlier; a missing release refused`, { timeout: 30_000 }, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/engine-opening.test.ts",
+      "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+      "family": "engine-opening",
+      "owner": "M1.24G4",
+      "reason": "Actual integrated opening, timers, failure, release and ordering regressions.",
+      "sites": [
+        {
+          "id": "engine-opening/001",
+          "line": 212,
+          "anchor": "test(\"the engine's opening: phase 1 ends the running run; phase 3 writes the correction first, settles the due glance waiting with its receipt in the same commit (ruling #27), and restarts the owed pass, which times out once due\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/002",
+          "line": 267,
+          "anchor": "test(`P8-L5: killed at the opening's commit ${at} (${durable ? 'durable' : 'lost'}), then at each commit its recovery actually makes, durable and lost: each kill happens, and the correction and the settlement are each written once, the pass running once at a time`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/003",
+          "line": 286,
+          "anchor": "test(\"the owed pass's run is not started unless a wake-up for its deadline is confirmed first (Part 11, section 7)\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/004",
+          "line": 329,
+          "anchor": "test(`F1: killed at the same-life retry's commit ${at} (${at === 1 ? 'the failure' : 'the second run started'}, ${durable ? 'durable' : 'lost'}): the next life finds the failure once and runs the right number`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/005",
+          "line": 349,
+          "anchor": "test('F1: a refused wake-up for the retry writes the failure but no second run, and stops the loop', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/006",
+          "line": 377,
+          "anchor": "test(`F2: a confirmed wake-up spent between its confirmation and the start's hand-in ${refuseReplacement ? 'with its replacement refused: no start is written' : 'refuses that hand-in; the start is armed again and written once, covered'}`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/007",
+          "line": 446,
+          "anchor": "test(`F3: owed work found at opening is eligible from phase 1's one end instant: ${label}`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/008",
+          "line": 462,
+          "anchor": "test(\"F3: two occasions owed in one batch's cutoff are taken by the entries that made them owed, not by their cutoffs or the order first kept\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/009",
+          "line": 493,
+          "anchor": "test(`F1: under a next's hold ${held === PASS ? 'that waits on the pass, its timeout and its retry are both taken' : 'that waits on another occasion, the pass\\'s timeout and retry wait'}`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/010",
+          "line": 536,
+          "anchor": "test(`r1-F1, r2-F1: a run's deadline timer ${step ? `selected as due and then, the clock stepped back before the ${step}, found not yet due is kept as it was and armed for` : 'selected and handled at its deadline (control)'}: one failure, the same-life retry, the pass closed, a stale timer dropped, no stray timer`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/011",
+          "line": 589,
+          "anchor": "test(`r1-F1, r2-F1: a wait's timer ${step ? `selected as due and then, the clock stepped back before the ${step}, found not yet due is kept and armed for, and settles once due` : 'selected and handled at its deadline settles it (control)'}; a settled wait's timer is stale`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/012",
+          "line": 642,
+          "anchor": "test('M1.18d: a notice is sent once its raising commit is durable, every minute while unacknowledged, at once on reconnecting, and no more once acknowledged; an opening sends it at once', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/013",
+          "line": 716,
+          "anchor": "test(`M1.18d: a supervisor's confirmed exit handed over ${when === 'before' ? 'before the run\\'s deadline fails it *preparer died*' : 'at the run\\'s deadline finds the timer taken first (ruling #22): *timed out*, the report writes nothing'}`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/014",
+          "line": 787,
+          "anchor": "test('M1.18d-r0-F1: a reconnect reported inside a notice\\'s send resends it at once, then leaves one sending each minute, not two', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/015",
+          "line": 804,
+          "anchor": "test('M1.18d-r0-F1: a reconnect reported while the opening gathers its items sends a found notice once, and then once a minute', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/016",
+          "line": 911,
+          "anchor": "test('M1.18e, P8-L12: during phase 2 a submission the open next depends on is taken under the hold; requests, catch-ups and other submissions wait for phase 3, then are taken in the order they arrived', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/017",
+          "line": 937,
+          "anchor": "test('M1.18e: an opening sent back to phase 1 by a known failed write gives the next life every arrival not yet taken, once each, in the order it arrived', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/018",
+          "line": 955,
+          "anchor": "test(\"M1.18e-r0-F1: a dependency's submission taken at once in phase 2, then a known failed write: the next life is not given it again\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/019",
+          "line": 970,
+          "anchor": "test('M1.18e-r0-F1: arrivals taken at once in phase 3 are not kept as untaken', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/020",
+          "line": 980,
+          "anchor": "test(\"M1.18e-r0-F2: an arrival after a serve's known failed write, before the restart, is not thrown back and reaches the next life once; after the last life stops, one is kept untaken\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/021",
+          "line": 1052,
+          "anchor": "test('M1.18f, ruling #27: a finding committed through the opening settles the glance waiting on its occasion found, its receipt in the same commit, referring to the finding', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/022",
+          "line": 1075,
+          "anchor": "test(`M1.18f, ruling #27: killed at the finding's commit, ${durable ? 'made durable' : 'lost'}: the next process finds the settlement and receipt ${durable ? 'done once' : 'not done, and the finding settles it once'}`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/023",
+          "line": 1106,
+          "anchor": "test('M1.18f: a finding whose commit already settles its waits found is not given a second settlement of them', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/024",
+          "line": 1131,
+          "anchor": "test('M1.18f-r0-F1: a finding settles every wait on its occasion found, each receipt in its commit, and no wait on another occasion, which settles waiting at its own deadline', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/025",
+          "line": 1158,
+          "anchor": "test('M1.18f-r0-F1: an occasion closed empty by the opening\\'s own failure settles nothing found; its wait settles waiting once, at its deadline', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/026",
+          "line": 1200,
+          "anchor": "test('M1.18f-r1-F1: a settlement given for a wait the finding settles, but not the one it owes (a glance found without its receipt), is refused before the store; nothing is written, the store opens, and the finding then settles it once', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/027",
+          "line": 1218,
+          "anchor": "test('M1.18f-r1-F1 control: the settlement the finding owes, given by the caller, is written once and the store opens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/028",
+          "line": 1297,
+          "anchor": "test('M1.18g, ruling #27: a glance settled found by its finding answers its waiting caller, every resend and a status question with the reply its receipt gives, the same bytes after a reopening', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/029",
+          "line": 1320,
+          "anchor": "test('M1.18g, ruling #27, P8-L11: a glance whose deadline passed while the engine was down is answered waiting at the opening; its resend gets waiting, before and after the finding lands and after a further reopening', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/030",
+          "line": 1348,
+          "anchor": "test(`M1.18g, ruling #27: killed at the finding's commit, ${durable ? 'made durable' : 'lost'}: the next process's resend gets ${durable ? 'found, from the store' : 'the answer once the finding settles it'}`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/031",
+          "line": 1373,
+          "anchor": "test('M1.18g: a glance\\'s worker writes nothing after its wait is durable, and a commit cannot both open a wait and settle it', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/032",
+          "line": 1404,
+          "anchor": "test('M1.18g: an opening sent back to phase 1 by a known failed write seeds its desk again keeping its requests, so a resend made before the restart is answered once the glance settles', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/033",
+          "line": 1433,
+          "anchor": "test('M1.18g: a glance still open at a reopening is finished by waiting for its settlement, never served again; its deadline answers it waiting', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/034",
+          "line": 1498,
+          "anchor": "test('M1.18g-r0-F1: a glance opened in the life is settled waiting at its deadline in that same life, with no reopening: its caller, a resend and a status question get one reply, and a finding delivered after it changes nothing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/035",
+          "line": 1532,
+          "anchor": "test('M1.18g-r0-F1, P8-L7: a finding delivered at 91 seconds, before the deadline\\'s timer is taken, is behind it: the glance is answered waiting', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/036",
+          "line": 1545,
+          "anchor": "test('M1.18g-r0-F1, P8-L7: a finding delivered at 89 seconds behind a slow commit, and not begun until 92, was eligible first: the glance is answered found', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/037",
+          "line": 1572,
+          "anchor": "test('M1.18g-r0-F1: a glance whose wait no confirmed wake-up covers is not written: no uncovered deadline, and its caller gets engine-fault', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/038",
+          "line": 1589,
+          "anchor": "test('M1.18g-r0-F2: only a glance waits through the desk; a next asking to open its wait there is refused before anything is written', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/039",
+          "line": 1604,
+          "anchor": "test(\"M1.18g-r0-F1: a glance's confirmed wake-up spent between its confirmation and the hand-in refuses that hand-in; the wait is armed again and written once, covered\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/040",
+          "line": 1635,
+          "anchor": "test('M1.18g-r1-F1: a finding delivered while a glance\\'s wait commit is handed in and unreported is not begun until that commit is durable and seen; it then settles the wait found, the receipt in its own commit, once', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/041",
+          "line": 1706,
+          "anchor": "test('M1.18g-r2-F1: a glance asked while its occasion\\'s finding is handed in and unreported asks to wait; under the writer, once the finding is seen, no wait is opened: its worker answers instead, one answer to its caller, a resend and a status question, and the book reopens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/042",
+          "line": 1734,
+          "anchor": "test('M1.18g-r2-F1: a glance asked once its occasion\\'s finding is durable and seen opens no wait: its worker answers instead, and the book reopens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/043",
+          "line": 1749,
+          "anchor": "test('M1.18g-r2-F1: through Life.request, a commit opening a wait on a closed occasion is refused with OccasionClosed, writing nothing; the loop goes on', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/044",
+          "line": 1768,
+          "anchor": "test('M1.18k: a wait settled found in a commit that does not close its occasion is refused before the store, so no opening finds the book damaged', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/045",
+          "line": 1856,
+          "anchor": "test(`M1.19, ${route} route: a session's reply, a resend and a status question wait for its anchor, with the writer held; the anchor names the commit holding its receipt`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/046",
+          "line": 1888,
+          "anchor": "test(`M1.19, ${route} route: a session's opening refused in the ledger alone is not anchored and holds nothing; nor is a message`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/047",
+          "line": 1901,
+          "anchor": "test(`M1.19, ${route} route: an anchor that fails stops the life before the session is answered, and nothing more is written; the session's commit stays durable for the next opening to anchor`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/048",
+          "line": 1958,
+          "anchor": "test(`M1.19b, ${route} route: once the session's anchor is durable its copy is taken under the writer, through the commit holding its receipt, and its copy record committed`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/049",
+          "line": 1986,
+          "anchor": "test(`M1.AN12b, ${route} route: after a message, the session's entry is not its number; the copy names the entry, and the fold refuses one naming the number`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/050",
+          "line": 2017,
+          "anchor": "test('M1.19b: a copy that fails its check raises copy-failed in the one commit that ends the attempt, concerning the session\\'s entry; the notice is sent, and no opening takes the copy again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/051",
+          "line": 2041,
+          "anchor": "test('M1.19b: a fault in the copy writes nothing and stops the life; the next opening takes it again at the same position and records it once', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/052",
+          "line": 2059,
+          "anchor": "test(`M1.19b: a kill at the copy record's commit, ${durable ? 'durable' : 'lost'}: the next opening ${durable ? 'owes no copy' : 'takes the copy again'}, and it is recorded once`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/053",
+          "line": 2076,
+          "anchor": "test('M1.19b-r1-F1: an opening given a copy port without an anchor port is refused before the store is read or written', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/054",
+          "line": 2104,
+          "anchor": "test('M1.19b-r1-F1: a session whose anchor fails is not copied: the life stops before its copy is owed', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/055",
+          "line": 2119,
+          "anchor": "test(\"M1.19c: a store fenced by a restore refuses the live engine's next write: its life stops and nothing more is written\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/056",
+          "line": 2142,
+          "anchor": "test('M1.19b: a session refused in the ledger alone is not copied, nor is a message; a session that opens is', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/057",
+          "line": 2161,
+          "anchor": "test('actual phase 2 closes a durable search wait before releasing unrelated play', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/058",
+          "line": 2614,
+          "anchor": "test('P8-I2/P8-I6 actual next closes its dependency across each phase-1/2 store kill, present and absent', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/059",
+          "line": 2620,
+          "anchor": "test('P8-I2/P8-I6 actual search rejects missing durable prefix, false completion and missing timing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/060",
+          "line": 2645,
+          "anchor": "test('M1.24ozg actual search opening clock '+at, async () => { await actualSearch([], [at]); });",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/061",
+          "line": 2649,
+          "anchor": "test('M1.24ozg actual search cut '+at+' present '+Number(durable)+' clocks '+first+'/'+second,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/062",
+          "line": 2653,
+          "anchor": "test('M1.24ozg repeated search settlement cut, recovery clock stepped back '+Number(durable), async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/063",
+          "line": 2657,
+          "anchor": "test('M1.24ozg actual search rejects wrong opening clock and missing or altered pre-deadline and attempted evidence', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/064",
+          "line": 2671,
+          "anchor": "test('M1.24ozh actual search rejects an early or late wake-up arm and altered alarm evidence', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/065",
+          "line": 2687,
+          "anchor": "test('M1.24ozh changed bundle with begun search at '+at, async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/066",
+          "line": 2693,
+          "anchor": "test('M1.24ozh changed bundle search cut '+at+' present '+Number(durable)+' clocks '+first+'/'+second,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "engine-opening/067",
+          "line": 2696,
+          "anchor": "test('M1.24ozh changed bundle search rejects omission of new release after a durable end', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
     }
   ]
 }
