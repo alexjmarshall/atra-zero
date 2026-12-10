@@ -14,10 +14,11 @@ import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { stewardOperations } from '../../src/core/steward.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
-import { IngressStore } from '../support/ingress-history.ts';
+import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
+import { refusalPathCases } from './refusal-path-vectors.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
-import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -133,8 +134,9 @@ async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: str
   return after;
 }
 
-async function refused(c: Case, payload: unknown, paths: readonly string[]) {
+async function refused(c: Case, payload: unknown, paths: readonly string[], roles = false) {
   const f = await fixture(), request = send(c, payload);
+  if (roles) await checkFreshIngressRoles(f.desk, request, f.snapshot);
   const before = await f.snapshot(), beforePrefix=await f.store.prefix();
   const answer = await f.desk.request(request), after = await f.snapshot(), replyPrefix=await f.store.prefix();
   const replay = await f.desk.request(request), resendPrefix=await f.store.prefix();
@@ -146,6 +148,7 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
       code: 'request-invalid', path, stands_if: 'The payload corrected and submitted as a new item',
     })) } };
   const observed: RefusalObservation = { before, after, reply: body(answer), afterReplay, replay: body(replay) };
+  for (const refusal of body(answer).refused) checkRequestInvalidRemedy(refusal.stands_if);
   checkRefusal(observed, expected);
   checkRejectedIngress({ admitted: body(answer).answer !== 'refused', before: before.state, after: after.state });
   deepStrictEqual(replay, answer);
@@ -153,6 +156,7 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   deepStrictEqual(await f.desk.request(send(c, c.payload)), { kind: 'status', status: 'token-mismatch' });
   deepStrictEqual(await f.snapshot(), afterReplay);
   const mismatchPrefix=await f.store.prefix();
+  if (roles) await checkAnsweredIngressRoles(f.desk, request, f.snapshot);
   checkIngressHistory({acquired:f.acquired,physical:f.store.physical,points:[
     {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
     {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
@@ -220,3 +224,9 @@ test('M1.24oo broken actual steward refusal observations fail independently', as
   throws(() => checkRejectedIngress({ admitted: false, before: o.before.state, after: { changed: true } }), /rejected play ingress changed state/);
   ok(o.after.commits.length > o.before.commits.length);
 });
+
+for (const v of refusalPathCases.filter(c => (c.operation === 'release' || c.operation === 'acknowledgement') && c.paths.length > 0)) {
+  test('M1.24ozn steward schema-vector ingress: ' + v.id, async () => {
+    await refused(cases.find(c => c.operation === v.operation)!, v.payload, v.paths, true);
+  });
+}

@@ -12,10 +12,11 @@ import { messageOperations, type MessageBook } from '../../src/core/messages.ts'
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
-import { IngressStore } from '../support/ingress-history.ts';
+import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
+import { refusalPathCases } from './refusal-path-vectors.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
-import { checkRefusal, checkRejectedIngress, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -126,9 +127,10 @@ async function valid(c: Case, f: Awaited<ReturnType<typeof fixture>>, token: str
   return s;
 }
 
-async function refused(c: Case, payload: unknown, paths: readonly string[]) {
+async function refused(c: Case, payload: unknown, paths: readonly string[], roles = false) {
   const f = await fixture();
   const request = send(c.operation, payload);
+  if (roles) await checkFreshIngressRoles(f.desk, request, f.snapshot);
   const before = await f.snapshot(), beforePrefix=await f.store.prefix();
   const answer = await f.desk.request(request);
   const after = await f.snapshot(), replyPrefix=await f.store.prefix();
@@ -140,6 +142,7 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   strictEqual(reply.refused.length, paths.length);
   const refused = paths.map((path, i) => {
     const remedy: unknown = reply.refused[i]?.stands_if;
+    checkRequestInvalidRemedy(remedy);
     ok(typeof remedy === 'string' && remedy.length > 0);
     return { code: 'request-invalid', path, stands_if: remedy };
   });
@@ -152,6 +155,7 @@ async function refused(c: Case, payload: unknown, paths: readonly string[]) {
   deepStrictEqual(status, answer);
   deepStrictEqual(await f.desk.request(send(c.operation,c.payload)),{kind:'status',status:'token-mismatch'});
   const mismatchPrefix=await f.store.prefix();
+  if (roles) await checkAnsweredIngressRoles(f.desk, request, f.snapshot);
   checkIngressHistory({acquired:f.acquired,physical:f.store.physical,points:[
     {label:'before',prefix:beforePrefix},{label:'reply',prefix:replyPrefix},{label:'resend',prefix:resendPrefix},
     {label:'status',prefix:statusPrefix},{label:'token-mismatch',prefix:mismatchPrefix},
@@ -351,3 +355,12 @@ test('M1.24oz relay: conformance metadata and published secrets at every declare
     await refused(c,payload,[p==='/declares/standing'?p:p+'/'+key]);
   }
 });
+
+// Bind the independent §43 vectors to actual B20, not only schemaFaults.
+// The valid successor is a separate, explicitly lawful fixture.
+for (const v of refusalPathCases.filter(c => (c.operation === 'message' || c.operation === 'aside' || c.operation === 'session') && c.paths.length > 0)) {
+  test('M1.24ozn relay schema-vector ingress: ' + v.id, async () => {
+    const lawful = cases.find(c => c.operation === v.operation)!;
+    await refused(lawful, v.payload, v.paths, true);
+  });
+}

@@ -10,7 +10,7 @@ import { GenesisRefused } from '../../src/core/genesis.ts';
 import { ConformanceGenesis } from '../../src/conformance/genesis.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import type { StoredCommit } from '../../src/core/ports/store.ts';
-import { checkRefusal, checkRejectedIngress, checkPlaySourceSeparation, forcingMutations, type RefusalObligation, type RefusalObservation } from './refusal-invariants.ts';
+import { checkRefusal, checkRejectedIngress, checkPlaySourceSeparation, checkRequestInvalidRemedy, forcingMutations, type RefusalObligation, type RefusalObservation } from './refusal-invariants.ts';
 
 const token = 'oracle-refusal-token-01', sender = { party: 'narrator', campaign: 'p05' };
 const call = { verb: 'enter', fields: { cites: [1] } };
@@ -178,4 +178,23 @@ test('P7-I13 actual loading without supplied genesis rejects a stored conformanc
     }
     strictEqual(await campaignGenesis(join(base, 'one')), a);
   } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('M1.24ozn schema remedy: repair and fresh submission, not frozen words', () => {
+  for (const words of [
+    'The payload corrected and submitted as a new item',
+    'A fresh request with a valid payload.',
+    'Repair the malformed fields and send it under a fresh token.',
+    'The correction mended and submitted as a new item',
+    'A new submission conforming to its schema',
+    'Fix the message and submit a new request.',
+  ]) strictEqual(checkRequestInvalidRemedy(words), words);
+  for (const words of [
+    null, '', 'Try again.', 'Correct the payload.', 'Submit as a new item.',
+    'Correct the payload and resend using the original token.',
+    'Do not correct the payload; submit as a new item.',
+    'Submit as a new item without correcting the payload.',
+    'A fresh item with an unchanged payload.',
+    'Correct the payload as a new item but keep the old token.',
+  ]) throws(() => checkRequestInvalidRemedy(words), /P7-I12/);
 });
