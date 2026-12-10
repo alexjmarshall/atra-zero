@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 10 December 2026 · claude (claude.ai session, at the designer's direction) · M1.24CI · The M1.24 chain is paused by the designer's [ruling](reviews/M1.24-consolidation-designer-ruling.md); M1.24ozr and M1.24oy are `[w]`. **The designer must:** select M1.24CI's independent reviewer (not Sol, claude-a or claude-c), then approve or amend the consolidated inventory before M1.24 work resumes.
+
 
 
 
