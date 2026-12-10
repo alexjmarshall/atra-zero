@@ -3373,7 +3373,17 @@
         "S176F/julian-easter"
       ],
       "credit": "none",
-      "note": "Explicitly retain S176 own identity; not an approved exclusion. The date primitive has no durable engine trace; independently verify full assertion; M1.25o accounts for zero eligible engine boundaries, not a fabricated engine history."
+      "note": "Explicitly retain S176 own identity; not an approved exclusion. The date primitive has no durable engine trace; independently verify full assertion; M1.25o accounts for zero eligible engine boundaries, not a fabricated engine history.",
+      "evidence": {
+        "file": "test/oracles/probe-vectors.test.ts",
+        "line": 69,
+        "test": "Easter from 1440 to 1530 (M0.5)",
+        "engineRevision": "a1fedb3c0475580d40fc737dce1235a42f214f61",
+        "candidate": "cfc1a8e81c6ab8d8f7be3b038a765b35dda447b2",
+        "ciRun": 48645925314,
+        "ciJob": 149507912244,
+        "result": "pass; covers all 1493–1495 Julian Easter dates via independent probe vectors"
+      }
     }
   ],
   "namedCaseFixtures": "part8-fixtures-draft.json + named-case-requirements.json",
@@ -6141,6 +6151,66 @@
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S157:test/store.test.ts:216#own"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "owed-timer-delivery",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "owed-source-entry-order",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "tied-deliveries-report-first",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "late-confirmation-ended-run",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "clock-back-before-commit",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "hold-administrative-resend",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none",
+      "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend"
     }
   ],
   "executionIdentityRule": "Logical fixture/order obligation IDs stay distinct. Only the explicitly compatible bindings listed here can share an actual history, which must meet both whole predicates; opposite orders and distinct source fixtures cannot share. Existing regressions can supply any planned execution if exact fixture and predicate match and O12 records it. No requirement to write a new test for each planned identity. Actual baseline/regression executions use driver source site + full runtime title, parameters and trace identity. Existing driver registration sites now have an explicit disposition, and each actual invocation is classified against that disposition and a distinct runtime identity. The census accounting validator rejects an unclassified observed execution, a duplicate observation, a focused-only substitute and use of one trace for different planned histories; G2 must supply independent runtime observations, not invent them from this census.",
@@ -6527,7 +6597,7 @@
       "reason": "Exact own assertion and mechanism share the same two independently chosen keys, stored blind entries, derived salts and public projection; execute entire mechanism predicate including positive permitted projection; no other S176 case shared."
     }
   ],
-  "physicalHistoryCount": 268,
+  "physicalHistoryCount": 274,
   "baselineTestFileAudit": {
     "pin": "a1fedb3c0475580d40fc737dce1235a42f214f61",
     "paths": [
@@ -6673,5 +6743,6 @@
   "censusOnlyTestFiles": [
     "test/unit/m1-census-domain.test.ts",
     "test/unit/m1-census-execution-accounting.test.ts"
-  ]
+  ],
+  "orderAllocationNote": "Part 8 §8 nine clauses use exact planned execution identities, not nine duplicate base fixtures; six distinct previously missing writer-order slots complete the broad manifest member. §47 focused cases remain AN13o/b/ob vectors; G4 checks actual order at applicable openings, no additional base cases solely for fold vectors."
 }

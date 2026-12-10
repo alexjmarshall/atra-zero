@@ -126,7 +126,22 @@
       "fixture": "Refuse opening for book-damaged.",
       "predicate": "Outside notice on each refusal; no durable notice record and no acknowledgement route; reuse each distinct existing special fixture, not an extra base.",
       "candidatePart8Links": [
-        "P8-L2/damage-mid-book-byte"
+        "P8-L2/damage-mid-book-byte",
+        "P8-L2/damage-entry-removed",
+        "P8-L2/damage-batch-missing-entry",
+        "P8-L2/damage-gap",
+        "P8-L2/damage-genesis-changed",
+        "P8-L2/damage-receipt-names-batch-without-token",
+        "P8-L2/damage-batch-token-missing-from-receipt",
+        "P8-L2/damage-run-ended-without-start",
+        "P8-L2/damage-release-used-twice",
+        "P8-L2/damage-fifth-refusal-split",
+        "P8-L2/damage-glance-deadline-receipt-missing",
+        "P8-L2/damage-glance-deadline-receipt-later-commit",
+        "P8-L2/damage-glance-finding-receipt-missing",
+        "P8-L2/damage-glance-finding-receipt-later-commit",
+        "P8-L2/damage-waiting-receipt-wrong-step",
+        "P8-L2/damage-generation-not-increasing"
       ],
       "later": null,
       "credit": "none"
@@ -228,7 +243,19 @@
         "P8-L4/notice-acknowledgement-outbox"
       ],
       "later": null,
-      "credit": "none"
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "engine-opening/017",
+          "release-occasion/017",
+          "release-occasion/064"
+        ],
+        "historyIds": [
+          "P8-L11/next-stage-write-failure-owner-recovery#own",
+          "P8-L4/notice-acknowledgement-outbox#own"
+        ],
+        "note": "Separate known-failure owner recovery for next and acknowledgement, existing regressions may supply evidence; automatic restart must be observed before caller retry."
+      }
     },
     {
       "id": "V6/held-admission-traffic",
@@ -242,7 +269,18 @@
         "P8-L13/held-unrelated-transport-recovery"
       ],
       "later": null,
-      "credit": "none"
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "engine-opening/016",
+          "engine-opening/017",
+          "D1/004"
+        ],
+        "historyIds": [
+          "P8-L13/held-unrelated-transport-recovery#own"
+        ],
+        "note": "G3 owns real ingress/transport observations; G4 owns underlying opening history. No actual stream claim."
+      }
     },
     {
       "id": "V6/catch-up",
@@ -532,7 +570,18 @@
         "P8-L5/opening-dependent-release-change"
       ],
       "later": null,
-      "credit": "none"
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "release-occasion/031",
+          "release-occasion/054",
+          "run-packet/003"
+        ],
+        "historyIds": [
+          "P8-L5/opening-dependent-release-change#own"
+        ],
+        "note": "G4 binds separate old and fresh begun-work identity; preserve existing lawful fresh stage regression, not only one old release."
+      }
     },
     {
       "id": "V9/a-closed-b-outstanding",
@@ -831,7 +880,20 @@
         "P8-L11/foreign-answered"
       ],
       "later": null,
-      "credit": "none"
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "requests/003",
+          "steward-ingress/003",
+          "relay-ingress/003"
+        ],
+        "historyIds": [
+          "P8-L11/foreign-open#own",
+          "P8-L11/foreign-answered#own",
+          "S176M/fresh-party-gate#own"
+        ],
+        "note": "Fresh role gate distinct from foreign token; actual transport destination and receipt observations. No M2 authentication claim."
+      }
     }
   ]
 }

@@ -277,7 +277,13 @@
         "delivery-at-deadline",
         "tied-timers-position",
         "tied-deliveries-handoff",
-        "confirmed-death-after-deadline"
+        "confirmed-death-after-deadline",
+        "owed-timer-delivery",
+        "owed-source-entry-order",
+        "tied-deliveries-report-first",
+        "late-confirmation-ended-run",
+        "clock-back-before-commit",
+        "hold-administrative-resend"
       ]
     }
   ],

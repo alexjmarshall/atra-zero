@@ -234,3 +234,28 @@ test('O1 WIP controls reject missing mechanism owner, omitted later/own row, ref
   assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.map((s,j)=>j===0?{...s,kind:'unknown'}:s)}:f),observed),/unclassified registration disposition/);
   assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.slice(1)}:f),observed),/site unclassified/);
 });
+
+const writerOrders=json<{rows:{id:string;owner:string;plannedExecutionIds:string[];candidateExistingSites:string[]}[]}>('writer-order-draft.json').rows;
+const variantDrivers=json<{rows:{id:string;kind:string;owner:string;driverAllocation?:{sites:string[];historyIds:string[];note:string}}[]}>('variant-bindings-draft.json').rows;
+function checkOrderAllocations(orders=writerOrders,driverRows=variantDrivers,execs=census.plannedExecutions){
+  const expected=['owed-timer-delivery','owed-source-not-cutoff','timers-by-position','deliveries-and-report','late-confirmation','clock-back','commit-not-overtaken','earlier-delivery-not-starved','hold-admin'].map(x=>'P8-8/'+x);
+  same(orders.map(x=>x.id),expected,'missing writer-order clause');
+  const ids=new Set(execs.map(e=>e.id)),sites=new Set(drivers.files.flatMap(f=>f.sites.map(s=>s.id)));
+  for(const o of orders){
+    assert.equal(o.owner,'M1.24G4');
+    assert(o.plannedExecutionIds.length&&o.plannedExecutionIds.every(id=>ids.has(id)),'writer-order clause without execution');
+    assert(o.candidateExistingSites.length&&o.candidateExistingSites.every(id=>sites.has(id)),'unknown candidate existing site');
+  }
+  const prefix='P8-L13/writer-order-ties-late-confirmation#';
+  for(const order of ['owed-timer-delivery','owed-source-entry-order','tied-deliveries-report-first','late-confirmation-ended-run','clock-back-before-commit','hold-administrative-resend'])
+    assert(ids.has(prefix+order),'missing distinct writer order '+order);
+  const ds=driverRows.filter(x=>x.kind==='driver');
+  same(ds.map(x=>x.id),['V5/owner-auto-recovery','V6/held-admission-traffic','V8/stage-release-per-life','V11/foreign-recipient'],'missing inherited driver capability');
+  for(const v of ds){const a=v.driverAllocation;assert(live(v.owner)&&a&&a.note&&a.sites.length&&a.historyIds.length,'unassigned driver capability '+v.id);assert(a.sites.every(id=>sites.has(id))&&a.historyIds.every(id=>ids.has(id)),'unknown driver capability binding '+v.id);}
+}
+test('O1 WIP: direct writer-order and inherited driver obligations map to exact planned orders',()=>{
+  checkOrderAllocations();
+  assert.throws(()=>checkOrderAllocations(writerOrders.slice(1)),/missing writer-order clause/);
+  assert.throws(()=>checkOrderAllocations(writerOrders,variantDrivers,census.plannedExecutions.filter(x=>!x.id.endsWith('#tied-deliveries-report-first'))),/writer-order clause without execution|missing distinct writer order/);
+  assert.throws(()=>checkOrderAllocations(writerOrders,variantDrivers.map(x=>x.id==='V8/stage-release-per-life'?{id:x.id,kind:x.kind,owner:x.owner}:x)),/unassigned driver capability/);
+});

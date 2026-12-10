@@ -1,5 +1,5 @@
 {
-  "status": "WIP decomposition of broad writer-order manifest member, not final fixture equality or execution",
+  "status": "WIP: all nine direct writer-order clauses assigned to exact named histories/orders or the existing compatible operational-wait case; candidate existing sites are not coverage claims.",
   "authority": "atra-rpg@3d4a7c4af09a0e81a708036a26cc5b10f17cad1e Part 8 §8",
   "rows": [
     {
@@ -9,7 +9,15 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/007",
+        "engine-opening/008"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/owed-source-not-cutoff",
@@ -18,7 +26,14 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/008"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/timers-by-position",
@@ -27,7 +42,19 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
+        "P8-L7/two-waits-tied#own",
+        "V4/wait-before-notice-tie#own"
+      ],
+      "candidateExistingSites": [
+        "waits/001",
+        "engine-opening/024",
+        "release-occasion/037",
+        "release-occasion/056"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/deliveries-and-report",
@@ -36,7 +63,15 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
+        "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/013"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/late-confirmation",
@@ -45,7 +80,15 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/013",
+        "occasions-ledger/004"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/clock-back",
@@ -54,7 +97,15 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/010",
+        "engine-opening/011"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/commit-not-overtaken",
@@ -63,7 +114,15 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L7/finding-handed-in-89-reported-94#own"
+      ],
+      "candidateExistingSites": [
+        "waits/001",
+        "engine-opening/040"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/earlier-delivery-not-starved",
@@ -72,7 +131,16 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L7/finding-delivered-89-begun-92#own",
+        "P8-L7/finding-delivered-91#own"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/035",
+        "engine-opening/036"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     },
     {
       "id": "P8-8/hold-admin",
@@ -81,7 +149,16 @@
       "owner": "M1.24G4",
       "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
       "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
-      "credit": "none"
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/016",
+        "engine-opening/045",
+        "engine-opening/012"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
     }
   ]
 }
