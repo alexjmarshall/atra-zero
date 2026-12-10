@@ -1,0 +1,1087 @@
+{
+  "status": "WIP proposed bindings only; no coverage credit",
+  "laterFamilyMembers": [
+    {
+      "id": "P8-M/B2",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's tools (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual admission, one worker and immutable receipt on a synthetic call; not real narrator tool semantics.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B3",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual open/admitted step-shaped state and atomic stage commit only; fight reducer and actual step command later.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B4",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's post and knowledge service (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual multi-entry batch and recipient/audience checks on synthetic post-shaped records; not real post or reader service.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B5",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual begun synthetic next admission and durable start, holding later requests.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B6",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual staged synthetic next durable prefix, ordered stage commits, recovery exactly once.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B7",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the season's turn (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual atomic multi-entry append and failure recovery only; seasonal turn logic is not M1.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B8",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual synthetic next ending, durable receipt and release of held traffic.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B9",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual staged commit and recovery around synthetic owed step if implemented; no fight effect or tap reducer.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B10",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "searches and the preparer's interface (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual finding-shaped wait, deadline, settlement and receipt; no actual search/preparer interface.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B11",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "confession and sitting episodes (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual atomic append/receipt recovery; no confession/sitting state machine.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B16",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's registration (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual registration-shaped multi-entry append, no partial prefix on failed write, corrected retry; no real registration.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B17",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the opening's turn (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual opening and atomic turn-shaped append only; first real opening turn later.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B18",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's findings (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual owed finding submission, settlement and durable receipt, late/duplicate rejection; not finding semantics.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/B19",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's answers, pass and rulings (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual answer/pass/ruling-shaped submission, dependency, phase-2 recovery and receipt; not real content validation.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X7",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual M1 outbox/ack and stored release identity checks where implemented; no actual catch-up stream mutant until M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X8",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual reopening committed state and held work; no recovery seed generator mutant until M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X13",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G4",
+          "predicate": "Actual atomic committed prefix and recovery of admitted synthetic step; no fight or recovery seed mutation until M3.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X14",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual durable release records and recipient identity checks; no stream mutation until M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X19",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine sends an erratum to a reader the narrowed entry was never released to (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual correction/citation visibility mechanism and stored release state; no real erratum delivery or mutant before M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X20",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine sends no erratum to a reader the narrowed entry was released to (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual correction/citation visibility mechanism and stored release state; no real erratum delivery or mutant before M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X21",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine releases a correction citing, directly or through another correction, an entry narrowed away from the reader (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual nested-citation narrowing/visibility and release-history state; no real stream delivery mutant before M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/X22",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine withholds a correction whose citations the reader can read at its release, for want of an earlier release (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "owner": "M1.24G3",
+          "predicate": "Actual citation readability/opening state; no real stream delivery mutant before M2.",
+          "binding": "candidate; confirm actual API and link exact fixture"
+        }
+      ],
+      "reason": "M1 mechanism distinct from later complete matrix member"
+    },
+    {
+      "id": "P8-M/m2-scenarios-clean-and-recovery-boundaries",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "M2 base scenarios (Parts 2 and 5, P8-L8) in the crash matrix across clean and recovery traces"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-M/m3-scenarios-clean-and-recovery-boundaries",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "M3 base scenarios (Parts 3, 4, 6, 9, 10) in the crash matrix across clean and recovery traces"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-M/m3-scenarios-waits-downtimes-and-clock-steps",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "M3 operational-wait scenarios (searches, next waits, preparer deadlines) with 30s/120s downtimes and +/-60s clock steps"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-M/m4-p05-scenarios-clean-and-recovery-boundaries",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05 base scenarios (including P8-L1, P8-L5, P8-L7, P8-L10) in the crash matrix across clean and recovery traces (M4)"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-M/m4-p05-waits-downtimes-and-clock-steps",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05 operational-wait scenarios with 30s/120s downtimes and +/-60s clock steps (M4)"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-M/m5-full-ledger-matrix-and-trace-census",
+      "completeCaseMilestone": "M5",
+      "prerequisites": [
+        "all Part 7 ledger cases, S176 own rows and scheduled orders in the crash matrix with trace-derived coverage"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-M/fortnight-double-faults",
+      "completeCaseMilestone": "M5",
+      "prerequisites": [
+        "P05's fortnight running end to end (M4)",
+        "twenty random double-fault runs of the fortnight"
+      ],
+      "m1Mechanism": [],
+      "reason": "No new M1 scenario obligation; M1 matrix own members already require M1 clean/recovery boundaries, waits and checkpoint control; later actual domain scenarios or end-to-end double faults not yet available."
+    },
+    {
+      "id": "P8-L2/restore-table-events-and-outbox",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and catch-up (M2): Lienhart's table holding events past the copy's end, a queued and a pending message the copy never admitted, and one shown taken whose admission came after the copy"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L2/restore-table-outbox-mechanism",
+          "owner": "M1.24G5",
+          "predicate": "Actual restored store and authenticated status/actual outbox: queued, pending and formerly taken items absent from copy become returned, words retained and no resend; inherited admitted item remains owned by copy. No claim to real cursor or table rebuild."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L3/refused-tap-reply-lost",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L3/refused-tap",
+          "owner": "M1.24G3",
+          "predicate": "Actual B20 refused receipt and immutable refused acknowledgement/resend through desk/outbox without step; mechanism only where refusal is supplied by script, not fight's legality."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L6/search-a34-boundaries",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "searches and A34's waiting/finding commits (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L6/search-a34-three-batch",
+          "owner": "M1.24G4",
+          "predicate": "Actual writer/ledger with synthetic three-batch waiting/finding/settlement and real wait timing, atomic receipt/close and one answer; not full search procedure."
+        },
+        {
+          "fixture": "P8-L6/search-a34-two-batch",
+          "owner": "M1.24G4",
+          "predicate": "Distinct synthetic two-batch waiting/finding/settlement mechanism, actual wait timing and atomic close/receipt; not full search procedure."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/offline-opening",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/offline-opening",
+          "owner": "M1.24G4",
+          "predicate": "Actual sealed/open entry and stored audience/warrant projection; no actual reader release claimed."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/two-openings-table-killed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/two-openings-table-killed",
+          "owner": "M1.24G5",
+          "predicate": "Actual session B12/opening entries and anchor before acknowledgement; fold holds both, no actual reader event apply/cursor claimed."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/two-shown-parts-one-batch",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/two-shown-parts-one-batch",
+          "owner": "M1.24G4",
+          "predicate": "Actual multi-part batch sequence and audience projection, two parts retained, no event stream claim."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/offline-narrowing-withheld",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/offline-narrowing-withheld",
+          "owner": "M1.24G3",
+          "predicate": "Actual correction/narrowing, audience as-of and stored receipt; no claim to actual released events."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/online-narrowing-kept",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/online-narrowing-kept",
+          "owner": "M1.24G3",
+          "predicate": "Actual correction/narrowing plus supplied durable prior released record and fold projection; no real stream."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/same-book-two-release-histories",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the post released to Dorle before the correction, and withheld from a later post's release after it, that page lost and her table starting again from the start"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/same-book-two-release-histories",
+          "owner": "M1.24G4",
+          "predicate": "Distinct durable released/withheld ledger intervals with same book, actual fold reconstructs different disclosure states; no stream replay."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/kill-before-release-record",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed just before a release record, a correction committed between; the correction withholds it"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/kill-before-release-record",
+          "owner": "M1.24G4",
+          "predicate": "Actual B20 released record absent and correction present, fold has no prior release; no real stream claim."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/kill-after-release-record",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed just after a release record, a correction committed between; it stays released"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/kill-after-release-record",
+          "owner": "M1.24G4",
+          "predicate": "Actual released record durable then correction, fold retains interval; no real stream claim."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/replay-from-earlier-cursor",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): replay from an earlier cursor gives the same events"
+      ],
+      "m1Mechanism": [],
+      "laterOnlyFixtureIds": [
+        "P8-L8/replay-from-earlier-cursor"
+      ]
+    },
+    {
+      "id": "P8-L8/cursor-past-frontier",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a cursor past the reader's frontier, refused cursor-invalid"
+      ],
+      "m1Mechanism": [],
+      "laterOnlyFixtureIds": [
+        "P8-L8/cursor-past-frontier"
+      ]
+    },
+    {
+      "id": "P8-L8/cursor-naming-other-readers-event",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a cursor naming another reader's event, refused cursor-invalid"
+      ],
+      "m1Mechanism": [],
+      "laterOnlyFixtureIds": [
+        "P8-L8/cursor-naming-other-readers-event"
+      ]
+    },
+    {
+      "id": "P8-L8/correction-between-pages",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/correction-between-pages",
+          "owner": "M1.24G4",
+          "predicate": "Actual two durable release intervals separated by correction; fold checks contiguous intervals and withheld subset, keeps first."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/whisper-narrowed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/whisper-narrowed",
+          "owner": "M1.24G3",
+          "predicate": "Actual narrowed whisper audience and correction receipt, no release claimed."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/tap-handoff-between-batches",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "streams and hand-offs (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/tap-handoff-between-batches",
+          "owner": "M1.24G4",
+          "predicate": "Actual admitted B1 without receipt then synthetic step/receipt, saved state and no early final ack; no hand-off generator claim."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/offer-asides-stream",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "asides stream and offers (M2)"
+      ],
+      "m1Mechanism": [],
+      "laterOnlyFixtureIds": [
+        "P8-L8/offer-asides-stream"
+      ]
+    },
+    {
+      "id": "P8-L8/page-split-during-catchup",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": [],
+      "laterOnlyFixtureIds": [
+        "P8-L8/page-split-during-catchup"
+      ]
+    },
+    {
+      "id": "P8-L8/correction-citing-post-offline-until-narrowed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a correction citing the post, Dorle offline until after the post is narrowed away from her: the correction withheld, and no erratum to a table never given the post (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/correction-citing-post-offline-until-narrowed",
+          "owner": "M1.24G3",
+          "predicate": "Actual citation-aware audience and earlier narrowing, M1 ack/receipt; not actual withheld event/erratum."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/correction-citing-post-released-before-narrowing",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the same with the post released to her before the narrowing: the correction withheld, and one erratum naming the post, nothing of the correction (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/correction-citing-post-released-before-narrowing",
+          "owner": "M1.24G3",
+          "predicate": "Actual post correction and supplied prior release record, fold maintains state; no actual erratum delivery."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/correction-released-before-narrowing-stays",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the correction itself released to her before the narrowing: it stays hers (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/correction-released-before-narrowing-stays",
+          "owner": "M1.24G4",
+          "predicate": "Actual ledger fold with supplied correction release before narrowing retains frontier/disclosure."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/correction-citing-withheld-correction",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a second correction citing the first: withheld from her as the first is (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/correction-citing-withheld-correction",
+          "owner": "M1.24G3",
+          "predicate": "Actual nested citation audience gate/ack with earlier narrowing, no stream claim."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/erratum-page-lost-restart",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): Dorle's erratum page lost and her table starting again from the start: she gets the erratum again (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [],
+      "laterOnlyFixtureIds": [
+        "P8-L8/erratum-page-lost-restart"
+      ]
+    },
+    {
+      "id": "P8-L8/citations-readable-one-by-opening",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): every cited entry readable at her first release, nothing given before, one by an opening: the corrections released with what they cite (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/citations-readable-one-by-opening",
+          "owner": "M1.24G3",
+          "predicate": "Actual correction citations and opening makes previously sealed entry readable; stored correction head and later audience as-of, no real stream."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/killed-before-post-corrections-and-narrowing-due",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed before the post's commit, down long enough that both corrections and the narrowing fall due before the post is written again: every correction written as submitted, after the post, its narrowing naming the post (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/killed-before-post-corrections-and-narrowing-due",
+          "owner": "M1.24G4",
+          "predicate": "Actual synthetic post writer dependency and held arrivals: all corrections retain submitted order/targets, never remap to earlier different entry; no real post tool."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the same before the post, with a sealed passage, its opening and a correction citing it falling due first: the opening opens the sealed passage, never the post, and Dorle gets what the clean run gave her (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
+          "owner": "M1.24G4",
+          "predicate": "Actual synthetic held writer sequence, opening targets true sealed entry, correction citations unchanged; no actual narrator post/reader release."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L9/registration-write-failed",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's registration (M3): its write failed at each item and each draw, then retried corrected, or restarted and retried"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L9/registration-invalid-last-item",
+          "owner": "M1.24G4",
+          "predicate": "S176 e2a-round1:30, e3c-transaction:65: actual multi-record writer atomicity and corrected retry, no partial records; do not claim registration validation or selector effects."
+        },
+        {
+          "fixture": "P8-L9/registration-invalid-restart",
+          "owner": "M1.24G4",
+          "predicate": "S176 e2a-round1:61: actual persisted book reopened after failed write, retry corrected, no partial prefix."
+        },
+        {
+          "fixture": "P8-L9/registration-failure-staged-items",
+          "owner": "M1.24G4",
+          "predicate": "S176 e3c-transaction:118: actual staged multi-entry commit fails as whole, prior book unchanged and retried write once; no registration computation claim."
+        },
+        {
+          "fixture": "P8-L9/registration-failure-draw-boundary",
+          "owner": "M1.24G4",
+          "predicate": "S176 e3c-transaction:153: same externally visible single write; distinguish from later kit addition, keep draw assertions for M3."
+        },
+        {
+          "fixture": "P8-L9/later-kit-registration-failure",
+          "owner": "M1.24G4",
+          "predicate": "S176 e3c-transaction:179: existing committed prefix then failed append of synthetic later kit, prefix and retry preserved."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L9/finding-write-failed",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's findings (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L9/finding-write-failed",
+          "owner": "M1.24G4",
+          "predicate": "S176 e3c-transaction:243: actual writer close, wait settlement and receipt atomic, retry no partial finding or second result."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L9/next-stage-write-failed",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L9/next-stage-write-failed",
+          "owner": "M1.24G4",
+          "predicate": "S176 e4a-crash:113: actual synthetic begun next after prior stages, later write failed, old prefix retained, finish once."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L9/registration-and-next-kills",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "registration and next (M3): killed at each registration and long-next commit boundary"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L9/registration-and-next-kills",
+          "owner": "M1.24G4",
+          "predicate": "S176 e4a-crash:31: actual atomic writer and synthetic begun multi-stage passage, replay and exact prefix; matrix covers every recorded boundary."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L10/after-sealed-return",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "the narrator's harness and recovery seed (M2)",
+        "P05's kit, registered"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L10/sealed-return-restart",
+          "owner": "M1.24G4",
+          "predicate": "Actual sealed return and durable receipt remain across reopen and replay; no seed or choice semantics claimed."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L10/fight-with-stop-posted",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "the fight episode (M3)",
+        "the recovery seed (M2)",
+        "P05's kit, registered"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L10/fight-stop-restart",
+          "owner": "M1.24G4",
+          "predicate": "Actual durable entries and receipt/open admission restored; no real stop handling or seed."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L10/unanswered-message",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's harness and recovery seed (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L10/unanswered-message-restart",
+          "owner": "M1.24G3",
+          "predicate": "Actual admitted/open message mechanism and same-token retry, restored ledger/receipt; no seed/handoff cursor."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L10/open-next",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L10/open-next-restart",
+          "owner": "M1.24G4",
+          "predicate": "Actual synthetic begun next resumed before later work; no seed delivery or real scheduler claim."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L10/owed-tap-step",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L10/owed-tap-step-restart",
+          "owner": "M1.24G4",
+          "predicate": "Actual B1 admission without receipt and synthetic owed step with same token, once, receipt both batches; no real fight or seed."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    },
+    {
+      "id": "P8-L11/choose-reply-lost-scene-changed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's choose tool (M2)"
+      ],
+      "m1Mechanism": [
+        {
+          "fixture": "P8-L11/choose-reply-lost-scene-change",
+          "owner": "M1.24G3",
+          "predicate": "Actual stored receipt plus intervening scene write and same-token replay with no worker rerun; do not claim draw occasion replay."
+        }
+      ],
+      "laterOnlyFixtureIds": []
+    }
+  ],
+  "variants": [
+    {
+      "id": "V1",
+      "text": "A dependent run's release with its first opening already due",
+      "source": "C25",
+      "classification": "missing base shape",
+      "owner": "M1.24G4",
+      "requiredShape": "Dependent run release with first opening already due; exact order/phase and notice/receipt durability, distinct from later due.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V2",
+      "text": "Distinct notice kinds and their raising and resend",
+      "source": "C34",
+      "classification": "missing base shape",
+      "owner": "M1.24G4",
+      "requiredShape": "Enumerate distinct notice kinds, raising, resend/ack/late notice and both pending/unavailable modes; separate fixture per semantic kind.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V3",
+      "text": "Non-search and transitive dependencies",
+      "source": "C24",
+      "classification": "missing base shape",
+      "owner": "M1.24G4",
+      "requiredShape": "Exercise answer/pass/ruling and non-search dependencies, including transitive chain and unrelated held traffic.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V4",
+      "text": "The opposite notice and wait position order",
+      "source": "M1.24ozj-r0-N1",
+      "classification": "missing base shape",
+      "owner": "M1.24G4",
+      "requiredShape": "Opposite notice/wait position order as separate clean schedule with same timestamp, not a fault coordinate.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V5",
+      "text": "The owner's automatic recovery after a failed write (`engine-fault`)",
+      "source": "M1.24ozo-r0-N1",
+      "classification": "missing driver capability",
+      "owner": "M1.24G4",
+      "requiredShape": "Driver must exercise actual owner automatic opening/recovery after engine-fault, before caller retry, not manually emulate it.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V6",
+      "text": "Actual admission, catch-up and held traffic",
+      "source": "C24",
+      "classification": "missing driver capability",
+      "owner": "M1.24G3",
+      "requiredShape": "Observe actual admission, held traffic and outbox acknowledgements; M2 real catch-up separately, no fake stream credit.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V7",
+      "text": "First-item operation pairings and a second queued item",
+      "source": "C39",
+      "classification": "missing base shape",
+      "owner": "M1.24G3",
+      "requiredShape": "Enumerate first-item operation pairs and second queued item; distinct ordered pair fixtures; matrix faults boundaries.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V8",
+      "text": "Stage release expected per life",
+      "source": "M1.24ozi-r0-N1",
+      "classification": "missing driver capability",
+      "owner": "M1.24G4",
+      "requiredShape": "Observe stage release per life, not merely aggregate at end.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V9",
+      "text": "Several dependencies prepared by key",
+      "source": "M1.24ozc-r0-N1",
+      "classification": "missing base shape",
+      "owner": "M1.24G4",
+      "requiredShape": "Several dependencies prepared by key, distinct key and submission orders; no conflation.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V10",
+      "text": "A begun `next`, owed occasions and the other release phases",
+      "source": "M1.24ox-r0-N2",
+      "classification": "missing base shape",
+      "owner": "M1.24G4",
+      "requiredShape": "Begun next with owed occasions and distinct release phases; preserve old release until begun work ends.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    },
+    {
+      "id": "V11",
+      "text": "Other unavailable release states (owed, running, closed, authorised) and recipient identities",
+      "source": "C39",
+      "classification": "missing base shape",
+      "owner": "M1.24G3",
+      "requiredShape": "Unavailable release states owed/running/closed/authorised and different recipient identity fixtures; assert refusal/receipt and no wrong delivery.",
+      "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
+    }
+  ]
+}
