@@ -1,0 +1,930 @@
+{
+ "root": "M1.24o",
+ "revision": {
+  "ops": "7509766"
+ },
+ "obligations": {
+  "M1.24o-O1": {
+   "title": "The actual-driver inventory and applicability table",
+   "owner": "M1.24G1",
+   "source": "M1.24oh (bind M1 mechanisms; separate shims); M1.24oy (global inventory; document absent mechanisms); M1.24ozr handoff (explicit scenario inventory; reference-only oracles); Part 7 §7; Part 8 §13 (base scenarios)",
+   "applies": "Every M1 conformance run the gate must cover",
+   "predicate": "A committed, machine-readable table lists every actual M1 driver (its test file, fixture and each schedule order its scenario names), classifies every other test that drives engine code as a focused mechanism test or reference-only oracle with its reason, and gives each of the fourteen invariants as applicable or not to each driver family, with the reason, and the milestone of any absent mechanism. A test fails if a file under `test/` drives `openEngine`, the desks, the writer or the Node store and is in no row.",
+   "disposition": "open",
+   "evidence": "Route map only: M1.24ozr, \"Handoff priority\" and \"Additional handoff observations\"."
+  },
+  "M1.24o-O2": {
+   "title": "Every inventoried actual driver runs under the common gate",
+   "owner": "M1.24G2, M1.24G3, M1.24G4",
+   "source": "M1.24oh (run after every actual conformance run; every batch boundary and restart); M1.24oc r0 F2 (bind writer, request, message, correction and loop surfaces); M1.24ozr bullets 1 and 4; M1.24oy (all applicable checks at entry, boundaries, restart and end); Part 7 §7; Part 8 §15",
+   "applies": "Each driver family O1 marks applicable",
+   "predicate": "Each driver in O1's table runs its existing clean schedule and every recovery schedule already accepted for it as an `ActualScenario` through `play` (or a gate adapter with the same fail-closed contract), so that every applicable invariant is checked at each acquisition, resumption, durable point and end. No new fault schedules are written for this.",
+   "disposition": "open",
+   "evidence": "Bound already: the B1 message and B20 refusal driver (`test/oracles/m1-boundary-invariants.test.ts`) and the B13/B20 record and cache driver (`test/oracles/m1-record-rebuild.test.ts`), at `m1-book@c9675ef`."
+  },
+  "M1.24o-O3": {
+   "title": "The remaining four checkers run inside the common gate",
+   "owner": "M1.24G5",
+   "source": "M1.24oh (combine all fourteen IDs); M1.24oh-r0-N4 (refusal checked against the book alone); Part 7 §7; Part 8 §15",
+   "applies": "P8-I2 (opening), P8-I6 (inside a `next`), P7-I12 (refusal), P7-I13 (ingress), where O1 marks them applicable",
+   "predicate": "The common gate's settled-state and traffic checks, which already run ten IDs, also run `checkOpening`/`checkOpeningPrefix`, `checkDependencies`, `checkRefusal` (on the full held state, not the book's entries alone) and `checkRejectedIngress` at every applicable point of a gated run; a run where one applies and its evidence is missing fails with P9-I1.",
+   "disposition": "open",
+   "evidence": "The common path checks P7-I1, P4-T17, P7-I3, P7-I8, P7-I11, P8-I3, P8-I5, P9-I1 (`checkM1StatePrefix`) and P8-I1, P8-I4 (`checkActualTraffic`). The other four have their own checkers, bound to particular drivers."
+  },
+  "M1.24o-O4": {
+   "title": "Gate observations are exact",
+   "owner": "M1.24G5",
+   "source": "M1.24oh-r0-N2 (detachment); M1.24ozf-r0-N1 (acquisition caller); M1.24or-r0-N4 (labels from real lives); M1.24ozk (whole acquisition)",
+   "applies": "Every gated run",
+   "predicate": "Controls show that (a) an observation is detached from later store mutation, (b) the acquisition point is the acquiring life's own read, by caller tag or writer-open hook, and (c) `engine` and `kind` labels come from the run, not the script.",
+   "disposition": "open",
+   "evidence": "Physical and settled censuses and the whole-acquisition census exist (M1.24oj, M1.24ok, M1.24ozk)."
+  },
+  "M1.24o-O5": {
+   "title": "Every M1 commit kind has an intrinsic batch-completeness contract",
+   "owner": "M1.24G5",
+   "source": "M1.24oh (intrinsic required-return checks for actual call and amendment shapes); M1.24ozr (\"required intrinsic/exact returns\"); Part 7 §7, P7-I1 (each batch holds every entry its kind requires); Part 8 §11",
+   "applies": "M1's commit kinds: B0, B1, B12, B13, B15, B20, B21, B22, as Part 8 §11 and M1.25o's statement list them",
+   "predicate": "`checkBook` (or the gate) checks each listed kind's batch for every entry its kind requires, each with a broken control; a kind with no such check fails a census test.",
+   "disposition": "open",
+   "evidence": "Singleton checks for B1, B12, B15 and non-amending B13, and act-specific amendment contracts (`test/oracles/book-invariants.md`)."
+  },
+  "M1.24o-O6": {
+   "title": "Each of the fourteen invariants has a broken control through the gate",
+   "owner": "M1.24G5",
+   "source": "M1.24o (each needs a control that must fail); M1.24oh (positive and broken harness controls for each invariant); M1.24os-r0-N1; M1.24oi-r0-N1; M1.24ozh-r0-N1; M1.24or-r0-N3",
+   "applies": "All fourteen",
+   "predicate": "For each ID, at least one deliberately broken run through the common gate fails with that ID and one expected message (not a choice of messages), and a census control covers two points sharing kind, engine and commit.",
+   "disposition": "open",
+   "evidence": "Each checker has broken controls of its own (M1.24oa–M1.24og); some run through the gate (M1.24ot)."
+  },
+  "M1.24o-O7": {
+   "title": "The fault interface for M1.25o",
+   "owner": "M1.24G5",
+   "source": "M1.24oh (furnish the interface for M1.25o to supply independently authored fault-schedule expectations); M1.24oi-r0-N2; M1.24oj-r0-N2; M1.24ot-r0-N3",
+   "applies": "Every gated driver",
+   "predicate": "Every gated driver accepts a `FaultRecord` at any boundary of its recorded trace through `faulted`, with its physical, settled-state and traffic contracts supplied by M1.25o's reference (Part 8 §12, R), never derived inside the driver or from harness state; bespoke cut lists (`b1Prefixes`'s two faults, resume expectations derived from `from.input`) are replaced, not extended. One control per driver family runs, with stub contracts, a boundary its hand-written cuts never named.",
+   "disposition": "open",
+   "evidence": "`faulted`, `FaultRecord` and `faultOf` exist in `test/support/harness-runs.ts`."
+  },
+  "M1.24o-O8": {
+   "title": "Restore, session and Node drivers under the gate",
+   "owner": "M1.24G4",
+   "source": "M1.24oh (including the branch replaced by a restore); M1.24oy (restore integration, its list of restore items); M1.24os-r0-N3; M1.24ot-r0-N1; M1.24oh-r0-N2",
+   "applies": "Part 8 §10 restores and copies; the P8-L2 restore and copy members; the Node store and generations",
+   "predicate": "O2's predicate for the restore and session drivers, including the displaced branch at each restore; every failure attributed to an invariant ID or to the named case contract (Part 8 §10, A73, G4) rather than stretched onto P8-I1 or a plain assertion. The P8-L2 members themselves (restore-open-wait, restore-same-copy-twice, restore-old-generation-submission, restore-window-intent-only, restore-window-installed, restore-installation-b22, copy-unrecorded, copy-interrupted) stay with their manifest owners; this obligation is that their actual runs pass through the gate.",
+   "disposition": "open",
+   "evidence": "`test/oracles/m1-session-restore.ts` now raises `InvariantFailure` at three sites, with one plain assertion left; the pure-session slice (M1.24ow)."
+  },
+  "M1.24o-O9": {
+   "title": "Session numbering and copy.session after M1.AN12",
+   "owner": "M1.24G4",
+   "source": "M1.24ow-r0-N1, N2; M1.24oy (do not assume copy.session until adopted; ordinal versus sequence); Part 8 §§36, 46",
+   "applies": "Sessions and copies, now that M1.AN12, M1.AN12o and M1.AN12b have merged",
+   "predicate": "A gated run with a session that follows unrelated play, a restart and a restore shows the engine numbering sessions as §36 says and writing copy.session as §46 says, against an independent script, with ordinal and sequence told apart in the inherited-glance test.",
+   "disposition": "open",
+   "evidence": "—"
+  },
+  "M1.24o-O10": {
+   "title": "P7-I13's refusal at every M1 ingress",
+   "owner": "M1.24G3",
+   "source": "M1.24oc r0 F2/F3 (inventory every exposed play ingress; nested forcing fields; marks, tables and secrets); M1.24ozr bullet 3 (shapes, roles, values, depths); M1.24ol-r0-N1; M1.24on-r0-N1; Part 7 §7, P7-I13",
+   "applies": "M1's ingress: correction, relay message and aside, session opening, steward release and acknowledgement, and the genesis entry points M1 has",
+   "predicate": "A table derived from each M1 ingress schema lists every object position at which a forcing field can sit, each role M1 has, and each genesis entry point; each row names its test, run through the gate. It includes one payload with `forcing` at two depths and a second union case. Refusal codes and remedy words beyond P7-I13's are T5's.",
+   "disposition": "open",
+   "evidence": "Forcing oracles for corrections, relay, steward and declarations (M1.24ol, M1.24om, M1.24on, M1.24oo, M1.24oq, M1.24oz); the raw-store allowlist and play-source boundary (M1.24ou, `m1-play-source-boundary.test.ts`)."
+  },
+  "M1.24o-O11": {
+   "title": "The deliveries M1 builds are checked by the reader invariants",
+   "owner": "M1.24G3",
+   "source": "M1.24ozr bullet 1 (reader/model deliveries); M1.24oy (real readers and model deliveries as built); M1.24or-r0-N2",
+   "applies": "Correction readers (M1.13c), replies and receipts, release and notice records: what M1 delivers. Real streams, cursors and the narrator and player are M2's (T6).",
+   "predicate": "At least one gated run per delivery kind O1 lists has a non-empty read census, so P7-I8's read side, P8-I3's released projection and P8-I4's replies are exercised, each with a broken control.",
+   "disposition": "open",
+   "evidence": "Read census machinery exists; the record-rebuild fixture reads nothing (M1.24or-r0-N2)."
+  }
+ },
+ "transfers": {
+  "M1.24o-T1": {
+   "title": "Systematic fault enumeration and the boundary census",
+   "to": "M1.25o",
+   "what": "Every fault at every boundary of every M1 base scenario, each recovery boundary, the downtimes and clock steps where a wait reads operational time, each order a scenario's schedule names, and coverage from recorded traces (Part 8 §13); with the harness distinguishing a commit in the store from its report (M1.24oz-r0-N1) and checking the engine's armed wake-up time against the deadline (M1.24ozg-r0-N1). Hand-written schedules already merged stay as regression tests; they are not matrix coverage.",
+   "ack": "Its statement already owns this (Part 8 §§11–14; the manifest's P8-M members for B1, B12, B13, B15, B20, B21 and the four m1-scenarios rows). On approval, a section added to M1.25o's brief acknowledges these ids and replaces its dependency on M1.24ozr and M1.24oy with M1.24G5."
+  },
+  "M1.24o-T2": {
+   "title": "Broken engines",
+   "to": "M1.26o",
+   "what": "Part 8 §13's deliberately broken engines that M1 can show (X1–X6, X9–X12, X15–X18 in the manifest).",
+   "ack": "Already its statement; unchanged."
+  },
+  "M1.24o-T3": {
+   "title": "Client kills and lost replies at outboxes",
+   "to": "The P8-L4 members' owners (M1.10o, M1.13, M1.15o, M1.16, M1.18o, M1.19)",
+   "what": "Each sender killed at each of P8-L3's points and its reply lost: corrections, session openings, releases, acknowledgements, a twice-acknowledged notice, a fresh session item.",
+   "ack": "Already the manifest's P8-L4 rows; unchanged. O2 makes their actual runs pass through the gate."
+  },
+  "M1.24o-T4": {
+   "title": "Restore and copy cases",
+   "to": "The P8-L2 restore and copy members' owners (M1.18o, M1.19, M0.10c)",
+   "what": "The restore and copy cases as cases, including B22 installation, which Part 8 §13 gives its own oracle.",
+   "ack": "Already the manifest's P8-L2 rows; unchanged. O8 makes their actual runs pass through the gate."
+  },
+  "M1.24o-T5": {
+   "title": "Refusal conformance beyond P7-I12 and P7-I13",
+   "to": "M1.Z, under ruling #29",
+   "what": "Remaining refusal shapes and codes, other unavailable release states, and each refusal's remedy judged by its meaning against Part 8 §19 where §19 gives words, rather than by keywords or by an exact prose binding.",
+   "ack": "M1.Z's statement already requires checking \"independent refusal conformance under Ruling #29\"; on approval a section added to its brief names these points."
+  },
+  "M1.24o-T6": {
+   "title": "Real readers and deliveries",
+   "to": "M2",
+   "what": "Streams, cursors and releases to real readers, the narrator's and player's deliveries, the relay's real transport and authentication.",
+   "ack": "Part 8 §10 and PLAN.md's M2 row; M1.30c keeps the manifest's milestone fields."
+  },
+  "M1.24o-T7": {
+   "title": "Real next, procedures and preparer",
+   "to": "M3",
+   "what": "The real `next`, procedures, preparer submissions and registration, and their forcing routes; M1's scripted stages are evidence for the checkers and the loop's hold and wait mechanics only.",
+   "ack": "PLAN.md's M3 row; M1.30c keeps the manifest's milestone fields."
+  },
+  "M1.24o-T8": {
+   "title": "Power loss",
+   "to": "Part 11's per-OS power-loss suite (deferred by Part 11 §10)",
+   "what": "A process kill is not power loss (M1.24ow-r0-N3).",
+   "ack": "Already deferred by Part 11 §10; unchanged."
+  },
+  "M1.24o-T9": {
+   "title": "An engine note and a specification question",
+   "to": "The designer (decision 3 of this brief)",
+   "what": "M1.24ozm-r0-N1: `Notices.reconnected()` has no caller in `src`, so it can drift from `Life.reconnected`; a small build task could remove or route through it. M1.24ozl-r0-N1: no shared rule names a tail notice's `cause` position in an opening that also interrupts a run; an amend task or options note could.",
+   "ack": "Neither is an acceptance obligation of the invariant gate."
+  },
+  "M1.24o-T10": {
+   "title": "Packaged play artifact exclusion",
+   "to": "The first task that assembles a play package",
+   "what": "P7-I13's \"the forcing code is not built in\" and the package's public exports, checked on the actual artifact; static source guards are not artifact proof.",
+   "ack": "On approval M1.30c records it in the manifest's P7-I13 `needs`, naming the assembling milestone."
+  }
+ },
+ "constraints": {
+  "M1.24o-K1": "No change to the specification, `src/`, `schemas/`, `test/vectors/`, the coverage manifest or any milestone gate in the gate tasks; engine defects found become build tasks, with the failing oracle kept.",
+  "M1.24o-K2": "No manifest or coverage credit until demonstrated; mechanism tests, shims and synthetic fixtures are never credited as complete cases or as coverage of absent real routes.",
+  "M1.24o-K3": "Every merged test and control is kept.",
+  "M1.24o-K4": "The designer's mandatory pre-review stop for M1 stays; no milestone review opens early.",
+  "M1.24o-K5": "Independent, non-contributing review and exact-revision CI for every task; a split of any replacement task goes to the designer (the M2 convergence rule, applied here)."
+ },
+ "clauses": [
+  {
+   "id": "C01",
+   "source": "M1.24oh",
+   "text": "Combine all fourteen check IDs after their approved merges",
+   "to": "O3"
+  },
+  {
+   "id": "C02",
+   "source": "M1.24oh",
+   "text": "Run after every actual conformance run; P9-I1 also at each boundary and restart; every invariant at every batch boundary and restart, including the branch a restore replaces",
+   "to": "O2, O8"
+  },
+  {
+   "id": "C03",
+   "source": "M1.24oh",
+   "text": "Intrinsic required-return checks for actual call and amendment shapes",
+   "to": "O5"
+  },
+  {
+   "id": "C04",
+   "source": "M1.24oh",
+   "text": "Separate shim-only self-tests; a real scenario without its obligations fails, not skips",
+   "to": "O1, O2"
+  },
+  {
+   "id": "C05",
+   "source": "M1.24oh",
+   "text": "Bind M1 synthetic mechanism scenarios; positive and broken harness controls for each invariant",
+   "to": "O2, O6"
+  },
+  {
+   "id": "C06",
+   "source": "M1.24oh",
+   "text": "Furnish the interface for M1.25o to supply independent fault-schedule expectations",
+   "to": "O7"
+  },
+  {
+   "id": "C07",
+   "source": "M1.24oh",
+   "text": "Check all M1 mechanisms remain covered; preserve documented later milestones",
+   "to": "O1"
+  },
+  {
+   "id": "C08",
+   "source": "M1.24oh",
+   "text": "No coverage passes until demonstrated; no src changes",
+   "to": "K1, K2"
+  },
+  {
+   "id": "C09",
+   "source": "M1.24oc r0 F2",
+   "text": "Bind the actual writer, request, message, correction and loop entry surfaces",
+   "to": "O2"
+  },
+  {
+   "id": "C10",
+   "source": "M1.24oc r0 F2/F3",
+   "text": "Inventory every exposed play ingress; reject nested forcing fields, marks, tables and secrets; no durable change on refusal",
+   "to": "O10, O3"
+  },
+  {
+   "id": "C11",
+   "source": "M1.24oc r0 F3",
+   "text": "Raw storage layers are not play APIs; the play surface exposes no raw ingress; keep the import separation test",
+   "to": "O10, K3"
+  },
+  {
+   "id": "C12",
+   "source": "M1.24oc r0 F3",
+   "text": "A packaged play build excludes forcing implementation",
+   "to": "T10"
+  },
+  {
+   "id": "C13",
+   "source": "M1.24oc r0 F3",
+   "text": "Deferred or synthetic checks are not coverage of absent real routes",
+   "to": "K2"
+  },
+  {
+   "id": "C14",
+   "source": "M1.24ozr b1",
+   "text": "All fourteen at each actual run, entry, batch boundary, restart and end; fail closed",
+   "to": "O2, O3"
+  },
+  {
+   "id": "C15",
+   "source": "M1.24ozr b1",
+   "text": "Bind held schemas and views",
+   "to": "O2"
+  },
+  {
+   "id": "C16",
+   "source": "M1.24ozr b1",
+   "text": "Reader and model deliveries",
+   "to": "O11, T6"
+  },
+  {
+   "id": "C17",
+   "source": "M1.24ozr b1",
+   "text": "Independent world, operational and occasion reconstruction",
+   "to": "O2"
+  },
+  {
+   "id": "C18",
+   "source": "M1.24ozr b1",
+   "text": "Required intrinsic and exact returns",
+   "to": "O5"
+  },
+  {
+   "id": "C19",
+   "source": "M1.24ozr b1",
+   "text": "Positive and deliberately broken actual controls",
+   "to": "O6"
+  },
+  {
+   "id": "C20",
+   "source": "M1.24ozr b1",
+   "text": "Online append-only traffic",
+   "to": "O2"
+  },
+  {
+   "id": "C21",
+   "source": "M1.24ozr b1",
+   "text": "Physical checkpoint history",
+   "to": "O2, O4"
+  },
+  {
+   "id": "C22",
+   "source": "M1.24ozr b1",
+   "text": "Complete actual per-event schedule census for M1.25o",
+   "to": "T1"
+  },
+  {
+   "id": "C23",
+   "source": "M1.24ozr b1",
+   "text": "Mechanism tests and shims are not substitutes",
+   "to": "K2"
+  },
+  {
+   "id": "C24",
+   "source": "M1.24ozr b2",
+   "text": "Known-failure paths, arrival, catch-up and held traffic, notice raising-write faults, resend, acknowledgement and reconnect traffic, non-search and transitive dependencies, phase-2, phase-3, mixed, repeated and multiple faults, moving clocks, process kills",
+   "to": "T1 (faults over base scenarios), T8 (power loss)"
+  },
+  {
+   "id": "C25",
+   "source": "M1.24ozr b2",
+   "text": "The dependent-run release fixture: first opening already due with a write cut; other loss, presence and recovery combinations and notice variants",
+   "to": "T1"
+  },
+  {
+   "id": "C26",
+   "source": "M1.24ozr b2",
+   "text": "Stage-release and actual whole read-port acquisition evidence",
+   "to": "O4, T1"
+  },
+  {
+   "id": "C27",
+   "source": "M1.24ozr b2",
+   "text": "Preserve the named review notes and all earlier notes",
+   "to": "Notes ledger"
+  },
+  {
+   "id": "C28",
+   "source": "M1.24ozr b2",
+   "text": "No complete release-transition census established",
+   "to": "T1"
+  },
+  {
+   "id": "C29",
+   "source": "M1.24ozr b3",
+   "text": "Remaining correction, relay, steward and other ingress and refusal shapes, roles, values, depths and codes",
+   "to": "O10 (forcing), T5 (codes and shapes)"
+  },
+  {
+   "id": "C30",
+   "source": "M1.24ozr b3",
+   "text": "Independent semantic refusal remedy without freezing prose",
+   "to": "T5"
+  },
+  {
+   "id": "C31",
+   "source": "M1.24ozr b3",
+   "text": "Actual-run contract inventory",
+   "to": "O1"
+  },
+  {
+   "id": "C32",
+   "source": "M1.24ozr b3",
+   "text": "First packaged play assembly artifact and public export exclusions",
+   "to": "T10"
+  },
+  {
+   "id": "C33",
+   "source": "M1.24ozr b3",
+   "text": "Acknowledgement write cuts (engine lost, present, failed), lost replies, client and outbox states",
+   "to": "T1 (engine side), T3 (client side)"
+  },
+  {
+   "id": "C34",
+   "source": "M1.24ozr b3",
+   "text": "Other notice kinds and raising and resend variants",
+   "to": "T1"
+  },
+  {
+   "id": "C35",
+   "source": "M1.24ozr b3",
+   "text": "Concurrent reconnect, timer and delivery orderings beyond named schedules",
+   "to": "T1"
+  },
+  {
+   "id": "C36",
+   "source": "M1.24ozr b3",
+   "text": "Mixed-operation and remaining transport and sender-side schedules",
+   "to": "T1"
+  },
+  {
+   "id": "C37",
+   "source": "M1.24ozr b3",
+   "text": "Applicable held and released views",
+   "to": "O2, T6"
+  },
+  {
+   "id": "C38",
+   "source": "M1.24ozr b3",
+   "text": "No actual authentication or real M2 delivery inferred",
+   "to": "K2, T6"
+  },
+  {
+   "id": "C39",
+   "source": "M1.24ozr",
+   "text": "M1.24ozo notes; unavailable release states, second-item faults, first-item pairs, engine write cuts, recipient identities, restore",
+   "to": "T5, T1, O8"
+  },
+  {
+   "id": "C40",
+   "source": "M1.24ozr handoff",
+   "text": "Integrate distinct actual-run entrypoints into the common gate and an explicit scenario inventory",
+   "to": "O1, O2"
+  },
+  {
+   "id": "C41",
+   "source": "M1.24ozr handoff",
+   "text": "The mixed B20/B13 route lacks other schedules; its prepared entry is not a real preparer submission",
+   "to": "T1, T7"
+  },
+  {
+   "id": "C42",
+   "source": "M1.24ozr handoff",
+   "text": "The opening-recovery fixtures as a common-gate target",
+   "to": "O2"
+  },
+  {
+   "id": "C43",
+   "source": "M1.24ozr handoff",
+   "text": "The release-occasion drivers as a common-gate target",
+   "to": "O2"
+  },
+  {
+   "id": "C44",
+   "source": "M1.24ozr handoff",
+   "text": "Reference-only oracles need actual execution where M1 has the prerequisites",
+   "to": "O1"
+  },
+  {
+   "id": "C45",
+   "source": "M1.24oy",
+   "text": "All fourteen at entry, boundaries, restart and end; missing observations fail",
+   "to": "O2, O3"
+  },
+  {
+   "id": "C46",
+   "source": "M1.24oy",
+   "text": "Distinguish actual conformance from shims and focused mechanism tests",
+   "to": "O1"
+  },
+  {
+   "id": "C47",
+   "source": "M1.24oy",
+   "text": "Preserve M2 and M3 assignments and outstanding notes",
+   "to": "O1, Notes ledger"
+  },
+  {
+   "id": "C48",
+   "source": "M1.24oy",
+   "text": "First packaged play assembly: artifacts and exports exclude raw APIs and forcing code",
+   "to": "T10"
+  },
+  {
+   "id": "C49",
+   "source": "M1.24oy",
+   "text": "Restore items: inherited open glance, deadline settlement and receipt, restored admission generation and foreign owner refusals, stale requests and submissions, notice and disclosure views, real readers, repeat restores, in-flight anchor, copy and fenced-write schedules, missing anchors, interrupted or failed copies, refusal with no change",
+   "to": "O8 (gate on their runs), T4 (the cases), T1 (copy-write faults), T6 (real readers)"
+  },
+  {
+   "id": "C50",
+   "source": "M1.24oy",
+   "text": "Independent physical, census and traffic expectations at each restore boundary, with broken actual controls",
+   "to": "O8, O6"
+  },
+  {
+   "id": "C51",
+   "source": "M1.24oy",
+   "text": "Restore and receipt dependencies, required returns, held schemas, reconstruction",
+   "to": "O8, O5, O2"
+  },
+  {
+   "id": "C52",
+   "source": "M1.24oy",
+   "text": "copy.session after M1.AN12; ordinal versus sequence",
+   "to": "O9"
+  },
+  {
+   "id": "C53",
+   "source": "M1.24oy",
+   "text": "M2 and M3 stay assigned where mechanisms do not exist",
+   "to": "T6, T7"
+  },
+  {
+   "id": "C54",
+   "source": "M1.24oy",
+   "text": "The global inventory and mandatory contract across both tasks and all predecessors",
+   "to": "O1, O2"
+  },
+  {
+   "id": "C55",
+   "source": "M1.24oy",
+   "text": "Exact independent per-event and fault-schedule inputs for M1.25o",
+   "to": "O7, T1"
+  },
+  {
+   "id": "C56",
+   "source": "M1.24oy",
+   "text": "Retain the artifact-exclusion obligation",
+   "to": "T10"
+  },
+  {
+   "id": "C57",
+   "source": "M1.24oy",
+   "text": "Document absent mechanisms with their milestones",
+   "to": "O1"
+  },
+  {
+   "id": "C58",
+   "source": "M1.24oy",
+   "text": "M1.25o, M1.30c and M1.Z depend on this",
+   "to": "Proposed queue lines"
+  },
+  {
+   "id": "C59",
+   "source": "M1.24oy",
+   "text": "Do not open milestone review; the pre-review stop remains",
+   "to": "K4"
+  }
+ ],
+ "notes": {
+  "M1.24oh-r0-N1": {
+   "disposition": "T5",
+   "reason": "The remedy wording taken from the receipt: refusal conformance."
+  },
+  "M1.24oh-r0-N2": {
+   "disposition": "O4, O8",
+   "reason": "Detachment control; the displaced branch."
+  },
+  "M1.24oh-r0-N3": {
+   "disposition": "Observation",
+   "reason": "A single-entry fixture shortcut; not a model for later fixtures. No obligation."
+  },
+  "M1.24oh-r0-N4": {
+   "disposition": "O3",
+   "reason": "P7-I12 inside the gate observes the full held state."
+  },
+  "M1.24od-r0-N1": {
+   "disposition": "O2",
+   "reason": "Fixtures reused under the gate use schema-valid refusal shapes."
+  },
+  "M1.24od-r0-N2": {
+   "disposition": "O4",
+   "reason": "A `reported` boundary must stay paired with its commit, or carry its number."
+  },
+  "M1.24od-r0-N3": {
+   "disposition": "Observation",
+   "reason": "RFC 8785 reference implementation shared by precedent; the reviewer found no defect. No obligation."
+  },
+  "M1.24od-r0-N4": {
+   "disposition": "Observation",
+   "reason": "P8-I4 is not violated; section 5's resend order belongs to the transition checker (merged, M1.24of). No obligation."
+  },
+  "M1.24of-r0-N1": {
+   "disposition": "Observation",
+   "reason": "An extra, correct strictness (`receipt-as-of`) without a control; cheap to add when the file is next touched. Not a P8-I5 requirement."
+  },
+  "M1.24of-r0-N2": {
+   "disposition": "Answered",
+   "reason": "The gate folds the ledger with the oracle's own schema validation, not the engine's transition checker (`checkM1StatePrefix` at c9675ef)."
+  },
+  "M1.24of-r0-N3": {
+   "disposition": "Observation",
+   "reason": "A maintenance caution: an amendment to Part 8's records lists this file among its consumers. No obligation."
+  },
+  "M1.24og-r0-N1": {
+   "disposition": "Observation",
+   "reason": "The oracle fails closed; an observed lawful case would be a specification question. No obligation."
+  },
+  "M1.24og-r0-N2": {
+   "disposition": "Observation",
+   "reason": "The refusal code is behavioural and belongs with the writer's check tests (merged, M1.9c). No obligation."
+  },
+  "M1.24og-r0-N3": {
+   "disposition": "O2",
+   "reason": "Real batch and restart observations and the held-view inventory."
+  },
+  "M1.24oi-r0-N1": {
+   "disposition": "Answered",
+   "reason": "By M1.24oi round 1 (its review says so)."
+  },
+  "M1.24oi-r0-N2": {
+   "disposition": "O7",
+   "reason": "Resume expectations from outside the driver."
+  },
+  "M1.24oi-r0-N3": {
+   "disposition": "Answered",
+   "reason": "Per-boundary traffic: M1.24oj."
+  },
+  "M1.24oi-r1-N1": {
+   "disposition": "Answered",
+   "reason": "Structural guards and their controls: M1.24ok."
+  },
+  "M1.24oi-r1-N2": {
+   "disposition": "Pointer",
+   "reason": "To M1.24oi-r0-N2 and N3."
+  },
+  "M1.24oi-r1-N3": {
+   "disposition": "Observation",
+   "reason": "Chat probes are not repository evidence. No obligation."
+  },
+  "M1.24oj-r0-N1": {
+   "disposition": "Observation",
+   "reason": "A test name; the behaviour is caught. No obligation."
+  },
+  "M1.24oj-r0-N2": {
+   "disposition": "O7",
+   "reason": "`b1Prefixes`'s two faults replaced by the general interface."
+  },
+  "M1.24ok-r0-N1": {
+   "disposition": "Pointer",
+   "reason": "To the remaining gate (O2–O7)."
+  },
+  "M1.24ok-r0-N2": {
+   "disposition": "Observation",
+   "reason": "Chat probes are not repository evidence. No obligation."
+  },
+  "M1.24ol-r0-N1": {
+   "disposition": "O10",
+   "reason": "Forcing at two depths."
+  },
+  "M1.24ol-r0-N2": {
+   "disposition": "Pointer",
+   "reason": "To T10 and O2."
+  },
+  "M1.24ol-r0-N3": {
+   "disposition": "Observation",
+   "reason": "Chat probes are not repository evidence. No obligation."
+  },
+  "M1.24on-r0-N1": {
+   "disposition": "O10",
+   "reason": "A second union case."
+  },
+  "M1.24on-r0-N2": {
+   "disposition": "Pointer",
+   "reason": "To O2, T6, T7 and T10."
+  },
+  "M1.24oo-r0-N1": {
+   "disposition": "Observation",
+   "reason": "A commit subject. No obligation."
+  },
+  "M1.24op-r0-N1": {
+   "disposition": "Observation",
+   "reason": "A commit subject. No obligation."
+  },
+  "M1.24op-r0-N2": {
+   "disposition": "T5",
+   "reason": "Part 8 §19 remedy words for correction codes."
+  },
+  "M1.24oq-r0-N1": {
+   "disposition": "Observation",
+   "reason": "A commit subject. No obligation."
+  },
+  "M1.24oq-r0-N2": {
+   "disposition": "Observation",
+   "reason": "The reviewer found the forcing positions complete. No obligation."
+  },
+  "M1.24oq-r0-N3": {
+   "disposition": "T5",
+   "reason": "Remedy against §19."
+  },
+  "M1.24or-r0-N1": {
+   "disposition": "Observation",
+   "reason": "Commit subjects. No obligation."
+  },
+  "M1.24or-r0-N2": {
+   "disposition": "O11",
+   "reason": "A non-empty read census."
+  },
+  "M1.24or-r0-N3": {
+   "disposition": "O6",
+   "reason": "A census control with two points sharing kind, engine and commit."
+  },
+  "M1.24or-r0-N4": {
+   "disposition": "O4",
+   "reason": "Labels observed from real lives."
+  },
+  "M1.24os-r0-N1": {
+   "disposition": "Answered",
+   "reason": "By M1.24ot's broken-harness controls (the note says so); O6 keeps the general control."
+  },
+  "M1.24os-r0-N2": {
+   "disposition": "Observation",
+   "reason": "A naming suggestion (`freshToken`). No obligation."
+  },
+  "M1.24os-r0-N3": {
+   "disposition": "O8",
+   "reason": "Failures attributed to invariant IDs."
+  },
+  "M1.24ot-r0-N1": {
+   "disposition": "O8",
+   "reason": "Failures attributed to the governing contract, not stretched onto P8-I1."
+  },
+  "M1.24ot-r0-N2": {
+   "disposition": "T7",
+   "reason": "The real `next` is M3's."
+  },
+  "M1.24ot-r0-N3": {
+   "disposition": "T1, O7",
+   "reason": "The all-schedule census is the matrix's; the interface is O7."
+  },
+  "M1.24ou-r0-N1": {
+   "disposition": "T5",
+   "reason": "Remedy checks are lexical, not semantic."
+  },
+  "M1.24ou-r0-N2": {
+   "disposition": "T10",
+   "reason": "Artifact and export exclusion at first packaging."
+  },
+  "M1.24ou-r0-N3": {
+   "disposition": "Observation",
+   "reason": "A caution: the census rule rests on the harness's event order. No obligation."
+  },
+  "M1.24ov-r0-N1": {
+   "disposition": "T1",
+   "reason": "Phase-3 kills and moving clocks."
+  },
+  "M1.24ov-r0-N2": {
+   "disposition": "Observation",
+   "reason": "A caution: pinned stored layout. No obligation."
+  },
+  "M1.24ov-r0-N3": {
+   "disposition": "T6, T7, T1",
+   "reason": "Real `next`, M2 delivery, the census."
+  },
+  "M1.24ow-r0-N1": {
+   "disposition": "O9",
+   "reason": "Recheck after M1.AN12, with a session after unrelated play."
+  },
+  "M1.24ow-r0-N2": {
+   "disposition": "O9",
+   "reason": "The engine numbers sessions across restart and restore."
+  },
+  "M1.24ow-r0-N3": {
+   "disposition": "T8",
+   "reason": "A process kill is not power loss; pinned encodings are a caution."
+  },
+  "M1.24ox-r0-N1": {
+   "disposition": "Observation",
+   "reason": "Accepted for a refusal, which must write nothing. No obligation."
+  },
+  "M1.24ox-r0-N2": {
+   "disposition": "T1",
+   "reason": "A begun `next`, owed occasions, other release phases."
+  },
+  "M1.24oz-r0-N1": {
+   "disposition": "T1",
+   "reason": "The harness must distinguish a commit in the store from its report."
+  },
+  "M1.24oz-r0-N2": {
+   "disposition": "Observation",
+   "reason": "Records fixture constants. No obligation."
+  },
+  "M1.24oz-r0-N3": {
+   "disposition": "Observation",
+   "reason": "Follows M1.24oq's merged rule. No obligation."
+  },
+  "M1.24oza-r0-N1": {
+   "disposition": "T1",
+   "reason": "A real crash boundary at store moments."
+  },
+  "M1.24oza-r0-N2": {
+   "disposition": "T1",
+   "reason": "Other cut points."
+  },
+  "M1.24oza-r0-N3": {
+   "disposition": "Observation",
+   "reason": "Follows Part 8 §7 as written. No obligation."
+  },
+  "M1.24ozb-r0-N1": {
+   "disposition": "T1",
+   "reason": "Store-port throws are not kills."
+  },
+  "M1.24ozb-r0-N2": {
+   "disposition": "T1",
+   "reason": "Repeated openings under faults; the case stays M1.18oc's."
+  },
+  "M1.24ozc-r0-N1": {
+   "disposition": "Observation",
+   "reason": "A sound harness choice for one dependency; per-key for several is M1.25o's to respect. No gate obligation."
+  },
+  "M1.24ozc-r0-N2": {
+   "disposition": "T1",
+   "reason": "One boundary per history."
+  },
+  "M1.24ozd-r0-N1": {
+   "disposition": "Answered",
+   "reason": "By the observed-prefix control (M1.24oze's review says so)."
+  },
+  "M1.24ozd-r0-N2": {
+   "disposition": "T1",
+   "reason": "Deadline-crossing schedules, process kills, mixed cuts."
+  },
+  "M1.24oze-r0-N1": {
+   "disposition": "Answered",
+   "reason": "In M1.24ozf for its three boundaries; O4 keeps acquisition exact."
+  },
+  "M1.24oze-r0-N2": {
+   "disposition": "T1",
+   "reason": "The send-boundary rule needs restating for begun fixtures."
+  },
+  "M1.24ozf-r0-N1": {
+   "disposition": "O4",
+   "reason": "The acquisition point is the acquiring life's read."
+  },
+  "M1.24ozf-r0-N2": {
+   "disposition": "T1",
+   "reason": "The begun-search fixture across deadlines."
+  },
+  "M1.24ozg-r0-N1": {
+   "disposition": "T1",
+   "reason": "Armed wake-up time against the deadline."
+  },
+  "M1.24ozg-r0-N2": {
+   "disposition": "T1",
+   "reason": "Other fixtures, phase-3 and mixed cuts, the census."
+  },
+  "M1.24ozh-r0-N1": {
+   "disposition": "O6",
+   "reason": "One expected message per control."
+  },
+  "M1.24ozh-r0-N2": {
+   "disposition": "T1",
+   "reason": "Grants, repeated failures, cuts in deadline release."
+  },
+  "M1.24ozi-r0-N1": {
+   "disposition": "Observation",
+   "reason": "A caution for other fixtures (expected release per life). No obligation."
+  },
+  "M1.24ozi-r0-N2": {
+   "disposition": "T1",
+   "reason": "Resend and settlement tie, wait-settlement cut, past-due opening, notices."
+  },
+  "M1.24ozj-r0-N1": {
+   "disposition": "T1",
+   "reason": "The other order of positions is another scenario order."
+  },
+  "M1.24ozj-r0-N2": {
+   "disposition": "T1",
+   "reason": "Lost settlement, past-due opening, failure and grant combinations."
+  },
+  "M1.24ozk-r0-N1": {
+   "disposition": "Observation",
+   "reason": "No new engine catch; the value is the binding. No obligation."
+  },
+  "M1.24ozk-r0-N2": {
+   "disposition": "Pointer",
+   "reason": "To T1, M1.24ozj-r0-N1 and M1.24ozh-r0-N1."
+  },
+  "M1.24ozl-r0-N1": {
+   "disposition": "T9",
+   "reason": "A specification question: the tail notice's `cause`."
+  },
+  "M1.24ozl-r0-N2": {
+   "disposition": "Pointer",
+   "reason": "To the remaining scope."
+  },
+  "M1.24ozm-r0-N1": {
+   "disposition": "T9",
+   "reason": "An engine note: the dead `Notices.reconnected`."
+  },
+  "M1.24ozm-r0-N2": {
+   "disposition": "Observation",
+   "reason": "Correct as is; schedules 1–3 carry the evidence. No obligation."
+  },
+  "M1.24ozm-r0-N3": {
+   "disposition": "Pointer",
+   "reason": "To T1, O2 and M1.24ozl-r0-N1."
+  },
+  "M1.24ozn-r0-N1": {
+   "disposition": "T5",
+   "reason": "The lexical limit."
+  },
+  "M1.24ozn-r0-N2": {
+   "disposition": "T5",
+   "reason": "Exact steward remedy prose still binds."
+  },
+  "M1.24ozn-r0-N3": {
+   "disposition": "Pointer",
+   "reason": "To T5, T1, O2 and the earlier notes."
+  },
+  "M1.24ozo-r0-N1": {
+   "disposition": "T1",
+   "reason": "The owner's automatic recovery after `engine-fault`."
+  },
+  "M1.24ozo-r0-N2": {
+   "disposition": "T5",
+   "reason": "The steward's own wording."
+  },
+  "M1.24ozo-r0-N3": {
+   "disposition": "Pointer",
+   "reason": "To M1.24ozn-r0-N1 and the earlier notes."
+  },
+  "M1.24ozp-r0-N1": {
+   "disposition": "T5",
+   "reason": "Keyword remedy checks."
+  },
+  "M1.24ozp-r0-N2": {
+   "disposition": "T5",
+   "reason": "The steward source text."
+  },
+  "M1.24ozp-r0-N3": {
+   "disposition": "Pointer",
+   "reason": "To M1.24ozo-r0-N1, N2 and N3."
+  },
+  "M1.24ozq-r0-N1": {
+   "disposition": "Observation",
+   "reason": "Same behaviour, guard moved. No obligation."
+  },
+  "M1.24ozq-r0-N2": {
+   "disposition": "T1",
+   "reason": "An absent cut with a lost status answer and no resend."
+  },
+  "M1.24ozq-r0-N3": {
+   "disposition": "Pointer",
+   "reason": "To M1.24ozp-r0-N1, N2 and N3."
+  }
+ }
+}
