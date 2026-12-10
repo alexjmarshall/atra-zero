@@ -1,0 +1,3403 @@
+{
+  "status": "WIP: consolidated source binding index; source identity and live planned owner, no claim of execution or approval",
+  "pins": {
+    "sourceManifest": "c9675ef5c13da833c90515128ae47ad26ed3d5cd",
+    "engineInspected": "a1fedb3c0475580d40fc737dce1235a42f214f61",
+    "adopted": "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e",
+    "inventory": "c20904f"
+  },
+  "manifestRows": [
+    {
+      "id": "P1-B1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B1"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B10",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B10"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B11",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B11"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B12",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B12"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B2",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B2"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B3",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B3"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B4",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B4"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B5",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B5"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B6",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B6"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B7",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B7"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B8",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B8"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P1-B9",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P1-B9"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P4-T17",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P7-I1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P7-I11",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P7-I12",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P7-I13",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P7-I3",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P7-I8",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-I1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-I2",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-I3",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-I4",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-I5",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-I6",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/early-resend-before-commit",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L11/early-resend"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's request and receipt tests (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/glance-waiting-reply-lost",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L11/glance-waiting-reply-lost"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's request, receipt and occasion tests: a glance's wait ended waiting, the reply lost, the finding landing a second later, the token resent; the same with the engine killed before the reply (M1.10o, M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/next-stage-write-failed-recovered",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L11/next-stage-write-failure-owner-recovery"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening and crash tests (M1.18o, M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/preparer-refusal-reply-lost",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L11/preparer-two-refusals"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/token-foreign-other-table",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L11/foreign-open",
+        "P8-L11/foreign-answered",
+        "P8-L11/foreign-open-after-restart",
+        "P8-L11/foreign-answered-after-restart"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's request and receipt tests: Lienhart's token from Barbara's table, open and answered, before and after an engine restart; token-foreign, naming nothing of his request, and no receipt (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/token-mismatch-other-words",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L11/mismatch-open",
+        "P8-L11/mismatch-answered",
+        "P8-L11/mismatch-open-after-restart",
+        "P8-L11/mismatch-answered-after-restart"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's request and receipt tests: Lienhart's token from his table with other words, open and answered, before and after an engine restart; token-mismatch, naming nothing of his request, and no receipt (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-answer-submission",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L12/phase2-answer-submission"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-finding-submission",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L12/phase2-finding-submission"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-pass-submission",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L12/phase2-pass-submission"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-player-message-held",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L12/phase2-player-message-held"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-ruling-submission",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L12/phase2-ruling-submission"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/concurrent-players-each-order",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/concurrent-lienhart-then-barbara",
+        "P8-L13/concurrent-barbara-then-lienhart"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/dependent-ruling-during-next",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/dependent-ruling-after-pass"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/killed-with-unrelated-submission-held",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/held-unrelated-transport-recovery"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order and crash tests (M1.15o, M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/opening-priority-order",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/opening-priority-expired-wait-and-pass"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order and opening tests (M1.15o, M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/queued-player-messages-during-next",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/two-queued-player-messages"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/unrelated-submission-held-during-next",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/unrelated-pass-during-answer"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-and-late-confirmation",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L13/writer-order-ties-late-confirmation"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's writer-order tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/copy-interrupted",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/copy-interrupted"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/copy-unrecorded",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/copy-unrecorded"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-batch-missing-entry",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-batch-missing-entry"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-batch-token-missing-from-receipt",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-batch-token-missing-from-receipt"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-entry-removed",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-entry-removed"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-fifth-refusal-split",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-fifth-refusal-split"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-gap",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-gap"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-generation-not-increasing",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-generation-not-increasing"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-genesis-changed",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-genesis-changed"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-later-commit",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-glance-deadline-receipt-later-commit"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests: a glance settled by its deadline with its receipt in a later commit, refused book-damaged (M1.18oc)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-missing",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-glance-deadline-receipt-missing"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests: a glance settled by its deadline with its receipt missing, refused book-damaged (M1.18oc)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-later-commit",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-glance-finding-receipt-later-commit"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests: a glance settled by its finding with its receipt in a later commit, refused book-damaged (M1.18oc)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-missing",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-glance-finding-receipt-missing"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests: a glance settled by its finding with its receipt missing, refused book-damaged (M1.18oc)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-mid-book-byte",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-mid-book-byte"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-receipt-names-batch-without-token",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-receipt-names-batch-without-token"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-release-used-twice",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-release-used-twice"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-run-ended-without-start",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-run-ended-without-start"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-waiting-receipt-wrong-step",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/damage-waiting-receipt-wrong-step"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests for a waiting receipt naming another step than its wait's (M1.18oc)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/release-missing",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (damage, missing release)",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/release-missing"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "P8-L2 missing-release case: bind independent M1.AMVo fixture and oracle at actual engine opening, check, transport and admission boundaries (M1.20b); two refused attempts and positive recovery"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-installation-b22",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/restore-installation-b22"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore oracle covering B22 atomic installation, witness and opening (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-old-generation-submission",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/restore-old-generation-submission"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-open-wait",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/restore-open-wait"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-same-copy-twice",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/restore-same-copy-twice"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-window-installed",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/restore-window-installed"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-window-intent-only",
+      "sourceScope": "M1 projection",
+      "approvedClass": "special oracle (restore, copy)",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L2/restore-window-intent-only"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's restore and session-copy tests (M1.18o, M1.19, M0.10c)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/engine-killed-around-first-message",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests: the engine killed before the first message is durable, and after it, before its reply (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/malformed-message-refused-and-corrected",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/malformed-message-and-corrected"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests for a malformed message's atomic refusal, its resend and the queued message behind it (M1.10o, ruling #29)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/mixed-operations-same-words",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/same-words-message-then-aside",
+        "P8-L3/same-words-aside-then-message"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/ordered-messages-table-kills",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests: Lienhart's two messages, the second submitted while the first is in flight, the table killed after each is durable, before and after each is sent (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/racing-resends",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/racing-resends"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/relay-killed-holding-item",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/same-words-new-item",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/same-words-fresh-item"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/table-killed-after-reply-before-final",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and request tests: the table killed after a reply, before its final state is durable (M1.10o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-outbox",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L4/correction-outbox"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and correction tests: a correction entering Gerbott's missed bond, the client killed at each of P8-L3's points and the reply lost (M1.10o, M1.13)"
+      ],
+      "evidence": [],
+      "credit": "none",
+      "proposedCompleteCaseMilestone": "M4",
+      "reason": "Actual typed write is not-built in M1; preserve lawful successful non-amending B13 histories separately. Designer freeze and M1.30c must retarget full case."
+    },
+    {
+      "id": "P8-L4/notice-acknowledged-twice",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L4/notice-acknowledged-twice"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's steward and opening tests: two acknowledgements of one notice, their resends, and the same after a restart (M1.15o, M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/notice-acknowledgement-outbox",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L4/notice-acknowledgement-outbox"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's steward and occasion tests: an acknowledgement of a notice, the client killed at each of P8-L3's points and the reply lost (M1.15o, M1.16)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/release-outbox-and-crash",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L4/release-outbox"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's steward and occasion tests: a release of an exhausted search and a second release while the first is unused, the client killed at each of P8-L3's points and the reply lost; the engine killed after the release is granted and before a run uses it (M1.15o, M1.16)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/session-opening-fresh-item",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L4/session-opening-fresh-item"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and session tests: after P8-L4's faults, a session's opening with a fresh item opens a second session (M1.10o, M1.19)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/session-opening-outbox",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G5",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L4/session-opening-outbox"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's outbox and session tests: a session's opening, the client killed at each of P8-L3's points and the reply lost (M1.10o, M1.19)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L5",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L5/opening-interrupted-long-next",
+        "P8-L5/opening-idle-twice",
+        "P8-L5/opening-pass-running-twice",
+        "P8-L5/opening-dependent-release-change"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/accepted-submission-reply-lost",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/accepted-submission-reply-lost"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/answer-interrupted-twice",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/answer-interrupted-twice"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/finding-cutoff-preserved",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/finding-cutoff-preserved"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests: a finding owed while unrelated play advances before its first run starts, and again across its rerun (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/finding-exhausted-release-and-rerun",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/finding-exhausted-release-and-rerun"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests: a finding with both runs failed, reopened, the steward's release, run 3 interrupted after its start and run again on that release with a second release asked meanwhile, then run 3 failing and a fresh release (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/five-refusals-atomic-failure",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/five-refusals-atomic-failure"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/late-submission-from-interrupted-run",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/late-submission-from-interrupted-run"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/pass-death-confirmed-run-1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/pass-death-confirmed-run-1"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-fail",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/pass-fail-crash-fail"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-succeed",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/pass-fail-crash-succeed"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-connection-lost-and-restored",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/preparer-connection-lost-and-restored"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests: the preparer's connection lost and restored within its deadline; the run goes on (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-exit-mid-run",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/preparer-exit-mid-run"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests: the preparer's process exiting mid-run, the engine killed before and after committing the failure; failed, preparer died, once committed, interrupted if the engine stopped first (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-lost-to-deadline",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/preparer-lost-to-deadline"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests: the preparer lost to the deadline; failed, timed out (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-request-sent-again",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/preparer-request-sent-again"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests: the preparer's request lost and sent again; the run goes on (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/second-failure-empty-pass-atomic",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L6/second-failure-empty-pass-atomic"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's preparer occasion tests (M1.15o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7",
+      "sourceScope": "M1 projection",
+      "approvedClass": "M1 mechanism, full case M4",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L7/glance-wait-deadline",
+        "P8-L7/fresh-ask-still-waiting",
+        "P8-L7/finding-committed-before-reply",
+        "P8-L7/offered-but-late-finding",
+        "P8-L7/two-waits-tied",
+        "P8-L7/finding-handed-in-89-reported-94",
+        "P8-L7/finding-delivered-89-begun-92",
+        "P8-L7/finding-delivered-91",
+        "P8-L7/next-wait-late-finding",
+        "P8-L7/waiting-written-not-hand-in"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05's kit, registered"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/commit-reply-lost-and-killed",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G3",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L9/message-commit-reply-lost",
+        "P8-L9/generic-call-receipt-mechanism",
+        "P8-L9/engine-kill-token-variant"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's request and crash tests: a commit's reply lost, and the process killed before it (M1.10o, M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/committed-book-reopened",
+      "sourceScope": "M1 projection",
+      "approvedClass": "base scenario",
+      "owner": "M1.24G4",
+      "route": "owned-history",
+      "fixtures": [
+        "P8-L9/committed-book-reopened"
+      ],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's opening tests (M1.18o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix over M1 base scenarios writing B1, derived from recorded traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B12",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix over M1 base scenarios writing B12, derived from recorded traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B13",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix over M1 base scenarios writing B13, derived from recorded traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B15",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix over M1's release-correction scenario writing B15, derived from recorded traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B20",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix over M1 base scenarios writing B20 records, derived from recorded traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B21",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix over M1 base scenarios writing B21 copies, derived from recorded traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X10",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X11",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X12",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X15",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X16",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X17",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X18",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X2",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X3",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X4",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X5",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X6",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X9",
+      "sourceScope": "M1 projection",
+      "approvedClass": "broken engine",
+      "owner": "M1.26o",
+      "route": "broken-engine",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's broken-engine suite (M1.26o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m1-scenarios-clean-boundaries",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix faulting every applicable boundary of M1 base scenarios and scheduled orders from recorded clean traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m1-scenarios-recovery-boundaries",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix faulting every recovery boundary of M1 base scenarios from recorded recovery traces (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m1-scenarios-waits-downtimes-and-clock-steps",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix running 30s/120s downtimes and +/-60s clock steps on M1 operational-wait scenarios (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m1-trace-coverage-and-checkpoint-control",
+      "sourceScope": "M1 projection",
+      "approvedClass": "matrix",
+      "owner": "M1.25o",
+      "route": "matrix",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "M1's crash matrix checkpoint equivalence control and trace-derived coverage census (M1.25o)"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P9-I1",
+      "sourceScope": "M1 projection",
+      "approvedClass": "invariant",
+      "owner": "M1.24G6",
+      "route": "common-invariant-gate",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [
+        "its checker"
+      ],
+      "evidence": [],
+      "credit": "none"
+    },
+    {
+      "id": "P9-T4/T4/58",
+      "sourceScope": "M1 projection",
+      "approvedClass": "passed",
+      "owner": null,
+      "route": "prior-passed-control",
+      "fixtures": [],
+      "completeCaseMilestone": "M1",
+      "prerequisites": [],
+      "evidence": [
+        {
+          "file": "test/oracles/probe-vectors.test.ts",
+          "test": "Julian day numbers for every day from 1440 to 1530, both ways (M0.5)"
+        }
+      ],
+      "credit": "preserve pre-existing manifest status; no new claim"
+    },
+    {
+      "id": "P8-M/B2",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/generic-call-receipt-mechanism"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's tools (M2)"
+      ],
+      "m1Predicates": [
+        "Actual admission, one worker and immutable receipt on a synthetic call; not real narrator tool semantics."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B3",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/owed-tap-step-restart"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode (M3)"
+      ],
+      "m1Predicates": [
+        "Actual open/admitted step-shaped state and atomic stage commit only; fight reducer and actual step command later."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B4",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/two-shown-parts-one-batch"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's post and knowledge service (M2)"
+      ],
+      "m1Predicates": [
+        "Actual multi-entry batch and recipient/audience checks on synthetic post-shaped records; not real post or reader service."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B5",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L5/opening-interrupted-long-next"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Predicates": [
+        "Actual begun synthetic next admission and durable start, holding later requests."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B6",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/next-stage-write-failed"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Predicates": [
+        "Actual staged synthetic next durable prefix, ordered stage commits, recovery exactly once."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B7",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/registration-failure-staged-items"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the season's turn (M3)"
+      ],
+      "m1Predicates": [
+        "Actual atomic multi-entry append and failure recovery only; seasonal turn logic is not M1."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B8",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L11/next-stage-write-failure-owner-recovery"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Predicates": [
+        "Actual synthetic next ending, durable receipt and release of held traffic."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B9",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/owed-tap-step-restart"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode (M3)"
+      ],
+      "m1Predicates": [
+        "Actual staged commit and recovery around synthetic owed step if implemented; no fight effect or tap reducer."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B10",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L7/finding-committed-before-reply",
+        "P8-L7/next-wait-late-finding"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "searches and the preparer's interface (M3)"
+      ],
+      "m1Predicates": [
+        "Actual finding-shaped wait, deadline, settlement and receipt; no actual search/preparer interface."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B11",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "confession and sitting episodes (M3)"
+      ],
+      "m1Predicates": [
+        "Actual atomic append/receipt recovery; no confession/sitting state machine."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B16",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/registration-invalid-last-item",
+        "P8-L9/registration-invalid-restart",
+        "P8-L9/registration-failure-staged-items",
+        "P8-L9/later-kit-registration-failure"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's registration (M3)"
+      ],
+      "m1Predicates": [
+        "Actual registration-shaped multi-entry append, no partial prefix on failed write, corrected retry; no real registration."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B17",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L5/opening-idle-twice",
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the opening's turn (M3)"
+      ],
+      "m1Predicates": [
+        "Actual opening and atomic turn-shaped append only; first real opening turn later."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B18",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L7/finding-committed-before-reply",
+        "P8-L9/finding-write-failed"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's findings (M3)"
+      ],
+      "m1Predicates": [
+        "Actual owed finding submission, settlement and durable receipt, late/duplicate rejection; not finding semantics."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/B19",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L12/phase2-answer-submission",
+        "P8-L12/phase2-pass-submission",
+        "P8-L12/phase2-ruling-submission"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's answers, pass and rulings (M3)"
+      ],
+      "m1Predicates": [
+        "Actual answer/pass/ruling-shaped submission, dependency, phase-2 recovery and receipt; not real content validation."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X7",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L4/withheld-correction-catchup"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual M1 outbox/ack and stored release identity checks where implemented; no actual catch-up stream mutant until M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X8",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4",
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/open-next-restart",
+        "P8-L10/unanswered-message-restart"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the recovery seed (M2)"
+      ],
+      "m1Predicates": [
+        "Actual reopening committed state and held work; no recovery seed generator mutant until M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X13",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/owed-tap-step-restart"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Predicates": [
+        "Actual atomic committed prefix and recovery of admitted synthetic step; no fight or recovery seed mutation until M3."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X14",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/same-book-two-release-histories"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2)"
+      ],
+      "m1Predicates": [
+        "Actual durable release records and recipient identity checks; no stream mutation until M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X19",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-citing-post-offline-until-narrowed"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine sends an erratum to a reader the narrowed entry was never released to (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual correction/citation visibility mechanism and stored release state; no real erratum delivery or mutant before M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X20",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-citing-post-released-before-narrowing"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine sends no erratum to a reader the narrowed entry was released to (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual correction/citation visibility mechanism and stored release state; no real erratum delivery or mutant before M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X21",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-citing-withheld-correction"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine releases a correction citing, directly or through another correction, an entry narrowed away from the reader (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual nested-citation narrowing/visibility and release-history state; no real stream delivery mutant before M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/X22",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/citations-readable-one-by-opening"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine withholds a correction whose citations the reader can read at its release, for want of an earlier release (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual citation readability/opening state; no real stream delivery mutant before M2."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m2-scenarios-clean-and-recovery-boundaries",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "M2 base scenarios (Parts 2 and 5, P8-L8) in the crash matrix across clean and recovery traces"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m3-scenarios-clean-and-recovery-boundaries",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "M3 base scenarios (Parts 3, 4, 6, 9, 10) in the crash matrix across clean and recovery traces"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m3-scenarios-waits-downtimes-and-clock-steps",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "M3 operational-wait scenarios (searches, next waits, preparer deadlines) with 30s/120s downtimes and +/-60s clock steps"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m4-p05-scenarios-clean-and-recovery-boundaries",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05 base scenarios (including P8-L1, P8-L5, P8-L7, P8-L10) in the crash matrix across clean and recovery traces (M4)"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m4-p05-waits-downtimes-and-clock-steps",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05 operational-wait scenarios with 30s/120s downtimes and +/-60s clock steps (M4)"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/m5-full-ledger-matrix-and-trace-census",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M5",
+      "prerequisites": [
+        "all Part 7 ledger cases, S176 own rows and scheduled orders in the crash matrix with trace-derived coverage"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-M/fortnight-double-faults",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [],
+      "completeCaseMilestone": "M5",
+      "prerequisites": [
+        "P05's fortnight running end to end (M4)",
+        "twenty random double-fault runs of the fortnight"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-table-events-and-outbox",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G5"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L2/restore-table-outbox-mechanism"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and catch-up (M2): Lienhart's table holding events past the copy's end, a queued and a pending message the copy never admitted, and one shown taken whose admission came after the copy"
+      ],
+      "m1Predicates": [
+        "Actual restored store and authenticated status/actual outbox: queued, pending and formerly taken items absent from copy become returned, words retained and no resend; inherited admitted item remains owned by copy. No claim to real cursor or table rebuild."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/refused-tap-reply-lost",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L3/refused-tap"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)"
+      ],
+      "m1Predicates": [
+        "Actual B20 refused receipt and immutable refused acknowledgement/resend through desk/outbox without step; mechanism only where refusal is supplied by script, not fight's legality."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/search-a34-boundaries",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L6/search-a34-three-batch",
+        "P8-L6/search-a34-two-batch"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "searches and A34's waiting/finding commits (M3)"
+      ],
+      "m1Predicates": [
+        "Actual writer/ledger with synthetic three-batch waiting/finding/settlement and real wait timing, atomic receipt/close and one answer; not full search procedure.",
+        "Distinct synthetic two-batch waiting/finding/settlement mechanism, actual wait timing and atomic close/receipt; not full search procedure."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/offline-opening",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/offline-opening"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual sealed/open entry and stored audience/warrant projection; no actual reader release claimed."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/two-openings-table-killed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G5"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/two-openings-table-killed"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual session B12/opening entries and anchor before acknowledgement; fold holds both, no actual reader event apply/cursor claimed."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/two-shown-parts-one-batch",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/two-shown-parts-one-batch"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual multi-part batch sequence and audience projection, two parts retained, no event stream claim."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/offline-narrowing-withheld",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/offline-narrowing-withheld"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual correction/narrowing, audience as-of and stored receipt; no claim to actual released events."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/online-narrowing-kept",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/online-narrowing-kept"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual correction/narrowing plus supplied durable prior released record and fold projection; no real stream."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/same-book-two-release-histories",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/same-book-two-release-histories"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the post released to Dorle before the correction, and withheld from a later post's release after it, that page lost and her table starting again from the start"
+      ],
+      "m1Predicates": [
+        "Distinct durable released/withheld ledger intervals with same book, actual fold reconstructs different disclosure states; no stream replay."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/kill-before-release-record",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/kill-before-release-record"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed just before a release record, a correction committed between; the correction withholds it"
+      ],
+      "m1Predicates": [
+        "Actual B20 released record absent and correction present, fold has no prior release; no real stream claim."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/kill-after-release-record",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/kill-after-release-record"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed just after a release record, a correction committed between; it stays released"
+      ],
+      "m1Predicates": [
+        "Actual released record durable then correction, fold retains interval; no real stream claim."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/replay-from-earlier-cursor",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [
+        "P8-L8/replay-from-earlier-cursor"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): replay from an earlier cursor gives the same events"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/cursor-past-frontier",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [
+        "P8-L8/cursor-past-frontier"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a cursor past the reader's frontier, refused cursor-invalid"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/cursor-naming-other-readers-event",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [
+        "P8-L8/cursor-naming-other-readers-event"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a cursor naming another reader's event, refused cursor-invalid"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-between-pages",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-between-pages"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual two durable release intervals separated by correction; fold checks contiguous intervals and withheld subset, keeps first."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/whisper-narrowed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/whisper-narrowed"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [
+        "Actual narrowed whisper audience and correction receipt, no release claimed."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/tap-handoff-between-batches",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/tap-handoff-between-batches"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "streams and hand-offs (M2)"
+      ],
+      "m1Predicates": [
+        "Actual admitted B1 without receipt then synthetic step/receipt, saved state and no early final ack; no hand-off generator claim."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/offer-asides-stream",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [
+        "P8-L8/offer-asides-stream"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "asides stream and offers (M2)"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/page-split-during-catchup",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [
+        "P8-L8/page-split-during-catchup"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-citing-post-offline-until-narrowed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-citing-post-offline-until-narrowed"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a correction citing the post, Dorle offline until after the post is narrowed away from her: the correction withheld, and no erratum to a table never given the post (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual citation-aware audience and earlier narrowing, M1 ack/receipt; not actual withheld event/erratum."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-citing-post-released-before-narrowing",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-citing-post-released-before-narrowing"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the same with the post released to her before the narrowing: the correction withheld, and one erratum naming the post, nothing of the correction (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual post correction and supplied prior release record, fold maintains state; no actual erratum delivery."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-released-before-narrowing-stays",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-released-before-narrowing-stays"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the correction itself released to her before the narrowing: it stays hers (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual ledger fold with supplied correction release before narrowing retains frontier/disclosure."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-citing-withheld-correction",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/correction-citing-withheld-correction"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a second correction citing the first: withheld from her as the first is (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual nested citation audience gate/ack with earlier narrowing, no stream claim."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/erratum-page-lost-restart",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": null,
+      "route": "later-only",
+      "fixtures": [
+        "P8-L8/erratum-page-lost-restart"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): Dorle's erratum page lost and her table starting again from the start: she gets the erratum again (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/citations-readable-one-by-opening",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/citations-readable-one-by-opening"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): every cited entry readable at her first release, nothing given before, one by an opening: the corrections released with what they cite (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual correction citations and opening makes previously sealed entry readable; stored correction head and later audience as-of, no real stream."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/killed-before-post-corrections-and-narrowing-due",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/killed-before-post-corrections-and-narrowing-due"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed before the post's commit, down long enough that both corrections and the narrowing fall due before the post is written again: every correction written as submitted, after the post, its narrowing naming the post (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual synthetic post writer dependency and held arrivals: all corrections retain submitted order/targets, never remap to earlier different entry; no real post tool."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L8/killed-before-post-sealed-opening-and-citing-correction"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the same before the post, with a sealed passage, its opening and a correction citing it falling due first: the opening opens the sealed passage, never the post, and Dorle gets what the clean run gave her (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Predicates": [
+        "Actual synthetic held writer sequence, opening targets true sealed entry, correction citations unchanged; no actual narrator post/reader release."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-write-failed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/registration-invalid-last-item",
+        "P8-L9/registration-invalid-restart",
+        "P8-L9/registration-failure-staged-items",
+        "P8-L9/registration-failure-draw-boundary",
+        "P8-L9/later-kit-registration-failure"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's registration (M3): its write failed at each item and each draw, then retried corrected, or restarted and retried"
+      ],
+      "m1Predicates": [
+        "S176 e2a-round1:30, e3c-transaction:65: actual multi-record writer atomicity and corrected retry, no partial records; do not claim registration validation or selector effects.",
+        "S176 e2a-round1:61: actual persisted book reopened after failed write, retry corrected, no partial prefix.",
+        "S176 e3c-transaction:118: actual staged multi-entry commit fails as whole, prior book unchanged and retried write once; no registration computation claim.",
+        "S176 e3c-transaction:153: same externally visible single write; distinguish from later kit addition, keep draw assertions for M3.",
+        "S176 e3c-transaction:179: existing committed prefix then failed append of synthetic later kit, prefix and retry preserved."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/finding-write-failed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/finding-write-failed"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's findings (M3)"
+      ],
+      "m1Predicates": [
+        "S176 e3c-transaction:243: actual writer close, wait settlement and receipt atomic, retry no partial finding or second result."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/next-stage-write-failed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/next-stage-write-failed"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Predicates": [
+        "S176 e4a-crash:113: actual synthetic begun next after prior stages, later write failed, old prefix retained, finish once."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-and-next-kills",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L9/registration-and-next-kills"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "registration and next (M3): killed at each registration and long-next commit boundary"
+      ],
+      "m1Predicates": [
+        "S176 e4a-crash:31: actual atomic writer and synthetic begun multi-stage passage, replay and exact prefix; matrix covers every recorded boundary."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/after-sealed-return",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/sealed-return-restart"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "the narrator's harness and recovery seed (M2)",
+        "P05's kit, registered"
+      ],
+      "m1Predicates": [
+        "Actual sealed return and durable receipt remain across reopen and replay; no seed or choice semantics claimed."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/fight-with-stop-posted",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/fight-stop-restart"
+      ],
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "the fight episode (M3)",
+        "the recovery seed (M2)",
+        "P05's kit, registered"
+      ],
+      "m1Predicates": [
+        "Actual durable entries and receipt/open admission restored; no real stop handling or seed."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/unanswered-message",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/unanswered-message-restart"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's harness and recovery seed (M2)"
+      ],
+      "m1Predicates": [
+        "Actual admitted/open message mechanism and same-token retry, restored ledger/receipt; no seed/handoff cursor."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/open-next",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/open-next-restart"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Predicates": [
+        "Actual synthetic begun next resumed before later work; no seed delivery or real scheduler claim."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/owed-tap-step",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G4"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L10/owed-tap-step-restart"
+      ],
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Predicates": [
+        "Actual B1 admission without receipt and synthetic owed step with same token, once, receipt both batches; no real fight or seed."
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/choose-reply-lost-scene-changed",
+      "sourceScope": "later member of M1-mechanism family",
+      "approvedClass": "later complete member",
+      "owner": [
+        "M1.24G3"
+      ],
+      "route": "owned-mechanism-and-later-complete",
+      "fixtures": [
+        "P8-L11/choose-reply-lost-scene-change"
+      ],
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's choose tool (M2)"
+      ],
+      "m1Predicates": [
+        "Actual stored receipt plus intervening scene write and same-token replay with no worker rerun; do not claim draw occasion replay."
+      ],
+      "credit": "none"
+    }
+  ],
+  "setup": [
+    {
+      "id": "B0/setup-memory",
+      "kind": "B0 setup",
+      "owner": "M1.24G4",
+      "fixture": "Actual MemoryStore genesis and first opening, validated registry and campaign secrets; no forced content escapes.",
+      "predicate": "No work before genesis/admission barriers; validated genesis remains immutable; opening records life1/generation and correct release; separate refused invalid genesis control.",
+      "credit": "none"
+    },
+    {
+      "id": "B0/setup-node",
+      "kind": "B0 setup",
+      "owner": "M1.24G5",
+      "fixture": "Actual Node create campaign, genesis, journal and first open.",
+      "predicate": "Correct durable genesis and journal witness; clean first opening and independent restart compare; no fixture-only proof of Node.",
+      "credit": "none"
+    }
+  ],
+  "ownCompleteCases": [
+    {
+      "id": "S157:test/e2a-files.test.ts:11",
+      "kind": "clean base",
+      "fixture": "Own test/e2a-files.test.ts:11 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
+      "owner": "M1.24G4",
+      "assertion": "a committed book reopened; restart; same committed state and saved replies, never a second act",
+      "relatedMechanismIds": [
+        "P8-L9/committed-book-reopened",
+        "P8-L2/damage-mid-book-byte"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/e2a-keys.test.ts:41",
+      "kind": "clean base",
+      "fixture": "Own test/e2a-keys.test.ts:41 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
+      "owner": "M1.24G3",
+      "assertion": "a commit whose publication/reply is interrupted; retry; one committed act and the same stored reply",
+      "relatedMechanismIds": [
+        "P8-L9/message-commit-reply-lost"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/e4c-core.test.ts:197",
+      "kind": "clean base",
+      "fixture": "Own test/e4c-core.test.ts:197 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
+      "owner": "M1.24G3",
+      "assertion": "call fails after transmission with unknown commit state; retry same token; identical stored response if committed or resume once if begun",
+      "relatedMechanismIds": [
+        "P8-L9/generic-call-receipt-mechanism"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/store.test.ts:133",
+      "kind": "clean base",
+      "fixture": "Own test/store.test.ts:133 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
+      "owner": "M1.24G3",
+      "assertion": "two blind entries with identical hidden content but different lawful draw identities; use their own salts; no equality disclosure through public projection",
+      "relatedMechanismIds": [
+        "S176M/blind-distinct-salts",
+        "S176F/draw-calendar"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/store.test.ts:216",
+      "kind": "clean base",
+      "fixture": "Own test/store.test.ts:216 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
+      "owner": "M1.24G4",
+      "assertion": "a committed book reopened after restart; reconstruct exactly committed state and stored responses; do not treat corrupted/incomplete data as successful clean recovery",
+      "relatedMechanismIds": [
+        "P8-L9/committed-book-reopened",
+        "P8-L2/damage-mid-book-byte"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/e2b-calendar.test.ts:5",
+      "kind": "prior primitive; zero engine boundaries",
+      "owner": "M0",
+      "fixture": "Own 1493–1495 Julian computus dates",
+      "assertion": "Julian years 1493–1495; compute Easter; return the Julian computus dates rather than Gregorian dates",
+      "relatedMechanismIds": [
+        "S176F/julian-easter"
+      ],
+      "credit": "none",
+      "note": "Explicitly retain S176 own identity; not an approved exclusion. The date primitive has no durable engine trace; independently verify full assertion; M1.25o accounts for zero eligible engine boundaries, not a fabricated engine history."
+    }
+  ],
+  "namedCaseFixtures": "part8-fixtures-draft.json + named-case-requirements.json",
+  "ownAssertions": "s176-reconciliation-draft.json",
+  "inheritedVariants": "variant-bindings-draft.json",
+  "actualDriverCatalogue": "actual-driver-catalogue-draft.json",
+  "orderRequirements": [
+    "opening-order-draft.json",
+    "writer-order-draft.json"
+  ],
+  "laterOnlyFortnight": {
+    "id": "P05/fortnight-unforced",
+    "kind": "later clean base",
+    "milestone": "M4",
+    "prerequisite": "Full registered P05 fortnight from F1, actual narrator/reader/scheduler/preparer routes; M5 twenty random double faults",
+    "credit": "none"
+  }
+}
