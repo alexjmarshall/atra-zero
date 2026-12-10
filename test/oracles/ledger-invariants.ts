@@ -1,4 +1,4 @@
-// P8-I5. Independent whole-commit fold; Part 8 §§4,5,7,9,10,15,46.
+// P8-I5. Independent whole-commit fold; Part 8 §§4,5,7,9,10,15,46,47.
 // The existing independent Python specification vectors exercise this fold;
 // no production ledger, receipt renderer, writer or hash function is imported.
 import { createHash } from 'node:crypto';
@@ -63,6 +63,8 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
   const grants = new Map<string, RecordView>(), used = new Set<string>(), auth = new Map<string, { n: number; grant: string }>();
   const refused = new Map<string, Set<number>>();
   const frontier = new Map<string, EventId>(), raised = new Map<string, RecordView>(), tailReports = new Set<string>();
+  // §47: each occasion's place among those that have had a run, by its first run started.
+  const firstRun = new Map<string, number>();
   const entries = new Map<number, LedgerEntry>(), batchHeads = new Set<number>();
   const sessionReceipts = new Map<string, { record: RecordView; entry?: number }>();
   let generation = 1, life = 0, seq = 0;
@@ -168,8 +170,18 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
     if(terminal&&token&&waits.has(token)) check((waits.get(token)?.settledAt??Infinity)<c.commit,'next-wait-open');
     if(opens.length){
       const o=opens[0]!; check(o.generation===generation,'opening-generation'); check(o.life>life,'opening-life'); life=o.life;
-      const tails=o.tails??[], notices=here('notice raised',r=>r.notice.kind==='tail-dropped');
-      check(tails.length===notices.length&&tails.every(t=>!tailReports.has(t.report)&&notices.filter(n=>n.notice.report===t.report&&n.notice.bytes===t.bytes).length===1),'opening-tails');
+      const tails=o.tails??[], notices=here('notice raised');
+      // §47: one notice for each tail its `tails` lists and no other notice; then the opening, those notices in
+      // `tails`' order, and the interrupted runs in the order their occasions first had a run started.
+      const listed=tails.map(t=>t.report), told=notices.map(n=>n.notice.kind==='tail-dropped'?n.notice.report:undefined);
+      // §4, §9 step 1: a report names one tear, so each is recorded once, in this opening and across openings.
+      check(new Set(listed).size===listed.length&&listed.every(r=>!tailReports.has(r)),'tail-twice');
+      check(told.every(r=>r!==undefined)&&JSON.stringify([...told].sort())===JSON.stringify([...listed].sort()),'opening-notices');
+      const places=['opening','notice raised','run ended'], ranks=rs.map(r=>places.indexOf(r.kind));
+      const ends=here('run ended').map(e=>firstRun.get(e.run.key)).filter((x):x is number=>x!==undefined);
+      const rising=(xs:readonly number[]):boolean=>xs.every((x,i)=>i===0||xs[i-1]!<=x);
+      check(rising(ranks)&&told.every((r,i)=>r===listed[i])&&rising(ends),'opening-order');
+      check(tails.every(t=>notices.filter(n=>n.notice.report===t.report&&n.notice.bytes===t.bytes).length===1),'opening-tails');
       tails.forEach(t=>tailReports.add(t.report));
     }
     for(const g of here('release granted')){
@@ -181,6 +193,7 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
     }
     for(const s of here('run started')){
       const run=s.run, key=run.key, id=rid(run);
+      if(!firstRun.has(key)) firstRun.set(key,firstRun.size);
       check(run.generation===generation&&run.life===life,'run-life');
       check(!closed.has(key),'run-closed');
       check(run.n===(failures.get(key)??0)+1,'run-number');
