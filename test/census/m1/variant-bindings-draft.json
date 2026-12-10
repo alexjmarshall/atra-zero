@@ -63,7 +63,7 @@
       "owner": "M1.24G4",
       "authority": "Part 8 §§7,9,18",
       "api": "Notices / actual ledger and transport",
-      "fixture": "finding second refusal",
+      "fixture": "Finding exhausted by its second failed run (not merely its second refusal).",
       "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
       "candidatePart8Links": [],
       "later": null,
@@ -499,13 +499,13 @@
     {
       "id": "V7/campaign-close",
       "kind": "outside-p05",
-      "owner": "M5",
+      "owner": "outside P05 (no M1 owner)",
       "authority": "Part 8 §11 B14 explicitly outside P05",
       "api": "No production close handler in M1",
       "fixture": "Device accepts close shape but campaign-close handler is absent.",
       "predicate": "Preserve existing focused device controls; no claim of actual close execution.",
       "candidatePart8Links": [],
-      "later": "Outside P05; M5 here is a tracking destination, not an adopted implementation date.",
+      "later": "Outside P05 under adopted Part 8 §11 B14; no implementation milestone asserted.",
       "credit": "none"
     },
     {
