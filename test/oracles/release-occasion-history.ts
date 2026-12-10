@@ -1191,8 +1191,17 @@ export function checkNoticeRaise(actual:NoticeRaiseHistory,f:Fixture,genesis:str
     eq(a.raised,w.raised,'P8-I1','notice raise whole identity '+i);
     eq(a.now,w.now,'P8-I1','notice raise send clock '+i);
     eq(a.physical,w.physical,'P8-I1','notice raise send durable prefix '+i);
-    const before=w.opening&&a.before.at(-1)==='phase:2'?[...w.before,'phase:2']:w.before;
-    eq(a.before,before,'P8-I1','notice raise send report boundary '+i);
+    // The exhausted successor (clean or present raising write) has
+    // no owed run, release correction or other phase-3 commit. Its
+    // two resends may straddle the diagnostic phase callbacks (§9,
+    // step 7); neither may precede the opening's report or follow
+    // another write. The exact physical prefix and notice order still
+    // have to match. Do not extend this allowance to an opening with
+    // an owed retry or to the first, release-changing life.
+    const quiescentSuccessor=w.opening&&s.cut!=='lost'&&w.physical.head.commit===want.firstEnd.head.commit+1;
+    const suffix=quiescentSuccessor&&a.before.at(-1)==='phase:3'?['phase:2','phase:3']:
+      w.opening&&a.before.at(-1)==='phase:2'?['phase:2']:[];
+    eq(a.before,[...w.before,...suffix],'P8-I1','notice raise send report boundary '+i);
     raw(a.physical,w.physical,schema);
   }
 }

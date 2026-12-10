@@ -1433,6 +1433,9 @@ test('M1.24ozm notice raising rejects a wrong actual cut, unreported send and su
   ok(i>=0);const second=h.noticeSends[i]!;
   throws(()=>check({...h,noticeSends:h.noticeSends.map((n,j)=>i===j?{...n,physical:h.firstEnd}:n)}),/notice raise send durable prefix/);
   throws(()=>check({...h,noticeSends:h.noticeSends.map((n,j)=>i===j?{...n,before:second.before.filter(m=>!m.startsWith('reported:'))}:n)}),/notice raise send report boundary/);
+  // A diagnostic phase marker alone is not a write. But a real or
+  // fabricated hand-in after the successor opening is not allowed.
+  throws(()=>check({...h,noticeSends:h.noticeSends.map((n,j)=>i===j?{...n,before:[...n.before,'hand-in:'+(n.physical.head.commit+1)+':3']}:n)}),/notice raise send report boundary/);
   throws(()=>check({...h,noticeSends:h.noticeSends.slice(0,-1)}),/notice raise send census/);
   throws(()=>check({...h,boundaries:h.boundaries.map(b=>({...b,sends:b.sends-1}))}),/notice raise selective acknowledgement traffic/);
   throws(()=>check({...h,packets:[]}),/notice raise run\/packet census/);
