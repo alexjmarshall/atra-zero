@@ -52,7 +52,7 @@ export async function observeIngressOutbox(f:Fixture,schemas:SchemaSet,s:Ingress
   const before=await f.snapshot(),prefix=await f.store.prefix();
   let box=await open();
   await box.submit(s.operation,s.bad as unknown as JsonObject);
-  await box.submit(s.operation,s.good as unknown as JsonObject);
+  await box.submit(s.goodOperation??s.operation,s.good as unknown as JsonObject);
   for(const next of plan.cuts){
     cut=next;hit=false;
     try{stops.push(await box.send())}catch(e){strictEqual(e,deviceError);stops.push('device-failed')}
@@ -94,5 +94,5 @@ export function ingressOutboxControls(s:IngressOutboxSpec,p:OutboxSchedule,o:Out
   const answer=JSON.parse(t.answer.body);
   answer.refused[0].stands_if='Correct the payload and resend using the original token.';
   corrupt.traffic[first]={...t,answer:{kind:'reply',body:canonical(answer)}};
-  throws(()=>check(corrupt as unknown as OutboxObservation),/schema remedy/);
+  throws(()=>check(corrupt as unknown as OutboxObservation),/schema remedy|steward target remedy/);
 }
