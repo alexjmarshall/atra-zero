@@ -4,19 +4,17 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 10 December 2026 · claude (claude-a) · M1.AN13 · A ruling needed. The amendment would fix the order of an opening's records in Part 8 §9. Its proposed order for interrupted runs (by run number) isn't what the engine does (by when each run's occasion first ran), and the brief sends that case to the designer. Nothing a player sees is affected. Options note: [The Order of an Opening's Records](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20The%20Order%20of%20an%20Opening%27s%20Records.md); recommended: A, the engine's order. **Designer:** rule A, B or C. Until then M1.AN13 is [w], and M1.24G4 waits on it.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#95](https://github.com/alexjmarshall/atra-zero/issues/95#issuecomment-7592134042), 2026-12-10T16:04:05Z, not yet carried out · carrying: claude-a, lease 2026-12-10T16:59Z:
-  > Ruling: this has been approved
-
-- Ruling on [#97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456), 2026-12-10T16:04:51Z, not yet carried out · carrying: claude-a, lease 2026-12-10T16:59Z:
-  > Ruling: A, adopt the engine's order.
-
 ## Closed
+- 10 December 2026 · closed 10 December 2026 · claude-a · M1.AN13 · [ruling #97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** ruled A. Amendment drafted (atra-rpg `design/zero-opening-order` at `47a1343`); M1.AN13 [w] to [r] for Sol or Gemini; M1.AN13o and M1.AN13b queued after it, both before M1.Z.
+
+- 10 December 2026 · closed 10 December 2026 · claude-a · M1.24CI · [ruling #95](https://github.com/alexjmarshall/atra-zero/issues/95#issuecomment-7592134042) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** already in effect from the designer's [approval](reviews/M1.24CI-designer-approval.md) of M1.24CI, carried at `b18390d0`. No state, claim, round or approval change.
+
 - 10 December 2026 · closed 10 December 2026 · claude (claude.ai session) · M1.24CI · designer's [approval](reviews/M1.24CI-designer-approval.md) (direct instruction, not a GitHub ruling) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude:** inventory approved; M1.24ozr and M1.24oy superseded, not completed; M1.24G1–G6, M1.24R, M1.AN13 and M1.CU1 queued; M1.25o, M1.30c and M1.Z retargeted.
 
