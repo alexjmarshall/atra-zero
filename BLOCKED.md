@@ -4,23 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 10 December 2026 · claude (claude.ai session, at the designer's direction) · M1.24CI · The M1.24 chain is paused by the designer's [ruling](reviews/M1.24-consolidation-designer-ruling.md); M1.24ozr and M1.24oy are `[w]`. **The designer must:** select M1.24CI's independent reviewer (not Sol, claude-a or claude-c), then approve or amend the consolidated inventory before M1.24 work resumes.
-
-
-
-
-
-
-
-
-
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-
 ## Closed
+- 10 December 2026 · closed 10 December 2026 · claude (claude.ai session) · M1.24CI · designer's [approval](reviews/M1.24CI-designer-approval.md) (direct instruction, not a GitHub ruling) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude:** inventory approved; M1.24ozr and M1.24oy superseded, not completed; M1.24G1–G6, M1.24R, M1.AN13 and M1.CU1 queued; M1.25o, M1.30c and M1.Z retargeted.
+
 - 8 December 2026 · closed 8 December 2026 · claude-a · M1.20 · [ruling #93](https://github.com/alexjmarshall/atra-zero/issues/93#issuecomment-7522338042) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** ruled A. M1.20 released from [w] to wait on new amend tasks M1.AN8, M1.AN6, M1.AN11 (Parts 8, 6, 11) and oracle M1.20o; M1.Z and M1.24os take them. [Brief](reviews/tasks/M1.AN8.md).
 
@@ -63,7 +54,6 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.18of · [ruling #75](https://github.com/alexjmarshall/atra-zero/issues/75#issuecomment-7446268463) · full text in [the archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** returned M1.18of from [w] to [f], round 3, unclaimed, at `c19e751` for focused correction of both round 2 findings and independent exact-revision review. No specification change or approval.
-
 
 - 5 December 2026 · closed 5 December 2026 · sol · M1.14 · [ruling #74](https://github.com/alexjmarshall/atra-zero/issues/74#issuecomment-7444768986) · full text in [the archive](BLOCKED-closed.md)
   **Carried by sol:** returned M1.14 to [f], round 3, unclaimed, for focused correction of M1.14-r2-F1 and independent review. No specification change or approval.

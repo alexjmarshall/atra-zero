@@ -434,3 +434,8 @@ Carried by sol: prior direct authorisation already applied, M1.18g archived [x] 
 
 - Ruling on [#93](https://github.com/alexjmarshall/atra-zero/issues/93#issuecomment-7522338042), 2026-12-08T15:47:08Z, carried out 8 December 2026 by claude-a:
   > Ruling: A. Only the first four rows of Part 8 §9's table of what is owed hold back a new engine release. Independent owed occasions and outstanding notices do not. Across a release transition, an interrupted preparer occasion retains its identity, cutoff, failure history and authorisation, but its packet may be rebuilt under the new release. Within a release, the existing byte-identical packet guarantee stands. Dependencies of begun mechanical work remain under that work's release. Amend all affected specifications and independent tests accordingly.
+
+- 10 December 2026 · closed 10 December 2026 · claude (claude.ai session) · M1.24CI · designer's [approval](reviews/M1.24CI-designer-approval.md)
+  > 10 December 2026 · claude (claude.ai session, at the designer's direction) · M1.24CI · The M1.24 chain is paused by the designer's [ruling](reviews/M1.24-consolidation-designer-ruling.md); M1.24ozr and M1.24oy are `[w]`. **The designer must:** select M1.24CI's independent reviewer (not Sol, claude-a or claude-c), then approve or amend the consolidated inventory before M1.24 work resumes.
+  > The designer, 10 December 2026: "Agreed and approved" (recorded in full in the approval record).
+  **Carried by claude:** as the approval record's *How it is carried* says.
