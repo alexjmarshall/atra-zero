@@ -1,0 +1,1121 @@
+{
+  "status": "WIP actual integration driver registration-site catalogue; no coverage claim. Each dynamic test instance and actual history within it retains distinct identity (site, complete runtime title, fixture/order parameters, trace identity); pure mutant/focused assertions are not base histories.",
+  "pin": "a1fedb3c0475580d40fc737dce1235a42f214f61",
+  "files": [
+    {
+      "path": "test/oracles/m1-boundary-invariants.test.ts",
+      "blob": "e534a84aaf3d1eebd6b0b781e8c2aeb1b5087d99",
+      "family": "D1",
+      "owner": "M1.24G3",
+      "reason": "Actual B1/B20 production desk, writer and backing store.",
+      "sites": [
+        {
+          "id": "D1/001",
+          "line": 186,
+          "anchor": "test('actual B1 durable prefixes satisfy independent chain, time, warrant, audience, ledger and stored schemas', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/002",
+          "line": 198,
+          "anchor": "test('present kill retains old-life durable observation and independently checks fresh acquisition', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/003",
+          "line": 212,
+          "anchor": "test('actual B1 checkpoint resume observes the restored durable prefix and remaining status', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/004",
+          "line": 296,
+          "anchor": "test('actual B1 traffic binding runs on clean, rehearsal and checkpoint-prefixed fault schedules', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/005",
+          "line": 325,
+          "anchor": "test('an unlisted durable write or restart cannot silently pass the independent prefix census', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/006",
+          "line": 331,
+          "anchor": "test('observer reads the backing bytes, not the valid proposed commit', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/007",
+          "line": 343,
+          "anchor": "test('actual B20 refusal and repeated token preserve the book and use the adopted acknowledgement', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/008",
+          "line": 523,
+          "anchor": "test('actual B1 checks each traffic prefix online: clean, rehearsed, lost status and present kill', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/009",
+          "line": 537,
+          "anchor": "test('actual B1 prefix checks fail closed on omitted, extra, wrong boundary, receipt and send obligations', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/010",
+          "line": 558,
+          "anchor": "test('actual physical prefix reconciliation runs before a wrong store write can be reported', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/011",
+          "line": 568,
+          "anchor": "test('physical observations are detached from an aliasing store and auditor mutation cannot rewrite checkpoint history', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/012",
+          "line": 604,
+          "anchor": "test('r0-F1: each malformed independent B1 traffic prefix guard rejects at its own diagnostic', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/013",
+          "line": 625,
+          "anchor": "test('r0-F2: play propagates the exact traffic audit failure even when the engine catches it', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/014",
+          "line": 650,
+          "anchor": "test('r0-F2: mutating the auditor event after observe cannot change either traffic history', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/015",
+          "line": 683,
+          "anchor": "test('a checkpoint taken after actual B1 resumption retains the original physical history', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/016",
+          "line": 704,
+          "anchor": "test('actual B1 rejects a rewrite of a reported entry at the physical end', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/017",
+          "line": 727,
+          "anchor": "test('actual checkpoint resume rejects a changed historical acquisition even when the copied state agrees', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/018",
+          "line": 806,
+          "anchor": "test('actual B1 runs the held-state gate alongside physical and traffic checks', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/019",
+          "line": 820,
+          "anchor": "test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/020",
+          "line": 832,
+          "anchor": "test('actual B1 requires its observer contract and reconciles settled state with the backing store', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/021",
+          "line": 843,
+          "anchor": "test('the actual runner owns the settled census, even when a binding omits its own checks', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/022",
+          "line": 873,
+          "anchor": "test('actual runner rejects bindings that return missing physical or traffic evidence', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/023",
+          "line": 884,
+          "anchor": "test('the actual runner owns the raw physical-prefix audit, including an unreported present write', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/024",
+          "line": 1030,
+          "anchor": "test('actual B20 uses the required physical, settled, traffic and refusal gates on clean, resumed and faulted schedules', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/025",
+          "line": 1046,
+          "anchor": "test('actual B20 rejects missing obligations and corrupt held state, without fixing the remedy wording', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/026",
+          "line": 1062,
+          "anchor": "test('actual B20 accepts reworded lawful refusal, rejects a semantically broken durable refusal and a wrong path', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/027",
+          "line": 1106,
+          "anchor": "test('actual ' + mechanism + ' complete focused traffic and state prefix census: ' + label, async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/028",
+          "line": 1132,
+          "anchor": "test('actual lost-first B1 and B20 histories reject a forged successful first delivery', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/029",
+          "line": 1141,
+          "anchor": "test('actual absent-write B1 rejects a forged answered status and a fabricated held receipt on acquisition', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D1/030",
+          "line": 1157,
+          "anchor": "test('actual absent-write B20 must have the independent third arrival, not just the first retry', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/m1-record-rebuild.test.ts",
+      "blob": "930a8f79779ee9a9780453b3448b9ce78d1fe5bb",
+      "family": "D2",
+      "owner": "M1.24G3",
+      "reason": "Actual B13/B20 record and operational rebuilding.",
+      "sites": [
+        {
+          "id": "D2/001",
+          "line": 217,
+          "anchor": "test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B13 withdraws forward; reopening the desk replays', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D2/002",
+          "line": 348,
+          "anchor": "test('the actual correction refusal must explain the reference repair and the fresh item', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D2/003",
+          "line": 557,
+          "anchor": "test('actual B13/B20 required runner checks record withdrawal, replay, checkpoint, lost status and durable unreported correction', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "D2/004",
+          "line": 574,
+          "anchor": "test('actual record runner rejects stale held state, absent held death schema and missing physical obligation', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/m1-correction-forcing.test.ts",
+      "blob": "5bea94c1649960cbe94a691b03e3d037be33b901",
+      "family": "correction-ingress",
+      "owner": "M1.24G3",
+      "reason": "Actual typed correction/refusal through desk and writer.",
+      "sites": [
+        {
+          "id": "correction-ingress/001",
+          "line": 156,
+          "anchor": "test('P7-I13 typed correction: ' + c.name + ' rejects forcing at each object depth', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/002",
+          "line": 181,
+          "anchor": "test('P7-I13 correction: a foreign role cannot use even a forced payload', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/003",
+          "line": 198,
+          "anchor": "test('P7-I12/I13 correction: oracle fails on broken actual observations', async () => {",
+          "owner": "M1.24G3",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "correction-ingress/004",
+          "line": 215,
+          "anchor": "test('P7-I13 correction: a span cannot carry forcing inside its until', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/005",
+          "line": 261,
+          "anchor": "test('M1.AMZo actual correction: lawful span ends and simultaneous member faults', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/006",
+          "line": 340,
+          "anchor": "test('M1.24om correction: every enter shape rejects forcing at the fact and fields', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/007",
+          "line": 349,
+          "anchor": "test('M1.24om correction: nested fact faults precede the not-built boundary in pointer order', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/008",
+          "line": 385,
+          "anchor": "test('M1.24om correction: no other sender can admit a typed amendment', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/009",
+          "line": 403,
+          "anchor": "test('M1.24oz correction: conformance metadata and published secrets refused at each object', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "correction-ingress/010",
+          "line": 418,
+          "anchor": "test('M1.24oz physical ingress gate rejects missing, rewritten and premature observations from an actual refusal',async()=>{",
+          "owner": "M1.24G3",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "correction-ingress/011",
+          "line": 449,
+          "anchor": "test('M1.24ozn correction schema-vector ingress: ' + v.id, async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/m1-relay-forcing.test.ts",
+      "blob": "40658c1ccce14420ba88f85705dc4982335b5229",
+      "family": "relay-ingress",
+      "owner": "M1.24G3",
+      "reason": "Actual message, aside and session ingress; session cases coordinate G5.",
+      "sites": [
+        {
+          "id": "relay-ingress/001",
+          "line": 171,
+          "anchor": "test('M1.24on P7-I13 actual ' + c.name + ': forcing at every fixture object', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/002",
+          "line": 190,
+          "anchor": "test('M1.24on schema check wins over registration and malformed quotation; all paths in order', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/003",
+          "line": 199,
+          "anchor": "test('M1.24on actual foreign credentials cannot admit forced or lawful messages, asides or sessions', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/004",
+          "line": 219,
+          "anchor": "test('M1.24on broken actual refusal observations do not pass either oracle', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/005",
+          "line": 306,
+          "anchor": "test('M1.24oq value union: neither branch means the standing path once, including scalar and object faults', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/006",
+          "line": 330,
+          "anchor": "test('M1.24oq union plus two array indices: all faults of the first check in numerical order', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/007",
+          "line": 345,
+          "anchor": "test('M1.24oq array positions are values, not invented object member paths', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/008",
+          "line": 351,
+          "anchor": "test('M1.24oz relay: conformance metadata and published secrets at every declared object',async()=>{",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "relay-ingress/009",
+          "line": 364,
+          "anchor": "test('M1.24ozn relay schema-vector ingress: ' + v.id, async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/m1-steward-forcing.test.ts",
+      "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+      "family": "steward-ingress",
+      "owner": "M1.24G3",
+      "reason": "Actual release and acknowledgement, refusal and replay.",
+      "sites": [
+        {
+          "id": "steward-ingress/001",
+          "line": 190,
+          "anchor": "test('M1.24oo actual ' + c.operation + ': lawful target and forcing at every object', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "steward-ingress/002",
+          "line": 212,
+          "anchor": "test('M1.24oo actual ' + c.operation + ': schema wins over unknown target; all faults in order', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "steward-ingress/003",
+          "line": 221,
+          "anchor": "test('M1.24oo actual ' + c.operation + ': foreign roles cannot claim lawful or forced payload', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "steward-ingress/004",
+          "line": 236,
+          "anchor": "test('M1.24oo broken actual steward refusal observations fail independently', async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "steward-ingress/005",
+          "line": 250,
+          "anchor": "test('M1.24ozn steward schema-vector ingress: ' + v.id, async () => {",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "steward-ingress/006",
+          "line": 269,
+          "anchor": "test('M1.24ozo actual steward schema refusal requires repair and fresh item without fixing remedy prose',async()=>{",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        },
+        {
+          "id": "steward-ingress/007",
+          "line": 307,
+          "anchor": "test('M1.24ozp target remedy controls through actual refusal writes and device replay',async()=>{",
+          "owner": "M1.24G3",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/opening-damage-binding.test.ts",
+      "blob": "4addc8b8fc8219ed42ff2bc9f9a09c115007fbb0",
+      "family": "damage",
+      "owner": "M1.24G4",
+      "reason": "Actual openEngine for each damage fork; phase1-only checks focused.",
+      "sites": [
+        {
+          "id": "damage/001",
+          "line": 220,
+          "anchor": "test(\"M1.18o's damage checks pass against M1.17's phase 1\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "damage/002",
+          "line": 227,
+          "anchor": "test(\"M1.18h: every one of M1.18o's damage forks is refused book-damaged by the engine's whole opening, twice, writing nothing, with the one notice it sends the steward naming the oracle's first failing record\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "damage/003",
+          "line": 242,
+          "anchor": "test('a refused damage attempt needs its detached physical end and outside delivery', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "damage/004",
+          "line": 264,
+          "anchor": "test('the refused opening gate detects a backing store rewrite when the damage is reported', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "damage/005",
+          "line": 289,
+          "anchor": "test('M1.18h: the damage observer refuses a missing, doubled, misnamed or misdirected notice, and an ordinary one alongside', async () => {",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "damage/006",
+          "line": 382,
+          "anchor": "test(\"M1.18h: each of M1.18o's lawful books opens through the engine's whole opening, writing exactly its opening commit and the run starts its history owes, its loop going idle; the open next alone is refused, for M3's stages\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "damage/007",
+          "line": 402,
+          "anchor": "test('M1.18h: the lawful observer refuses a missing, doubled or wrong run start, a stopped loop, and a phase-3 start that was never written', async () => {",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/opening-recovery-binding.test.ts",
+      "blob": "eecbb1a6c509b3d70bf71b570529a2b1932a1f10",
+      "family": "opening-recovery",
+      "owner": "M1.24G4",
+      "reason": "Actual opening, waits, pass, finding and selected cuts.",
+      "sites": [
+        {
+          "id": "opening-recovery/001",
+          "line": 838,
+          "anchor": "test('P8-I2 actual recovery requires the independent interrupted opening prefix and phase census', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/002",
+          "line": 859,
+          "anchor": "test('P8-I2 a killed preparer send cannot manufacture a late opening milestone from the dead life', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/003",
+          "line": 872,
+          "anchor": "test('the shared P8-I2 checker audits both actual quiescent openings', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/004",
+          "line": 903,
+          "anchor": "test('the shared P8-I2 checker excludes phase 3 work in both actual pass openings', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/005",
+          "line": 925,
+          "anchor": "test('actual opening fails before its report if an earlier backing-store commit changes', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/006",
+          "line": 978,
+          "anchor": "test('M1.18i, M1.18j: the projection refuses an engine record the oracle has no label for', () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/007",
+          "line": 989,
+          "anchor": "test('M1.18i: the raw observer refuses what the projection cannot see', async () => {",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "opening-recovery/008",
+          "line": 1024,
+          "anchor": "test('M1.18i: the milestone observer refuses a write before the store is read whole, and work or opening before it is read again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "opening-recovery/009",
+          "line": 1032,
+          "anchor": "test('M1.18i: the census observer ties each start to its own hand-in, each life to its engine, and each launch to a reported start', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/010",
+          "line": 1059,
+          "anchor": "test('M1.18i: a start made durable whose report is lost to a kill is not launched, and the next life starts and launches the pass again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/011",
+          "line": 1082,
+          "anchor": "test('M1.18j, ruling #27: the glance timer fixture through the engine\\'s whole opening: settled by its timer with its receipt in one commit, killed at the settlement\\'s write (both outcomes) and restarted, the resend answered over the harness\\'s transport with the receipt\\'s reply', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/012",
+          "line": 1097,
+          "anchor": "test('M1.18j: a settlement killed in the store, not durable, is written by the next life; durable, the next life writes none and still answers the resend', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/013",
+          "line": 1118,
+          "anchor": "test('M1.18j: the raw observer refuses a settlement or a reply the projection cannot tell apart', async () => {",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "opening-recovery/014",
+          "line": 1147,
+          "anchor": "test(\"M1.18j: each of the raw observer's glance checks refuses its own control\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/015",
+          "line": 1191,
+          "anchor": "test('M1.18k, ruling #27: the glance finding fixture through the engine\\'s whole opening: the run\\'s accepted submission settles the glance in its own commit, killed at that write (both outcomes) and restarted; a lost acceptance restarts the run, a durable one never does', async (t) => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "opening-recovery/016",
+          "line": 1236,
+          "anchor": "test(\"M1.18k: each of the raw observer's finding checks refuses its own control\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/release-occasion-binding.test.ts",
+      "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+      "family": "release-occasion",
+      "owner": "M1.24G4",
+      "reason": "Actual opening, phase2/3, deadline, repeated opening, failure, notices and release histories.",
+      "sites": [
+        {
+          "id": "release-occasion/001",
+          "line": 558,
+          "anchor": "test('M1.20d: the release-occasion oracle (M1.20o), every case, bound to openEngine on real stores', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/002",
+          "line": 564,
+          "anchor": "test('M1.20d-r0-F1, control: requests naming the bundle\\'s current release, their packets built under the opening\\'s, are caught', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/003",
+          "line": 570,
+          "anchor": "test('M1.20d-r0-F1, control: a dispatcher finishing the begun next with the current release\\'s stages is caught', async () => {",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/004",
+          "line": 579,
+          "anchor": "test('M1.24oz clean release-history gate rejects missing writes, premature publication and early phase 3',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "release-occasion/005",
+          "line": 633,
+          "anchor": "test('M1.24oza phase-3 '+target+' '+(present?'present':'absent')+' down '+downtimeMs+' step '+clockStepMs,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/006",
+          "line": 636,
+          "anchor": "test('M1.24oza wrong actual phase-3 cut is not accepted as the scheduled cut',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/007",
+          "line": 640,
+          "anchor": "test('M1.24oza phase-3 history rejects an early request, changed recovery clock and missing attempted write',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/008",
+          "line": 656,
+          "anchor": "test('M1.24ozb opening '+(present?'present':'absent')+' down '+downtimeMs+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/009",
+          "line": 659,
+          "anchor": "test('M1.24ozb wrong actual opening cut is caught',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "release-occasion/010",
+          "line": 663,
+          "anchor": "test('M1.24ozb opening history requires exactly one interruption and the successor life and packet',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/011",
+          "line": 680,
+          "anchor": "test('M1.24ozc phase-2 '+target+' '+(present?'present':'absent')+' down '+downtimeMs+' step '+clockStepMs,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/012",
+          "line": 683,
+          "anchor": "test('M1.24ozc wrong actual phase-2 cut is rejected',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "release-occasion/013",
+          "line": 687,
+          "anchor": "test('M1.24ozc phase-2 history detects replay of a durable finding or early release',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/014",
+          "line": 727,
+          "anchor": "test('M1.24ozd double opening '+Number(first)+Number(second)+' moving '+moving+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/015",
+          "line": 730,
+          "anchor": "test('M1.24ozd wrong actual second opening cut is rejected',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "release-occasion/016",
+          "line": 735,
+          "anchor": "test('M1.24ozd repeated opening rejects omitted or changed intermediate evidence',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/017",
+          "line": 767,
+          "anchor": "test('M1.24oze known phase-2 failure '+target+' reopens in one invocation',async()=>{await playKnownFailure(begunSearch,target);});",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/018",
+          "line": 769,
+          "anchor": "test('M1.24oze known failure rejects wrong actual cut and missing restart evidence',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/019",
+          "line": 806,
+          "anchor": "test('M1.24oze outstanding notice clean opening: '+c.name,async()=>{await playOpeningNotices(c.fixture);});",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/020",
+          "line": 808,
+          "anchor": "test('M1.24oze outstanding notice opening cut '+Number(present)+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/021",
+          "line": 812,
+          "anchor": "test('M1.24oze opening notice rejects wrong payload, early/late send and missing or duplicate send',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/022",
+          "line": 825,
+          "anchor": "test('M1.24oze repeated opening wrong second cut fails on observed prefix',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/023",
+          "line": 839,
+          "anchor": "test('M1.24ozf opening clock '+Number(present)+' down '+downtimeMs+' step '+clockStepMs+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/024",
+          "line": 850,
+          "anchor": "test('M1.24ozf double opening crosses old deadline '+Number(first)+Number(second)+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/025",
+          "line": 859,
+          "anchor": "test('M1.24ozf phase-3 clock '+target+' '+Number(present)+' down '+downtimeMs+' step '+clockStepMs+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/026",
+          "line": 863,
+          "anchor": "test('M1.24ozf wrong recovery clock is rejected on actual attempted and durable bytes',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/027",
+          "line": 877,
+          "anchor": "test('M1.24ozh a stray head/packet read and audit do not count as a successor opening',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/028",
+          "line": 890,
+          "anchor": "test('M1.24ozh known-failure acquisition census rejects missing, reordered or false reads',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/029",
+          "line": 941,
+          "anchor": "test('M1.24ozh dependent run crosses search deadline then new release '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/030",
+          "line": 945,
+          "anchor": "test('M1.24ozh dependent run deadline release rejects wrong clock, missing time, premature stage release and prefix',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/031",
+          "line": 964,
+          "anchor": "test('M1.24ozi deadline release '+name+' '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/032",
+          "line": 968,
+          "anchor": "test('M1.24ozi wrong release on an actual lost or unreported stage hand-in is rejected',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/033",
+          "line": 976,
+          "anchor": "test('M1.24ozi stage hand-in census rejects lost, repeated and wrong-release evidence',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/034",
+          "line": 992,
+          "anchor": "test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, early or unreported send',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/035",
+          "line": 1049,
+          "anchor": "test('M1.24ozi deadline end cut '+Number(present)+' '+first+'/'+recovery+'/'+third,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/036",
+          "line": 1053,
+          "anchor": "test('M1.24ozi deadline end cut rejects wrong actual boundary, recovery clock and missing stage attempt',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/037",
+          "line": 1071,
+          "anchor": "test('M1.24ozj dependent notice/settlement deadline tie '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/038",
+          "line": 1075,
+          "anchor": "test('M1.24ozj a resend after the tied settlement or without its report is rejected',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/039",
+          "line": 1099,
+          "anchor": "test('M1.24ozj deadline settlement cut '+Number(present)+' '+first+'/'+recovery+'/'+third,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/040",
+          "line": 1104,
+          "anchor": "test('M1.24ozj durable deadline settlement recovered after deadline '+recovery,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/041",
+          "line": 1108,
+          "anchor": "test('M1.24ozj settlement cut rejects wrong actual durability, hand-in and pre-deadline census',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/042",
+          "line": 1123,
+          "anchor": "test('M1.24ozk already-due opening '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/043",
+          "line": 1130,
+          "anchor": "test('M1.24ozk lost settlement recovered already due '+recovery+'/'+third,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/044",
+          "line": 1134,
+          "anchor": "test('M1.24ozk rejects wrong actual deadline tie or overdue recovery clock',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/045",
+          "line": 1147,
+          "anchor": "test('M1.24ozk deadline opening acquisition requires every actual whole read and pre-opening prefix',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/046",
+          "line": 1167,
+          "anchor": "test('M1.24ozk prior failure already-due opening '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/047",
+          "line": 1173,
+          "anchor": "test('M1.24ozk prior failure '+target+' cut '+Number(present)+' '+recovery,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/048",
+          "line": 1177,
+          "anchor": "test('M1.24ozk prior failure cut rejects a renumbered retry or substituted release',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/049",
+          "line": 1196,
+          "anchor": "test('M1.24ozk granted already-due opening '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/050",
+          "line": 1201,
+          "anchor": "test('M1.24ozk granted lost settlement '+first+'/'+recovery,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/051",
+          "line": 1206,
+          "anchor": "test('M1.24ozk granted present settlement '+first+'/'+recovery,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/052",
+          "line": 1211,
+          "anchor": "test('M1.24ozk granted end cut '+Number(present)+' '+first+'/'+recovery,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/053",
+          "line": 1215,
+          "anchor": "test('M1.24ozk granted lost settlement notice census rejects omissions, wrong clock and previous-life report',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/054",
+          "line": 1235,
+          "anchor": "test('M1.24ozk fresh mechanical stage uses its own opening release '+first+'/'+third,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/055",
+          "line": 1239,
+          "anchor": "test('M1.24ozk fresh mechanical stage rejects actual stale release dispatcher and false stage hand-in',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/056",
+          "line": 1253,
+          "anchor": "test('M1.24ozl later-position tail notice/settlement '+first+'/'+second,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/057",
+          "line": 1257,
+          "anchor": "test('M1.24ozl a later-position notice cannot resend before the tied settlement report',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/058",
+          "line": 1279,
+          "anchor": "test('M1.24ozl tail raising opening cut '+Number(present)+' down '+downtimeMs+' step '+clockStepMs,async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/059",
+          "line": 1283,
+          "anchor": "test('M1.24ozl tail raising cut rejects a duplicate notice or send before report',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/060",
+          "line": 1357,
+          "anchor": "test('M1.24ozm actual notice reconnect, ack, replay and restart '+(i+1)+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/061",
+          "line": 1360,
+          "anchor": "test('M1.24ozm notice traffic catches a missed actual reconnect and missing or altered evidence',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/062",
+          "line": 1427,
+          "anchor": "test('M1.24ozm actual third failure and notice raising '+cause+' '+cut+' '+downtimeMs+'/'+clockStepMs,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/063",
+          "line": 1431,
+          "anchor": "test('M1.24ozm notice raising rejects a wrong actual cut, unreported send and suppression of the other notice',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/064",
+          "line": 1511,
+          "anchor": "test('M1.24ozo actual acknowledgement cut '+(known?'known-failed':Number(present))+' '+at+'/'+reopen+': '+c.name,",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        },
+        {
+          "id": "release-occasion/065",
+          "line": 1515,
+          "anchor": "test('M1.24ozo acknowledgement cut rejects a wrong actual durability, premature reply, missing write and false successor status',async()=>{",
+          "owner": "M1.24G4",
+          "kind": "regression-family"
+        }
+      ]
+    }
+  ]
+}
