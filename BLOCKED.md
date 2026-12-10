@@ -13,6 +13,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 - Ruling on [#95](https://github.com/alexjmarshall/atra-zero/issues/95#issuecomment-7592134042), 2026-12-10T16:04:05Z, not yet carried out:
   > Ruling: this has been approved
 
+- Ruling on [#97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456), 2026-12-10T16:04:51Z, not yet carried out:
+  > Ruling: A, adopt the engine's order.
+
 ## Closed
 - 10 December 2026 · closed 10 December 2026 · claude (claude.ai session) · M1.24CI · designer's [approval](reviews/M1.24CI-designer-approval.md) (direct instruction, not a GitHub ruling) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude:** inventory approved; M1.24ozr and M1.24oy superseded, not completed; M1.24G1–G6, M1.24R, M1.AN13 and M1.CU1 queued; M1.25o, M1.30c and M1.Z retargeted.
