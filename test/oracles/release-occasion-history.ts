@@ -44,6 +44,8 @@ export interface OpeningCut {
   readonly present:boolean;
   readonly downtimeMs:number;
   readonly clockStepMs:number;
+  // Store reports a discarded tail whose raising opening is the cut.
+  readonly tailReport?:TailReport;
 }
 // M1.24ozc: phase-2 dependency and end cuts of the begun-search fixture.
 export interface Phase2Cut extends OpeningCut {
@@ -93,10 +95,21 @@ export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|
       write(Array.from({length:n},(_,i)=>shown('Entry '+(first+i)+'.')));
     }
   };
-  const opening=(life:number,release:string,interrupted:readonly Run[]=[])=>write([],[
-    {kind:'opening',generation:1,life,release:ids[release]},
-    ...interrupted.map(r=>({kind:'run ended',run:identity(r),outcome:'interrupted'})),
-  ]);
+  const opening=(life:number,release:string,interrupted:readonly Run[]=[])=>{
+    // A tail report exists independently of the attempted opening; it
+    // remains owed if that write is absent, not if the report was recorded.
+    const reported=observing&&fault!==undefined&&'present' in fault?fault.tailReport:undefined;
+    const recorded=reported!==undefined&&p.commits.some(c=>c.records.some(r=>{
+      const v=JSON.parse(r.text) as Fields;
+      return v.kind==='opening'&&Array.isArray(v.tails)&&v.tails.some((t:Fields)=>t.report===reported.identity);
+    }));
+    const tail=recorded?undefined:reported;
+    write([], [
+      {kind:'opening',generation:1,life,release:ids[release],...(tail===undefined?{}:{tails:[{report:tail.identity,bytes:tail.bytes}]})},
+      ...(tail===undefined?[]:[{kind:'notice raised',notice:{campaign,generation:1,kind:'tail-dropped',cause:pos(1),bytes:tail.bytes,report:tail.identity}}]),
+      ...interrupted.map(r=>({kind:'run ended',run:identity(r),outcome:'interrupted'})),
+    ]);
+  };
   const startRun=(r:Run,reuse=false)=>{
     const grant=r.grant===null?undefined:grants.get(r.grant);
     if(r.grant!==null&&grant===undefined)throw Error('script grant missing');
@@ -459,7 +472,7 @@ export function checkOpeningNoticeSends(actual:readonly OpeningNoticeObservation
   const script=fault===undefined?undefined:openingFaultScript(f,genesis,fault);
   const seed=clean.seed,opening=script===undefined?clean.prefixes[seed.head.commit]!:
     script.physical[script.cut.head.commit]!;
-  const notices=seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields))
+  const notices=(fault?.tailReport===undefined?seed:opening).commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields))
     .filter(r=>r.kind==='notice raised');
   if(f.next||notices.length!==1)throw Error('opening notice fixture requires one outstanding notice and no begun step');
   eq(actual.length,1,'P8-I1','opening notice send census');
