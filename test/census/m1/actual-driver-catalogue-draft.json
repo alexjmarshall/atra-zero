@@ -1895,6 +1895,960 @@
           "kind": "regression-family"
         }
       ]
+    },
+    {
+      "path": "test/unit/waits.test.ts",
+      "blob": "8344359b88f0867b8dc04574b09188e12b3d1413",
+      "family": "waits",
+      "owner": "M1.24G4",
+      "reason": "Real writer and waits/loop with synthetic finding; every vector and actual timing/atomicity controls.",
+      "sites": [
+        {
+          "id": "waits/001",
+          "line": 364,
+          "anchor": "test('P8-L7: the engine\\'s waits, through its writer and writer\\'s loop, meet every case of M1.15o\\'s waits oracle', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "waits/002",
+          "line": 368,
+          "anchor": "test('a wait\\'s deadline is stamped by the writer as its commit is handed to the store, not from `written`', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "waits/003",
+          "line": 380,
+          "anchor": "test('a commit opening a wait is refused at its hand-in, writing nothing, when no wake-up covers its deadline then', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "waits/004",
+          "line": 396,
+          "anchor": "test('a commit taking a timer is refused at its hand-in, writing nothing, while the clock read there has not reached it (Part 8, section 8; M1.18c-r2-F1)', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "waits/005",
+          "line": 412,
+          "anchor": "test('the writer refuses a wait without a clock, a found settlement without its finding, and a wait settled twice in one commit', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "waits/006",
+          "line": 424,
+          "anchor": "test('the waits, rebuilt from the store, settle once: a finding every wait open on its occasion, a timer only its own', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "waits/007",
+          "line": 450,
+          "anchor": "test('actual P8-I6 binding holds unrelated writes until the next dependency settles', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/releases-notices.test.ts",
+      "blob": "8c4e2dd5511cffd17a58b059a53b5ffe528671c6",
+      "family": "releases-notices",
+      "owner": "M1.24G4",
+      "reason": "Real steward desk and writer with occasions, notice traffic and replay.",
+      "sites": [
+        {
+          "id": "releases-notices/001",
+          "line": 145,
+          "anchor": "test('M1.16: a release asked of a finding not exhausted, or of the pass, is refused release-pending, lawfully', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/002",
+          "line": 157,
+          "anchor": "test('M1.16: an exhausted finding released: one number authorised, its first run uses the grant in its own commit', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/003",
+          "line": 174,
+          "anchor": "test('M1.16: a released number interrupted runs again on the same grant, with no new release and none allowed; failed, it is exhausted again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/004",
+          "line": 196,
+          "anchor": "test('M1.16: a release survives a restart before its use; an exhausted finding stays exhausted across an opening', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/005",
+          "line": 209,
+          "anchor": "test('M1.16: notices are sent once durable, every minute while unacknowledged, at reconnection and after an opening; two exhaustions are two notices', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/006",
+          "line": 231,
+          "anchor": "test('M1.16: a notice acknowledged twice, each with its own token, gets two records and receipts; it stops the sending and nothing else', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/007",
+          "line": 252,
+          "anchor": "test('M1.16: an acknowledgement authorises no run of an exhausted finding', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/008",
+          "line": 272,
+          "anchor": "test('M1.16: a release resent after its finding is exhausted again gets its first reply and writes nothing; a fresh token releases again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/009",
+          "line": 296,
+          "anchor": "test('M1.16: a refused release is replayed from its receipt; its schema faults are named by path; anyone but the steward is not served', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/010",
+          "line": 315,
+          "anchor": "test('M1.16: acknowledgements by distinct tokens each commit their own record and receipt; the exact resend after a restart replays; another target with the token is token-mismatch', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/011",
+          "line": 339,
+          "anchor": "test('M1.16: an acknowledgement naming no notice the store holds, by its whole identity, is refused notice-unknown in the ledger alone, and replayed', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/012",
+          "line": 376,
+          "anchor": "test('M1.16-r0-F2: the one public way to start a run is atomic: a released number\\'s first start carries its release used', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/013",
+          "line": 386,
+          "anchor": "test('M1.16: schema faults in section 39\\'s path order, each named once', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "releases-notices/014",
+          "line": 399,
+          "anchor": "test('M1.16-r1-F1: numeric-looking members of a refused release or acknowledgement are member names, in code-unit order, through the real desk', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/requests.test.ts",
+      "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+      "family": "requests",
+      "owner": "M1.24G3",
+      "reason": "Real desk/fold/worker with synthetic operation handler; actual transport protocol mechanism.",
+      "sites": [
+        {
+          "id": "requests/001",
+          "line": 58,
+          "anchor": "test('a fresh request is admitted with its first commit and answered by its receipt, naming its batch', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/002",
+          "line": 70,
+          "anchor": "test('an exact resend gets the same reply and writes nothing; one worker serves one claim', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/003",
+          "line": 83,
+          "anchor": "test('a claimed token from another sender is token-foreign; with another digest, token-mismatch; neither writes', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/004",
+          "line": 91,
+          "anchor": "test('a request of another generation is generation-changed, before its token is looked at', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/005",
+          "line": 97,
+          "anchor": "test('status questions: answered with the reply, open waits, unknown for no admission or another sender', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/006",
+          "line": 108,
+          "anchor": "test('a write that fails before admission leaves nothing: engine-fault, then unknown, and a resend is served afresh', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/007",
+          "line": 124,
+          "anchor": "test('a request of several commits: admission on the first, the token on every batch, one receipt naming all', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/008",
+          "line": 139,
+          "anchor": "test('a refusal in the ledger alone: admission and refused receipt in one commit, no batch, reply held whole', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/009",
+          "line": 158,
+          "anchor": "test('a gate refuses a fresh request with a status, claiming and writing nothing', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/010",
+          "line": 166,
+          "anchor": "test('an operation nobody serves, or a payload that is not a JSON object, is refused to the caller and claims nothing', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/011",
+          "line": 173,
+          "anchor": "test('a desk seeded from the fold answers a resend from the stored receipt, and resumes an open request', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/012",
+          "line": 209,
+          "anchor": "test('M1.10-r0-F1: a known token gets its status in order, whatever unserved operation or payload a resend carries', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/013",
+          "line": 246,
+          "anchor": "test('M1.10-r0-F2: one worker serves a resumed claim, however often it is resumed or resent', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/014",
+          "line": 263,
+          "anchor": "test('M1.10-r0-F3: after a known failure leaves a claim open, a recovery worker settles it and its receipt answers every later resend', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/015",
+          "line": 286,
+          "anchor": "test('M1.10-r0-F4: an exact resend of an open submission meets its gate after the identity checks; a receipt outranks it', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/016",
+          "line": 309,
+          "anchor": "test('M1.10-r1-F1: a handler that throws at once, before returning its promise, gives its waiters the fault; a later resume settles it', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/017",
+          "line": 329,
+          "anchor": "test('M1.10-r1-F1: a handler that resumes its own token before its first await starts no second worker', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/018",
+          "line": 375,
+          "anchor": "test(`M1.10-r2-F1 (${before}): a resume awaited straight after a fault starts recovery; one admission, one receipt`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/019",
+          "line": 396,
+          "anchor": "test(`M1.10-r2-F1 (${before}): an exact resend and a status question at the fault boundary get the fault and open, and strand nothing`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/020",
+          "line": 418,
+          "anchor": "test('M1.10-r2-F1: resumes racing a recovery after a fault still share one worker', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "requests/021",
+          "line": 430,
+          "anchor": "test('an answer is sent as its acknowledgement, never as its receipt (Part 8, sections 5, 41 and 42)', () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/messages.test.ts",
+      "blob": "93dc2bc8c3929de58843f000879a58a5bbde8942",
+      "family": "messages",
+      "owner": "M1.24G3",
+      "reason": "Real message/aside/session handlers and B20 refusals; session coordinates G5.",
+      "sites": [
+        {
+          "id": "messages/001",
+          "line": 97,
+          "anchor": "test(`schema fault paths as adopted (M1.AMYo): ${c.id}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/002",
+          "line": 112,
+          "anchor": "test(`refused in the ledger alone, in order (M1.AMPo, M1.AMQo): ${c.name}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/003",
+          "line": 132,
+          "anchor": "test('a message writes his said entry, from his credential, answered by his acknowledgement (B1)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/004",
+          "line": 150,
+          "anchor": "test('a message with words and a tap writes no declaration; a tap alone with no pending stop is refused not-his-stop', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/005",
+          "line": 160,
+          "anchor": "test('an aside writes his aside entry, from player, to nobody in the fiction', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/006",
+          "line": 171,
+          "anchor": "test('a session\\'s opening writes its session entry, numbered by the book; a refused one opens none (B12, B20)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/007",
+          "line": 188,
+          "anchor": "test('a session\\'s opening is acknowledged as written, naming the batches he may read: here none (B12)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/008",
+          "line": 211,
+          "anchor": "test(`an extra member is refused at its own path, in section 38's order (M1.12-r0-F1): ${JSON.stringify(extras)}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/009",
+          "line": 238,
+          "anchor": "test(`a declaration its schema refuses is refused in the ledger alone, with words or without (M1.12-r0-F2): ${name}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/010",
+          "line": 255,
+          "anchor": "test('each operation is served to its own party alone', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/011",
+          "line": 272,
+          "anchor": "test('a \"__proto__\" member in a message is refused at its path', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/012",
+          "line": 339,
+          "anchor": "test('a later narrowing does not reach back: a message, a lost reply, a B13 narrowing, a restart (M1.12-r1-F1)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "messages/013",
+          "line": 368,
+          "anchor": "test('an aside, a refusal and a session\\'s opening keep their acknowledgements through a narrowing and a restart (M1.12-r1-F1)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/corrections.test.ts",
+      "blob": "812809aece242a21750a1058891817f8948d5e21",
+      "family": "corrections",
+      "owner": "M1.24G3",
+      "reason": "Real B13/B20 correction writer and desk; schema-only controls focused.",
+      "sites": [
+        {
+          "id": "corrections/001",
+          "line": 92,
+          "anchor": "test('a schema fault is named at the field: missing, wrong, or another kind\\'s', () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/002",
+          "line": 112,
+          "anchor": "test(`refused in the ledger alone, in order (M1.AMCo): ${c.name}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/003",
+          "line": 131,
+          "anchor": "test('a formerly absent source: the old refusal replays, a fresh token writes (P8-L4)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/004",
+          "line": 190,
+          "anchor": "test(`B13 writes its correction entry (M1.AMCo), acknowledged to ${who} (M1.AMWo): ${c.name}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/005",
+          "line": 217,
+          "anchor": "test('corrections are judged in turn: a narrowing committed before another is in force for it', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/006",
+          "line": 230,
+          "anchor": "test('member-name paths are exact and in section 38\\'s order (M1.13b-r0-F1)', () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/007",
+          "line": 248,
+          "anchor": "test('a malformed fact is a refusal at its own path, not an exception (M1.13b-r0-F2)', () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/008",
+          "line": 256,
+          "anchor": "test('a refused member name or malformed fact settles B20 durably; the resend is the same, the next correction is judged', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/009",
+          "line": 291,
+          "anchor": "test('the acknowledgement judges a correction recursively at its commit (ruling #86)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/010",
+          "line": 314,
+          "anchor": "test('a correction from anyone but the steward is unserved: nothing read, claimed or written (M1.13b-r1-F1)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/011",
+          "line": 337,
+          "anchor": "test('a \"__proto__\" member is refused at its path and kept whole in the admission (M1.13b-r1-F2)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/012",
+          "line": 466,
+          "anchor": "test(`the acknowledgement stands as its commit fixed it, through a change and a restart (M1.13b-r1-F3): ${name}`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/013",
+          "line": 492,
+          "anchor": "test('a refused correction keeps its refused acknowledgement through a change and a restart (M1.13b-r1-F3)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "corrections/014",
+          "line": 516,
+          "anchor": "test('a later narrowing does not reach back: a lost reply, a narrowing, a restart (M1.13b-r2-F1)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/outbox.test.ts",
+      "blob": "d49b9a62baed211cede08764c90262e5fe974225",
+      "family": "outbox",
+      "owner": "M1.24G3",
+      "reason": "Real outbox module with supplied link/ack; focused device-only controls distinct from actual desk-endpoint history.",
+      "sites": [
+        {
+          "id": "outbox/001",
+          "line": 138,
+          "anchor": "test('items are saved, then sent one at a time in order, each asked about first', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/002",
+          "line": 161,
+          "anchor": "test('a client killed at any write, and any one answer lost: each item is written once, in order, with its operation', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/003",
+          "line": 201,
+          "anchor": "test('an open item, a lost answer and a status settle nothing, and hold what is behind them', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/004",
+          "line": 222,
+          "anchor": "test('an acknowledgement for another item settles nothing', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/005",
+          "line": 235,
+          "anchor": "test('the device keeps the acknowledgement, never the ledger receipt, closed and of its operation (Part 8, sections 5, 6, 41 and 42)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/006",
+          "line": 297,
+          "anchor": "test('a stored acknowledgement is held to the same rule when the outbox is opened again', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/007",
+          "line": 322,
+          "anchor": "test('a refused item keeps its words and operation until dismissed or composed again, allowing deliberate change', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/008",
+          "line": 353,
+          "anchor": "test('after a restore: what the store holds stands, and the rest is returned with its operation preserved', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/009",
+          "line": 382,
+          "anchor": "test('a restored request still open is waited for, and takes the answer the restored store gives', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/010",
+          "line": 396,
+          "anchor": "test('reconnecting while a sending hangs on the old connection resends the original operation, payload, generation and token', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/011",
+          "line": 416,
+          "anchor": "test('identical text submitted as message and aside keeps its distinct operation across restarts', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/012",
+          "line": 432,
+          "anchor": "test('steward operations are permitted for steward only, and table operations for relay only', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/013",
+          "line": 471,
+          "anchor": "test('mutating exposed items cannot alter the persisted item or either send attempt across a lost delivery and reopen', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/014",
+          "line": 528,
+          "anchor": "test('a failed write leaves the outbox to be opened again; only tables and the steward keep one', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/015",
+          "line": 613,
+          "anchor": "test('a taken written item is shown pending until its batch is held, as section 6 requires (M1.AMWo auditDisplay)', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/016",
+          "line": 621,
+          "anchor": "test('evidence clears only on its own stream and generation; an applied and a withheld batch clear alike', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/017",
+          "line": 666,
+          "anchor": "test('after a held restore, nothing from the old projection counts; a discarding one returns even a cleared item', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/018",
+          "line": 703,
+          "anchor": "test(`an earlier generation's item waits for reconciliation before fresh evidence counts (restored store ${holds ? 'holds' : 'discards'} it)`, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "outbox/019",
+          "line": 751,
+          "anchor": "test('a device projection records only the generation it reads, and a restore discards it', () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/recovery.test.ts",
+      "blob": "1f85fc6cdac2523a8b02fdf391757060dc63430c",
+      "family": "recovery",
+      "owner": "M1.24G4",
+      "reason": "Actual phase2/3 recovery mechanisms; some list-backed staged shims/negative controls, not full-engine runs.",
+      "sites": [
+        {
+          "id": "recovery/001",
+          "line": 145,
+          "anchor": "test('phase 2 finishes the open next, holding the writer for its dependency, then the rest begun; phase 3 writes the correction first', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/002",
+          "line": 174,
+          "anchor": "test('with nothing begun, phase 3 starts at once: the correction first, then the loop takes everything', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/003",
+          "line": 193,
+          "anchor": "test(`P8-L5: a failed write of ${how} in the opening sends it back to phase 1, and nothing is written twice`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/004",
+          "line": 219,
+          "anchor": "test('a write whose outcome is unknown stops the engine instead of reopening in this process (A72)', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/005",
+          "line": 227,
+          "anchor": "test('an opening that fails every time is a fault, not a loop without end', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/006",
+          "line": 238,
+          "anchor": "test('something begun with no stages to finish it is refused, not skipped', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/007",
+          "line": 270,
+          "anchor": "test('through the engine: phase 2 writes the open next\\'s end, phase 3 the correction first; a failed end reopens from phase 1, and nothing is written twice', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/008",
+          "line": 346,
+          "anchor": "test(`M1.18b-r0-F1: a kill in a loop-served dependency propagates, with one opening (the stage ${onStop === 'throws' ? 'gives up' : 'returns'})`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/009",
+          "line": 355,
+          "anchor": "test(`M1.18b-r0-F1 control: a known failed write in a loop-served dependency opens again (the stage ${onStop === 'throws' ? 'gives up' : 'returns'})`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/010",
+          "line": 369,
+          "anchor": "test('M1.18b-r0-F1: only a known failed write restarts; WriterClosed only from a writer left to be reopened', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/011",
+          "line": 380,
+          "anchor": "test('M1.18b-r0-F1: a writer closed after a kill is not mistaken for a known failed write', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/012",
+          "line": 395,
+          "anchor": "test(`M1.18b-r0-F2: nothing begun, a failed administrative write in phase 2 reopens from phase 1 (${correction ? 'with' : 'no'} correction owed)`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/013",
+          "line": 419,
+          "anchor": "test('M1.18b-r0-F2: an administrative write in flight at the end of phase 2 is durable before the correction, and one arriving during the correction waits for it', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/014",
+          "line": 444,
+          "anchor": "test(`M1.18b-r1-F1: a correction whose write ${fault === 'known' ? 'is known to have failed' : 'has an unknown outcome'}, with an administrative record arriving during it: no old-life serve, the original failure`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "recovery/015",
+          "line": 486,
+          "anchor": "test('M1.18b-r1-F1: a stage\\'s own write has the writer alone and, failing, stops the loop before letting it go: an administrative record handed over during it is not served by that life', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/opening.test.ts",
+      "blob": "7f8617d7f15c1f28c38302836e129f56be036733",
+      "family": "phase1",
+      "owner": "M1.24G4",
+      "reason": "Actual phase1 fold, opening, refusals and book/ledger checks; phase1-only focused controls not whole opening.",
+      "sites": [
+        {
+          "id": "phase1/001",
+          "line": 92,
+          "anchor": "test('a new campaign opens in life 1 under the bundle\\'s release, in one administrative commit', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/002",
+          "line": 103,
+          "anchor": "test('a reopening records pending tails with their notices and interrupts runs of earlier lives; a recorded tail is not recorded again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/003",
+          "line": 123,
+          "anchor": "test('the release named: kept from the opening before when something is begun, else the bundle\\'s; a bundle without the stored release writes nothing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/004",
+          "line": 133,
+          "anchor": "test('F1: a record that is not a JSON object, or an opening naming no lawful release, is book-damaged (ledger), not a missing release; nothing is written', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/005",
+          "line": 149,
+          "anchor": "test('F2: a store that gives fewer commits than its head names, a ledger-only commit included, is refused; the whole store is accepted', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/006",
+          "line": 164,
+          "anchor": "test('F3: step 2 runs under the latest opening\\'s release (its schemas and checks), not the current one, and under the current one before any opening', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/007",
+          "line": 195,
+          "anchor": "test('F4: a batch the writer\\'s checks refuse, though chain-valid, is book-damaged (batch) before any write; its lawful counterpart opens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/008",
+          "line": 213,
+          "anchor": "test('M1.19: a receipt naming its own batch opens, though its sender may not read it (owned, whatever its class)', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/009",
+          "line": 229,
+          "anchor": "test('a damaged store is refused book-damaged, naming the check, and nothing is written', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/010",
+          "line": 252,
+          "anchor": "test('the opening commit is lawful by the fold, and the fold of the whole store agrees with what opening read', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/011",
+          "line": 263,
+          "anchor": "test('a cache stands only if its generation, last entry and release all match', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/012",
+          "line": 273,
+          "anchor": "test('r1-F1: the refusal of a damaged receipt gives a crash:notice its schema admits', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/013",
+          "line": 301,
+          "anchor": "test('r1-F3: step 2 runs the latest opening\\'s own chain reader and ledger fold, not this build\\'s, under the same schemas', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/014",
+          "line": 329,
+          "anchor": "test('r1-F2: a speech-headed call batch missing its return is book-damaged (batch), writing nothing; whole, it opens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/015",
+          "line": 408,
+          "anchor": "test('r2-F1: a standing post carrying a draft\\'s fields is its call and its parts, with no return; it opens, speech-headed or not', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/016",
+          "line": 420,
+          "anchor": "test('r2-F1: a refused post is its call and its refusal; it opens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/017",
+          "line": 425,
+          "anchor": "test('r2-F1: a torn or malformed post batch is book-damaged (batch), writing nothing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/018",
+          "line": 449,
+          "anchor": "test('r2-F2: an ordinary call needs its own return after it: an unrelated verb\\'s return or one before the call is refused (batch), writing nothing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/019",
+          "line": 475,
+          "anchor": "test('r3-F1: a refused call\\'s batch is exactly the call and its one refusal; speech, a second refusal or another return is book-damaged (batch), writing nothing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/020",
+          "line": 500,
+          "anchor": "test('r3-F2: a matching return does not excuse a return of another verb, nor does a standing post; several returns of its own verb stand', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/021",
+          "line": 541,
+          "anchor": "test('M1.9c-r0-F1: a writer opened on a store whose earlier entry is damaged lets the opening refuse it book-damaged, naming it; nothing is written', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/022",
+          "line": 566,
+          "anchor": "test('M1.9c-r0-F1: a writer that writes on a damaged store without its opening writes nothing: engine-fault, and it takes nothing until opened again', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "phase1/023",
+          "line": 582,
+          "anchor": "test('M1.9d: a stored world death carrying an id is book-damaged (batch) at the opening; without it the store opens', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
     }
   ]
 }
