@@ -174,12 +174,14 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
       // §47: one notice for each tail its `tails` lists and no other notice; then the opening, those notices in
       // `tails`' order, and the interrupted runs in the order their occasions first had a run started.
       const listed=tails.map(t=>t.report), told=notices.map(n=>n.notice.kind==='tail-dropped'?n.notice.report:undefined);
+      // §4, §9 step 1: a report names one tear, so each is recorded once, in this opening and across openings.
+      check(new Set(listed).size===listed.length&&listed.every(r=>!tailReports.has(r)),'tail-twice');
       check(told.every(r=>r!==undefined)&&JSON.stringify([...told].sort())===JSON.stringify([...listed].sort()),'opening-notices');
       const places=['opening','notice raised','run ended'], ranks=rs.map(r=>places.indexOf(r.kind));
       const ends=here('run ended').map(e=>firstRun.get(e.run.key)).filter((x):x is number=>x!==undefined);
       const rising=(xs:readonly number[]):boolean=>xs.every((x,i)=>i===0||xs[i-1]!<=x);
       check(rising(ranks)&&told.every((r,i)=>r===listed[i])&&rising(ends),'opening-order');
-      check(tails.every(t=>!tailReports.has(t.report)&&notices.filter(n=>n.notice.report===t.report&&n.notice.bytes===t.bytes).length===1),'opening-tails');
+      check(tails.every(t=>notices.filter(n=>n.notice.report===t.report&&n.notice.bytes===t.bytes).length===1),'opening-tails');
       tails.forEach(t=>tailReports.add(t.report));
     }
     for(const g of here('release granted')){

@@ -117,6 +117,7 @@ const MAP: Readonly<Record<string, readonly Rule[]>> = {
   'opening-runs': ["an opening leaving an earlier life's run running"],
   'opening-notices': ['an opening recording a dropped tail without its notice'],
   'notice-cause': ['a notice not naming the record that raised it'],
+  'tail-twice': ['a dropped tail recorded twice'],
   'opening-life': ['an opening not beginning a new life'],
   'opening-generation': ["an opening in another generation than the store's"],
   'generation-order': ['a generation not greater than the one before'],

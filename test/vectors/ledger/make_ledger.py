@@ -119,6 +119,7 @@ RULES = {
     "opening-notices": ("an opening's notices not one for each of its tails", "8 §9, §47"),
     "opening-order": ("an opening's records out of order", "8 §9, §47"),
     "notice-cause": ("a notice raised whose cause isn't its own record's position", "8 §9"),
+    "tail-twice": ("a dropped tail recorded twice", "8 §4, §9"),
     "opening-generation": ("an opening in another generation than the store's", "8 §9"),
     "opening-life": ("an opening not beginning a new life", "8 §9"),
     "generation-order": ("a generation not greater than the one before", "8 §9"),
@@ -128,7 +129,7 @@ RULES = {
     "copy-session-batch": ("a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry", "8 §46"),
     "copy-position": ("a copy naming another session than its receipt's batch", "8 §46"),
 }
-BEYOND = {"admission-digest", "submission-generation", "notice-kind", "release-nothing", "opening-runs", "opening-tails"}
+BEYOND = {"admission-digest", "submission-generation", "notice-kind", "release-nothing", "opening-runs", "opening-tails", "tail-twice"}
 
 
 def clock(seconds):
@@ -1306,20 +1307,22 @@ def go(l, occasion, n=1):
     return r
 
 
-def told(l, report, tag=None, kind="tail-dropped"):
+def told(l, report, tag=None, kind="tail-dropped", size=10):
     raised = l.notice(kind, tag or f"{report}@{len(l.commits)}")
     if kind == "tail-dropped":
-        raised["notice"].pop("concerns"); raised["notice"].update({"report": report, "bytes": 10})
+        raised["notice"].pop("concerns"); raised["notice"].update({"report": report, "bytes": size})
     else:
         raised["notice"]["concerns"] = {"entry": 0}
     return raised
 
 
-def opening(l, reports=(), runs=(), notices=None, swap=None):
-    """The opening commit. `notices` replaces the told tails; `swap` exchanges two of the commit's records."""
+def opening(l, reports=(), runs=(), notices=None, swap=None, sizes=None):
+    """The opening commit. `notices` replaces the told tails; `swap` exchanges two of the commit's records; `sizes`
+    gives the tails' byte counts (10 each by default)."""
     l.life += 1
+    sizes = sizes or [10] * len(reports)
     o = rec("opening", generation=l.generation, life=l.life, release=RELEASE,
-            **({"tails": [{"report": t, "bytes": 10} for t in reports]} if reports else {}))
+            **({"tails": [{"report": t, "bytes": b} for t, b in zip(reports, sizes)]} if reports else {}))
     rs = [o, *(told(l, t) for t in reports)] if notices is None else [o, *notices]
     rs += [rec("run ended", run=r, outcome="interrupted") for r in runs]
     if swap:
@@ -1386,6 +1389,14 @@ for name, reports, notices in (
     def make(l, reports=reports, notices=notices):
         l.message(); opening(l, reports, notices=notices(l))
     unlawful(f"§47: an opening's notices not its tails': {name}", "opening-notices")(make)
+
+
+# Sol's M1.AN13o-r0-F1: a report names one tear (sections 4 and 9, step 1), so an opening lists each once. Two tails
+# of one report with different byte counts are distinct objects to the schema's `uniqueItems`, and each matches its
+# own notice; the checker's fold doesn't refuse it (checker: false), and the engine does, by the rule's own name.
+@unlawful("an opening listing one tail report twice, with different byte counts, each with its notice", "tail-twice")
+def _(l):
+    l.message(); opening(l, (Z, Z), notices=[told(l, Z, "first"), told(l, Z, "again", size=11)], sizes=[10, 11])
 
 
 @unlawful("an opening's tail notice whose cause is its interrupted run's position", "notice-cause")
