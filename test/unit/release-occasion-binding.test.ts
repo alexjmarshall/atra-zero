@@ -47,7 +47,7 @@ import { cases, check, type Fixture, type Observation, type Run } from '../oracl
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, checkDeadlineEndCutNoticeSends, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
-import { checkNoticeTraffic, noticeTrafficTarget, type NoticeTrafficHistory, type NoticeTrafficSchedule, type NoticeTrafficStep } from '../oracles/release-occasion-history.ts';
+import { checkNoticeTraffic, noticeTrafficTarget, checkNoticeRaise, noticeRaiseScript, type NoticeRaiseHistory, type NoticeRaiseSchedule, type NoticeTrafficHistory, type NoticeTrafficSchedule, type NoticeTrafficStep } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -1365,4 +1365,75 @@ test('M1.24ozm notice traffic catches a missed actual reconnect and missing or a
   throws(()=>check({...h,boundaries:h.boundaries.slice(1)}),/notice traffic step and answer census/);
   throws(()=>check({...h,boundaries:h.boundaries.map(b=>b.answer===undefined?b:{...b,answer:{kind:'reply',body:'{}'}})}),/notice traffic step and answer census/);
   throws(()=>check({...h,attempted:h.attempted.slice(1)}),/notice traffic attempted writes/);
+});
+
+
+async function playNoticeRaise(f:Fixture,s:NoticeRaiseSchedule,actual:NoticeRaiseSchedule=s):Promise<NoticeRaiseHistory>{
+  const plan=noticeRaiseScript(f,genesis,s),clock=new FakeClock(Date.parse(WRITTEN)),sent=seen();
+  const store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  const acquired=await store.snapshot();store.observeNotices=true;
+  if(actual.cut!=='clean')store.cut={commit:plan.cutAt,present:actual.cut==='present'};
+  const idle=async(l:Life<Item>)=>{await l.loop.whenIdle();await settle();if(l.loop.stopped)throw l.loop.stopReason;};
+  const firstLife=()=>life(store,clock,f,bundle,sent,async(l)=>{
+    if(actual.cause==='timer'){
+      // Real alarms, including the tied notice resend / run deadline.
+      for(let t=60000;t<=300000;t+=60000){clock.set(base+t);await idle(l);}
+    }else{
+      clock.set(base+10000);await idle(l);
+      // Use the independently prescribed run identity, not one chosen
+      // by the engine from its own (possibly wrong) state.
+      l.report({kind:'exited',run:plan.run});await idle(l);
+    }
+  },undefined,true);
+  if(actual.cut==='clean')await firstLife();
+  else await rejects(firstLife(),(error:unknown)=>error instanceof WriterKilled);
+  await settle();
+  const firstEnd=await store.snapshot();
+  const firstTrace=[...store.trace,...(actual.cut==='clean'?[]:['cut'])];
+  store.noticeTracePrefix=firstTrace;
+  await clock.disarm();clock.advance(actual.downtimeMs);clock.advance(actual.clockStepMs);
+  const reopened=clock.now(),reacquired=await store.snapshot(),boundaries:NoticeRaiseHistory['boundaries'][number][]=[];
+  await life(store,clock,f,bundle,sent,async(l,desk)=>{
+    const boundary=async(answer?:unknown)=>{
+      await idle(l);boundaries.push({life:2,index:boundaries.length,at:clock.now(),prefix:await store.snapshot(),
+        before:[...store.noticeTracePrefix,...store.trace],sends:store.noticeSends.length,
+        ...(answer===undefined?{}:{answer})});
+    };
+    const acknowledge=async(notice:typeof plan.firstTarget,token:string)=>boundary(await desk.request({
+      sender:STEWARD,generation:1,operation:'acknowledgement',token,payload:canonicalJson({notice})}));
+    l.reconnected();await boundary();
+    clock.set(reopened+1);await idle(l);
+    await acknowledge(plan.firstTarget,'traffic-ack-first-token-0001');
+    clock.set(reopened+60000);await boundary();
+    l.reconnected();await boundary();
+    if(actual.cut!=='lost')await acknowledge(plan.secondTarget,'traffic-ack-second-token-0002');
+    clock.set(reopened+120000);await boundary();
+    l.reconnected();await boundary();
+  },undefined,true);
+  const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
+    .map(([id,p])=>({id,...p}));
+  const h:NoticeRaiseHistory={acquired,firstEnd,reacquired,physical:store.physical,attempted:store.attempted,
+    end:await store.snapshot(),trace:[...firstTrace,...store.trace],boundaries,noticeSends:store.noticeSends,kills:store.kills,packets};
+  checkNoticeRaise(h,f,genesis,s);return h;
+}
+for(const cause of ['exit','timer'] as const){
+  for(const cut of ['clean','lost','present'] as const)for(const [downtimeMs,clockStepMs] of [[0,0],[30000,-60000],[120000,60000]] as const){
+    test('M1.24ozm actual third failure and notice raising '+cause+' '+cut+' '+downtimeMs+'/'+clockStepMs,
+      async()=>{await playNoticeRaise(transition,{cause,cut,downtimeMs,clockStepMs});});
+  }
+}
+test('M1.24ozm notice raising rejects a wrong actual cut, unreported send and suppression of the other notice',async()=>{
+  const s:NoticeRaiseSchedule={cause:'exit',cut:'present',downtimeMs:30000,clockStepMs:0};
+  const h=await playNoticeRaise(transition,s);
+  await rejects(playNoticeRaise(transition,s,{...s,cut:'lost'}),/notice raise first-life durable prefix/);
+  const check=(a:NoticeRaiseHistory)=>checkNoticeRaise(a,transition,genesis,s);
+  const i=h.noticeSends.findIndex(n=>n.physical.head.commit>h.firstEnd.head.commit);
+  ok(i>=0);const second=h.noticeSends[i]!;
+  throws(()=>check({...h,noticeSends:h.noticeSends.map((n,j)=>i===j?{...n,physical:h.firstEnd}:n)}),/notice raise send durable prefix/);
+  throws(()=>check({...h,noticeSends:h.noticeSends.map((n,j)=>i===j?{...n,before:second.before.filter(m=>!m.startsWith('reported:'))}:n)}),/notice raise send report boundary/);
+  throws(()=>check({...h,noticeSends:h.noticeSends.slice(0,-1)}),/notice raise send census/);
+  throws(()=>check({...h,boundaries:h.boundaries.map(b=>({...b,sends:b.sends-1}))}),/notice raise selective acknowledgement traffic/);
+  throws(()=>check({...h,packets:[]}),/notice raise run\/packet census/);
 });

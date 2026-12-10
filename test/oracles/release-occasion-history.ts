@@ -1071,3 +1071,128 @@ export function checkNoticeTraffic(actual:NoticeTrafficHistory,f:Fixture,genesis
     raw(a.physical,w.physical,schema);
   }
 }
+
+
+// Actual raising-write cuts: a third completed failure exhausts a
+// granted finding, producing a second distinct notice. A lost write
+// leaves the same grant and run number owed; a present unreported write
+// exhausts it, but cannot publish until a successful opening reports.
+export interface NoticeRaiseSchedule {
+  readonly cause:'exit'|'timer';
+  readonly cut:'clean'|'lost'|'present';
+  readonly downtimeMs:number;
+  readonly clockStepMs:number;
+}
+export interface NoticeRaiseHistory extends NoticeTrafficHistory {
+  readonly firstEnd:PhysicalStatePrefix;
+  readonly reacquired:PhysicalStatePrefix;
+  readonly kills:number;
+  readonly packets:readonly SentPacket[];
+}
+export function noticeRaiseScript(f:Fixture,genesis:string,s:NoticeRaiseSchedule):NoticeRaiseHistory & {
+  readonly cutAt:number;readonly run:{key:string;n:number;generation:number;life:number};
+  readonly firstTarget:NoticeTarget;readonly secondTarget:NoticeTarget;
+  readonly noticeSends:readonly ExpectedNotice[];
+} {
+  const clean=releaseHistoryScript(f,genesis),firstTarget=noticeTrafficTarget(f,genesis);
+  const firstRecord=clean.seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).find(r=>r.kind==='notice raised')!;
+  const first={position:firstRecord.position,notice:firstRecord.notice};
+  const old=clean.end.commits.at(-1)!.records.map(r=>JSON.parse(r.text) as Fields).find(r=>r.kind==='run started')!;
+  const run=old.run as {key:string;n:number;generation:number;life:number};
+  if(run.n!==3||old.grant===undefined)throw Error('raising schedule requires a third authorised run');
+  const base=start+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  const cutAt=clean.end.head.commit+1;
+  const cause={commit:cutAt,at:clean.end.head.seq,n:1};
+  const secondTarget={campaign,generation:1,cause};
+  const second={position:cause,notice:{...secondTarget,kind:'preparer-exhausted',concerns:{key:run.key,n:3}}};
+  const prefixes=[...clean.prefixes],attempted=prefixes.map(x=>x.commits.at(-1)!),trace=clean.trace.slice(0,-1);
+  const noticeSends:ExpectedNotice[]=[],boundaries:NoticeTrafficBoundary[]=[];
+  let p=clean.end,now=base;
+  const initialOpening=clean.prefixes[clean.seed.head.commit]!;
+  const report=trace.indexOf('reported:'+initialOpening.head.commit+':1');
+  noticeSends.push({opening:true,raised:first,physical:initialOpening,before:trace.slice(0,report+1),now});
+  const send=(raised:unknown,opening=false)=>noticeSends.push({opening,raised,physical:p,before:[...trace],now});
+  const write=(records:readonly Fields[],phase:1|3,cut:'clean'|'lost'|'present'='clean')=>{
+    const commit=p.head.commit+1,at=p.head.seq;
+    const rs=records.map((r,n)=>({text:canonical({...r,position:{commit,at,n}})}));
+    const c:StoredCommit={commit,entries:[],records:rs,row:{text:canonical({commit,entries:[],records:rs.map(r=>sha(r.text))})}};
+    attempted.push(c);trace.push('hand-in:'+commit+':'+phase);
+    if(cut==='lost')return;
+    p={genesis,head:{commit,seq:at},commits:[...p.commits,c]};prefixes.push(p);
+    trace.push('physical:'+commit+':'+phase);
+    if(cut==='clean')trace.push('reported:'+commit+':'+phase);
+  };
+  // At the run's deadline the old notice's resend has the earlier
+  // ledger position. Both are due at 300000, so the old send precedes
+  // even an attempted failure write (Part 8 §8).
+  if(s.cause==='timer')for(let t=60000;t<=300000;t+=60000){now=base+t;send(first);}
+  else now=base+10000;
+  write([{kind:'run ended',run,outcome:'failed',failure:s.cause==='exit'?'preparer died':'timed out'},
+    {kind:'notice raised',notice:second.notice}],3,s.cut);
+  if(s.cut==='clean'){send(second);trace.push('end');}else trace.push('cut');
+  const firstEnd=p;
+  now+=s.downtimeMs+s.clockStepMs;
+  const reopened=now;
+  trace.push('acquire');
+  write([{kind:'opening',generation:1,life:f.life+1,release:ids[f.current]},
+    ...(s.cut==='lost'?[{kind:'run ended',run,outcome:'interrupted'}]:[])],1);
+  send(first,true);if(s.cut!=='lost')send(second,true);
+  trace.push('phase:2','phase:3');
+  const packets:SentPacket[]=[{id:rid(run),release:f.current,packet:f.prefix[f.current+':'+old.as_of]!}];
+  if(s.cut==='lost'){
+    const retry={...run,life:f.life+1};
+    write([{kind:'run started',run:retry,occasion_kind:old.occasion_kind,as_of:old.as_of,
+      deadline:new Date(now+300000).toISOString(),grant:old.grant}],3);
+    trace.push('request:'+rid(retry));
+    packets.push({id:rid(retry),release:f.current,packet:f.prefix[f.current+':'+old.as_of]!});
+  }
+  const boundary=(answer?:unknown)=>boundaries.push({life:2,index:boundaries.length,at:now,prefix:p,
+    before:[...trace],sends:noticeSends.length,...(answer===undefined?{}:{answer})});
+  const acknowledge=(target:NoticeTarget,token:string)=>{
+    const request={notice:target},operation='acknowledgement';
+    const pos={commit:p.head.commit+1,at:p.head.seq,n:1};
+    write([{kind:'admission',token,generation:1,operation,request,sender:{party:'steward',campaign},
+      digest:sha(canonical({operation,payload:request}))},
+      {kind:'notice acknowledged',raised:target.cause,token},
+      {kind:'receipt',token,generation:1,as_of:p.head.seq,answer:'operational',records:[pos],reply:{done:'acknowledged'}}],3);
+    boundary({kind:'reply',body:canonical({token,generation:1,answer:'operational',done:'acknowledged'})});
+  };
+  // At reconnect both notices retain their individual identity. The
+  // first acknowledgement cannot suppress the other notice.
+  send(first);if(s.cut!=='lost')send(second);boundary();
+  now=reopened+1;acknowledge(firstTarget,ackToken(true));
+  now=reopened+60000;if(s.cut!=='lost')send(second);boundary();
+  if(s.cut!=='lost')send(second);boundary(); // a distinct reconnect
+  if(s.cut!=='lost')acknowledge(secondTarget,ackToken(false));
+  now=reopened+120000;boundary(); // neither may resend
+  boundary(); // a final reconnect also sends nothing
+  trace.push('end');
+  return {acquired:clean.seed,firstEnd,reacquired:firstEnd,physical:prefixes,attempted,end:p,trace,
+    boundaries,noticeSends,kills:s.cut==='clean'?0:1,packets,cutAt,run,firstTarget,secondTarget};
+}
+export function checkNoticeRaise(actual:NoticeRaiseHistory,f:Fixture,genesis:string,s:NoticeRaiseSchedule):void {
+  const want=noticeRaiseScript(f,genesis,s),schema=new SchemaInvariant();
+  eq(actual.acquired,want.acquired,'P7-I1','notice raise acquisition');
+  eq(actual.firstEnd,want.firstEnd,'P8-I1','notice raise first-life durable prefix');
+  eq(actual.reacquired,want.reacquired,'P7-I1','notice raise reacquired prefix');
+  eq(actual.attempted,want.attempted,'P8-I1','notice raise attempted writes');
+  eq(actual.physical.length,want.physical.length,'P8-I1','notice raise physical census');
+  for(const [i,p] of actual.physical.entries()){
+    eq(p,want.physical[i],'P7-I1','notice raise physical prefix '+(i+1));raw(p,want.physical[i]!,schema);
+  }
+  eq(actual.trace,want.trace,'P8-I2','notice raise phase and report census');
+  eq(actual.kills,want.kills,'P8-I2','notice raise kill census');
+  eq(actual.packets,want.packets,'P8-I3','notice raise run/packet census');
+  eq(actual.boundaries,want.boundaries,'P8-I4','notice raise selective acknowledgement traffic');
+  eq(actual.end,want.end,'P8-I1','notice raise end prefix');raw(actual.end,want.end,schema);
+  eq(actual.noticeSends.length,want.noticeSends.length,'P8-I1','notice raise send census');
+  for(const [i,a] of actual.noticeSends.entries()){
+    const w=want.noticeSends[i]!;
+    eq(a.raised,w.raised,'P8-I1','notice raise whole identity '+i);
+    eq(a.now,w.now,'P8-I1','notice raise send clock '+i);
+    eq(a.physical,w.physical,'P8-I1','notice raise send durable prefix '+i);
+    const before=w.opening&&a.before.at(-1)==='phase:2'?[...w.before,'phase:2']:w.before;
+    eq(a.before,before,'P8-I1','notice raise send report boundary '+i);
+    raw(a.physical,w.physical,schema);
+  }
+}
