@@ -3399,5 +3399,2547 @@
     "milestone": "M4",
     "prerequisite": "Full registered P05 fortnight from F1, actual narrator/reader/scheduler/preparer routes; M5 twenty random double faults",
     "credit": "none"
-  }
+  },
+  "plannedExecutions": [
+    {
+      "id": "P8-L1/torn-multi-entry-close-mechanism#own",
+      "fixture": "P8-L1/torn-multi-entry-close-mechanism",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-mid-book-byte#own",
+      "fixture": "P8-L2/damage-mid-book-byte",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-entry-removed#own",
+      "fixture": "P8-L2/damage-entry-removed",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-batch-missing-entry#own",
+      "fixture": "P8-L2/damage-batch-missing-entry",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-gap#own",
+      "fixture": "P8-L2/damage-gap",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-genesis-changed#own",
+      "fixture": "P8-L2/damage-genesis-changed",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-receipt-names-batch-without-token#own",
+      "fixture": "P8-L2/damage-receipt-names-batch-without-token",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-batch-token-missing-from-receipt#own",
+      "fixture": "P8-L2/damage-batch-token-missing-from-receipt",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-run-ended-without-start#own",
+      "fixture": "P8-L2/damage-run-ended-without-start",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-release-used-twice#own",
+      "fixture": "P8-L2/damage-release-used-twice",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-fifth-refusal-split#own",
+      "fixture": "P8-L2/damage-fifth-refusal-split",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-missing#own",
+      "fixture": "P8-L2/damage-glance-deadline-receipt-missing",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-later-commit#own",
+      "fixture": "P8-L2/damage-glance-deadline-receipt-later-commit",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-missing#own",
+      "fixture": "P8-L2/damage-glance-finding-receipt-missing",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-later-commit#own",
+      "fixture": "P8-L2/damage-glance-finding-receipt-later-commit",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-waiting-receipt-wrong-step#own",
+      "fixture": "P8-L2/damage-waiting-receipt-wrong-step",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/damage-generation-not-increasing#own",
+      "fixture": "P8-L2/damage-generation-not-increasing",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-table-outbox-mechanism#own",
+      "fixture": "P8-L2/restore-table-outbox-mechanism",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-open-wait#own",
+      "fixture": "P8-L2/restore-open-wait",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-same-copy-twice#own",
+      "fixture": "P8-L2/restore-same-copy-twice",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-old-generation-submission#own",
+      "fixture": "P8-L2/restore-old-generation-submission",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-window-intent-only#own",
+      "fixture": "P8-L2/restore-window-intent-only",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-window-installed#own",
+      "fixture": "P8-L2/restore-window-installed",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/restore-installation-b22#own",
+      "fixture": "P8-L2/restore-installation-b22",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/copy-unrecorded#own",
+      "fixture": "P8-L2/copy-unrecorded",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/copy-interrupted#own",
+      "fixture": "P8-L2/copy-interrupted",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L2/release-missing#own",
+      "fixture": "P8-L2/release-missing",
+      "order": "own",
+      "kind": "special",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/two-messages-in-flight#own",
+      "fixture": "P8-L3/two-messages-in-flight",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/racing-resends#own",
+      "fixture": "P8-L3/racing-resends",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/same-words-fresh-item#own",
+      "fixture": "P8-L3/same-words-fresh-item",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/refused-tap#own",
+      "fixture": "P8-L3/refused-tap",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/malformed-message-and-corrected#own",
+      "fixture": "P8-L3/malformed-message-and-corrected",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/wrong-character-before-quotation#own",
+      "fixture": "P8-L3/wrong-character-before-quotation",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/wrote-ack-message#own",
+      "fixture": "P8-L3/wrote-ack-message",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/wrote-ack-aside#own",
+      "fixture": "P8-L3/wrote-ack-aside",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/same-words-message-then-aside#own",
+      "fixture": "P8-L3/same-words-message-then-aside",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/same-words-aside-then-message#own",
+      "fixture": "P8-L3/same-words-aside-then-message",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/message-words-and-tap#own",
+      "fixture": "P8-L3/message-words-and-tap",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/tap-alone-waits-other#own",
+      "fixture": "P8-L3/tap-alone-waits-other",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L3/aside-catchup-interrupted#own",
+      "fixture": "P8-L3/aside-catchup-interrupted",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-outbox#own",
+      "fixture": "P8-L4/correction-outbox",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/session-opening-outbox#own",
+      "fixture": "P8-L4/session-opening-outbox",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/release-outbox#own",
+      "fixture": "P8-L4/release-outbox",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/notice-acknowledgement-outbox#own",
+      "fixture": "P8-L4/notice-acknowledgement-outbox",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/notice-acknowledged-twice#own",
+      "fixture": "P8-L4/notice-acknowledged-twice",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/session-opening-fresh-item#own",
+      "fixture": "P8-L4/session-opening-fresh-item",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/session-refused-between-valid#own",
+      "fixture": "P8-L4/session-refused-between-valid",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-refused-then-fresh#own",
+      "fixture": "P8-L4/correction-refused-then-fresh",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/unknown-players-ab#own",
+      "fixture": "P8-L4/unknown-players-ab",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/unknown-players-ba#own",
+      "fixture": "P8-L4/unknown-players-ba",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/missing-concerns-ab#own",
+      "fixture": "P8-L4/missing-concerns-ab",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/missing-concerns-ba#own",
+      "fixture": "P8-L4/missing-concerns-ba",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/amend-second-third-refuse#own",
+      "fixture": "P8-L4/amend-second-third-refuse",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/unknown-release-occasion#own",
+      "fixture": "P8-L4/unknown-release-occasion",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/notice-unknown-position#own",
+      "fixture": "P8-L4/notice-unknown-position",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/notice-wrong-generation#own",
+      "fixture": "P8-L4/notice-wrong-generation",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/notice-report-not-ledger#own",
+      "fixture": "P8-L4/notice-report-not-ledger",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/restore-notice-identities#own",
+      "fixture": "P8-L4/restore-notice-identities",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/ack-correction-store-advanced#own",
+      "fixture": "P8-L4/ack-correction-store-advanced",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/ack-session-anchor-store-advanced#own",
+      "fixture": "P8-L4/ack-session-anchor-store-advanced",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-still-blind-then-opened#own",
+      "fixture": "P8-L4/correction-still-blind-then-opened",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-patent-readable#own",
+      "fixture": "P8-L4/correction-patent-readable",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-patent-intersection-excludes#own",
+      "fixture": "P8-L4/correction-patent-intersection-excludes",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-patent-no-character#own",
+      "fixture": "P8-L4/correction-patent-no-character",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-own-close#own",
+      "fixture": "P8-L4/correction-own-close",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-other-close#own",
+      "fixture": "P8-L4/correction-other-close",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-earlier-narrowing#own",
+      "fixture": "P8-L4/correction-earlier-narrowing",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/correction-later-narrowing#own",
+      "fixture": "P8-L4/correction-later-narrowing",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/nested-citation-narrowed#own",
+      "fixture": "P8-L4/nested-citation-narrowed",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/nested-citation-no-narrowing#own",
+      "fixture": "P8-L4/nested-citation-no-narrowing",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/withheld-correction-catchup#interrupted",
+      "fixture": "P8-L4/withheld-correction-catchup",
+      "order": "interrupted",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/withheld-correction-catchup#completed",
+      "fixture": "P8-L4/withheld-correction-catchup",
+      "order": "completed",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/withheld-correction-restored-catchup#interrupted",
+      "fixture": "P8-L4/withheld-correction-restored-catchup",
+      "order": "interrupted",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/withheld-correction-restored-catchup#completed",
+      "fixture": "P8-L4/withheld-correction-restored-catchup",
+      "order": "completed",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/wrong-token-ack#own",
+      "fixture": "P8-L4/wrong-token-ack",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L4/wrong-generation-ack#own",
+      "fixture": "P8-L4/wrong-generation-ack",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L5/opening-interrupted-long-next#own",
+      "fixture": "P8-L5/opening-interrupted-long-next",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L5/opening-idle-twice#own",
+      "fixture": "P8-L5/opening-idle-twice",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L5/opening-pass-running-twice#own",
+      "fixture": "P8-L5/opening-pass-running-twice",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L5/opening-dependent-release-change#own",
+      "fixture": "P8-L5/opening-dependent-release-change",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-fail#own",
+      "fixture": "P8-L6/pass-fail-crash-fail",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-succeed#own",
+      "fixture": "P8-L6/pass-fail-crash-succeed",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/pass-death-confirmed-run-1#own",
+      "fixture": "P8-L6/pass-death-confirmed-run-1",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/answer-interrupted-twice#own",
+      "fixture": "P8-L6/answer-interrupted-twice",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/finding-exhausted-release-and-rerun#own",
+      "fixture": "P8-L6/finding-exhausted-release-and-rerun",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/finding-cutoff-preserved#own",
+      "fixture": "P8-L6/finding-cutoff-preserved",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/five-refusals-atomic-failure#own",
+      "fixture": "P8-L6/five-refusals-atomic-failure",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/accepted-submission-reply-lost#own",
+      "fixture": "P8-L6/accepted-submission-reply-lost",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/late-submission-from-interrupted-run#own",
+      "fixture": "P8-L6/late-submission-from-interrupted-run",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-exit-mid-run#own",
+      "fixture": "P8-L6/preparer-exit-mid-run",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-connection-lost-and-restored#own",
+      "fixture": "P8-L6/preparer-connection-lost-and-restored",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-request-sent-again#own",
+      "fixture": "P8-L6/preparer-request-sent-again",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/preparer-lost-to-deadline#own",
+      "fixture": "P8-L6/preparer-lost-to-deadline",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/second-failure-empty-pass-atomic#own",
+      "fixture": "P8-L6/second-failure-empty-pass-atomic",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/search-a34-three-batch#own",
+      "fixture": "P8-L6/search-a34-three-batch",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/search-a34-two-batch#own",
+      "fixture": "P8-L6/search-a34-two-batch",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/finding-across-changed-release#own",
+      "fixture": "P8-L6/finding-across-changed-release",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L6/finding-across-unchanged-release#own",
+      "fixture": "P8-L6/finding-across-unchanged-release",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/glance-wait-deadline#own",
+      "fixture": "P8-L7/glance-wait-deadline",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/fresh-ask-still-waiting#own",
+      "fixture": "P8-L7/fresh-ask-still-waiting",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/finding-committed-before-reply#own",
+      "fixture": "P8-L7/finding-committed-before-reply",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/offered-but-late-finding#own",
+      "fixture": "P8-L7/offered-but-late-finding",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/two-waits-tied#own",
+      "fixture": "P8-L7/two-waits-tied",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/finding-handed-in-89-reported-94#own",
+      "fixture": "P8-L7/finding-handed-in-89-reported-94",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/finding-delivered-89-begun-92#own",
+      "fixture": "P8-L7/finding-delivered-89-begun-92",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/finding-delivered-91#own",
+      "fixture": "P8-L7/finding-delivered-91",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/next-wait-late-finding#own",
+      "fixture": "P8-L7/next-wait-late-finding",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L7/waiting-written-not-hand-in#own",
+      "fixture": "P8-L7/waiting-written-not-hand-in",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/offline-opening#own",
+      "fixture": "P8-L8/offline-opening",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/two-openings-table-killed#own",
+      "fixture": "P8-L8/two-openings-table-killed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/two-shown-parts-one-batch#own",
+      "fixture": "P8-L8/two-shown-parts-one-batch",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/offline-narrowing-withheld#own",
+      "fixture": "P8-L8/offline-narrowing-withheld",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/online-narrowing-kept#own",
+      "fixture": "P8-L8/online-narrowing-kept",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/same-book-two-release-histories#released-before-correction",
+      "fixture": "P8-L8/same-book-two-release-histories",
+      "order": "released-before-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/same-book-two-release-histories#withheld-after-correction",
+      "fixture": "P8-L8/same-book-two-release-histories",
+      "order": "withheld-after-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/kill-before-release-record#own",
+      "fixture": "P8-L8/kill-before-release-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/kill-after-release-record#own",
+      "fixture": "P8-L8/kill-after-release-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-between-pages#own",
+      "fixture": "P8-L8/correction-between-pages",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/whisper-narrowed#own",
+      "fixture": "P8-L8/whisper-narrowed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/tap-handoff-between-batches#own",
+      "fixture": "P8-L8/tap-handoff-between-batches",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-citing-post-offline-until-narrowed#own",
+      "fixture": "P8-L8/correction-citing-post-offline-until-narrowed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-citing-post-released-before-narrowing#own",
+      "fixture": "P8-L8/correction-citing-post-released-before-narrowing",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-released-before-narrowing-stays#own",
+      "fixture": "P8-L8/correction-released-before-narrowing-stays",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/correction-citing-withheld-correction#own",
+      "fixture": "P8-L8/correction-citing-withheld-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/citations-readable-one-by-opening#own",
+      "fixture": "P8-L8/citations-readable-one-by-opening",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/killed-before-post-corrections-and-narrowing-due#own",
+      "fixture": "P8-L8/killed-before-post-corrections-and-narrowing-due",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction#own",
+      "fixture": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-invalid-last-item#own",
+      "fixture": "P8-L9/registration-invalid-last-item",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-invalid-restart#own",
+      "fixture": "P8-L9/registration-invalid-restart",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-failure-staged-items#own",
+      "fixture": "P8-L9/registration-failure-staged-items",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-failure-draw-boundary#own",
+      "fixture": "P8-L9/registration-failure-draw-boundary",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/later-kit-registration-failure#own",
+      "fixture": "P8-L9/later-kit-registration-failure",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/finding-write-failed#own",
+      "fixture": "P8-L9/finding-write-failed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/next-stage-write-failed#own",
+      "fixture": "P8-L9/next-stage-write-failed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-and-next-kills#registration-shaped-batch",
+      "fixture": "P8-L9/registration-and-next-kills",
+      "order": "registration-shaped-batch",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/registration-and-next-kills#begun-next-stages",
+      "fixture": "P8-L9/registration-and-next-kills",
+      "order": "begun-next-stages",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/message-commit-reply-lost#own",
+      "fixture": "P8-L9/message-commit-reply-lost",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/generic-call-receipt-mechanism#own",
+      "fixture": "P8-L9/generic-call-receipt-mechanism",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/engine-kill-token-variant#own",
+      "fixture": "P8-L9/engine-kill-token-variant",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L9/committed-book-reopened#own",
+      "fixture": "P8-L9/committed-book-reopened",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/sealed-return-restart#own",
+      "fixture": "P8-L10/sealed-return-restart",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/fight-stop-restart#own",
+      "fixture": "P8-L10/fight-stop-restart",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/unanswered-message-restart#own",
+      "fixture": "P8-L10/unanswered-message-restart",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/open-next-restart#own",
+      "fixture": "P8-L10/open-next-restart",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L10/owed-tap-step-restart#own",
+      "fixture": "P8-L10/owed-tap-step-restart",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/glance-waiting-reply-lost#own",
+      "fixture": "P8-L11/glance-waiting-reply-lost",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/choose-reply-lost-scene-change#own",
+      "fixture": "P8-L11/choose-reply-lost-scene-change",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/foreign-open#own",
+      "fixture": "P8-L11/foreign-open",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/foreign-answered#own",
+      "fixture": "P8-L11/foreign-answered",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/mismatch-open#own",
+      "fixture": "P8-L11/mismatch-open",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/mismatch-answered#own",
+      "fixture": "P8-L11/mismatch-answered",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/early-resend#own",
+      "fixture": "P8-L11/early-resend",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/preparer-two-refusals#own",
+      "fixture": "P8-L11/preparer-two-refusals",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/next-stage-write-failure-owner-recovery#own",
+      "fixture": "P8-L11/next-stage-write-failure-owner-recovery",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-answer-submission#own",
+      "fixture": "P8-L12/phase2-answer-submission",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-pass-submission#own",
+      "fixture": "P8-L12/phase2-pass-submission",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-finding-submission#own",
+      "fixture": "P8-L12/phase2-finding-submission",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-ruling-submission#own",
+      "fixture": "P8-L12/phase2-ruling-submission",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L12/phase2-player-message-held#own",
+      "fixture": "P8-L12/phase2-player-message-held",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/unrelated-pass-during-answer#own",
+      "fixture": "P8-L13/unrelated-pass-during-answer",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/dependent-ruling-after-pass#own",
+      "fixture": "P8-L13/dependent-ruling-after-pass",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/two-queued-player-messages#own",
+      "fixture": "P8-L13/two-queued-player-messages",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/concurrent-lienhart-then-barbara#own",
+      "fixture": "P8-L13/concurrent-lienhart-then-barbara",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/concurrent-barbara-then-lienhart#own",
+      "fixture": "P8-L13/concurrent-barbara-then-lienhart",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/held-unrelated-transport-recovery#own",
+      "fixture": "P8-L13/held-unrelated-transport-recovery",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/opening-priority-expired-wait-and-pass#own",
+      "fixture": "P8-L13/opening-priority-expired-wait-and-pass",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "delivery-before-deadline",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#delivery-at-deadline",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "delivery-at-deadline",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "tied-timers-position",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "tied-deliveries-handoff",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline",
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "order": "confirmed-death-after-deadline",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/foreign-open-after-restart#own",
+      "fixture": "P8-L11/foreign-open-after-restart",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/foreign-answered-after-restart#own",
+      "fixture": "P8-L11/foreign-answered-after-restart",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/mismatch-open-after-restart#own",
+      "fixture": "P8-L11/mismatch-open-after-restart",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P8-L11/mismatch-answered-after-restart#own",
+      "fixture": "P8-L11/mismatch-answered-after-restart",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B1#typed-write-refusal",
+      "fixture": "P1-B1",
+      "order": "typed-write-refusal",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B1#existing-record-void-correction",
+      "fixture": "P1-B1",
+      "order": "existing-record-void-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B2#own",
+      "fixture": "P1-B2",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B3#own",
+      "fixture": "P1-B3",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B4#own",
+      "fixture": "P1-B4",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B5#own",
+      "fixture": "P1-B5",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B6#own",
+      "fixture": "P1-B6",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B7#own",
+      "fixture": "P1-B7",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B8#own",
+      "fixture": "P1-B8",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B9#own",
+      "fixture": "P1-B9",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B10#own",
+      "fixture": "P1-B10",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B11#own",
+      "fixture": "P1-B11",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "P1-B12#own",
+      "fixture": "P1-B12",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V1/first-opening-equal#own",
+      "fixture": "V1/first-opening-equal",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V1/first-opening-overdue#own",
+      "fixture": "V1/first-opening-overdue",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V2/tail-dropped#own",
+      "fixture": "V2/tail-dropped",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V2/preparer-exhausted#own",
+      "fixture": "V2/preparer-exhausted",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V2/committed-empty-answer#own",
+      "fixture": "V2/committed-empty-answer",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V2/committed-empty-pass#own",
+      "fixture": "V2/committed-empty-pass",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V2/committed-empty-ruling#own",
+      "fixture": "V2/committed-empty-ruling",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V2/copy-failed#own",
+      "fixture": "V2/copy-failed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V3/answer#own",
+      "fixture": "V3/answer",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V3/pass#own",
+      "fixture": "V3/pass",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V3/ruling#own",
+      "fixture": "V3/ruling",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V3/pass-to-ruling#own",
+      "fixture": "V3/pass-to-ruling",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V4/wait-before-notice-tie#own",
+      "fixture": "V4/wait-before-notice-tie",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-message-then-message#own",
+      "fixture": "V7/table-message-then-message",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-message-then-aside#own",
+      "fixture": "V7/table-message-then-aside",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-aside-then-message#own",
+      "fixture": "V7/table-aside-then-message",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-aside-then-aside#own",
+      "fixture": "V7/table-aside-then-aside",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-correction#own",
+      "fixture": "V7/steward-correction-then-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-session#own",
+      "fixture": "V7/steward-correction-then-session",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-release#own",
+      "fixture": "V7/steward-correction-then-release",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-acknowledgement#own",
+      "fixture": "V7/steward-correction-then-acknowledgement",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-correction#own",
+      "fixture": "V7/steward-session-then-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-session#own",
+      "fixture": "V7/steward-session-then-session",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-release#own",
+      "fixture": "V7/steward-session-then-release",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-acknowledgement#own",
+      "fixture": "V7/steward-session-then-acknowledgement",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-correction#own",
+      "fixture": "V7/steward-release-then-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-session#own",
+      "fixture": "V7/steward-release-then-session",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-release#own",
+      "fixture": "V7/steward-release-then-release",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-acknowledgement#own",
+      "fixture": "V7/steward-release-then-acknowledgement",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-correction#own",
+      "fixture": "V7/steward-acknowledgement-then-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-session#own",
+      "fixture": "V7/steward-acknowledgement-then-session",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-release#own",
+      "fixture": "V7/steward-acknowledgement-then-release",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-acknowledgement#own",
+      "fixture": "V7/steward-acknowledgement-then-acknowledgement",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V9/a-closed-b-outstanding#own",
+      "fixture": "V9/a-closed-b-outstanding",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V9/b-closed-a-outstanding#own",
+      "fixture": "V9/b-closed-a-outstanding",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/begun-next#own",
+      "fixture": "V10/begun-next",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/owed-correction#own",
+      "fixture": "V10/owed-correction",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-finding#own",
+      "fixture": "V10/independent-owed-finding",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-answer#own",
+      "fixture": "V10/independent-owed-answer",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-pass#own",
+      "fixture": "V10/independent-owed-pass",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-ruling#own",
+      "fixture": "V10/independent-owed-ruling",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-notice#own",
+      "fixture": "V10/independent-owed-notice",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-owed#own",
+      "fixture": "V11/release-owed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-running#own",
+      "fixture": "V11/release-running",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-closed#own",
+      "fixture": "V11/release-closed",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-authorised#own",
+      "fixture": "V11/release-authorised",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-campaign#own",
+      "fixture": "V11/notice-wrong-campaign",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-generation#own",
+      "fixture": "V11/notice-wrong-generation",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-commit#own",
+      "fixture": "V11/notice-wrong-commit",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-at#own",
+      "fixture": "V11/notice-wrong-at",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-n#own",
+      "fixture": "V11/notice-wrong-n",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-missing-position#own",
+      "fixture": "V11/notice-missing-position",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "V11/restored-notice-identity#own",
+      "fixture": "V11/restored-notice-identity",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/fight-course#own",
+      "fixture": "S176M/fight-course",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/account-blind#own",
+      "fixture": "S176M/account-blind",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/blind-human#own",
+      "fixture": "S176M/blind-human",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/heart-roll#own",
+      "fixture": "S176M/heart-roll",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/block-day-held#own",
+      "fixture": "S176M/block-day-held",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/price-held#own",
+      "fixture": "S176M/price-held",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/choice-order#own",
+      "fixture": "S176M/choice-order",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/finding-projection#own",
+      "fixture": "S176M/finding-projection",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/account-reopen#own",
+      "fixture": "S176M/account-reopen",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/body-write-atomic#own",
+      "fixture": "S176M/body-write-atomic",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/weather-schema-refusal#own",
+      "fixture": "S176M/weather-schema-refusal",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/blind-distinct-salts#own",
+      "fixture": "S176M/blind-distinct-salts",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/bond-fixed-fields#two-distinct-bonds",
+      "fixture": "S176M/bond-fixed-fields",
+      "order": "two-distinct-bonds",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/portrait-record-held#own",
+      "fixture": "S176M/portrait-record-held",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/prepared-dispatch-atomic#invalid-prepared-bond",
+      "fixture": "S176M/prepared-dispatch-atomic",
+      "order": "invalid-prepared-bond",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/prepared-dispatch-atomic#invalid-prepared-person",
+      "fixture": "S176M/prepared-dispatch-atomic",
+      "order": "invalid-prepared-person",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/dated-adjustment-record#own",
+      "fixture": "S176M/dated-adjustment-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/typed-unknown-record#own",
+      "fixture": "S176M/typed-unknown-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/thing-contents-record#own",
+      "fixture": "S176M/thing-contents-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/thing-owner-pledge-record#own",
+      "fixture": "S176M/thing-owner-pledge-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/cleric-faculties-record#own",
+      "fixture": "S176M/cleric-faculties-record",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/fresh-party-gate#own",
+      "fixture": "S176M/fresh-party-gate",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/two-keyed-findings#settle-first-only",
+      "fixture": "S176M/two-keyed-findings",
+      "order": "settle-first-only",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/two-keyed-findings#settle-second-only",
+      "fixture": "S176M/two-keyed-findings",
+      "order": "settle-second-only",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/close-entry-projection#own",
+      "fixture": "S176M/close-entry-projection",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/post-batch-projection#own",
+      "fixture": "S176M/post-batch-projection",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/stored-draw-reopen#own",
+      "fixture": "S176M/stored-draw-reopen",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/next-disconnect-orders#own",
+      "fixture": "S176M/next-disconnect-orders",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S176M/fresh-stale-finding#own",
+      "fixture": "S176M/fresh-stale-finding",
+      "order": "own",
+      "kind": "mechanism",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "B0/setup-memory#own",
+      "fixture": "B0/setup-memory",
+      "order": "own",
+      "kind": "B0 setup",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "B0/setup-node#own",
+      "fixture": "B0/setup-node",
+      "order": "own",
+      "kind": "B0 setup",
+      "owner": "M1.24G5",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/e2a-files.test.ts:11#own",
+      "fixture": "S157:test/e2a-files.test.ts:11",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/e2a-keys.test.ts:41#own",
+      "fixture": "S157:test/e2a-keys.test.ts:41",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/e4c-core.test.ts:197#own",
+      "fixture": "S157:test/e4c-core.test.ts:197",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/store.test.ts:133#own",
+      "fixture": "S157:test/store.test.ts:133",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G3",
+      "disposition": "live planned execution",
+      "credit": "none"
+    },
+    {
+      "id": "S157:test/store.test.ts:216#own",
+      "fixture": "S157:test/store.test.ts:216",
+      "order": "own",
+      "kind": "base",
+      "owner": "M1.24G4",
+      "disposition": "live planned execution",
+      "credit": "none"
+    }
+  ],
+  "executionIdentityRule": "Every fixture/order has its own planned execution identity; distinct required rows cannot share a trace identity. Compatible assertions link to a common fixture only where the entire predicate is exercised. Actual baseline/regression executions use their driver catalogue source site plus full runtime title and parameters; O12 binds and rejects unclassified runtime traces. The current catalogue records source sites, not runtime execution claims.",
+  "sourceControlExclusions": [
+    {
+      "path": "test/oracles/harness.test.ts",
+      "reason": "harness shim and protocol controls, no production engine conformance"
+    },
+    {
+      "path": "test/oracles/harness-parties.test.ts",
+      "reason": "harness scripted party and transport controls, shim engine"
+    },
+    {
+      "path": "test/oracles/book-invariant-harness.test.ts",
+      "reason": "explicit shim engine structural book control"
+    },
+    {
+      "path": "test/oracles/opening-recovery.test.ts",
+      "reason": "oracle fixture/reference and harness mock; production counterpart opening-recovery-binding.test.ts"
+    },
+    {
+      "path": "test/unit/correction-readers.test.ts",
+      "reason": "supplied release records and audience predicate; no actual M2 stream"
+    },
+    {
+      "path": "test/unit/views.test.ts",
+      "reason": "direct record/view computation with constructed entries; not durable execution"
+    },
+    {
+      "path": "test/unit/occasions-ledger.test.ts",
+      "reason": "ledger fold and independently constructed records; no production request/engine loop"
+    },
+    {
+      "path": "test/oracles/request-trace.test.ts",
+      "reason": "independent reference trace oracle self-tests"
+    },
+    {
+      "path": "test/oracles/book.test.ts",
+      "reason": "book primitive vectors, not request or recovery history"
+    },
+    {
+      "path": "test/oracles/ledger.test.ts",
+      "reason": "ledger primitive vectors"
+    },
+    {
+      "path": "test/oracles/correction-request-write.test.ts",
+      "reason": "explicit no engine writer; B13 envelope controls"
+    }
+  ]
 }

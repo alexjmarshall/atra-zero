@@ -1,0 +1,174 @@
+// WIP O1 composite source and execution identity validation. No coverage status asserted.
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+const read=(name:string)=>readFileSync(new URL('../census/m1/'+name,import.meta.url),'utf8');
+const json=<T>(name:string)=>JSON.parse(read(name)) as T;
+const sort=(x:string[])=>[...x].sort();
+const same=(a:string[],b:string[],msg:string)=>assert.deepEqual(sort(a),sort(b),msg);
+const live=(owner:string|null)=>!!owner&&/^M1\.24G[345]$/.test(owner);
+type Member={milestone:string;needs?:string[];status?:string};
+type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record<string,Member>};
+type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
+type Binding={id:string;sourceScope:string;route:string;owner:string|string[]|null;fixtures:string[];completeCaseMilestone:string|null;prerequisites:string[];credit:string};
+type Exec={id:string;fixture:string;order:string;kind:string;owner:string;disposition:string;credit:string};
+type Site={id:string;line:number;anchor:string;owner:string;kind:string};
+type Driver={path:string;blob:string;family:string;owner:string;reason:string;sites:Site[]};
+type Own={id:string;completeCase:{milestone:string;assertion:string;prerequisite:string};m1:{kind:string;links:string[];why:string}};
+const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];sourceControlExclusions:{path:string;reason:string}[]}>('domain-census-draft.json');
+const manifest=json<{rows:Manifest[]}>('source-manifest.json').rows;
+const index=json<{checks:{id:string}[]}>('source-index.json').checks;
+const named=json<{caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:{fixture:string;orders:string[]}[]}>('named-case-requirements.json');
+const p1=json<{rows:Fixture[]}>('part1-mechanisms-draft.json').rows;
+const p8=json<{rows:Fixture[]}>('part8-fixtures-draft.json').rows;
+const variants=json<{rows:Fixture[]}>('variant-bindings-draft.json').rows;
+const s176=json<{rows:Own[];mechanisms:Fixture[]}>('s176-reconciliation-draft.json');
+const gap=json<{mechanisms:Fixture[]}>('s176-gap-bindings-draft.json').mechanisms;
+const drivers=json<{files:Driver[];pin:string}>('actual-driver-catalogue-draft.json');
+const sourceOwn=read('source-s176.csv').trimEnd().split('\n').slice(1).map(l=>[...l.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map(m=>m[1]!.replace(/""/g,'"'))).filter(c=>c[2]==='own');
+const known=new Map([...p1,...p8,...variants,...gap,...s176.mechanisms,...census.setup,...census.ownCompleteCases].map(x=>[x.id,x]));
+function expectedManifest(){
+  same(manifest.map(x=>x.id),index.map(x=>x.id),'manifest/index disagreement');
+  const current:string[]=[],later:string[]=[];
+  for(const m of manifest){
+    if(m.members){for(const [k,v] of Object.entries(m.members)){
+      if(v.milestone==='M1')current.push(m.id+'/'+k);
+      else if(m.mechanism?.due==='M1')later.push(m.id+'/'+k);
+    }}else if(m.run?.milestone==='M1'||m.mechanism?.due==='M1')current.push(m.id);
+  }
+  return {current,later};
+}
+const actual=(f:Fixture)=>['base','mechanism','special'].includes(f.route??'')||['mechanism','clean base','B0 setup'].includes(f.kind??'');
+function checkBindings(bindings:Binding[],own:Own[]){
+  const expected=expectedManifest();
+  same(bindings.filter(x=>x.sourceScope==='M1 projection').map(x=>x.id),expected.current,'M1 projection omitted/duplicated');
+  same(bindings.filter(x=>x.sourceScope==='later member of M1-mechanism family').map(x=>x.id),expected.later,'later family omitted/duplicated');
+  assert.equal(bindings.length,expected.current.length+expected.later.length);
+  for(const b of bindings){
+    const fs=b.fixtures.map(id=>{const f=known.get(id);assert(f,'unknown fixture '+id);return f;});
+    const required=[...p1,...p8].filter(f=>f.id===b.id||f.manifestIds?.includes(b.id)).map(f=>f.id);
+    for(const id of required)assert(b.fixtures.includes(id),'missing linked fixture '+id);
+    if(b.route==='owned-history'||b.route==='owned-mechanism-and-later-complete'){
+      assert(fs.some(actual),'reference-only substitution '+b.id);
+      const os=Array.isArray(b.owner)?b.owner:[b.owner];assert(os.length&&os.every(live),'missing live owner '+b.id);
+      for(const f of fs.filter(actual))assert(live(f.owner),'fixture has no live owner '+f.id);
+    }
+    if(b.route==='later-only'||b.route==='owned-mechanism-and-later-complete')assert(b.completeCaseMilestone&&b.completeCaseMilestone!=='M1'&&b.prerequisites.length,'missing later prerequisite '+b.id);
+    if(b.route==='matrix')assert.equal(b.owner,'M1.25o');
+    if(b.route==='broken-engine')assert.equal(b.owner,'M1.26o');
+    if(b.route==='common-invariant-gate')assert.equal(b.owner,'M1.24G6');
+    if(b.route!=='prior-passed-control')assert.equal(b.credit,'none');
+  }
+  same(own.map(x=>x.id),sourceOwn.map(c=>c[0]!),'S176 own assertion omitted/duplicated');
+  for(const x of own){
+    assert(x.completeCase.prerequisite&&x.m1.why);
+    if(x.m1.kind==='mechanism')assert(x.m1.links.some(id=>{const f=known.get(id);return f&&actual(f)&&live(f.owner);}), 'S176 reference-only substitution '+x.id);
+  }
+}
+const extraSlots:Record<string,string[]>={
+'P1-B1':['typed-write-refusal','existing-record-void-correction'],
+'S176M/prepared-dispatch-atomic':['invalid-prepared-bond','invalid-prepared-person'],
+'S176M/bond-fixed-fields':['two-distinct-bonds'],
+'S176M/two-keyed-findings':['settle-first-only','settle-second-only']
+};
+function expectedExecutions(){
+  const slots=new Map(named.distinctHistorySlots.map(x=>[x.fixture,x.orders]));
+  const list=[...p8.filter(x=>x.route!=='later'),...p1,...variants.filter(x=>x.kind==='mechanism'),...gap.filter(x=>x.kind==='mechanism'),...s176.mechanisms.filter(x=>x.kind==='mechanism'),...census.setup,...census.ownCompleteCases.filter(x=>x.kind==='clean base')];
+  return list.flatMap(x=>(slots.get(x.id)??extraSlots[x.id]??['own']).map(order=>x.id+'#'+order));
+}
+function checkExecutions(execs:Exec[]){
+  same(execs.map(x=>x.id),expectedExecutions(),'missing, duplicate or unknown required execution identity');
+  const traceKeys=new Set<string>();
+  for(const e of execs){
+    assert.equal(e.id,e.fixture+'#'+e.order,'execution shared across distinct fixture/order');
+    assert(!traceKeys.has(e.id),'duplicate execution identity');traceKeys.add(e.id);
+    const f=known.get(e.fixture);assert(f&&actual(f)&&live(e.owner),'unknown or nonactual planned execution');
+    assert.equal(e.owner,f.owner);
+    assert.equal(e.credit,'none');
+    assert.equal(e.disposition,'live planned execution');
+  }
+}
+const source=(path:string)=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+const gitBlob=(s:string)=>{const b=Buffer.from(s,'utf8');return createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');};
+const scan=(src:string)=>src.split('\n').map((s,i)=>({line:i+1,anchor:s.trim()})).filter(s=>/^(test|it)(?:\.(?:only|skip|todo))?\s*\(/.test(s.anchor));
+function checkDrivers(files:Driver[], observed:Map<string,{line:number;anchor:string}[]>){
+  same(files.map(f=>f.path),[...observed.keys()],'actual driver file unclassified');
+  const ids=files.flatMap(f=>f.sites.map(s=>s.id));assert.equal(new Set(ids).size,ids.length,'duplicate driver registration');
+  for(const f of files){
+    assert(live(f.owner)&&f.reason&&f.sites.length);
+    assert.deepEqual(f.sites.map(s=>({line:s.line,anchor:s.anchor})),observed.get(f.path),'actual registration site unclassified '+f.path);
+    for(const s of f.sites)assert(live(s.owner)&&s.id.startsWith(f.family+'/')&&s.kind);
+  }
+}
+const expectedDriverPaths= [
+  'test/oracles/m1-boundary-invariants.test.ts',
+  'test/oracles/m1-record-rebuild.test.ts',
+  'test/oracles/m1-correction-forcing.test.ts',
+  'test/oracles/m1-relay-forcing.test.ts',
+  'test/oracles/m1-steward-forcing.test.ts',
+  'test/unit/opening-damage-binding.test.ts',
+  'test/unit/opening-recovery-binding.test.ts',
+  'test/unit/release-occasion-binding.test.ts',
+  'test/unit/release-opening-binding.test.ts',
+  'test/unit/release-missing-binding.test.ts',
+  'test/unit/steward-targets-binding.test.ts',
+  'test/unit/session-copy-node.test.ts',
+  'test/unit/session-anchor-node.test.ts',
+  'test/unit/outbox-desk.test.ts',
+  'test/unit/release-pin3.test.ts',
+  'test/unit/engine-opening.test.ts',
+  'test/unit/waits.test.ts',
+  'test/unit/releases-notices.test.ts',
+  'test/unit/requests.test.ts',
+  'test/unit/messages.test.ts',
+  'test/unit/corrections.test.ts',
+  'test/unit/outbox.test.ts',
+  'test/unit/recovery.test.ts',
+  'test/unit/opening.test.ts',
+  'test/unit/generations.test.ts',
+  'test/unit/loop.test.ts',
+  'test/unit/occasions.test.ts',
+  'test/unit/owed.test.ts',
+  'test/unit/writer.test.ts',
+  'test/unit/node-store.test.ts',
+  'test/oracles/generation-restore.test.ts',
+  'test/oracles/store-crash.test.ts',
+  'test/oracles/checked-copy.test.ts',
+  'test/oracles/inspector-crash.test.ts',
+  'test/oracles/journal-anchors.test.ts',
+  'test/oracles/journal-installation.test.ts',
+  'test/oracles/stale-wal.test.ts',
+  'test/unit/genesis-barriers.test.ts',
+  'test/unit/genesis.test.ts',
+  'test/unit/durability.test.ts',
+  'test/oracles/writer-checks-binding.test.ts',
+  'test/oracles/session-anchor.test.ts',
+  'test/oracles/play-genesis.test.ts',
+  'test/unit/log-inspector.test.ts',
+  'test/unit/node-supervisor.test.ts'
+];
+const observed=new Map(expectedDriverPaths.map(p=>[p,scan(source(p))]));
+test('O1 WIP: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
+  checkBindings(census.manifestRows,s176.rows);checkExecutions(census.plannedExecutions);
+});
+test('O1 WIP: existing driver source registration sites are all classified at the pinned engine revision',()=>{
+  checkDrivers(drivers.files,observed);
+  for(const f of drivers.files)assert.equal(gitBlob(source(f.path)),f.blob,'driver source changed; reconcile actual history catalogue');
+  // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
+  const files=['oracles','unit'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).filter(n=>n.endsWith('.test.ts')).map(n=>'test/'+dir+'/'+n));
+  const excluded=new Set(census.sourceControlExclusions.map(x=>x.path));
+  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|openEngine\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
+  assert.deepEqual(suspicious,[],'unclassified possible actual driver; inspect, do not assume focused');
+});
+test('O1 WIP controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
+  assert.throws(()=>checkBindings(census.manifestRows.slice(1),s176.rows),/projection/);
+  assert.throws(()=>checkBindings(census.manifestRows.filter(x=>x.id!=='P8-M/B16'),s176.rows),/later family/);
+  assert.throws(()=>checkBindings(census.manifestRows,s176.rows.slice(1)),/S176 own/);
+  assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P1-B1'?{...x,owner:null}:x),s176.rows),/live owner/);
+  assert.throws(()=>checkBindings(census.manifestRows,s176.rows.map(x=>x.m1.kind==='mechanism'?{...x,m1:{...x.m1,links:['S176F/draw-calendar']}}:x)),/reference-only/);
+  assert.throws(()=>checkExecutions(census.plannedExecutions.slice(1)),/execution identity/);
+  assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,fixture:census.plannedExecutions[1]!.fixture,order:census.plannedExecutions[1]!.order}:x)),/shared across/);
+  assert.throws(()=>checkDrivers(drivers.files.slice(1),observed),/file unclassified/);
+  assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.slice(1)}:f),observed),/site unclassified/);
+});
