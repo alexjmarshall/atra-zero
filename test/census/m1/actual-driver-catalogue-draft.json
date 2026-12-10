@@ -3649,6 +3649,414 @@
           "kind": "mechanism-regression-or-focused-site"
         }
       ]
+    },
+    {
+      "path": "test/oracles/checked-copy.test.ts",
+      "blob": "10f2f66fd5d1bc8564dc86abe271e045ab5977d7",
+      "family": "checked-copy",
+      "owner": "M1.24G5",
+      "reason": "Copy oracle and driver; distinguish reference from actual Node execution.",
+      "sites": [
+        {
+          "id": "checked-copy/001",
+          "line": 98,
+          "anchor": "test('pin 6 (local): checked copy matches G4 independently and round-trips byte for byte across restore', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "checked-copy/002",
+          "line": 150,
+          "anchor": "test('pin 6 (local): a copy identity stays stable while play appends new commits to the source generation', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "checked-copy/003",
+          "line": 178,
+          "anchor": "test('pin 6 (local): every damaged copy is refused without changing the active generation or decreasing the counter', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "checked-copy/004",
+          "line": 270,
+          "anchor": "test('S6 (local): a store holding corrupt JSON fails takeCheckedCopy without cataloguing a copy', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/inspector-crash.test.ts",
+      "blob": "e897ec730091465e5c96a37c4cc11a28668a49ad",
+      "family": "inspector-crash",
+      "owner": "M1.24G5",
+      "reason": "Actual Node inspector and process crash.",
+      "sites": [
+        {
+          "id": "inspector-crash/001",
+          "line": 87,
+          "anchor": "test('the inspector fixture cuts a real next WAL commit and leaves the prior prefix', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "inspector-crash/002",
+          "line": 97,
+          "anchor": "test('pin 4: every kill before the opening leaves one recoverable torn-tail report', { skip: !available }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "inspector-crash/003",
+          "line": 110,
+          "anchor": "test('pin 4: an opening killed before or after its commit keeps the report accountable', { skip: !available }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "inspector-crash/004",
+          "line": 135,
+          "anchor": "test('pin 4: a recorded report is not raised twice when clearing is killed', { skip: !available }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "inspector-crash/005",
+          "line": 162,
+          "anchor": "test('pin 4: a second tear keeps the first pending report and has a new identity', { skip: !available }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "inspector-crash/006",
+          "line": 180,
+          "anchor": "test('pin 4: a damaged WAL header is refused without changing the file', { skip: !available }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "inspector-crash/007",
+          "line": 195,
+          "anchor": "test('pin 4: frames from an earlier WAL salt are not reported as a new tear', { skip: !available }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/journal-anchors.test.ts",
+      "blob": "4c0f98c660a8862271bf7a201b488476cafb28cc",
+      "family": "journal-anchors",
+      "owner": "M1.24G5",
+      "reason": "Anchor and journal oracle and platform driver, actual vs reference by site.",
+      "sites": [
+        {
+          "id": "journal-anchors/001",
+          "line": 67,
+          "anchor": "test('A73: an anchored prefix holds however far the store has gone past it', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/002",
+          "line": 76,
+          "anchor": "test('A73: a store put back below its anchor is refused, failed anchor', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/003",
+          "line": 87,
+          "anchor": "test('A73: the same height with a different digest is refused', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/004",
+          "line": 99,
+          "anchor": "test('A73: a later head whose earlier records-only commit differs is refused', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/005",
+          "line": 111,
+          "anchor": "test('A73: an anchor owed after a fault is written by the next opening, and then holds', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/006",
+          "line": 123,
+          "anchor": "test('A73: a rollback within a session\\'s span is not detected, by design', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/007",
+          "line": 135,
+          "anchor": "test('A73: a new generation inherits no anchors from receipts in its copy, and is held to its own', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/008",
+          "line": 153,
+          "anchor": "test('A73: a new generation is checked against its own anchors, never its predecessor\\'s head', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/009",
+          "line": 162,
+          "anchor": "test('A73: once a successor is witnessed, its predecessor never opens', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-anchors/010",
+          "line": 173,
+          "anchor": "test('A73: an earlier generation\\'s image put back in its successor\\'s place is refused', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/journal-installation.test.ts",
+      "blob": "de46366ee36823812769f6e5acc0b37d5388aa58",
+      "family": "journal-installation",
+      "owner": "M1.24G5",
+      "reason": "Installation window oracle and platform driver.",
+      "sites": [
+        {
+          "id": "journal-installation/001",
+          "line": 62,
+          "anchor": "test('A73: an installation not yet witnessed survives repeated kills at opening, then opens witnessed', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-installation/002",
+          "line": 84,
+          "anchor": "test('A73: an installation under an intent that is no longer the latest never opens', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-installation/003",
+          "line": 103,
+          "anchor": "test(`A73: a generation record differing from the latest intent in its ${field} is never opened or witnessed`, { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "journal-installation/004",
+          "line": 124,
+          "anchor": "test('A73: a reservation never installed, abandoned after a later witness, never unseats it', { skip }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/stale-wal.test.ts",
+      "blob": "ce94f3b8bdb9a7bb192d1dfd659b9261a494dadb",
+      "family": "stale-wal",
+      "owner": "M1.24G5",
+      "reason": "Actual Node stale WAL/damage process control.",
+      "sites": [
+        {
+          "id": "stale-wal/001",
+          "line": 14,
+          "anchor": "test('P3b: replacing a database file under its old WAL does not open the replacement', { skip: process.platform !== 'linux' }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/genesis-barriers.test.ts",
+      "blob": "ee45c96b1cd0f016a695cb576a656f9a2f770773",
+      "family": "genesis-barriers",
+      "owner": "M1.24G4",
+      "reason": "Actual genesis setup barriers; B0 setup, not clean matrix scenario.",
+      "sites": [
+        {
+          "id": "genesis-barriers/001",
+          "line": 57,
+          "anchor": "test(`creation under ${name} syncs every entry it made, parent first, before it succeeds`, async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis-barriers/002",
+          "line": 76,
+          "anchor": "test('a failing barrier after publication fails creation, and keeps the published campaign', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis-barriers/003",
+          "line": 99,
+          "anchor": "test('a failing barrier before publication leaves no campaign and nothing staged', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis-barriers/004",
+          "line": 112,
+          "anchor": "test('native Windows without the opt-in still refuses a nested creation before making any ancestor', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/genesis.test.ts",
+      "blob": "892623e71793dd28821c34ea7d65ee676d842d0e",
+      "family": "genesis",
+      "owner": "M1.24G4",
+      "reason": "Actual genesis and writer guard/control; direct schema/hash controls focused.",
+      "sites": [
+        {
+          "id": "genesis/001",
+          "line": 50,
+          "anchor": "test('a new play record holds two fresh secrets, and reads back to them', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/002",
+          "line": 60,
+          "anchor": "test('a source that yields the published secrets, or too few bytes, makes no record', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/003",
+          "line": 66,
+          "anchor": "test('the whole check refuses a missing, misspelt or extra field, and never quotes a secret', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/004",
+          "line": 77,
+          "anchor": "test('P7-I13: every campaign entry point refuses each record, and writes nothing', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/005",
+          "line": 97,
+          "anchor": "test('creating a campaign makes its secrets once: creating it again is refused, and keeps them', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/006",
+          "line": 114,
+          "anchor": "test('a creation killed before its witness leaves no campaign, and creating it again makes a new one', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/007",
+          "line": 136,
+          "anchor": "test('a campaign\\'s record is never read from a generation its journal has not accepted', async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/008",
+          "line": 169,
+          "anchor": "test(\"a restore is refused where the record and the copy agree but are another campaign's\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/009",
+          "line": 192,
+          "anchor": "test('no source but the conformance build creates a campaign from a record it is given', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/010",
+          "line": 205,
+          "anchor": "test(\"a conformance campaign runs on play's code, and play can't open it or restore its copy\", async () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/011",
+          "line": 219,
+          "anchor": "test('a conformance record: its schema, and nothing forced twice', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "genesis/012",
+          "line": 238,
+          "anchor": "test('no source outside src/conformance includes it, or admits a record by its own check', () => {",
+          "owner": "M1.24G4",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/durability.test.ts",
+      "blob": "8f172b7efe624a3abd0b0491a5537cb894934b41",
+      "family": "durability",
+      "owner": "M1.24G5",
+      "reason": "Actual durability adapter and recovery controls; physical power loss explicitly M5.",
+      "sites": [
+        {
+          "id": "durability/001",
+          "line": 50,
+          "anchor": "test('a POSIX host runs the directory barrier and says so', { skip: process.platform === 'win32' }, () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "durability/002",
+          "line": 59,
+          "anchor": "test('a host without a directory barrier runs none and answers unsupported, not synced', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "durability/003",
+          "line": 66,
+          "anchor": "test('on Windows without the opt-in the adapter refuses, naming the limitation and the opt-in', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "durability/004",
+          "line": 82,
+          "anchor": "test('without the opt-in, a new campaign, store or journal is refused before anything is created', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "durability/005",
+          "line": 95,
+          "anchor": "test('without the opt-in, every entry into an existing campaign refuses and leaves its files as they were', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "durability/006",
+          "line": 117,
+          "anchor": "test('under the opt-in, a campaign is created, restored and reopened, and the limitation is said once', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
     }
   ]
 }
