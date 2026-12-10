@@ -4057,6 +4057,380 @@
           "kind": "mechanism-regression-or-focused-site"
         }
       ]
+    },
+    {
+      "path": "test/oracles/writer-checks-binding.test.ts",
+      "blob": "cef349789bcaabada04337081f5884254e0b89d1",
+      "family": "writer-checks-binding",
+      "owner": "M1.24G3",
+      "reason": "Actual normal BookWriter independent schema, warrant, correction and registry controls; direct predicate-only checks are focused.",
+      "sites": [
+        {
+          "id": "writer-checks-binding/001",
+          "line": 86,
+          "anchor": "test('M1.9oa normal writer: ' + c.name, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/002",
+          "line": 91,
+          "anchor": "test('M1.9oa ruling #32: same-day history is refused atomically', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/003",
+          "line": 166,
+          "anchor": "test('M1.9oa normal writer with registry: ' + c.name, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/004",
+          "line": 183,
+          "anchor": "test('M1.9oa correction: written class, shared unmarked audience, and existence are checked atomically', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/005",
+          "line": 193,
+          "anchor": "test('M1.9oa correction: a prior or in-batch narrowing binds only going forward', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/006",
+          "line": 205,
+          "anchor": "test('M1.9oa correction: close class belongs to the cited entry, not another player', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/007",
+          "line": 223,
+          "anchor": "test('M1.9oa death ' + kind + ' storage id: ' + c.name, async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/008",
+          "line": 250,
+          "anchor": "test('M1.9oa warrant input from durable book: existence, order, kind and actor', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/009",
+          "line": 288,
+          "anchor": "test('M1.9oa commitment order: earlier message in this scene since the last post, not a future or stale one', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/010",
+          "line": 327,
+          "anchor": "test('M1.9oa gift whispers: filled own slot, not another player, another kind, an empty slot or a future entry', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/011",
+          "line": 348,
+          "anchor": "test('M1.9oa dispatched world entry: unknown row, fixed class and audience, and close audience refuse atomically', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "writer-checks-binding/012",
+          "line": 368,
+          "anchor": "test('M1.9oa imagination whisper: earlier own memory entry, not another player or its draw row', async () => {",
+          "owner": "M1.24G3",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/session-anchor.test.ts",
+      "blob": "ccc5b6bb1c5fc53c641ec45c9cb6a72e106527ba",
+      "family": "session-anchor-oracle",
+      "owner": "M1.24G5",
+      "reason": "Actual Node session-anchor publication barriers and process kill, independent trace controls.",
+      "sites": [
+        {
+          "id": "session-anchor-oracle/001",
+          "line": 95,
+          "anchor": "test('A73 independent trace controls reject every pre-anchor publication, missing and wrong anchors', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "session-anchor-oracle/002",
+          "line": 111,
+          "anchor": "test('A73 live: session observation, initial reply, resend, status and copy all wait at the durable anchor boundary', { timeout: 20_000 }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "session-anchor-oracle/003",
+          "line": 136,
+          "anchor": "test('A73 kill after durable B12: no publication; recovery anchors before seed, resend, status and copy', { timeout: 30_000 }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/oracles/play-genesis.test.ts",
+      "blob": "2835ee54df089f7ff2b53e521dbb32c28172f7e8",
+      "family": "play-genesis",
+      "owner": "M1.24G5",
+      "reason": "Actual Node creation/reopen/copy/restore and preserved secrets, B0; primitive random-byte checks focused.",
+      "sites": [
+        {
+          "id": "play-genesis/001",
+          "line": 36,
+          "anchor": "test('a new record takes its two secrets from 64 bytes of the source, none used twice', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "play-genesis/002",
+          "line": 48,
+          "anchor": "test('both secrets are kept through a refused write, its retry, reopening, copying and two restores', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "play-genesis/003",
+          "line": 74,
+          "anchor": "test('a campaign is never opened, or restored from a copy, with either secret changed or the two exchanged', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "play-genesis/004",
+          "line": 95,
+          "anchor": "test('creation refuses a record without both secrets, each 32 bytes in hex, and writes nothing', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/log-inspector.test.ts",
+      "blob": "2f9e3f1fa9cf9e7d15772f5583c48d97f3632368",
+      "family": "log-inspector",
+      "owner": "M1.24G5",
+      "reason": "Actual inspector reading/cutting SQLite log and byte-level damage; storage controls, not game history.",
+      "sites": [
+        {
+          "id": "log-inspector/001",
+          "line": 99,
+          "anchor": "test('a whole log reads as SQLite reads it: every commit, no tail', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/002",
+          "line": 116,
+          "anchor": "test('an empty or missing log has nothing to report', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/003",
+          "line": 124,
+          "anchor": "test('a torn commit in the same log is one tear, at the committed end, then cut away', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/004",
+          "line": 150,
+          "anchor": "test('why the tail is cut: left in place, a smaller next commit leaves fragments that read as a new tear', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/005",
+          "line": 182,
+          "anchor": "test('whole frames of a commit that never finished are a tear: SQLite drops them too', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/006",
+          "line": 196,
+          "anchor": "test('a tear ends where an earlier log instance\\'s frames begin: they are neither counted nor hashed (M0 round 1, G6)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/007",
+          "line": 270,
+          "anchor": "test('a retry after a kill between the pending list\\'s rename and its directory\\'s fsync syncs the directory before the cut (M0 round 1, S3)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/008",
+          "line": 298,
+          "anchor": "test('the store an opening hands the engine reports the pending tails through the port, live (M0 round 1, S5 = G5)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/009",
+          "line": 332,
+          "anchor": "test('a log shorter than its header is a tear at offset 0', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/010",
+          "line": 340,
+          "anchor": "test('a damaged header fails closed: magic, version, page size before checksum, checksum', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/011",
+          "line": 365,
+          "anchor": "test('the generation lock: held, the inspector and clearing are refused; released, they run', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/012",
+          "line": 378,
+          "anchor": "test('a damaged pending list fails closed and is left as it is', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/013",
+          "line": 388,
+          "anchor": "test('forgetting keeps the reports not yet recorded, in order, and ignores the unknown', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/014",
+          "line": 415,
+          "anchor": "test('the opening holds one lock from inspection through its store: no second opener gets in between', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/015",
+          "line": 456,
+          "anchor": "test('an opening refused for a damaged log opens no store and releases its lock', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/016",
+          "line": 476,
+          "anchor": "test('inspecting under a held lock keeps it held; a released lock is refused', () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/017",
+          "line": 492,
+          "anchor": "test('section 19: a POSIX host reports its directory barriers as performed', { skip: process.platform === 'win32' }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/018",
+          "line": 506,
+          "anchor": "test('section 19: on Windows under the opt-in, a skipped directory sync is reported as unsupported, never as synced', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "log-inspector/019",
+          "line": 523,
+          "anchor": "test('section 19: on Windows without the opt-in, the inspector refuses before it touches the generation', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
+    },
+    {
+      "path": "test/unit/node-supervisor.test.ts",
+      "blob": "6271d297e2bdd95ca6ef3d475ef29e8a801470c8",
+      "family": "node-supervisor",
+      "owner": "M1.24G5",
+      "reason": "Actual Node process supervisor and exits; primitive port controls, not game episode.",
+      "sites": [
+        {
+          "id": "node-supervisor/001",
+          "line": 49,
+          "anchor": "test('a killed preparer is a confirmed exit naming its run', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/002",
+          "line": 64,
+          "anchor": "test('stop closes the pipe, and a watching preparer exits', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/003",
+          "line": 75,
+          "anchor": "test('a preparer that does not watch outlives its closed pipe (the negative control)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "control-with-actual-baseline"
+        },
+        {
+          "id": "node-supervisor/004",
+          "line": 89,
+          "anchor": "test('a launch that fails is lost, never exited', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/005",
+          "line": 101,
+          "anchor": "test('runs are refused when malformed or already started; stopping an unknown run is ignored', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/006",
+          "line": 117,
+          "anchor": "test('reports before a listener is named are held and delivered in order', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/007",
+          "line": 127,
+          "anchor": "test('an exit names the life the process ran in, whatever the caller does to its run object afterwards (M0 round 1, S7)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/008",
+          "line": 145,
+          "anchor": "test('a held report keeps the identity taken at start until a listener is named (M0 round 1, S7)', async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        },
+        {
+          "id": "node-supervisor/009",
+          "line": 174,
+          "anchor": "test(`an engine killed: a preparer ${watch === 'watch' ? 'watching its pipe exits' : 'not watching lives on'}`, { skip: process.platform === 'win32' }, async () => {",
+          "owner": "M1.24G5",
+          "kind": "mechanism-regression-or-focused-site"
+        }
+      ]
     }
   ]
 }
