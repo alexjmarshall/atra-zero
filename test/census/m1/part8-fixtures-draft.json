@@ -674,11 +674,12 @@
       "id": "P8-L4/restore-notice-identities",
       "sourceCase": "P8-L4",
       "sourceAnchor": "after a restore from a copy holding one notice unacknowledged and one acknowledged",
-      "route": "special",
+      "route": "base",
       "owner": "M1.24G5",
       "manifestIds": [],
       "fixtureAndOrder": "restore-notice-identities",
-      "whatMustHold": "Actual copy holds A outstanding and B acknowledged, discarded branch acknowledges A and raises C; restored gen sends A only under old identity; fresh ack A stops it, B again inert, C refused, no replacement; position reuse cannot alias generation."
+      "whatMustHold": "Actual copy holds A outstanding and B acknowledged, discarded branch acknowledges A and raises C; restored gen sends A only under old identity; fresh ack A stops it, B again inert, C refused, no replacement; position reuse cannot alias generation.",
+      "acceptanceNote": "P8-L4 is outside the P8-L2 special-oracle carve-out: clean actual history plus M1.25o matrix; not a bespoke fault history."
     },
     {
       "id": "P8-L4/ack-correction-store-advanced",
