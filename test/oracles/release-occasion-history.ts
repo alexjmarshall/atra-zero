@@ -1276,7 +1276,7 @@ export function checkNoticeAckCut(actual:NoticeAckCutHistory,f:Fixture,genesis:s
   eq(actual.reacquired,p.firstEnd,'P7-I1','ack cut reacquisition');
   eq(actual.kills,s.known?0:1,'P8-I2','ack cut kill census');
   eq(actual.failedReports,s.known?1:0,'P8-I2','ack cut known failure census');
-  eq(actual.interruptedReplies,s.known?[{kind:'fault',status:'engine-fault'}]:[],'P8-I1','ack cut unreported answer');
+  eq(actual.interruptedReplies,s.known?[{kind:'status',status:'engine-fault'}]:[],'P8-I1','ack cut unreported answer');
   checkDeadlineAcquisitions(actual.acquisitions,[deadlineAcquisition(p.want.acquired),deadlineAcquisition(p.firstEnd)],new SchemaInvariant());
   eq(actual.statusBefore,p.statusBefore,'P8-I4','ack cut successor status');
   eq(actual.statusPrefix,p.statusPrefix,'P8-I4','ack cut status writes nothing');
