@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 10 December 2026 · claude (claude-a) · M1.AN13 · A ruling needed. The amendment would fix the order of an opening's records in Part 8 §9. Its proposed order for interrupted runs (by run number) isn't what the engine does (by when each run's occasion first ran), and the brief sends that case to the designer. Nothing a player sees is affected. Options note: [The Order of an Opening's Records](https://github.com/alexjmarshall/atra-rpg/blob/main/research/proposals/Atra%20Zero%20Build%20%E2%80%94%20The%20Order%20of%20an%20Opening%27s%20Records.md); recommended: A, the engine's order. **Designer:** rule A, B or C. Until then M1.AN13 is [w], and M1.24G4 waits on it.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
