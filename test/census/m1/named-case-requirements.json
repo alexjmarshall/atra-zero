@@ -1,0 +1,310 @@
+{
+  "status": "WIP: source-derived planned identities and distinct subhistories; no execution or coverage claim",
+  "source": "§16 source rows; manifest supplements mixed-operation orders and B22; §8 writer order. The independent source-clause pass matched all 173 existing fixture IDs; anchors for those IDs preserved from fixture data.",
+  "caseRequirements": [
+    {
+      "case": "P8-L1",
+      "fixtureIds": [
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ]
+    },
+    {
+      "case": "P8-L2",
+      "fixtureIds": [
+        "P8-L2/damage-mid-book-byte",
+        "P8-L2/damage-entry-removed",
+        "P8-L2/damage-batch-missing-entry",
+        "P8-L2/damage-gap",
+        "P8-L2/damage-genesis-changed",
+        "P8-L2/damage-receipt-names-batch-without-token",
+        "P8-L2/damage-batch-token-missing-from-receipt",
+        "P8-L2/damage-run-ended-without-start",
+        "P8-L2/damage-release-used-twice",
+        "P8-L2/damage-fifth-refusal-split",
+        "P8-L2/damage-glance-deadline-receipt-missing",
+        "P8-L2/damage-glance-deadline-receipt-later-commit",
+        "P8-L2/damage-glance-finding-receipt-missing",
+        "P8-L2/damage-glance-finding-receipt-later-commit",
+        "P8-L2/damage-waiting-receipt-wrong-step",
+        "P8-L2/damage-generation-not-increasing",
+        "P8-L2/restore-table-outbox-mechanism",
+        "P8-L2/restore-open-wait",
+        "P8-L2/restore-same-copy-twice",
+        "P8-L2/restore-old-generation-submission",
+        "P8-L2/restore-window-intent-only",
+        "P8-L2/restore-window-installed",
+        "P8-L2/restore-installation-b22",
+        "P8-L2/copy-unrecorded",
+        "P8-L2/copy-interrupted",
+        "P8-L2/release-missing"
+      ]
+    },
+    {
+      "case": "P8-L3",
+      "fixtureIds": [
+        "P8-L3/two-messages-in-flight",
+        "P8-L3/racing-resends",
+        "P8-L3/same-words-fresh-item",
+        "P8-L3/refused-tap",
+        "P8-L3/malformed-message-and-corrected",
+        "P8-L3/wrong-character-before-quotation",
+        "P8-L3/wrote-ack-message",
+        "P8-L3/wrote-ack-aside",
+        "P8-L3/same-words-message-then-aside",
+        "P8-L3/same-words-aside-then-message",
+        "P8-L3/message-words-and-tap",
+        "P8-L3/tap-alone-waits-other",
+        "P8-L3/aside-catchup-interrupted"
+      ]
+    },
+    {
+      "case": "P8-L4",
+      "fixtureIds": [
+        "P8-L4/correction-outbox",
+        "P8-L4/session-opening-outbox",
+        "P8-L4/release-outbox",
+        "P8-L4/notice-acknowledgement-outbox",
+        "P8-L4/notice-acknowledged-twice",
+        "P8-L4/session-opening-fresh-item",
+        "P8-L4/session-refused-between-valid",
+        "P8-L4/correction-refused-then-fresh",
+        "P8-L4/unknown-players-ab",
+        "P8-L4/unknown-players-ba",
+        "P8-L4/missing-concerns-ab",
+        "P8-L4/missing-concerns-ba",
+        "P8-L4/amend-second-third-refuse",
+        "P8-L4/unknown-release-occasion",
+        "P8-L4/notice-unknown-position",
+        "P8-L4/notice-wrong-generation",
+        "P8-L4/notice-report-not-ledger",
+        "P8-L4/restore-notice-identities",
+        "P8-L4/ack-correction-store-advanced",
+        "P8-L4/ack-session-anchor-store-advanced",
+        "P8-L4/correction-still-blind-then-opened",
+        "P8-L4/correction-patent-readable",
+        "P8-L4/correction-patent-intersection-excludes",
+        "P8-L4/correction-patent-no-character",
+        "P8-L4/correction-own-close",
+        "P8-L4/correction-other-close",
+        "P8-L4/correction-earlier-narrowing",
+        "P8-L4/correction-later-narrowing",
+        "P8-L4/nested-citation-narrowed",
+        "P8-L4/nested-citation-no-narrowing",
+        "P8-L4/withheld-correction-catchup",
+        "P8-L4/withheld-correction-restored-catchup",
+        "P8-L4/wrong-token-ack",
+        "P8-L4/wrong-generation-ack"
+      ]
+    },
+    {
+      "case": "P8-L5",
+      "fixtureIds": [
+        "P8-L5/opening-interrupted-long-next",
+        "P8-L5/opening-idle-twice",
+        "P8-L5/opening-pass-running-twice",
+        "P8-L5/opening-dependent-release-change"
+      ]
+    },
+    {
+      "case": "P8-L6",
+      "fixtureIds": [
+        "P8-L6/pass-fail-crash-fail",
+        "P8-L6/pass-fail-crash-succeed",
+        "P8-L6/pass-death-confirmed-run-1",
+        "P8-L6/answer-interrupted-twice",
+        "P8-L6/finding-exhausted-release-and-rerun",
+        "P8-L6/finding-cutoff-preserved",
+        "P8-L6/five-refusals-atomic-failure",
+        "P8-L6/accepted-submission-reply-lost",
+        "P8-L6/late-submission-from-interrupted-run",
+        "P8-L6/preparer-exit-mid-run",
+        "P8-L6/preparer-connection-lost-and-restored",
+        "P8-L6/preparer-request-sent-again",
+        "P8-L6/preparer-lost-to-deadline",
+        "P8-L6/second-failure-empty-pass-atomic",
+        "P8-L6/search-a34-three-batch",
+        "P8-L6/search-a34-two-batch",
+        "P8-L6/finding-across-changed-release",
+        "P8-L6/finding-across-unchanged-release"
+      ]
+    },
+    {
+      "case": "P8-L7",
+      "fixtureIds": [
+        "P8-L7/glance-wait-deadline",
+        "P8-L7/fresh-ask-still-waiting",
+        "P8-L7/finding-committed-before-reply",
+        "P8-L7/offered-but-late-finding",
+        "P8-L7/two-waits-tied",
+        "P8-L7/finding-handed-in-89-reported-94",
+        "P8-L7/finding-delivered-89-begun-92",
+        "P8-L7/finding-delivered-91",
+        "P8-L7/next-wait-late-finding",
+        "P8-L7/waiting-written-not-hand-in"
+      ]
+    },
+    {
+      "case": "P8-L8",
+      "fixtureIds": [
+        "P8-L8/offline-opening",
+        "P8-L8/two-openings-table-killed",
+        "P8-L8/two-shown-parts-one-batch",
+        "P8-L8/offline-narrowing-withheld",
+        "P8-L8/online-narrowing-kept",
+        "P8-L8/same-book-two-release-histories",
+        "P8-L8/kill-before-release-record",
+        "P8-L8/kill-after-release-record",
+        "P8-L8/replay-from-earlier-cursor",
+        "P8-L8/cursor-past-frontier",
+        "P8-L8/cursor-naming-other-readers-event",
+        "P8-L8/correction-between-pages",
+        "P8-L8/whisper-narrowed",
+        "P8-L8/tap-handoff-between-batches",
+        "P8-L8/offer-asides-stream",
+        "P8-L8/page-split-during-catchup",
+        "P8-L8/correction-citing-post-offline-until-narrowed",
+        "P8-L8/correction-citing-post-released-before-narrowing",
+        "P8-L8/correction-released-before-narrowing-stays",
+        "P8-L8/correction-citing-withheld-correction",
+        "P8-L8/erratum-page-lost-restart",
+        "P8-L8/citations-readable-one-by-opening",
+        "P8-L8/killed-before-post-corrections-and-narrowing-due",
+        "P8-L8/killed-before-post-sealed-opening-and-citing-correction"
+      ]
+    },
+    {
+      "case": "P8-L9",
+      "fixtureIds": [
+        "P8-L9/registration-invalid-last-item",
+        "P8-L9/registration-invalid-restart",
+        "P8-L9/registration-failure-staged-items",
+        "P8-L9/registration-failure-draw-boundary",
+        "P8-L9/later-kit-registration-failure",
+        "P8-L9/finding-write-failed",
+        "P8-L9/next-stage-write-failed",
+        "P8-L9/registration-and-next-kills",
+        "P8-L9/message-commit-reply-lost",
+        "P8-L9/generic-call-receipt-mechanism",
+        "P8-L9/engine-kill-token-variant",
+        "P8-L9/committed-book-reopened"
+      ]
+    },
+    {
+      "case": "P8-L10",
+      "fixtureIds": [
+        "P8-L10/sealed-return-restart",
+        "P8-L10/fight-stop-restart",
+        "P8-L10/unanswered-message-restart",
+        "P8-L10/open-next-restart",
+        "P8-L10/owed-tap-step-restart"
+      ]
+    },
+    {
+      "case": "P8-L11",
+      "fixtureIds": [
+        "P8-L11/glance-waiting-reply-lost",
+        "P8-L11/choose-reply-lost-scene-change",
+        "P8-L11/foreign-open",
+        "P8-L11/foreign-open-after-restart",
+        "P8-L11/foreign-answered",
+        "P8-L11/foreign-answered-after-restart",
+        "P8-L11/mismatch-open",
+        "P8-L11/mismatch-open-after-restart",
+        "P8-L11/mismatch-answered",
+        "P8-L11/mismatch-answered-after-restart",
+        "P8-L11/early-resend",
+        "P8-L11/preparer-two-refusals",
+        "P8-L11/next-stage-write-failure-owner-recovery"
+      ]
+    },
+    {
+      "case": "P8-L12",
+      "fixtureIds": [
+        "P8-L12/phase2-answer-submission",
+        "P8-L12/phase2-pass-submission",
+        "P8-L12/phase2-finding-submission",
+        "P8-L12/phase2-ruling-submission",
+        "P8-L12/phase2-player-message-held"
+      ]
+    },
+    {
+      "case": "P8-L13",
+      "fixtureIds": [
+        "P8-L13/unrelated-pass-during-answer",
+        "P8-L13/dependent-ruling-after-pass",
+        "P8-L13/two-queued-player-messages",
+        "P8-L13/concurrent-lienhart-then-barbara",
+        "P8-L13/concurrent-barbara-then-lienhart",
+        "P8-L13/held-unrelated-transport-recovery",
+        "P8-L13/opening-priority-expired-wait-and-pass",
+        "P8-L13/writer-order-ties-late-confirmation"
+      ]
+    }
+  ],
+  "distinctHistorySlots": [
+    {
+      "fixture": "P8-L4/withheld-correction-catchup",
+      "orders": [
+        "interrupted",
+        "completed"
+      ]
+    },
+    {
+      "fixture": "P8-L4/withheld-correction-restored-catchup",
+      "orders": [
+        "interrupted",
+        "completed"
+      ]
+    },
+    {
+      "fixture": "P8-L8/same-book-two-release-histories",
+      "orders": [
+        "released-before-correction",
+        "withheld-after-correction"
+      ]
+    },
+    {
+      "fixture": "P8-L9/registration-and-next-kills",
+      "orders": [
+        "registration-shaped-batch",
+        "begun-next-stages"
+      ]
+    },
+    {
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "orders": [
+        "delivery-before-deadline",
+        "delivery-at-deadline",
+        "tied-timers-position",
+        "tied-deliveries-handoff",
+        "confirmed-death-after-deadline"
+      ]
+    }
+  ],
+  "matrixCoordinates": [
+    {
+      "fixture": "P8-L3/two-messages-in-flight",
+      "coordinates": "table durable before/after send each message; relay holding; engine before/after first durable; table reply before final"
+    },
+    {
+      "fixture": "P8-L5/opening-interrupted-long-next",
+      "coordinates": "each phase boundary twice; recorded recovery trace"
+    },
+    {
+      "fixture": "P8-L7/glance-wait-deadline",
+      "coordinates": "kill 10s; down30/down120/down30 and clock -60"
+    },
+    {
+      "fixture": "P8-L6/five-refusals-atomic-failure",
+      "coordinates": "cut fifth commit; absent/present"
+    },
+    {
+      "fixture": "P8-L11/glance-waiting-reply-lost",
+      "coordinates": "lost reply, kill before reply"
+    },
+    {
+      "fixture": "P8-L9/registration-and-next-kills",
+      "coordinates": "all actual registration-shaped and next-stage mechanism boundaries; full registration later"
+    }
+  ]
+}

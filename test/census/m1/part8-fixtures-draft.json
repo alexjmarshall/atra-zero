@@ -1193,7 +1193,8 @@
         "P8-L7"
       ],
       "fixtureAndOrder": "finding-handed-in-89-reported-94",
-      "whatMustHold": "Actual finding commit already begun before timer, cannot be overtaken even reported after due; found."
+      "whatMustHold": "Actual finding commit already begun before timer, cannot be overtaken even reported after due; found.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 executes timing and durability with a synthetic finding."
     },
     {
       "id": "P8-L7/finding-delivered-89-begun-92",
@@ -1205,7 +1206,8 @@
         "P8-L7"
       ],
       "fixtureAndOrder": "finding-delivered-89-begun-92",
-      "whatMustHold": "Actual eligible delivery at 89 behind slow hand-in, taken before deadline timer despite later start, found."
+      "whatMustHold": "Actual eligible delivery at 89 behind slow hand-in, taken before deadline timer despite later start, found.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 executes ordering with a synthetic finding."
     },
     {
       "id": "P8-L7/finding-delivered-91",
@@ -1217,7 +1219,8 @@
         "P8-L7"
       ],
       "fixtureAndOrder": "finding-delivered-91",
-      "whatMustHold": "Actual timer earlier than eligible delivery, waiting receipt survives later finding."
+      "whatMustHold": "Actual timer earlier than eligible delivery, waiting receipt survives later finding.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 executes timing with a synthetic finding."
     },
     {
       "id": "P8-L7/next-wait-late-finding",
@@ -1242,7 +1245,8 @@
         "P8-L7"
       ],
       "fixtureAndOrder": "waiting-written-not-hand-in",
-      "whatMustHold": "Actual differing entry written timestamp and store hand-in; deadline uses hand-in only, result unchanged."
+      "whatMustHold": "Actual differing entry written timestamp and store hand-in; deadline uses hand-in only, result unchanged.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 verifies writer timestamp independence with synthetic records."
     },
     {
       "id": "P8-L8/offline-opening",
@@ -1695,7 +1699,8 @@
         "P8-L9/commit-reply-lost-and-killed"
       ],
       "fixtureAndOrder": "engine-kill-token-variant",
-      "whatMustHold": "Part 8 named variant even though S176 home not own; actual same-token commit/recovery, matrix kills named engine boundary; no duplicate act."
+      "whatMustHold": "Part 8 named variant even though S176 home not own; actual same-token commit/recovery, matrix kills named engine boundary; no duplicate act.",
+      "completeCasePrerequisite": "M2/M3 actual originating route and complete case if applicable; actual M1 desk/ledger same-token resumption and stored receipt, no domain worker claim."
     },
     {
       "id": "P8-L9/committed-book-reopened",
