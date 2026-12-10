@@ -102,6 +102,7 @@ class Phased extends MemoryStore {
   failedReports=0;
   kills=0;
   observeNotices=false;
+  pendingTail:TailReport|undefined;
   readonly noticeSends:OpeningNoticeObservation[]=[];
   noticeTracePrefix:string[]=[];
   trace: string[]=[];
@@ -163,7 +164,7 @@ class Phased extends MemoryStore {
     const value=await super.commits(from,to);this.#note({kind:'commits',from,to,value});return value;
   }
   override async tails():Promise<TailReport[]>{
-    const value=await super.tails();this.#note({kind:'tails',value});return value;
+    const value=this.pendingTail===undefined?await super.tails():[structuredClone(this.pendingTail)];this.#note({kind:'tails',value});return value;
   }
   // Independent backing snapshots deliberately bypass the observed port.
   async snapshot():Promise<PhysicalStatePrefix>{
@@ -292,7 +293,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
           // Prescribed seed clocks include all earlier timed-out runs.
           // The independent wait deadline is not read from the engine.
           // An outstanding notice may require an earlier actual alarm.
-          let noticeDue=f.notices.length>0?clock.now()+60000:Infinity;
+          let noticeDue=f.notices.length>0||store.pendingTail!==undefined?clock.now()+60000:Infinity;
           await current!.loop.whenIdle();await settle();
           const probe=async()=>{
             if(current!.loop.stopped)throw current!.loop.stopReason;
@@ -774,6 +775,9 @@ async function playOpeningNotices(f:Fixture,fault?:OpeningCut):Promise<readonly 
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await readStatePrefix(store);store.observeNotices=true;
+  // The report is still presented on recovery even after a present but
+  // unreported opening; the actual engine must deduplicate its identity.
+  store.pendingTail=fault?.tailReport;
   if(fault===undefined){
     await life(store,clock,f,bundle,sent);
     checkReleaseHistory({acquired,physical:store.physical,end:await readStatePrefix(store),trace:store.trace},f,genesis);
@@ -898,9 +902,12 @@ async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:Deadl
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot();
   store.timingClock=()=>clock.now();store.observeNotices=true;store.observeDeadlineAcquisitions=true;
+  store.pendingTail=actual.tailReport;
   await clock.disarm();clock.set(base+actual.first);
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   const firstEnd=await store.snapshot(),firstTrace=[...store.trace];
+  // The store may forget the report only after its opening is durable.
+  store.pendingTail=undefined;
   store.noticeTracePrefix=firstTrace;
   await clock.disarm();clock.set(base+actual.second);
   const reacquired=await store.snapshot();
@@ -1231,4 +1238,50 @@ test('M1.24ozk fresh mechanical stage rejects actual stale release dispatcher an
   const check=(a:DeadlineReleaseHistory)=>checkDeadlineReleaseHistory(a,f,genesis,s);
   deepStrictEqual(h.stageWrites.map(w=>w.release),[f.previous,f.current]);
   throws(()=>check({...h,stageWrites:h.stageWrites.map((w,i)=>i===1?{...w,release:f.previous}:w)}),/attempted mechanical stage releases differ/);
+});
+
+// M1.24ozl: the real opening consumes a prescribed tail report after the
+// wait's durable position. On a shared due time the wait settles before
+// the notice resends; one millisecond either side distinguishes eligibility.
+const lateTail={identity:'reverse-tie-tail-17',bytes:17};
+for(const first of [29999,30000,30001])for(const second of [89999,90000,210000]){
+  test('M1.24ozl later-position tail notice/settlement '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second,tailReport:lateTail});
+  });
+}
+test('M1.24ozl a later-position notice cannot resend before the tied settlement report',async()=>{
+  const schedule={first:30000,second:210000,tailReport:lateTail};
+  const h=await playDeadlineRelease(schedule),ns=h.noticeSends;
+  const check=(a:readonly OpeningNoticeObservation[])=>checkDeadlineNoticeSends(a,begunSearch,genesis,schedule);
+  strictEqual(ns.length,3);
+  const settlement=h.firstEnd.head.commit-1;
+  const prior=h.physical[settlement-2]!;
+  const reported=h.trace.indexOf('reported:'+prior.head.commit+':2');
+  ok(reported>=0);
+  throws(()=>check([ns[0]!,{...ns[1]!,physical:prior,before:h.trace.slice(0,reported+1)},ns[2]!]),/deadline notice send durable boundary/);
+  const before=ns[1]!.before,last=before.findLastIndex(x=>x.startsWith('reported:'));
+  ok(last>=0);
+  throws(()=>check([ns[0]!,{...ns[1]!,before:before.slice(0,last)},ns[2]!]),/deadline notice prior report/);
+  throws(()=>check([ns[0]!,ns[2]!]),/deadline notice send census/);
+  await rejects(playDeadlineRelease(schedule,{...schedule,tailReport:{...lateTail,bytes:18}}),/deadline release .* differs/);
+});
+
+// M1.24ozl: cut the *raising* opening, not an opening with a notice
+// already raised. A present unreported opening has recorded the tail;
+// a lost opening has not. Neither can publish before the recovery report.
+const tailOpeningFixture=cases.find(c=>!c.fixture.next&&c.fixture.notices.length===0)!.fixture;
+for(const present of [false,true])for(const [downtimeMs,clockStepMs] of [[0,0],[30000,0],[120000,60000],[30000,-60000],[300001,0]] as const){
+  test('M1.24ozl tail raising opening cut '+Number(present)+' down '+downtimeMs+' step '+clockStepMs,async()=>{
+    await playOpeningNotices(tailOpeningFixture,{present,downtimeMs,clockStepMs,tailReport:lateTail});
+  });
+}
+test('M1.24ozl tail raising cut rejects a duplicate notice or send before report',async()=>{
+  for(const present of [false,true]){
+    const fault={present,downtimeMs:30000,clockStepMs:0,tailReport:lateTail};
+    const f=tailOpeningFixture,h=await playOpeningNotices(f,fault),n=h[0]!;
+    const check=(a:readonly OpeningNoticeObservation[])=>checkOpeningNoticeSends(a,f,genesis,fault);
+    throws(()=>check([n,n]),/opening notice send census/);
+    throws(()=>check([{...n,before:n.before.filter(x=>!x.startsWith('reported:'))}]),/opening notice send boundary/);
+    throws(()=>check([{...n,raised:{}}]),/opening notice payload/);
+  }
 });

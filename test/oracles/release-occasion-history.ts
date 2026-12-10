@@ -44,6 +44,8 @@ export interface OpeningCut {
   readonly present:boolean;
   readonly downtimeMs:number;
   readonly clockStepMs:number;
+  // Store reports a discarded tail whose raising opening is the cut.
+  readonly tailReport?:TailReport;
 }
 // M1.24ozc: phase-2 dependency and end cuts of the begun-search fixture.
 export interface Phase2Cut extends OpeningCut {
@@ -93,10 +95,21 @@ export function releaseHistoryScript(f:Fixture,genesis:string,fault?:OpeningCut|
       write(Array.from({length:n},(_,i)=>shown('Entry '+(first+i)+'.')));
     }
   };
-  const opening=(life:number,release:string,interrupted:readonly Run[]=[])=>write([],[
-    {kind:'opening',generation:1,life,release:ids[release]},
-    ...interrupted.map(r=>({kind:'run ended',run:identity(r),outcome:'interrupted'})),
-  ]);
+  const opening=(life:number,release:string,interrupted:readonly Run[]=[])=>{
+    // A tail report exists independently of the attempted opening; it
+    // remains owed if that write is absent, not if the report was recorded.
+    const reported=observing&&fault!==undefined&&'present' in fault?fault.tailReport:undefined;
+    const recorded=reported!==undefined&&p.commits.some(c=>c.records.some(r=>{
+      const v=JSON.parse(r.text) as Fields;
+      return v.kind==='opening'&&Array.isArray(v.tails)&&v.tails.some((t:Fields)=>t.report===reported.identity);
+    }));
+    const tail=recorded?undefined:reported;
+    write([], [
+      {kind:'opening',generation:1,life,release:ids[release],...(tail===undefined?{}:{tails:[{report:tail.identity,bytes:tail.bytes}]})},
+      ...(tail===undefined?[]:[{kind:'notice raised',notice:{campaign,generation:1,kind:'tail-dropped',cause:pos(1),bytes:tail.bytes,report:tail.identity}}]),
+      ...interrupted.map(r=>({kind:'run ended',run:identity(r),outcome:'interrupted'})),
+    ]);
+  };
   const startRun=(r:Run,reuse=false)=>{
     const grant=r.grant===null?undefined:grants.get(r.grant);
     if(r.grant!==null&&grant===undefined)throw Error('script grant missing');
@@ -459,7 +472,7 @@ export function checkOpeningNoticeSends(actual:readonly OpeningNoticeObservation
   const script=fault===undefined?undefined:openingFaultScript(f,genesis,fault);
   const seed=clean.seed,opening=script===undefined?clean.prefixes[seed.head.commit]!:
     script.physical[script.cut.head.commit]!;
-  const notices=seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields))
+  const notices=(fault?.tailReport===undefined?seed:opening).commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields))
     .filter(r=>r.kind==='notice raised');
   if(f.next||notices.length!==1)throw Error('opening notice fixture requires one outstanding notice and no begun step');
   eq(actual.length,1,'P8-I1','opening notice send census');
@@ -525,6 +538,8 @@ export function checkStageWriteReleases(actual:readonly StageWrite[],f:Fixture,a
 export interface DeadlineReleaseSchedule {
   readonly first:number;
   readonly second:number;
+  // Prescribed tail report first delivered at opening, after the wait.
+  readonly tailReport?:TailReport;
   // A fresh synthetic step is left begun after the second life has
   // adopted the new release; a third opening must finish it there.
   readonly third?:number;
@@ -538,12 +553,12 @@ export interface DeadlineAcquisition {
   readonly reads:readonly KnownAcquisitionRead[];
   readonly before:PhysicalStatePrefix;
 }
-function deadlineAcquisition(p:PhysicalStatePrefix):DeadlineAcquisition {
+function deadlineAcquisition(p:PhysicalStatePrefix,tails:readonly TailReport[]=[]):DeadlineAcquisition {
   return {opening:p.head.commit+1,before:p,reads:[
     {kind:'genesis',value:p.genesis},
     {kind:'head',value:p.head},
     {kind:'commits',from:1,to:p.head.commit,value:p.commits},
-    {kind:'tails',value:[]},
+    {kind:'tails',value:tails},
   ]};
 }
 function checkDeadlineAcquisitions(actual:readonly DeadlineAcquisition[],want:readonly DeadlineAcquisition[],schema:SchemaInvariant):void {
@@ -573,6 +588,9 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
     !Number.isSafeInteger(schedule.second)||schedule.second<0||
     (schedule.third!==undefined&&(!Number.isSafeInteger(schedule.third)||schedule.third<0||f.notices.length>0)))
     throw Error('deadline release script requires a begun search, one running dependency and prescribed clocks');
+  if(schedule.tailReport!==undefined&&(f.notices.length!==0||schedule.third!==undefined||schedule.first>=90000))
+    throw Error('tail notice fixture needs a pre-deadline opening and no prior notice');
+  const hasNotice=f.notices.length>0||schedule.tailReport!==undefined;
   const clean=releaseHistoryScript(f,genesis);
   const base=start+failures.filter(r=>r.why==='timed out').length*300000;
   const grant=f.grants.find(g=>g.id===old.grant&&g.number===old.number&&g.key===old.key);
@@ -600,10 +618,15 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
     for(const mark of ['hand-in','physical','reported'])trace.push(mark+':'+commit+':'+phase);
   };
   const retry={...identity(old),life:f.life};
-  const opening=(life:number,release:string,interrupted:ReturnType<typeof identity>)=>append([],[
-    {kind:'opening',generation:1,life,release:ids[release]},
-    {kind:'run ended',run:interrupted,outcome:'interrupted'},
-  ]);
+  const opening=(life:number,release:string,interrupted:ReturnType<typeof identity>)=>{
+    const tail=life===f.life?schedule.tailReport:undefined;
+    const cause={commit:p.head.commit+1,at:p.head.seq,n:1};
+    append([],[
+      {kind:'opening',generation:1,life,release:ids[release],...(tail===undefined?{}:{tails:[{report:tail.identity,bytes:tail.bytes}]})},
+      ...(tail===undefined?[]:[{kind:'notice raised',notice:{campaign,generation:1,kind:'tail-dropped',cause,bytes:tail.bytes,report:tail.identity}}]),
+      {kind:'run ended',run:interrupted,outcome:'interrupted'},
+    ]);
+  };
   const beginPhase=(n:2|3)=>{phase=n;trace.push('phase:'+n);};
   const run=(r:ReturnType<typeof identity>,release:string)=>{
     append([],[{kind:'run started',run:r,occasion_kind:kind(old.key),as_of:old.cutoff,
@@ -618,7 +641,7 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
     early.push({at:now,physical:p});
     // The outstanding notice's resend is an administrative wake-up, not
     // the wait deadline. Probe its due time separately when strictly earlier.
-    if(f.notices.length>0&&now+60000<base+89999)early.push({at:now+60000,physical:p});
+    if(hasNotice&&now+60000<base+89999)early.push({at:now+60000,physical:p});
     if(now<base+89999)early.push({at:base+89999,physical:p});
   }
   now=order.settleAt;
@@ -640,7 +663,7 @@ export function deadlineReleaseScript(f:Fixture,genesis:string,schedule:Deadline
   run(successor,f.current);
   if(schedule.third!==undefined)append([shown('begun: the stand-in next')],[]);
   trace.push('end');
-  const acquisitions=[deadlineAcquisition(acquired),deadlineAcquisition(reacquired)];
+  const acquisitions=[deadlineAcquisition(acquired,schedule.tailReport===undefined?[]:[schedule.tailReport]),deadlineAcquisition(reacquired)];
   if(schedule.third!==undefined){
     // This is new mechanical work, begun after the correction; the
     // earlier wait has settled and does not hold back its retry.
@@ -680,8 +703,11 @@ export function checkDeadlineReleaseHistory(actual:DeadlineReleaseHistory,f:Fixt
 export function checkDeadlineNoticeSends(actual:readonly OpeningNoticeObservation[],f:Fixture,genesis:string,schedule:DeadlineReleaseSchedule):void{
   const plan=deadlineReleaseScript(f,genesis,schedule),schema=new SchemaInvariant();
   const seedRecords=plan.acquired.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields));
-  const notices=seedRecords.filter(r=>r.kind==='notice raised');
-  if(notices.length!==f.notices.length||notices.length>1)throw Error('deadline notice fixture needs zero or one outstanding notice');
+  const firstOpening=plan.attempted[plan.acquired.head.commit]!;
+  const openingRecords=firstOpening.records.map(r=>JSON.parse(r.text) as Fields);
+  const notices=[...seedRecords,...openingRecords].filter(r=>r.kind==='notice raised');
+  const reverse=schedule.tailReport!==undefined;
+  if(notices.length!==f.notices.length+Number(reverse)||notices.length>1)throw Error('deadline notice fixture needs zero or one outstanding notice');
   if(notices.length===0){eq(actual,[],'P8-I1','deadline notice send census');return;}
   const n=notices[0]!,base=start+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const first=plan.acquired.head.commit+1,firstWork=first+1,successor=plan.firstEnd.head.commit+1;
@@ -691,16 +717,17 @@ export function checkDeadlineNoticeSends(actual:readonly OpeningNoticeObservatio
   // settlement if already overdue. Never after the mechanical end.
   const expected=[
     {at:base+schedule.first,commits:[first,firstWork]},
-    ...(schedule.first+60000<=90000?[{at:base+schedule.first+60000,commits:[firstWork]}]:[]),
+    ...(schedule.first+60000<=90000?[{at:base+schedule.first+60000,
+      commits:[firstWork+(reverse&&schedule.first+60000===90000?1:0)]}]:[]),
     {at:base+schedule.second,commits:[successor]},
   ];
   // Part 8 §8: equally due timers are ordered by their durable positions.
-  // In this independently built seed the exhausting failure's notice is
-  // earlier than the search wait; therefore the resend must precede the
-  // settlement hand-in, not merely the end, at their common deadline.
+  // Earlier exhaustion notices resend before settlement; a later tail
+  // notice resends after the durable, reported settlement at the tie.
   if(schedule.first+60000===90000){
-    const noticeAt=seedRecords.indexOf(n),waitAt=seedRecords.findIndex(r=>r.kind==='wait opened'&&r.token===search);
-    if(noticeAt<0||waitAt<=noticeAt)throw Error('deadline tie fixture requires notice before wait');
+    const records=[...seedRecords,...openingRecords];
+    const noticeAt=records.indexOf(n),waitAt=records.findIndex(r=>r.kind==='wait opened'&&r.token===search);
+    if(noticeAt<0||waitAt<0||(reverse?waitAt>=noticeAt:noticeAt>=waitAt))throw Error('deadline tie fixture has wrong raising order');
   }
   eq(actual.length,expected.length,'P8-I1','deadline notice send census');
   for(const [i,send] of actual.entries()){
@@ -842,7 +869,7 @@ export function deadlineEndCutScript(f:Fixture,genesis:string,s:DeadlineEndCutSc
   run(next,f.current);trace.push('end');
   return {cutAt,acquired:clean.acquired,cut,reacquired,physical,attempted,trace,packets,end:p,
     timing,stageWrites,stageRelease,early,
-    acquisitions:[clean.acquired,reacquired,...(intermediate===undefined?[]:[intermediate])].map(deadlineAcquisition),
+    acquisitions:[clean.acquired,reacquired,...(intermediate===undefined?[]:[intermediate])].map(p=>deadlineAcquisition(p)),
     ...(intermediate===undefined?{}:{intermediate})};
 }
 export function checkDeadlineEndCutHistory(actual:DeadlineEndCutHistory,f:Fixture,genesis:string,s:DeadlineEndCutSchedule):void{
