@@ -11,13 +11,16 @@ const live=(owner:string|null)=>!!owner&&/^M1\.24G[345]$/.test(owner);
 type Member={milestone:string;needs?:string[];status?:string};
 type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record<string,Member>};
 type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
-type Binding={id:string;sourceScope:string;route:string;owner:string|string[]|null;fixtures:string[];completeCaseMilestone:string|null;prerequisites:string[];credit:string};
+type Binding={id:string;approvedClass:string;sourceScope:string;route:string;owner:string|string[]|null;fixtures:string[];completeCaseMilestone:string|null;prerequisites:string[];m1Predicates?:string[];credit:string};
 type Exec={id:string;fixture:string;order:string;kind:string;owner:string;disposition:string;credit:string;actualHistoryId:string};
 type Site={id:string;line:number;anchor:string;owner:string;kind:string;disposition:string;fixtureIdentity:{sourceRegistration:string;titleExpression:string;instance:string}};
 type Driver={path:string;blob:string;family:string;owner:string;reason:string;sites:Site[]};
 type Own={id:string;completeCase:{milestone:string;assertion:string;prerequisite:string};m1:{kind:string;links:string[];why:string}};
 const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[];censusOnlyTestFiles:string[];baselineTestFileAudit:{pin:string;paths:string[];rule:string}}>('domain-census-draft.json');
 const manifest=json<{rows:Manifest[]}>('source-manifest.json').rows;
+const approved=json<{manifestProjection:{id:string;approvedClass:string;approvedOwner:string|null}[]}>('intake.json').manifestProjection;
+const laterSource=json<{laterFamilyMembers:{id:string;completeCaseMilestone:string;prerequisites:string[];m1Mechanism:{owner:string;predicate:string}[]}[]}>('later-and-variants-draft.json').laterFamilyMembers;
+const routes:Record<string,string>={"M1 mechanism, full case M4":"owned-history","invariant":"common-invariant-gate","base scenario":"owned-history","special oracle (restore, copy)":"owned-history","special oracle (damage, missing release)":"owned-history","matrix":"matrix","broken engine":"broken-engine","passed":"prior-passed-control"};
 const index=json<{checks:{id:string}[]}>('source-index.json').checks;
 const named=json<{caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:{fixture:string;orders:string[]}[]}>('named-case-requirements.json');
 const p1=json<{rows:Fixture[]}>('part1-mechanisms-draft.json').rows;
@@ -46,6 +49,18 @@ function checkBindings(bindings:Binding[],own:Own[]){
   same(bindings.filter(x=>x.sourceScope==='later member of M1-mechanism family').map(x=>x.id),expected.later,'later family omitted/duplicated');
   assert.equal(bindings.length,expected.current.length+expected.later.length);
   for(const b of bindings){
+    if(b.sourceScope==='M1 projection'){
+      const a=approved.find(x=>x.id===b.id);
+      assert(a&&b.approvedClass===a.approvedClass&&b.route===routes[a.approvedClass],'changed approved route '+b.id);
+      assert.equal(b.owner,a.approvedOwner,'changed approved owner '+b.id);
+    }else{
+      const a=laterSource.find(x=>x.id===b.id);
+      assert(a,'unknown later source '+b.id);
+      assert.equal(b.route,a.m1Mechanism.length?'owned-mechanism-and-later-complete':'later-only','discarded later member mechanism '+b.id);
+      assert.equal(b.completeCaseMilestone,a.completeCaseMilestone);
+      assert.deepEqual(b.prerequisites,a.prerequisites);
+      assert.deepEqual(b.m1Predicates,a.m1Mechanism.map(x=>x.predicate),'discarded M1 predicate '+b.id);
+    }
     const fs=b.fixtures.map(id=>{const f=known.get(id);assert(f,'unknown fixture '+id);return f;});
     const required=[...p1,...p8].filter(f=>f.id===b.id||f.manifestIds?.includes(b.id)).map(f=>f.id);
     for(const id of required)assert(b.fixtures.includes(id),'missing linked fixture '+id);
@@ -72,6 +87,17 @@ const extraSlots:Record<string,string[]>={
 'S176M/bond-fixed-fields':['two-distinct-bonds'],
 'S176M/two-keyed-findings':['one-then-other']
 };
+function checkCompleteCases(cases=census.ownCompleteCases,setup=census.setup){
+  const expected=s176.rows.filter(x=>x.completeCase.milestone==='M1'||x.completeCase.milestone==='M0');
+  same(cases.map(x=>x.id),expected.map(x=>'S157:'+x.id),'missing or duplicate S176 complete case');
+  for(const x of expected){
+    const c=cases.find(z=>z.id==='S157:'+x.id)!;
+    if(x.completeCase.milestone==='M1')assert(c.kind==='clean base'&&live(c.owner),'M1 complete case lacks base owner');
+    else assert(c.kind==='prior primitive; zero engine boundaries'&&c.owner==='M0','wrong prior primitive route');
+  }
+  same(setup.map(x=>x.id),['B0/setup-memory','B0/setup-node'],'missing B0 adapter setup');
+  for(const x of setup)assert(x.kind==='B0 setup'&&live(x.owner));
+}
 function expectedExecutions(){
   const slots=new Map(named.distinctHistorySlots.map(x=>[x.fixture,x.orders]));
   const list=[...p8.filter(x=>x.route!=='later'),...p1,...variants.filter(x=>x.kind==='mechanism'),...gap.filter(x=>x.kind==='mechanism'),...s176.mechanisms.filter(x=>x.kind==='mechanism'),...census.setup,...census.ownCompleteCases.filter(x=>x.kind==='clean base')];
@@ -202,7 +228,7 @@ const expectedDriverPaths= [
 ];
 const observed=new Map(expectedDriverPaths.map(p=>[p,scan(source(p))]));
 test('O1 WIP: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
-  checkBindings(census.manifestRows,s176.rows);checkExecutions(census.plannedExecutions);
+  checkBindings(census.manifestRows,s176.rows);checkCompleteCases();checkExecutions(census.plannedExecutions);
 });
 test('O1 WIP: existing driver source registration sites are all classified at the pinned engine revision',()=>{
   checkDrivers(drivers.files,observed);
@@ -222,9 +248,13 @@ test('O1 WIP: existing driver source registration sites are all classified at th
 });
 test('O1 WIP controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
   assert.throws(()=>checkBindings(census.manifestRows.slice(1),s176.rows),/projection/);
+  assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P1-B1'?{...x,route:'later-only',owner:null}:x),s176.rows),/changed approved route/);
+  assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P8-M/B16'?{...x,route:'later-only',m1Predicates:[],fixtures:[]}:x),s176.rows),/discarded later member mechanism/);
+  assert.throws(()=>checkCompleteCases(census.ownCompleteCases.slice(1)),/missing or duplicate S176 complete case/);
+  assert.throws(()=>checkCompleteCases(census.ownCompleteCases,census.setup.slice(1)),/missing B0 adapter setup/);
   assert.throws(()=>checkBindings(census.manifestRows.filter(x=>x.id!=='P8-M/B16'),s176.rows),/later family/);
   assert.throws(()=>checkBindings(census.manifestRows,s176.rows.slice(1)),/S176 own/);
-  assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P1-B1'?{...x,owner:null}:x),s176.rows),/live owner/);
+  assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P1-B1'?{...x,owner:null}:x),s176.rows),/changed approved owner|live owner/);
   assert.throws(()=>checkBindings(census.manifestRows,s176.rows.map(x=>x.m1.kind==='mechanism'?{...x,m1:{...x.m1,links:['S176F/draw-calendar']}}:x)),/reference-only/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.slice(1)),/execution identity/);
   assert.throws(()=>checkExecutions(census.plannedExecutions,census.compatibleBindings.map((a,i)=>i===1?{...a,execution:'P8-L3/same-words-aside-then-message#own'}:a)),/incompatible fixture\/order sharing/);

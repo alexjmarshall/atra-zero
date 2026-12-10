@@ -59,3 +59,7 @@ The accounting controls now reject an actual observation disguised as focused or
 ## Recovery checkpoint — close direct order and driver allocations
 
 The nine §8 clauses now have explicit execution identities and candidate existing actual driver sites, with six previously missing distinct clean order slots (equal-time owed/timer/delivery, source-entry order, reverse supervisor handoff, ended-run late confirmation, clock back, and hold/admin resend). Existing operational waits and opposite notice/wait tie stay their own assigned histories, not new duplicate fixtures. All four inherited driver capabilities map to actual driver sites and owned histories; V2 outside book-damaged notice binds every damage fixture. The S176 Julian computus prior primitive has exact earlier CI evidence (all years 1440–1530). Logical planned slots now 281, physical planned histories 274; these are not new-test counts. Existing actual source histories remain available for reuse, and no claim of coverage or approval is made.
+
+## Final census omission controls
+
+The composite validator independently checks approved manifest class and live owner, preserves all later-member M1 predicates, derives the S176 complete-case set from the row reconciliation, and checks both B0 adapter setups. Negative controls reject removal of a complete case or setup and moving an actual owned mechanism to later-only. These are census completeness controls, not evidence of execution. The review candidate still requires exact CI and independent review; the designer alone freezes it.
