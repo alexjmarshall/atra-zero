@@ -13,10 +13,10 @@ type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record
 type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
 type Binding={id:string;sourceScope:string;route:string;owner:string|string[]|null;fixtures:string[];completeCaseMilestone:string|null;prerequisites:string[];credit:string};
 type Exec={id:string;fixture:string;order:string;kind:string;owner:string;disposition:string;credit:string;actualHistoryId:string};
-type Site={id:string;line:number;anchor:string;owner:string;kind:string};
+type Site={id:string;line:number;anchor:string;owner:string;kind:string;disposition:string;fixtureIdentity:{sourceRegistration:string;titleExpression:string;instance:string}};
 type Driver={path:string;blob:string;family:string;owner:string;reason:string;sites:Site[]};
 type Own={id:string;completeCase:{milestone:string;assertion:string;prerequisite:string};m1:{kind:string;links:string[];why:string}};
-const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[];baselineTestFileAudit:{pin:string;paths:string[];rule:string}}>('domain-census-draft.json');
+const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[];censusOnlyTestFiles:string[];baselineTestFileAudit:{pin:string;paths:string[];rule:string}}>('domain-census-draft.json');
 const manifest=json<{rows:Manifest[]}>('source-manifest.json').rows;
 const index=json<{checks:{id:string}[]}>('source-index.json').checks;
 const named=json<{caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:{fixture:string;orders:string[]}[]}>('named-case-requirements.json');
@@ -108,7 +108,12 @@ function checkDrivers(files:Driver[], observed:Map<string,{line:number;anchor:st
   for(const f of files){
     assert(live(f.owner)&&f.reason&&f.sites.length);
     assert.deepEqual(f.sites.map(s=>({line:s.line,anchor:s.anchor})),observed.get(f.path),'actual registration site unclassified '+f.path);
-    for(const s of f.sites)assert(live(s.owner)&&s.id.startsWith(f.family+'/')&&s.kind);
+    for(const s of f.sites){
+      assert(live(s.owner)&&s.id.startsWith(f.family+'/')&&["actual-conformance-history","actual-control-with-baseline","component-control","focused-control","actual-adapter-history","focused-with-actual-setup"].includes(s.kind)&&s.disposition,'unclassified registration disposition '+s.id);
+      assert.equal(s.fixtureIdentity.sourceRegistration,f.path+':'+s.line);
+      assert.equal(s.fixtureIdentity.titleExpression,s.anchor);
+      assert(s.fixtureIdentity.instance);
+    }
   }
 }
 const expectedDriverPaths= [
@@ -176,7 +181,11 @@ test('O1 WIP: existing driver source registration sites are all classified at th
   same([...expectedDriverPaths,...excluded],census.baselineTestFileAudit.paths,'unclassified or duplicate baseline test file');
   for(const p of census.baselineTestFileAudit.paths)assert(files.includes(p),'missing baseline test file '+p);
   assert(census.sourceControlExclusions.every(x=>x.reason),'unclassified control file');
-  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine(?:<[^>\n]+>)?\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
+  // These two tests are census/accounting validators themselves, not engine drivers.
+  // Exact names only; never exempt a directory or arbitrary "census" prefix.
+  same(census.censusOnlyTestFiles,['test/unit/m1-census-domain.test.ts','test/unit/m1-census-execution-accounting.test.ts'],'unexpected validator exclusion');
+  const censusOnly=new Set(census.censusOnlyTestFiles);
+  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&!censusOnly.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine(?:<[^>\n]+>)?\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
   assert.deepEqual(suspicious,[],'unclassified possible actual driver; inspect, do not assume focused');
 });
 test('O1 WIP controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
@@ -189,5 +198,6 @@ test('O1 WIP controls reject missing mechanism owner, omitted later/own row, ref
   assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,fixture:census.plannedExecutions[1]!.fixture,order:census.plannedExecutions[1]!.order}:x)),/shared across/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,actualHistoryId:census.plannedExecutions[1]!.id}:x)),/unapproved shared history/);
   assert.throws(()=>checkDrivers(drivers.files.slice(1),observed),/file unclassified/);
+  assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.map((s,j)=>j===0?{...s,kind:'unknown'}:s)}:f),observed),/unclassified registration disposition/);
   assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.slice(1)}:f),observed),/site unclassified/);
 });

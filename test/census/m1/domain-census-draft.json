@@ -6141,7 +6141,7 @@
       "actualHistoryId": "S157:test/store.test.ts:216#own"
     }
   ],
-  "executionIdentityRule": "Logical fixture/order obligation IDs stay distinct. Only the explicitly compatible bindings listed here can share an actual history, which must meet both whole predicates; opposite orders and distinct source fixtures cannot share. Existing regressions can supply any planned execution if exact fixture and predicate match and O12 records it. No requirement to write a new test for each planned identity. Actual baseline/regression executions use driver source site + full runtime title, parameters and trace identity.",
+  "executionIdentityRule": "Logical fixture/order obligation IDs stay distinct. Only the explicitly compatible bindings listed here can share an actual history, which must meet both whole predicates; opposite orders and distinct source fixtures cannot share. Existing regressions can supply any planned execution if exact fixture and predicate match and O12 records it. No requirement to write a new test for each planned identity. Actual baseline/regression executions use driver source site + full runtime title, parameters and trace identity. Existing driver registration sites now have an explicit disposition, and each actual invocation is classified against that disposition and a distinct runtime identity. The census accounting validator rejects an unclassified observed execution, a duplicate observation, a focused-only substitute and use of one trace for different planned histories; G2 must supply independent runtime observations, not invent them from this census.",
   "sourceControlExclusions": [
     {
       "path": "test/oracles/harness.test.ts",
@@ -6667,5 +6667,9 @@
       "test/unit/writer.test.ts"
     ],
     "rule": "Whole pinned unit/oracle file set audited from imports, fixtures and test entry points. Driver entries are candidate actual-history source sites; exclusions are focused/reference/control-only files, not permission to omit underlying M1 mechanism obligations. Later additions/changes require audit."
-  }
+  },
+  "censusOnlyTestFiles": [
+    "test/unit/m1-census-domain.test.ts",
+    "test/unit/m1-census-execution-accounting.test.ts"
+  ]
 }
