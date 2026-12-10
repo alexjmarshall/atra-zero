@@ -640,3 +640,44 @@ test('a malformed message is refused in the ledger alone: its admission and refu
   strictEqual(log.fold.state.requests.get(ASK)?.receipt?.answer, 'refused');
   deepStrictEqual(log.fold.state.requests.get(ASK)?.batches, []);
 });
+
+// M1.AN13b: the order of an opening's records (Part 8, section 47; ruling #97). The second tail's report and the
+// pass's key each sort before the record the rule puts first.
+const Z = 'tail-zzzz', A = 'tail-aaaa';
+const told = (cause: Position, report: string): RecordDraft => raises(cause, 'tail-dropped', { report, bytes: 10 });
+const listing = (...reports: string[]): RecordDraft => opening(2, { tails: reports.map((report) => ({ report, bytes: 10 })) });
+/** The finding ran first, then the pass, both left running in life 1. */
+const bothRunning = (): Log => running(FIND).take(() => [starts(run(PASS))]);
+
+test("M1.AN13b an opening takes its records in order: opening, its tails' notices as listed, runs by first run", () => {
+  waiting().take((_, p) => [listing(Z, A), told(p(1), Z), told(p(2), A)]);
+  bothRunning().take(() => [opening(2), interrupts(run(FIND)), interrupts(run(PASS))]);
+  bothRunning().take((_, p) => [listing(Z), told(p(1), Z), interrupts(run(FIND)), interrupts(run(PASS))]);
+  // The finding's run 2, started after the pass's run 1, still ends first: its occasion ran first.
+  failedOnce(FIND).take(() => [starts(run(PASS))]).take(() => [starts(run(FIND, 2))]).take(() => [opening(2), interrupts(run(FIND, 2)), interrupts(run(PASS))]);
+});
+
+test("M1.AN13b an opening's records out of order, or its notices not exactly its tails', are refused, changing nothing", () => {
+  const OUT: Rule = "an opening's records out of order";
+  const EXACT: Rule = "an opening's notices not one for each of its tails";
+  const cases: readonly (readonly [Rule, () => Log, Writes])[] = [
+    [OUT, waiting, (_, p) => [listing(Z, A), told(p(1), A), told(p(2), Z)]],
+    [OUT, bothRunning, () => [opening(2), interrupts(run(PASS)), interrupts(run(FIND))]],
+    [OUT, bothRunning, (_, p) => [listing(Z), interrupts(run(FIND)), told(p(2), Z), interrupts(run(PASS))]],
+    [OUT, () => failedOnce(FIND).take(() => [starts(run(PASS))]).take(() => [starts(run(FIND, 2))]), () => [opening(2), interrupts(run(PASS)), interrupts(run(FIND, 2))]],
+    [EXACT, waiting, (_, p) => [listing(Z, A), told(p(1), Z)]],
+    [EXACT, waiting, () => [listing(Z, A)]],
+    [EXACT, waiting, (_, p) => [listing(Z), told(p(1), Z), told(p(2), A)]],
+    [EXACT, waiting, (_, p) => [listing(Z), told(p(1), Z), told(p(2), Z)]],
+    [EXACT, waiting, (_, p) => [opening(2), told(p(1), Z)]],
+    [EXACT, waiting, (_, p) => [listing(Z), raises(p(1), 'copy-failed', { concerns: { entry: 1 } }), told(p(2), Z)]],
+  ];
+  for (const [rule, before, writes] of cases) {
+    const log = before();
+    const was = structuredClone(log.fold.state);
+    const faults = log.fold.take(log.next(writes)).map((f) => f.rule);
+    ok(faults.includes(rule), `${rule}: got ${JSON.stringify(faults)}`);
+    if (rule === OUT) deepStrictEqual(faults, [OUT]);
+    deepStrictEqual(structuredClone(log.fold.state), was, rule);
+  }
+});
