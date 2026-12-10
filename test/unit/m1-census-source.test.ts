@@ -84,7 +84,7 @@ const fixtures = (JSON.parse(read('part8-fixtures-draft.json')) as {rows: Fixtur
 const mappings = (JSON.parse(read('s176-mapping-draft.json')) as {rows: Mapping[]}).rows;
 const p1 = (JSON.parse(read('part1-mechanisms-draft.json')) as {rows: Part1[]}).rows;
 const p1text = read('source-part1-cases.md');
-const part1cases = [...p1text.matchAll(/^\\| B(\\d+) \\| (.*?) \\| (.*?) \\|$/gm)];
+const part1cases = [...p1text.matchAll(/^\| B(\d+) \| (.*?) \| (.*?) \|$/gm)];
 function checkPart1(data: Part1[]) {
   assert.equal(new Set(data.map(x => x.id)).size, data.length, 'duplicate Part 1 identity');
   assert.deepEqual(data.map(x => x.id).sort(), part1cases.map(x => 'P1-B' + x[1]).sort());
@@ -101,24 +101,24 @@ function checkPart1(data: Part1[]) {
 }
 function checkFixtureLinks(data: Fixture[]) {
   assert.equal(new Set(data.map(x => x.id)).size, data.length, 'duplicate fixture identity');
-  const expected = [...project(rows), ...intake.laterFamilyMembers.map(r => r.id)].filter(x => /^P8-L\\d+(?:\\/|$)/.test(x)).sort();
+  const expected = [...project(rows), ...intake.laterFamilyMembers.map(r => r.id)].filter(x => /^P8-L\d+(?:\/|$)/.test(x)).sort();
   assert.deepEqual([...new Set(data.flatMap(x => x.manifestIds))].sort(), expected, 'missing or unknown Part 8 manifest link');
   for (const x of data) {
-    const line = p8.split('\\n').find(l => l.startsWith('| ' + x.sourceCase + ' |'));
+    const line = p8.split('\n').find(l => l.startsWith('| ' + x.sourceCase + ' |'));
     assert(line && line.includes(x.sourceAnchor), 'missing source anchor: ' + x.id);
     assert(x.id.startsWith(x.sourceCase + '/'));
     assert(x.fixtureAndOrder && x.owner);
     assert(x.route !== 'special' || x.sourceCase === 'P8-L2', 'special route outside P8-L2');
   }
   // One explicit order pair from the authority, not merely the manifest member.
-  const l13 = p8.split('\\n').find(l => l.startsWith('| P8-L13 |'))!;
+  const l13 = p8.split('\n').find(l => l.startsWith('| P8-L13 |'))!;
   assert(l13.includes("Lienhart's and Barbara's messages arriving together") && l13.includes('in each order the schedule names'));
   for (const order of ['concurrent-lienhart-then-barbara', 'concurrent-barbara-then-lienhart']) {
     assert(data.some(x => x.sourceCase === 'P8-L13' && x.fixtureAndOrder === order), 'missing concurrent order: ' + order);
   }
 }
 function checkMappingLinks(data: Mapping[], fixtureData: Fixture[]) {
-  const own = map.trimEnd().split('\\n').slice(1).map(line => [...line.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map(m => m[1].replace(/""/g, '"'))).filter(c => c[2] === 'own');
+  const own = map.trimEnd().split('\n').slice(1).map(line => [...line.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map(m => m[1].replace(/""/g, '"'))).filter(c => c[2] === 'own');
   assert.equal(new Set(data.map(x => x.id)).size, data.length, 'duplicate S176 identity');
   assert.deepEqual(data.map(x => 'S157:' + x.id).sort(), ownRows(map));
   const ids = new Set(fixtureData.map(x => x.id));
