@@ -148,7 +148,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2a-records.test.ts:103",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -246,7 +252,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-account.test.ts:6",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -502,7 +514,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-hidden.test.ts:28",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -585,7 +603,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-memory.test.ts:50",
+            "mechanismIndex": 0,
+            "disposition": "focused",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -676,7 +700,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-pick.test.ts:7",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -981,7 +1011,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-signs.test.ts:101",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1030,7 +1066,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual M1 ingress or writer rejection/atomic no-change for invalid synthetic input; not the later heart/weather tool validation.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-soul.test.ts:17",
+            "mechanismIndex": 0,
+            "disposition": "focused",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1087,7 +1129,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2b-swap.test.ts:73",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1263,7 +1311,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2c-block.test.ts:29",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1320,7 +1374,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2c-c10.test.ts:38",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1343,7 +1403,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2c-c10.test.ts:45",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1417,7 +1483,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2c-day.test.ts:58",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1440,7 +1512,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2c-day.test.ts:65",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1616,7 +1694,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e2c-money-ops.test.ts:50",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1929,7 +2013,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3a-hidden.test.ts:43",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -1952,7 +2042,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3a-hidden.test.ts:59",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2095,7 +2191,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3a-tilt.test.ts:87",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2161,7 +2263,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3b-evidence-c10.test.ts:94",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2201,7 +2309,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3b-evidence-c10.test.ts:144",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2390,7 +2504,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3b-evidence.test.ts:303",
+            "mechanismIndex": 0,
+            "disposition": "focused",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2413,7 +2533,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3b-register.test.ts:29",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2496,7 +2622,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3b-unseen-ops.test.ts:37",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2553,7 +2685,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3c-blind.test.ts:67",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -2576,7 +2714,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3c-blind.test.ts:87",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3022,7 +3166,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual M1 ingress or writer rejection/atomic no-change for invalid synthetic input; not the later heart/weather tool validation.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3d-soul-notes.test.ts:72",
+            "mechanismIndex": 1,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3096,7 +3246,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3d-tests.test.ts:85",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3119,7 +3275,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3d-tests.test.ts:97",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3176,7 +3338,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3d-trigger.test.ts:77",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3216,7 +3384,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual M1 ingress or writer rejection/atomic no-change for invalid synthetic input; not the later heart/weather tool validation.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3d-weather.test.ts:168",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3307,7 +3481,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e3d-weather.test.ts:324",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3417,7 +3597,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e4-review.test.ts:134",
+            "mechanismIndex": 0,
+            "disposition": "later-only",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3588,7 +3774,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e4c-core.test.ts:221",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3767,7 +3959,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e4i-interior.test.ts:155",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3807,7 +4005,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e4i-interior.test.ts:187",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3924,7 +4128,13 @@
           "owner": "M1.24G3",
           "predicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e4j-interior.test.ts:110",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -3981,7 +4191,13 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/e4j-interior.test.ts:175",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -4047,7 +4263,13 @@
           "owner": "M1.24G3",
           "predicate": "Inventory actual deterministic identity, salt/hash and opening/visibility primitive if implemented at engine pin; verify exact golden vectors and distinguish pure reference/primitive control from actual gated history. Do not treat later challenge, choice or computus as present.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/kernel-vectors.test.ts:22",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -4096,7 +4318,13 @@
           "owner": "M1.24G3",
           "predicate": "Inventory actual deterministic identity, salt/hash and opening/visibility primitive if implemented at engine pin; verify exact golden vectors and distinguish pure reference/primitive control from actual gated history. Do not treat later challenge, choice or computus as present.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/kernel-vectors.test.ts:84",
+            "mechanismIndex": 0,
+            "disposition": "focused",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
@@ -4119,13 +4347,25 @@
           "owner": "M1.24G3",
           "predicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/store.test.ts:133",
+            "mechanismIndex": 0,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         },
         {
           "owner": "M1.24G3",
           "predicate": "Inventory actual deterministic identity, salt/hash and opening/visibility primitive if implemented at engine pin; verify exact golden vectors and distinguish pure reference/primitive control from actual gated history. Do not treat later challenge, choice or computus as present.",
           "fixtureCandidates": [],
-          "credit": "none; actual gated history required, verify against pinned engine and authority"
+          "credit": "none; actual gated history required, verify against pinned engine and authority",
+          "gapReconciliation": {
+            "sourceId": "test/store.test.ts:133",
+            "mechanismIndex": 1,
+            "disposition": "mechanism",
+            "record": "s176-gap-bindings-draft.json"
+          }
         }
       ],
       "assessment": "provisional; refine prerequisite and actual M1 API binding before freeze"
