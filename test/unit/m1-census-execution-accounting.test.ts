@@ -20,4 +20,6 @@ test('census accounting refuses an unclassified actual invocation, missing trace
   assert.throws(()=>reconcileExecutions(s,p,o,b.map(x=>x.traceId==='r1'?{...x,obligations:['A#reverse']}:x)),/non-conforming trace/);
   assert.throws(()=>reconcileExecutions(s,p,o.map(x=>x.traceId==='r1'?{...x,kind:'conforming',actual:true}:x),b),/reference\/focused substitute/);
   assert.throws(()=>reconcileExecutions(s,p,o,b.map(x=>x.traceId==='t2'?{...x,obligations:['V#forward']}:x)),/obligation claimed twice/);
+  assert.throws(()=>reconcileExecutions(s,p,o.map(x=>x.traceId==='t1'?{...x,kind:'focused'}:x),b.map(x=>x.traceId==='t1'?{...x,obligations:[]}:x)),/actual execution disguised/);
+  assert.throws(()=>reconcileExecutions(s,p,o.map(x=>x.traceId==='t1'?{...x,actual:false}:x),b),/actual execution disguised/);
 });

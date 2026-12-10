@@ -77,12 +77,44 @@ function expectedExecutions(){
   const list=[...p8.filter(x=>x.route!=='later'),...p1,...variants.filter(x=>x.kind==='mechanism'),...gap.filter(x=>x.kind==='mechanism'),...s176.mechanisms.filter(x=>x.kind==='mechanism'),...census.setup,...census.ownCompleteCases.filter(x=>x.kind==='clean base')];
   return list.flatMap(x=>(slots.get(x.id)??extraSlots[x.id]??['own']).map(order=>x.id+'#'+order));
 }
-function checkExecutions(execs:Exec[]){
+// Reviewed whole-predicate compatibility only: no sharing by common owner or similar name.
+const allowedSharing=[
+  [
+    "V7/table-message-then-message#own",
+    "P8-L3/two-messages-in-flight#own"
+  ],
+  [
+    "V7/table-message-then-aside#own",
+    "P8-L3/same-words-message-then-aside#own"
+  ],
+  [
+    "V7/table-aside-then-message#own",
+    "P8-L3/same-words-aside-then-message#own"
+  ],
+  [
+    "V11/restored-notice-identity#own",
+    "P8-L4/restore-notice-identities#own"
+  ],
+  [
+    "S157:test/e2a-files.test.ts:11#own",
+    "P8-L9/committed-book-reopened#own"
+  ],
+  [
+    "S157:test/e2a-keys.test.ts:41#own",
+    "P8-L9/message-commit-reply-lost#own"
+  ],
+  [
+    "S176M/blind-distinct-salts#own",
+    "S157:test/store.test.ts:133#own"
+  ]
+];
+function checkExecutions(execs:Exec[],sharing=census.compatibleBindings){
+  same(sharing.map(x=>x.obligation+' => '+x.execution),allowedSharing.map(x=>x[0]+' => '+x[1]),'incompatible fixture/order sharing');
   same(execs.map(x=>x.id),expectedExecutions(),'missing, duplicate or unknown required execution identity');
   const traceKeys=new Set<string>();
-  const aliases=new Map(census.compatibleBindings.map(a=>[a.obligation,a]));
+  const aliases=new Map(sharing.map(a=>[a.obligation,a]));
   const byId=new Map(execs.map(e=>[e.id,e]));
-  assert.equal(aliases.size,census.compatibleBindings.length);
+  assert.equal(aliases.size,sharing.length);
   for(const a of aliases.values()){
     const from=byId.get(a.obligation),to=byId.get(a.execution);
     assert(from&&to&&from.owner===to.owner&&a.reason&&a.obligation!==a.execution&&!aliases.has(a.execution),'invalid compatible binding');
@@ -195,6 +227,7 @@ test('O1 WIP controls reject missing mechanism owner, omitted later/own row, ref
   assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P1-B1'?{...x,owner:null}:x),s176.rows),/live owner/);
   assert.throws(()=>checkBindings(census.manifestRows,s176.rows.map(x=>x.m1.kind==='mechanism'?{...x,m1:{...x.m1,links:['S176F/draw-calendar']}}:x)),/reference-only/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.slice(1)),/execution identity/);
+  assert.throws(()=>checkExecutions(census.plannedExecutions,census.compatibleBindings.map((a,i)=>i===1?{...a,execution:'P8-L3/same-words-aside-then-message#own'}:a)),/incompatible fixture\/order sharing/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,fixture:census.plannedExecutions[1]!.fixture,order:census.plannedExecutions[1]!.order}:x)),/shared across/);
   assert.throws(()=>checkExecutions(census.plannedExecutions.map((x,i)=>i===0?{...x,actualHistoryId:census.plannedExecutions[1]!.id}:x)),/unapproved shared history/);
   assert.throws(()=>checkDrivers(drivers.files.slice(1),observed),/file unclassified/);

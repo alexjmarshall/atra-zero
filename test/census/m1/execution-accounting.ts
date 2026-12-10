@@ -24,7 +24,9 @@ export function reconcileExecutions(sites:readonly Site[],plans:readonly Plan[],
     if(!s||s.path!==o.path||s.line!==o.line||!o.title||!o.parameters||!Number.isSafeInteger(o.ordinal)||o.ordinal<1)throw new Error('unclassified observed invocation '+o.traceId);
     const b=claimed.get(o.traceId);
     if(!b||b.siteId!==o.siteId)throw new Error('unclassified observed trace '+o.traceId);
+    if(o.actual!== (o.kind==='conforming'||o.kind==='adversarial'))throw new Error('actual execution disguised or invented '+o.traceId);
     if(o.kind==='conforming'&&(!o.actual||!actualKinds.has(s.kind)))throw new Error('reference/focused substitute '+o.traceId);
+    if(o.kind==='adversarial'&&!o.actual)throw new Error('nonactual adversarial execution '+o.traceId);
     if(o.kind==='adversarial'&&s.kind!=='actual-control-with-baseline'&&s.kind!=='actual-conformance-history'&&s.kind!=='actual-adapter-history')throw new Error('unexpected adversarial history '+o.traceId);
     if(b.obligations.length&&(o.kind!=='conforming'||!o.actual||!actualKinds.has(s.kind)))throw new Error('non-conforming trace claimed for planned history '+o.traceId);
     const historyIds=new Set<string>();

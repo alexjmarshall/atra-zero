@@ -4,7 +4,9 @@
     "sourceManifest": "c9675ef5c13da833c90515128ae47ad26ed3d5cd",
     "engineInspected": "a1fedb3c0475580d40fc737dce1235a42f214f61",
     "adopted": "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e",
-    "inventory": "c20904f"
+    "inventory": "c20904f",
+    "currentEngineChecked": "c3daed5544195d65b1f059b6cd5d4d50b837c769",
+    "engineDelta": "AN13o only: ledger fold oracle, invariant oracle helper, ledger vector JSON and generator; no driver registration file or manifest changed. Section 47 order requirements are separately allocated. Existing census branch retains a1fedb3 base, merge check must include AN13 changes."
   },
   "manifestRows": [
     {
