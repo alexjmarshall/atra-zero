@@ -46,7 +46,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { cases, check, type Fixture, type Observation, type Run } from '../oracles/release-occasion-vectors.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, checkDeadlineEndCutNoticeSends, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -108,12 +108,39 @@ class Phased extends MemoryStore {
   timingClock:(()=>number)|undefined;
   readonly timing:DeadlineReleaseHistory['timing'][number][]=[];
   readonly early:DeadlineReleaseHistory['early'][number][]=[];
+  // Each explicitly opened deadline life has its own read-port census.
+  // Capture complete read sequences, not just the last head seen.
+  observeDeadlineAcquisitions=false;
+  readonly deadlineAcquisitions:DeadlineAcquisition[]=[];
+  #deadlineReading=false;
+  #deadlineReadAttempt:KnownAcquisitionRead[]=[];
+  #deadlineReads:KnownAcquisitionRead[]=[];
+  beginDeadlineRead():void {
+    if(!this.observeDeadlineAcquisitions)return;
+    ok(!this.#deadlineReading,'prior deadline life did not hand in its opening');
+    this.#deadlineReading=true;
+    this.#deadlineReadAttempt=[];
+    this.#deadlineReads=[];
+  }
+  #noteDeadline(read:KnownAcquisitionRead):void {
+    if(!this.#deadlineReading)return;
+    if(read.kind==='genesis'){this.#deadlineReadAttempt=[structuredClone(read)];return;}
+    if(read.kind!==['genesis','head','commits','tails'][this.#deadlineReadAttempt.length]){
+      this.#deadlineReadAttempt=[];return;
+    }
+    this.#deadlineReadAttempt.push(structuredClone(read));
+    if(this.#deadlineReadAttempt.length===4){
+      this.#deadlineReads.push(...this.#deadlineReadAttempt);
+      this.#deadlineReadAttempt=[];
+    }
+  }
   knownReads:readonly KnownAcquisitionRead[]|undefined;
   #readAttempt:KnownAcquisitionRead[]=[];
   // Observe the values returned by the actual whole-store check at the
   // port. A stray packet/head read, or the audit's own reads, cannot
   // stand in for acquisition. Phase 1 is marked only after its tail read.
   #note(read:KnownAcquisitionRead):void {
+    this.#noteDeadline(read);
     if(this.knownCut===undefined||this.knownReacquired!==undefined)return;
     if(read.kind==='genesis'){this.#readAttempt=[structuredClone(read)];return;}
     const next=['genesis','head','commits','tails'][this.#readAttempt.length];
@@ -146,6 +173,10 @@ class Phased extends MemoryStore {
     return structuredClone({head,genesis,commits});
   }
   override async commit(plan: CommitPlan): Promise<Head> {
+    if(this.#deadlineReading&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
+      this.deadlineAcquisitions.push({opening:plan.commit,reads:structuredClone(this.#deadlineReads),before:await this.snapshot()});
+      this.#deadlineReading=false;
+    }
     if(this.knownCut!==undefined&&this.knownPreOpening===undefined&&plan.records.some(r=>JSON.parse(r.text).kind==='opening')){
       ok(this.knownReacquired!==undefined,'successor opening must first read the backing store');
       this.knownPreOpening=await this.snapshot();
@@ -210,12 +241,16 @@ interface Seen {
 const seen = (): Seen => ({ requests: new Map(), finishedBy: new Map() });
 
 /** A tampered run, for the controls that show the binding refuses what it must (never set by the oracle's test). */
-type Tamper = 'request-names-current' | 'stages-of-current' | undefined;
+type Tamper = 'request-names-current' | 'stages-of-current' | 'stages-of-previous' | undefined;
 
 /** One process: an opening under `bundle`; `then` runs in its life before the process ends. Requests sent are recorded. */
 async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle, sent: Seen, then?: (l: Life<Item>, desk: RequestDesk) => Promise<void>, tamper?: Tamper, deadlineMode = false): Promise<Life<Item>> {
   const render = renderer(f);
   let current: Life<Item> | undefined;
+  // The synthetic stage removes its dependency on the durable
+  // settlement, before the writer can select another eligible item.
+  // Only the already-due opening paths use this callback.
+  let onDueSettlement:(()=>void)|undefined;
   const desk = new RequestDesk({
     writer: { write: async ({ written: _w, ...order }) => current!.request(order) },
     generation: () => 1,
@@ -223,6 +258,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   });
   store.phase = 1;
   store.trace=['acquire'];
+  store.beginDeadlineRead();
   // Each release's own stages for the stand-in `next`, traced by the release whose stages wrote each commit.
   const stagesOf = (releaseId: string): BegunStages => ({
     dependencies: () => [{ occasion: f.runs[0]!.key, wait: SEARCH, ended: deadlineMode&&current!.waits.isSettled(SEARCH) }],
@@ -230,6 +266,19 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
       // The dependency's run, which phase 2 starts again, is prepared: its submission accepted, the finding committed,
       // which settles the search's wait found; then the stand-in `next` ends.
       const key = f.runs[0]!.key;
+      const deadline=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000+90000;
+      // At/after the original deadline, do not drive the clock backwards
+      // or wait for a retry that may now be independent. The observation
+      // hook removes the dependency at the real durable settlement.
+      if(deadlineMode&&clock.now()>=deadline&&!current!.waits.isSettled(SEARCH)){
+        onDueSettlement=()=>hold([]);
+        try {
+          await current!.loop.whenIdle();
+          if(current!.loop.stopped)throw current!.loop.stopReason;
+          ok(current!.waits.isSettled(SEARCH),'already-due opening must settle the wait');
+          hold([]);
+        } finally {onDueSettlement=undefined;}
+      }
       // Recovery resumes the scripted stages from the durable finding. A
       // closed occasion owes no second submission. Stop polling a killed life.
       if(current!.occasions.state(key)!=='closed'&&(!deadlineMode||!current!.waits.isSettled(SEARCH))){
@@ -243,7 +292,6 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
           // Prescribed seed clocks include all earlier timed-out runs.
           // The independent wait deadline is not read from the engine.
           // An outstanding notice may require an earlier actual alarm.
-          const deadline=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000+90000;
           let noticeDue=f.notices.length>0?clock.now()+60000:Infinity;
           await current!.loop.whenIdle();await settle();
           const probe=async()=>{
@@ -299,14 +347,18 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
     begun: (base, releaseId) => {
       current = base as Life<Item>;
       // The control's broken dispatcher gives the bundle's current release's stages, whatever the engine names.
-      return stagesOf(tamper === 'stages-of-current' ? bundle.current : releaseId);
+      return stagesOf(tamper === 'stages-of-current' ? bundle.current :
+        tamper === 'stages-of-previous' ? idOf(f.previous) : releaseId);
     },
     store, schemas, secrets: playSecrets(genesis), clock, wakeUps: deadlineMode?clock:new Wake(clock), bundle,
     admitGenesis: (record) => void admitGenesis(record), empty: () => shown('The empty commit.'),
     owed: { changesViews: (from, to) => from === idOf(f.previous) && to !== from, reader },
     campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => 1,
     damaged: { generation: 1, report: (n) => `occasion@${n}`, send: (n) => { throw new Error(JSON.stringify(n)); } },
-    requests: { seed: (s) => desk.seed(s), observe: (w) => desk.observe(w) },
+    requests: { seed: (s) => desk.seed(s), observe: (w) => {
+      desk.observe(w);
+      if(current?.waits.isSettled(SEARCH))onDueSettlement?.();
+    } },
     packet: (r, occasion, book) => {
       built = r;
       return render(r, occasion.asOf, book);
@@ -840,23 +892,34 @@ test('M1.24ozh known-failure acquisition census rejects missing, reordered or fa
 // dependency, then reopen under the new release. The old run survives
 // the wait as independent work and is interrupted/restarted only at
 // the next opening. No real M3 procedure or M2 renderer is claimed.
-async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch):Promise<DeadlineReleaseHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
+async function playDeadlineRelease(schedule:DeadlineReleaseSchedule,actual:DeadlineReleaseSchedule=schedule,f:Fixture=begunSearch,wrongFreshStage=false):Promise<DeadlineReleaseHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
   const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
   const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot();
-  store.timingClock=()=>clock.now();store.observeNotices=true;
+  store.timingClock=()=>clock.now();store.observeNotices=true;store.observeDeadlineAcquisitions=true;
   await clock.disarm();clock.set(base+actual.first);
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   const firstEnd=await store.snapshot(),firstTrace=[...store.trace];
   store.noticeTracePrefix=firstTrace;
   await clock.disarm();clock.set(base+actual.second);
   const reacquired=await store.snapshot();
-  await life(store,clock,f,bundle,sent);
+  await life(store,clock,f,bundle,sent,actual.third===undefined?undefined:async(l)=>{
+    // M3's fresh step trigger is synthetic, but the actual writer
+    // persists it in the life that already adopted the new release.
+    await l.write({entries:[shown(BEGUN)]});
+  });
+  const trace=[...firstTrace,...store.trace];
+  if(actual.third!==undefined){
+    store.noticeTracePrefix=[...trace];
+    await clock.disarm();clock.set(base+actual.third);
+    await life(store,clock,f,bundle,sent,undefined,wrongFreshStage?'stages-of-previous':undefined,true);
+    trace.push(...store.trace);
+  }
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
-  const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,physical:store.physical,attempted:store.attempted,
-    trace:[...firstTrace,...store.trace],packets,timing:store.timing,early:store.early,end:await store.snapshot(),
+  const history:DeadlineReleaseHistory={acquired,firstEnd,reacquired,acquisitions:store.deadlineAcquisitions,physical:store.physical,attempted:store.attempted,
+    trace,packets,timing:store.timing,early:store.early,end:await store.snapshot(),
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),stageWrites:store.stageWrites};
   checkDeadlineReleaseHistory(history,f,genesis,schedule);
   checkDeadlineNoticeSends(store.noticeSends,f,genesis,schedule);
@@ -935,33 +998,38 @@ test('M1.24ozi deadline notice oracle rejects missing resend, alien identity, ea
 
 // A real writer/loop/store-port cut of the deadline-driven end. The
 // backing store survives; this is not an OS process kill or a real M3 next.
-async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false):Promise<DeadlineEndCutHistory>{
-  const f=begunSearch,clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+async function playDeadlineEndCut(s:DeadlineEndCutSchedule,actual:DeadlineEndCutSchedule=s,wrongCut=false,f:Fixture=begunSearch):Promise<DeadlineEndCutHistory & {readonly noticeSends:readonly OpeningNoticeObservation[]}>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
   const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
   const acquired=await store.snapshot(),plan=deadlineEndCutScript(f,genesis,s);
-  store.timingClock=()=>clock.now();store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
-  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.first);
+  store.timingClock=()=>clock.now();store.observeDeadlineAcquisitions=true;store.observeNotices=true;
+  store.cut={commit:plan.cutAt-(wrongCut?1:0),present:actual.present};
+  await clock.disarm();clock.set(base+actual.first);
   await rejects(life(store,clock,f,bundle,sent,undefined,undefined,true),(error:unknown)=>error instanceof WriterKilled);
   await settle();
   const cut=await store.snapshot(),trace=[...store.trace,'cut'];
-  await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.recovery);
+  store.noticeTracePrefix=[...trace];
+  await clock.disarm();clock.set(base+actual.recovery);
   const reacquired=await store.snapshot();
   await life(store,clock,f,bundle,sent,undefined,undefined,true);
   trace.push(...store.trace);
   let intermediate:PhysicalStatePrefix|undefined;
   if(!actual.present||actual.target==='settlement'){
     intermediate=await store.snapshot();
-    await clock.disarm();clock.set(Date.parse(WRITTEN)+actual.third);
+    store.noticeTracePrefix=[...trace];
+    await clock.disarm();clock.set(base+actual.third);
     await life(store,clock,f,bundle,sent);
     trace.push(...store.trace);
   }
   const packets=[...sent.requests].filter(([id])=>(JSON.parse(id) as [string,number,number,number])[3]>=f.life)
     .map(([id,p])=>({id,...p}));
-  const history:DeadlineEndCutHistory={acquired,cut,reacquired,physical:store.physical,attempted:store.attempted,
+  const history:DeadlineEndCutHistory={acquired,cut,reacquired,acquisitions:store.deadlineAcquisitions,physical:store.physical,attempted:store.attempted,
     trace,packets,timing:store.timing,early:store.early,end:await store.snapshot(),stageWrites:store.stageWrites,
     stageRelease:[...sent.finishedBy].map(([commit,release])=>({commit,release})),...(intermediate===undefined?{}:{intermediate})};
   checkDeadlineEndCutHistory(history,f,genesis,s);
-  return history;
+  checkDeadlineEndCutNoticeSends(store.noticeSends,f,genesis,s);
+  return {...history,noticeSends:store.noticeSends};
 }
 for(const present of [false,true])for(const [first,recovery,third] of [
   [0,89999,60000],[30000,90000,120000],[89999,90001,90002],[0,300001,60001],
@@ -1032,4 +1100,135 @@ test('M1.24ozj settlement cut rejects wrong actual durability, hand-in and pre-d
   throws(()=>check({...h,attempted:h.attempted.slice(0,-1)}),/deadline end cut attempted commit census differs/);
   throws(()=>check({...h,early:h.early.slice(0,-1)}),/deadline end cut pre-deadline prefixes differ/);
   throws(()=>check({...h,intermediate:h.cut}),/deadline end cut intermediate life differs/);
+});
+
+// M1.24ozk: the first opening is itself at or past the original wait
+// deadline. The equality case takes the owed start before the timer;
+// an earlier-eligible overdue timer settles first, so the begun work
+// finishes before the independent retry is started in phase 3. The
+// clocks are inputs, not chosen from the live book.
+for(const first of [90000,90001,300001])for(const second of [60000,90000,300002]){
+  test('M1.24ozk already-due opening '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second});
+  });
+}
+// A lost settlement is not evidence that it was committed. Recover at
+// or beyond the original deadline without backdating the hand-in.
+for(const recovery of [90000,90001,300001])for(const third of [60000,90000,300002]){
+  test('M1.24ozk lost settlement recovered already due '+recovery+'/'+third,async()=>{
+    await playDeadlineEndCut({first:30000,recovery,third,present:false,target:'settlement'});
+  });
+}
+test('M1.24ozk rejects wrong actual deadline tie or overdue recovery clock',async()=>{
+  const schedule={first:90000,second:120000};
+  await rejects(playDeadlineRelease(schedule,{...schedule,first:90001}),/deadline release .* differs/);
+  const s={first:30000,recovery:90000,third:120000,present:false,target:'settlement'} as const;
+  await rejects(playDeadlineEndCut(s,{...s,recovery:90001}),/deadline end cut intermediate life differs/);
+  const h=await playDeadlineEndCut(s);
+  throws(()=>checkDeadlineEndCutHistory({...h,timing:h.timing.map(w=>w.at===Date.parse(WRITTEN)+90000?{...w,at:w.at-1}:w)},begunSearch,genesis,s),/deadline end cut actual hand-in times differ/);
+});
+
+// Missing a whole acquisition, substituting backing state for the read
+// returns, mixing lives or shortening the actual returned range is not
+// evidence for phase 1. The three-life lost-cut control is intentionally
+// at the first millisecond after the deadline.
+test('M1.24ozk deadline opening acquisition requires every actual whole read and pre-opening prefix',async()=>{
+  const s={first:30000,recovery:90001,third:60000,present:false,target:'settlement'} as const;
+  const h=await playDeadlineEndCut(s),a=h.acquisitions;
+  const check=(acquisitions:readonly DeadlineAcquisition[])=>checkDeadlineEndCutHistory({...h,acquisitions},begunSearch,genesis,s);
+  strictEqual(a.length,3);
+  check(a);
+  throws(()=>check(a.slice(1)),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,reads:[]},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,reads:a[1]!.reads.map(r=>r.kind==='commits'?{...r,to:r.to-1}:r)},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,reads:a[0]!.reads},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,{...a[1]!,before:a[2]!.before},a[2]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([a[0]!,a[2]!,a[1]!]),/deadline whole acquisition census differs/);
+  throws(()=>check([...a,a[2]!]),/deadline whole acquisition census differs/);
+});
+
+// Repeat the deadline transitions with a durable earlier failure. An
+// interrupted number 2 remains number 2 with its first packet cutoff;
+// the earlier timeout also shifts the absolute wait clock. The no-cut
+// and cut paths must not silently act as if this were the first run.
+for(const first of [90000,90001,300001])for(const second of [60000,90001]){
+  test('M1.24ozk prior failure already-due opening '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second},undefined,failedDependency);
+  });
+}
+for(const target of ['settlement','end'] as const)for(const present of [false,true])
+  for(const recovery of [89999,90000,90001,300001]){
+    test('M1.24ozk prior failure '+target+' cut '+Number(present)+' '+recovery,async()=>{
+      await playDeadlineEndCut({first:30000,recovery,third:60000,present,target},undefined,false,failedDependency);
+    });
+  }
+test('M1.24ozk prior failure cut rejects a renumbered retry or substituted release',async()=>{
+  const s={first:30000,recovery:90001,third:60000,present:false,target:'settlement'} as const;
+  const f=failedDependency,h=await playDeadlineEndCut(s,undefined,false,f);
+  const check=(a:DeadlineEndCutHistory)=>checkDeadlineEndCutHistory(a,f,genesis,s);
+  // Packet identity/bytes are actual sends, not folded from the store.
+  const renumbered=h.packets.map((p,i)=>{
+    if(i!==1)return p;
+    const [key,n,g,l]=JSON.parse(p.id) as [string,number,number,number];
+    strictEqual(n,2);
+    return {...p,id:canonicalJson([key,1,g,l])};
+  });
+  throws(()=>check({...h,packets:renumbered}),/deadline end cut request publication differs/);
+  throws(()=>check({...h,packets:h.packets.map((p,i)=>i===1?{...p,release:f.current}:p)}),/deadline end cut request publication differs/);
+});
+
+// Retain two completed failures, the durable authorisation of number
+// 3, its cutoff and the exact outstanding notice across both opening
+// and write cuts. These are not fresh attempts or fresh notices.
+for(const first of [90000,90001,300001])for(const second of [60000,90000,300002]){
+  test('M1.24ozk granted already-due opening '+first+'/'+second,async()=>{
+    await playDeadlineRelease({first,second},undefined,grantedDependency);
+  });
+}
+for(const first of [0,30000,30001])for(const recovery of [29999,30000,30001,89999,90000,90001,300001]){
+  test('M1.24ozk granted lost settlement '+first+'/'+recovery,async()=>{
+    await playDeadlineEndCut({first,recovery,third:60000,present:false,target:'settlement'},undefined,false,grantedDependency);
+  });
+}
+for(const first of [0,30000,30001])for(const recovery of [0,90000,90001,300001]){
+  test('M1.24ozk granted present settlement '+first+'/'+recovery,async()=>{
+    await playDeadlineEndCut({first,recovery,third:90000,present:true,target:'settlement'},undefined,false,grantedDependency);
+  });
+}
+for(const first of [30000,30001])for(const present of [false,true])for(const recovery of [0,90000,90001,300001]){
+  test('M1.24ozk granted end cut '+Number(present)+' '+first+'/'+recovery,async()=>{
+    await playDeadlineEndCut({first,recovery,third:60000,present,target:'end'},undefined,false,grantedDependency);
+  });
+}
+test('M1.24ozk granted lost settlement notice census rejects omissions, wrong clock and previous-life report',async()=>{
+  const f=grantedDependency,s={first:30000,recovery:30000,third:60000,present:false,target:'settlement'} as const;
+  const h=await playDeadlineEndCut(s,undefined,false,f),n=h.noticeSends;
+  const check=(a:readonly OpeningNoticeObservation[])=>checkDeadlineEndCutNoticeSends(a,f,genesis,s);
+  strictEqual(n.length,5);
+  throws(()=>check([n[0]!,...n.slice(2)]),/deadline cut notice send census/);
+  throws(()=>check([n[0]!,n[1]!,{...n[2]!,raised:{}},...n.slice(3)]),/deadline cut notice identity/);
+  throws(()=>check([n[0]!,n[1]!,n[2]!,{...n[3]!,now:n[3]!.now+1},n[4]!]),/deadline cut notice send time/);
+  throws(()=>check([n[0]!,n[1]!,{...n[2]!,physical:n[0]!.physical},...n.slice(3)]),/deadline cut notice durable boundary/);
+  throws(()=>check([n[0]!,n[1]!,{...n[2]!,before:n[0]!.before},...n.slice(3)]),/deadline cut notice prior report/);
+  const before=n[3]!.before,last=before.findLastIndex(t=>t.startsWith('reported:'));
+  ok(last>=0);
+  throws(()=>check([n[0]!,n[1]!,n[2]!,{...n[3]!,before:before.slice(0,last)},n[4]!]),/deadline cut notice prior report/);
+});
+
+// M1.24ozi-r0-N1: after the first begun step finishes on r1 and
+// the next opening adopts r2, create a fresh synthetic begun step.
+// Its actual end hand-in belongs to r2, not the fixture's first
+// release. The former settled wait is no dependency of this step.
+for(const first of [30000,90000,90001])for(const third of [60000,90001,300001]){
+  test('M1.24ozk fresh mechanical stage uses its own opening release '+first+'/'+third,async()=>{
+    await playDeadlineRelease({first,second:90000,third});
+  });
+}
+test('M1.24ozk fresh mechanical stage rejects actual stale release dispatcher and false stage hand-in',async()=>{
+  const s={first:90001,second:90000,third:60000},f=begunSearch;
+  await rejects(playDeadlineRelease(s,undefined,f,true),/deadline release stages used wrong release/);
+  const h=await playDeadlineRelease(s);
+  const check=(a:DeadlineReleaseHistory)=>checkDeadlineReleaseHistory(a,f,genesis,s);
+  deepStrictEqual(h.stageWrites.map(w=>w.release),[f.previous,f.current]);
+  throws(()=>check({...h,stageWrites:h.stageWrites.map((w,i)=>i===1?{...w,release:f.previous}:w)}),/attempted mechanical stage releases differ/);
 });
