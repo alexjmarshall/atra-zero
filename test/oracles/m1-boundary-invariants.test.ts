@@ -20,7 +20,7 @@ import type { BookEntry } from '../../src/core/audience.ts';
 import type { CommitPlan, StoredCommit } from '../../src/core/ports/store.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { readDurablePoint } from '../support/invariant-history.ts';
-import { Harness, type Boundary, type Checkpoint, type Ports, type Schedule } from '../support/harness.ts';
+import { Harness, type Boundary, type Checkpoint, type Observed, type Ports, type Schedule } from '../support/harness.ts';
 import { faulted, play, rehearse, trace, type ActualScenario, type PartialScenario, type StateObservation } from '../support/harness-runs.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from './m1-boundary-invariants.ts';
 import { checkRefusal, type RefusalObservation } from './refusal-invariants.ts';
@@ -1112,7 +1112,8 @@ for (const mechanism of ['B1', 'B20'] as const) {
       const commits = outcome.events.filter(e => e.kind === 'commit');
       strictEqual(commits.length, 1);
       strictEqual(commits[0]!.engine, cut === 'absent' ? 2 : 1);
-      const attempts = outcome.events.filter(e => e.kind === 'delivery' || e.kind === 'lost');
+      const attempts = outcome.events.filter((e): e is Extract<Observed, { kind: 'delivery' | 'lost' }> =>
+        e.kind === 'delivery' || e.kind === 'lost');
       const expected: readonly MessageSend[] = cut === 'none' ? [firstLoss, secondLoss] :
         cut === 'present' ? [recoveryLoss] : b1 ? b1AbsentSends : b20AbsentSends;
       deepStrictEqual(attempts.map(e => [e.kind, e.message, e.engine, e.to, e.token]),
@@ -1148,7 +1149,7 @@ test('actual absent-write B1 rejects a forged answered status and a fabricated h
   await rejects(play(actualB1(s, p => p.kind === 'acquire' && p.engine === 2 ?
     { ...p, held: { ...p.held, replies: { [token]: JSON.parse(wrote) } } } : p)),
     /P8-I3: held replies differ/);
-  await rejects(play({ ...actual, physicalPrefixes: schedule => b1PhysicalPrefixes(schedule).map(p =>
+  await rejects(play({ ...actual, physicalPrefixes: (schedule: Schedule) => b1PhysicalPrefixes(schedule).map(p =>
     p.kind === 'acquire' && p.engine === 2 ? point('acquire', 2, 1) : p) }),
     /P9-I1: missing, extra or misplaced durable observation/);
 });
