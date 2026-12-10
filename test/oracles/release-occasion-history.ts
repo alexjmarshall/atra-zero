@@ -933,3 +933,141 @@ export function checkDeadlineEndCutNoticeSends(actual:readonly OpeningNoticeObse
     raw(send.physical,p,schema);
   }
 }
+
+
+// M1.24ozm: a distinct actual traffic census, through reconnect, timers,
+// two acknowledgement tokens, exact replay and another opening.  The
+// script starts from the already independent release/occasion history;
+// its notice identity, every new row, send and answer are prescribed
+// without reading the engine's notice or receipt.
+type NoticeTarget={readonly campaign:string;readonly generation:number;readonly cause:{readonly commit:number;readonly at:number;readonly n:number}};
+export type NoticeTrafficStep={readonly at:number;readonly kind:'tick'|'reconnect'|'ack-first'|'ack-second'|'replay'|'mismatch'};
+export interface NoticeTrafficSchedule {
+  readonly first:readonly NoticeTrafficStep[];
+  readonly reopen:number;
+  readonly second:readonly NoticeTrafficStep[];
+}
+interface NoticeTrafficBoundary {
+  readonly life:1|2;
+  readonly index:number;
+  readonly at:number;
+  readonly prefix:PhysicalStatePrefix;
+  readonly before:readonly string[];
+  readonly sends:number;
+  readonly answer?:unknown;
+}
+export interface NoticeTrafficHistory extends ReleaseHistory {
+  readonly attempted:readonly StoredCommit[];
+  readonly boundaries:readonly NoticeTrafficBoundary[];
+  readonly noticeSends:readonly OpeningNoticeObservation[];
+}
+interface ExpectedNotice extends OpeningNoticeObservation {
+  readonly opening:boolean;
+}
+const ackToken=(first:boolean)=>first?'traffic-ack-first-token-0001':'traffic-ack-second-token-0002';
+export function noticeTrafficTarget(f:Fixture,genesis:string):NoticeTarget {
+  const seed=releaseHistoryScript(f,genesis).seed;
+  const ns=seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).filter(r=>r.kind==='notice raised');
+  if(f.next||ns.length!==1)throw Error('notice traffic requires one outstanding notice and no begun next');
+  const notice=ns[0]!.notice as NoticeTarget;
+  return {campaign:notice.campaign,generation:notice.generation,cause:notice.cause};
+}
+export function noticeTrafficScript(f:Fixture,genesis:string,s:NoticeTrafficSchedule):NoticeTrafficHistory & {readonly noticeSends:readonly ExpectedNotice[]} {
+  const clean=releaseHistoryScript(f,genesis),target=noticeTrafficTarget(f,genesis);
+  const raisedRecord=clean.seed.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).find(r=>r.kind==='notice raised')!;
+  const raised={position:raisedRecord.position,notice:raisedRecord.notice};
+  const base=start+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  const prefixes=[...clean.prefixes],trace=clean.trace.slice(0,-1);
+  const boundaries:NoticeTrafficBoundary[]=[],noticeSends:ExpectedNotice[]=[];
+  let p=clean.end,acknowledged=false,due=base+60000,now=base;
+  const replied=new Set<string>();
+  const opening=clean.prefixes[clean.seed.head.commit]!;
+  const report=trace.indexOf('reported:'+opening.head.commit+':1');
+  if(report<0)throw Error('missing opening report in script');
+  noticeSends.push({opening:true,raised,physical:opening,before:trace.slice(0,report+1),now});
+  const write=(records:readonly Fields[],phase:1|3)=>{
+    const commit=p.head.commit+1,at=p.head.seq;
+    const rs=records.map((r,n)=>({text:canonical({...r,position:{commit,at,n}})}));
+    const c:StoredCommit={commit,entries:[],records:rs,row:{text:canonical({commit,entries:[],records:rs.map(r=>sha(r.text))})}};
+    p={genesis,head:{commit,seq:at},commits:[...p.commits,c]};
+    prefixes.push(p);
+    for(const mark of ['hand-in','physical','reported'])trace.push(mark+':'+commit+':'+phase);
+  };
+  const send=(isOpening=false)=>{
+    noticeSends.push({opening:isOpening,raised,physical:p,before:[...trace],now});
+    due=now+60000;
+  };
+  const reply=(token:string)=>({kind:'reply',body:canonical({token,generation:1,answer:'operational',done:'acknowledged'})});
+  const runSteps=(steps:readonly NoticeTrafficStep[],life:1|2)=>{
+    for(const [index,step] of steps.entries()){
+      now=base+step.at;
+      // Each clock change is allowed to settle before the named action.
+      // A timer at the instant of a delivery is taken first (§8).
+      if(!acknowledged&&now>=due)send();
+      let answer:unknown;
+      if(step.kind==='reconnect'&&!acknowledged)send();
+      if(step.kind==='ack-first'||step.kind==='ack-second'){
+        const token=ackToken(step.kind==='ack-first');
+        if(replied.has(token))throw Error('schedule used a fresh token twice');
+        const request={notice:target},operation='acknowledgement';
+        const pos={commit:p.head.commit+1,at:p.head.seq,n:1};
+        write([
+          {kind:'admission',token,generation:1,operation,request,sender:{party:'steward',campaign},
+            digest:sha(canonical({operation,payload:request}))},
+          {kind:'notice acknowledged',raised:target.cause,token},
+          {kind:'receipt',token,generation:1,as_of:p.head.seq,answer:'operational',records:[pos],reply:{done:'acknowledged'}},
+        ],3);
+        acknowledged=true;replied.add(token);answer=reply(token);
+      }else if(step.kind==='replay'||step.kind==='mismatch'){
+        const token=ackToken(true);
+        if(!replied.has(token))throw Error('replay before its first reply');
+        answer=step.kind==='replay'?reply(token):{kind:'status',status:'token-mismatch'};
+      }
+      boundaries.push({life,index,at:now,prefix:p,before:[...trace],sends:noticeSends.length,...(answer===undefined?{}:{answer})});
+    }
+  };
+  runSteps(s.first,1);
+  trace.push('end','acquire');now=base+s.reopen;
+  // This named fixture has precisely one live authorised run.  The
+  // script's own last record gives its original grant and cutoff; never
+  // ask the engine whether an acknowledgement consumed the grant.
+  const old=p.commits.flatMap(c=>c.records.map(r=>JSON.parse(r.text) as Fields)).filter(r=>r.kind==='run started').at(-1)!;
+  const prior=old.run as {key:string;n:number;generation:number;life:number};
+  write([{kind:'opening',generation:1,life:f.life+1,release:ids[f.current]},
+    {kind:'run ended',run:prior,outcome:'interrupted'}],1);
+  if(!acknowledged)send(true);
+  trace.push('phase:2','phase:3');
+  const run={...prior,life:f.life+1};
+  write([{kind:'run started',run,occasion_kind:old.occasion_kind,as_of:old.as_of,
+    deadline:new Date(now+300000).toISOString(),...(old.grant===undefined?{}:{grant:old.grant})}],3);
+  trace.push('request:'+rid(run));
+  runSteps(s.second,2);trace.push('end');
+  return {acquired:clean.seed,physical:prefixes,attempted:prefixes.map(x=>x.commits.at(-1)!),
+    end:p,trace,boundaries,noticeSends};
+}
+export function checkNoticeTraffic(actual:NoticeTrafficHistory,f:Fixture,genesis:string,s:NoticeTrafficSchedule):void {
+  const want=noticeTrafficScript(f,genesis,s),schema=new SchemaInvariant();
+  eq(actual.acquired,want.acquired,'P7-I1','notice traffic acquisition');
+  eq(actual.attempted,want.attempted,'P8-I1','notice traffic attempted writes');
+  eq(actual.physical.length,want.physical.length,'P8-I1','notice traffic physical census');
+  for(const [i,p] of actual.physical.entries()){
+    eq(p,want.physical[i],'P7-I1','notice traffic physical prefix '+(i+1));
+    raw(p,want.physical[i]!,schema);
+  }
+  eq(actual.trace,want.trace,'P8-I2','notice traffic phase and report census');
+  eq(actual.boundaries,want.boundaries,'P8-I4','notice traffic step and answer census');
+  eq(actual.end,want.end,'P8-I1','notice traffic end prefix');
+  raw(actual.end,want.end,schema);
+  eq(actual.noticeSends.length,want.noticeSends.length,'P8-I1','notice traffic send census');
+  for(const [i,a] of actual.noticeSends.entries()){
+    const w=want.noticeSends[i]!;
+    eq(a.raised,w.raised,'P8-I1','notice traffic whole identity '+i);
+    eq(a.now,w.now,'P8-I1','notice traffic send clock '+i);
+    eq(a.physical,w.physical,'P8-I1','notice traffic send durable prefix '+i);
+    // As in checkOpeningNoticeSends, phase 2's diagnostic callback
+    // may precede the administrative opening send. No phase 3 may.
+    const before=w.opening&&a.before.at(-1)==='phase:2'?[...w.before,'phase:2']:w.before;
+    eq(a.before,before,'P8-I1','notice traffic send report boundary '+i);
+    raw(a.physical,w.physical,schema);
+  }
+}

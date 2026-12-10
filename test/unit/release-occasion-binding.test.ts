@@ -47,6 +47,7 @@ import { cases, check, type Fixture, type Observation, type Run } from '../oracl
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkReleaseHistory, checkPhase3FaultHistory, phase3FaultScript, checkOpeningFaultHistory, openingFaultScript, checkPhase2FaultHistory, phase2FaultScript, repeatedOpeningScript, checkRepeatedOpeningHistory, knownFailureScript, checkKnownFailureHistory, checkOpeningNoticeSends, checkDeadlineReleaseHistory, checkDeadlineNoticeSends, deadlineEndCutScript, checkDeadlineEndCutHistory, checkDeadlineEndCutNoticeSends, type DeadlineEndCutHistory, type DeadlineEndCutSchedule, checkStageWriteReleases, type StageWrite, type DeadlineReleaseHistory, type DeadlineReleaseSchedule, type DeadlineAcquisition, type KnownAcquisitionRead, type KnownFailureHistory, type OpeningNoticeObservation, type RepeatedOpeningCut, type RepeatedOpeningHistory, type OpeningCutPoint, type Phase2Cut, type OpeningCut, type ReleaseHistory, type Phase3Cut, type Phase3FaultHistory } from '../oracles/release-occasion-history.ts';
+import { checkNoticeTraffic, noticeTrafficTarget, type NoticeTrafficHistory, type NoticeTrafficSchedule, type NoticeTrafficStep } from '../oracles/release-occasion-history.ts';
 import { WriterKilled } from '../../src/core/writer.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -1284,4 +1285,84 @@ test('M1.24ozl tail raising cut rejects a duplicate notice or send before report
     throws(()=>check([{...n,before:n.before.filter(x=>!x.startsWith('reported:'))}]),/opening notice send boundary/);
     throws(()=>check([{...n,raised:{}}]),/opening notice payload/);
   }
+});
+
+
+// M1.24ozm: drive the actual notice send callback, the real FakeClock
+// wake-up and reconnect through openEngine, and acknowledge via the
+// steward desk. No call to Notices.due() manufactures a send.
+const trafficStep=(kind:NoticeTrafficStep['kind'],at:number):NoticeTrafficStep=>({kind,at});
+const trafficSchedules:readonly NoticeTrafficSchedule[]=[
+  {first:[trafficStep('reconnect',30000),trafficStep('tick',59999),trafficStep('tick',60000),
+    trafficStep('tick',89999),trafficStep('tick',90000),trafficStep('ack-first',90001),
+    trafficStep('ack-second',90001),trafficStep('replay',90001),trafficStep('tick',150000),
+    trafficStep('reconnect',150001)],reopen:180000,
+    second:[trafficStep('replay',180000),trafficStep('mismatch',180000),trafficStep('tick',240000),trafficStep('reconnect',240001)]},
+  {first:[trafficStep('tick',59999),trafficStep('tick',60000),trafficStep('reconnect',60000),
+    trafficStep('tick',119999),trafficStep('tick',120000)],reopen:120001,
+    second:[trafficStep('tick',180000),trafficStep('tick',180001),trafficStep('ack-first',180002),
+      trafficStep('replay',180002),trafficStep('ack-second',180002),trafficStep('reconnect',240002)]},
+  {first:[trafficStep('reconnect',45000),trafficStep('tick',10000),trafficStep('tick',60000),
+    trafficStep('tick',104999),trafficStep('tick',105000),trafficStep('ack-first',105001),
+    trafficStep('ack-second',105001)],reopen:50000,
+    second:[trafficStep('reconnect',50000),trafficStep('replay',50000),trafficStep('tick',110000)]},
+  {first:[trafficStep('ack-first',59999),trafficStep('tick',60000),trafficStep('reconnect',60000),
+    trafficStep('ack-second',60001),trafficStep('replay',60001)],reopen:60002,
+    second:[trafficStep('tick',120002),trafficStep('mismatch',120002),trafficStep('reconnect',120003)]},
+  {first:[trafficStep('ack-first',60000),trafficStep('reconnect',60000),trafficStep('ack-second',60001)],
+    reopen:60002,second:[trafficStep('replay',60002),trafficStep('tick',120002),trafficStep('reconnect',120002)]},
+];
+async function playNoticeTraffic(f:Fixture,s:NoticeTrafficSchedule,skipFirstReconnect=false):Promise<NoticeTrafficHistory>{
+  const clock=new FakeClock(Date.parse(WRITTEN)),sent=seen(),store=await build(f,clock,sent);
+  const bundle:Bundle={current:idOf(f.current),release:id=>(id===idOf(f.previous)||id===idOf(f.current)?release:undefined)};
+  const base=Date.parse(WRITTEN)+f.runs.filter(r=>r.end==='failed'&&r.why==='timed out').length*300000;
+  const acquired=await store.snapshot(),target=noticeTrafficTarget(f,genesis);
+  store.observeNotices=true;
+  const boundaries:NoticeTrafficHistory['boundaries'][number][]=[];
+  const drive=(steps:readonly NoticeTrafficStep[],which:1|2)=>async(l:Life<Item>,desk:RequestDesk)=>{
+    const idle=async()=>{await l.loop.whenIdle();await settle();if(l.loop.stopped)throw l.loop.stopReason;};
+    for(const [index,step] of steps.entries()){
+      clock.set(base+step.at);
+      // A backward step or early wake is observable, not an implicit
+      // catch-up to a later timer; let the real loop re-read its clock.
+      clock.spuriousWake();await idle();
+      let answer:unknown;
+      if(step.kind==='reconnect'){
+        if(skipFirstReconnect)skipFirstReconnect=false;else l.reconnected();
+      }else if(step.kind!=='tick'){
+        const token=step.kind==='ack-second'?'traffic-ack-second-token-0002':'traffic-ack-first-token-0001';
+        const notice=step.kind==='mismatch'?{...target,cause:{...target.cause,n:target.cause.n+1}}:target;
+        answer=await desk.request({sender:STEWARD,generation:1,operation:'acknowledgement',token,payload:canonicalJson({notice})});
+      }
+      await idle();
+      boundaries.push({life:which,index,at:clock.now(),prefix:await store.snapshot(),
+        before:[...store.noticeTracePrefix,...store.trace],sends:store.noticeSends.length,
+        ...(answer===undefined?{}:{answer})});
+    }
+  };
+  await life(store,clock,f,bundle,sent,drive(s.first,1),undefined,true);
+  const firstTrace=[...store.trace];store.noticeTracePrefix=firstTrace;
+  await clock.disarm();clock.set(base+s.reopen);
+  await life(store,clock,f,bundle,sent,drive(s.second,2),undefined,true);
+  const h:NoticeTrafficHistory={acquired,physical:store.physical,attempted:store.attempted,
+    end:await store.snapshot(),trace:[...firstTrace,...store.trace],boundaries,noticeSends:store.noticeSends};
+  checkNoticeTraffic(h,f,genesis,s);
+  return h;
+}
+for(const c of cases.filter(c=>c.fixture.notices.length===1))for(const [i,s] of trafficSchedules.entries()){
+  test('M1.24ozm actual notice reconnect, ack, replay and restart '+(i+1)+': '+c.name,
+    async()=>{await playNoticeTraffic(c.fixture,s);});
+}
+test('M1.24ozm notice traffic catches a missed actual reconnect and missing or altered evidence',async()=>{
+  const f=transition,s=trafficSchedules[0]!,h=await playNoticeTraffic(f,s);
+  await rejects(playNoticeTraffic(f,s,true),/notice traffic (step and answer|send) census/);
+  const check=(a:NoticeTrafficHistory)=>checkNoticeTraffic(a,f,genesis,s);
+  throws(()=>check({...h,noticeSends:h.noticeSends.slice(1)}),/notice traffic send census/);
+  const first=h.noticeSends[0]!;
+  throws(()=>check({...h,noticeSends:[{...first,raised:{}},...h.noticeSends.slice(1)]}),/notice traffic whole identity/);
+  throws(()=>check({...h,noticeSends:[{...first,before:[]},...h.noticeSends.slice(1)]}),/notice traffic send report boundary/);
+  throws(()=>check({...h,noticeSends:[{...first,now:first.now+1},...h.noticeSends.slice(1)]}),/notice traffic send clock/);
+  throws(()=>check({...h,boundaries:h.boundaries.slice(1)}),/notice traffic step and answer census/);
+  throws(()=>check({...h,boundaries:h.boundaries.map(b=>b.answer===undefined?b:{...b,answer:{kind:'reply',body:'{}'}})}),/notice traffic step and answer census/);
+  throws(()=>check({...h,attempted:h.attempted.slice(1)}),/notice traffic attempted writes/);
 });
