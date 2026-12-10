@@ -1,0 +1,2290 @@
+{
+  "status": "WIP source intake only; not a census, not approved, no coverage credit",
+  "pins": {
+    "engine": "c9675ef5c13da833c90515128ae47ad26ed3d5cd",
+    "rpg": "ca2b441f31804c1a0e7df5ef89e8ad6ddde4798e",
+    "inventory": "c20904f"
+  },
+  "manifestProjection": [
+    {
+      "id": "P1-B1",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B10",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B11",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B12",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B2",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B3",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B4",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B5",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B6",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B7",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B8",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P1-B9",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P4-T17",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P7-I1",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P7-I11",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P7-I12",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P7-I13",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P7-I3",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P7-I8",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-I1",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-I2",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-I3",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-I4",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-I5",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-I6",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L1",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L11/early-resend-before-commit",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L11/glance-waiting-reply-lost",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L11/next-stage-write-failed-recovered",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L11/preparer-refusal-reply-lost",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L11/token-foreign-other-table",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L11/token-mismatch-other-words",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L12/phase2-answer-submission",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L12/phase2-finding-submission",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L12/phase2-pass-submission",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L12/phase2-player-message-held",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L12/phase2-ruling-submission",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/concurrent-players-each-order",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/dependent-ruling-during-next",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/killed-with-unrelated-submission-held",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/opening-priority-order",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/queued-player-messages-during-next",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/unrelated-submission-held-during-next",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L13/writer-order-ties-and-late-confirmation",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/copy-interrupted",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/copy-unrecorded",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-batch-missing-entry",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-batch-token-missing-from-receipt",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-entry-removed",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-fifth-refusal-split",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-gap",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-generation-not-increasing",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-genesis-changed",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-later-commit",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-missing",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-later-commit",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-missing",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-mid-book-byte",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-receipt-names-batch-without-token",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-release-used-twice",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-run-ended-without-start",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/damage-waiting-receipt-wrong-step",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/release-missing",
+      "approvedClass": "special oracle (damage, missing release)",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/restore-installation-b22",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/restore-old-generation-submission",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/restore-open-wait",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/restore-same-copy-twice",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/restore-window-installed",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L2/restore-window-intent-only",
+      "approvedClass": "special oracle (restore, copy)",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/engine-killed-around-first-message",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/malformed-message-refused-and-corrected",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/mixed-operations-same-words",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/ordered-messages-table-kills",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/racing-resends",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/relay-killed-holding-item",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/same-words-new-item",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L3/table-killed-after-reply-before-final",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L4/correction-outbox",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L4/notice-acknowledged-twice",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L4/notice-acknowledgement-outbox",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L4/release-outbox-and-crash",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L4/session-opening-fresh-item",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L4/session-opening-outbox",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G5",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L5",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/accepted-submission-reply-lost",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/answer-interrupted-twice",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/finding-cutoff-preserved",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/finding-exhausted-release-and-rerun",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/five-refusals-atomic-failure",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/late-submission-from-interrupted-run",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/pass-death-confirmed-run-1",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-fail",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-succeed",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/preparer-connection-lost-and-restored",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/preparer-exit-mid-run",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/preparer-lost-to-deadline",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/preparer-request-sent-again",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L6/second-failure-empty-pass-atomic",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L7",
+      "approvedClass": "M1 mechanism, full case M4",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L9/commit-reply-lost-and-killed",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G3",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-L9/committed-book-reopened",
+      "approvedClass": "base scenario",
+      "approvedOwner": "M1.24G4",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/B1",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/B12",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/B13",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/B15",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/B20",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/B21",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X1",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X10",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X11",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X12",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X15",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X16",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X17",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X18",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X2",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X3",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X4",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X5",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X6",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/X9",
+      "approvedClass": "broken engine",
+      "approvedOwner": "M1.26o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/m1-scenarios-clean-boundaries",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/m1-scenarios-recovery-boundaries",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/m1-scenarios-waits-downtimes-and-clock-steps",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P8-M/m1-trace-coverage-and-checkpoint-control",
+      "approvedClass": "matrix",
+      "approvedOwner": "M1.25o",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P9-I1",
+      "approvedClass": "invariant",
+      "approvedOwner": "M1.24G6",
+      "disposition": "unresolved binding"
+    },
+    {
+      "id": "P9-T4/T4/58",
+      "approvedClass": "passed",
+      "approvedOwner": null,
+      "disposition": "unresolved binding"
+    }
+  ],
+  "laterFamilyMembers": [
+    {
+      "id": "P8-M/B2",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's tools (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B3",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B4",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's post and knowledge service (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B5",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B6",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B7",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the season's turn (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B8",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B9",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B10",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "searches and the preparer's interface (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B11",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "confession and sitting episodes (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B16",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's registration (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B17",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the opening's turn (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B18",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's findings (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/B19",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's answers, pass and rulings (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X7",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X8",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X13",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X14",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X19",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine sends an erratum to a reader the narrowed entry was never released to (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X20",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine sends no erratum to a reader the narrowed entry was released to (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X21",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine releases a correction citing, directly or through another correction, an entry narrowed away from the reader (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/X22",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and release records (M2): caught on P8-L8's scenarios, the engine withholds a correction whose citations the reader can read at its release, for want of an earlier release (Part 8 §13, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/m2-scenarios-clean-and-recovery-boundaries",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "M2 base scenarios (Parts 2 and 5, P8-L8) in the crash matrix across clean and recovery traces"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/m3-scenarios-clean-and-recovery-boundaries",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "M3 base scenarios (Parts 3, 4, 6, 9, 10) in the crash matrix across clean and recovery traces"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/m3-scenarios-waits-downtimes-and-clock-steps",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "M3 operational-wait scenarios (searches, next waits, preparer deadlines) with 30s/120s downtimes and +/-60s clock steps"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/m4-p05-scenarios-clean-and-recovery-boundaries",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05 base scenarios (including P8-L1, P8-L5, P8-L7, P8-L10) in the crash matrix across clean and recovery traces (M4)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/m4-p05-waits-downtimes-and-clock-steps",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "P05 operational-wait scenarios with 30s/120s downtimes and +/-60s clock steps (M4)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/m5-full-ledger-matrix-and-trace-census",
+      "completeCaseMilestone": "M5",
+      "prerequisites": [
+        "all Part 7 ledger cases, S176 own rows and scheduled orders in the crash matrix with trace-derived coverage"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-M/fortnight-double-faults",
+      "completeCaseMilestone": "M5",
+      "prerequisites": [
+        "P05's fortnight running end to end (M4)",
+        "twenty random double-fault runs of the fortnight"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L2/restore-table-events-and-outbox",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams and catch-up (M2): Lienhart's table holding events past the copy's end, a queued and a pending message the copy never admitted, and one shown taken whose admission came after the copy"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L3/refused-tap-reply-lost",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L6/search-a34-boundaries",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "searches and A34's waiting/finding commits (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/offline-opening",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/two-openings-table-killed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/two-shown-parts-one-batch",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/offline-narrowing-withheld",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/online-narrowing-kept",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/same-book-two-release-histories",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the post released to Dorle before the correction, and withheld from a later post's release after it, that page lost and her table starting again from the start"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/kill-before-release-record",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed just before a release record, a correction committed between; the correction withholds it"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/kill-after-release-record",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed just after a release record, a correction committed between; it stays released"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/replay-from-earlier-cursor",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): replay from an earlier cursor gives the same events"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/cursor-past-frontier",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a cursor past the reader's frontier, refused cursor-invalid"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/cursor-naming-other-readers-event",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a cursor naming another reader's event, refused cursor-invalid"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/correction-between-pages",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/whisper-narrowed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/tap-handoff-between-batches",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "streams and hand-offs (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/offer-asides-stream",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "asides stream and offers (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/page-split-during-catchup",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/correction-citing-post-offline-until-narrowed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a correction citing the post, Dorle offline until after the post is narrowed away from her: the correction withheld, and no erratum to a table never given the post (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/correction-citing-post-released-before-narrowing",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the same with the post released to her before the narrowing: the correction withheld, and one erratum naming the post, nothing of the correction (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/correction-released-before-narrowing-stays",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the correction itself released to her before the narrowing: it stays hers (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/correction-citing-withheld-correction",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): a second correction citing the first: withheld from her as the first is (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/erratum-page-lost-restart",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): Dorle's erratum page lost and her table starting again from the start: she gets the erratum again (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/citations-readable-one-by-opening",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): every cited entry readable at her first release, nothing given before, one by an opening: the corrections released with what they cite (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/killed-before-post-corrections-and-narrowing-due",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the engine killed before the post's commit, down long enough that both corrections and the narrowing fall due before the post is written again: every correction written as submitted, after the post, its narrowing naming the post (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "streams, releases and catch-up (M2): the same before the post, with a sealed passage, its opening and a correction citing it falling due first: the opening opens the sealed passage, never the post, and Dorle gets what the clean run gave her (Part 8 §16, §34)",
+        "corrections with citations (M1.13)",
+        "the engine's correction-release vectors (M1.ACNo)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L9/registration-write-failed",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's registration (M3): its write failed at each item and each draw, then retried corrected, or restarted and retried"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L9/finding-write-failed",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the preparer's findings (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L9/next-stage-write-failed",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next and the scheduler (M3)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L9/registration-and-next-kills",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "registration and next (M3): killed at each registration and long-next commit boundary"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L10/after-sealed-return",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "the narrator's harness and recovery seed (M2)",
+        "P05's kit, registered"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L10/fight-with-stop-posted",
+      "completeCaseMilestone": "M4",
+      "prerequisites": [
+        "the fight episode (M3)",
+        "the recovery seed (M2)",
+        "P05's kit, registered"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L10/unanswered-message",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's harness and recovery seed (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L10/open-next",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "next (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L10/owed-tap-step",
+      "completeCaseMilestone": "M3",
+      "prerequisites": [
+        "the fight episode and taps (M3)",
+        "the recovery seed (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    },
+    {
+      "id": "P8-L11/choose-reply-lost-scene-changed",
+      "completeCaseMilestone": "M2",
+      "prerequisites": [
+        "the narrator's choose tool (M2)"
+      ],
+      "m1Mechanism": "unassessed"
+    }
+  ],
+  "s176Own": [
+    {
+      "id": "S157:test/e2a-campaign.test.ts:82",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-files.test.ts:11",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-keys.test.ts:41",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-records.test.ts:15",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-records.test.ts:34",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-records.test.ts:45",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-records.test.ts:103",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-round1.test.ts:30",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-round1.test.ts:61",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2a-tick.test.ts:73",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-account.test.ts:6",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-account.test.ts:22",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-agenda.test.ts:49",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-agenda.test.ts:63",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-agenda.test.ts:81",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-agenda.test.ts:92",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-agenda.test.ts:104",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-calendar.test.ts:5",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-calendar.test.ts:11",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-fixture.test.ts:16",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-fixture.test.ts:32",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-fixture.test.ts:61",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-fixture.test.ts:72",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-fixture.test.ts:84",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-hidden.test.ts:28",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-interior.test.ts:12",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-interior.test.ts:29",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-memory.test.ts:21",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-memory.test.ts:50",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-memory.test.ts:82",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-memory.test.ts:113",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-memory.test.ts:131",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-memory.test.ts:164",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-pick.test.ts:7",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-pick.test.ts:27",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-pick.test.ts:50",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-rites.test.ts:24",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-rites.test.ts:41",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-rites.test.ts:46",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-rites.test.ts:63",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-rites.test.ts:82",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-rites.test.ts:95",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-roll.test.ts:10",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-roll.test.ts:21",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-roll.test.ts:31",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-roll.test.ts:55",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-roll.test.ts:88",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-signs.test.ts:76",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-signs.test.ts:86",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-signs.test.ts:101",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-soul.test.ts:8",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-soul.test.ts:17",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-soul.test.ts:25",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-soul.test.ts:36",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-swap.test.ts:73",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2b-swap.test.ts:121",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:19",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:46",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:62",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:86",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:107",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:120",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-arts.test.ts:147",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-block.test.ts:12",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-block.test.ts:29",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-block.test.ts:52",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-block.test.ts:65",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-c10.test.ts:38",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-c10.test.ts:45",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-day.test.ts:21",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-day.test.ts:29",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-day.test.ts:43",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-day.test.ts:58",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-day.test.ts:65",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-day.test.ts:99",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-due.test.ts:25",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-due.test.ts:34",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-due.test.ts:58",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-due.test.ts:78",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-due.test.ts:91",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-due.test.ts:107",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:19",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:32",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:50",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:78",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:85",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:107",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:135",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:150",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:157",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:174",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money-ops.test.ts:189",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money.test.ts:9",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money.test.ts:19",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e2c-money.test.ts:27",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-author.test.ts:41",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-delivery.test.ts:61",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-delivery.test.ts:100",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-delivery.test.ts:156",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-delivery.test.ts:195",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-hidden.test.ts:43",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-hidden.test.ts:59",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-register.test.ts:73",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-register.test.ts:94",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-register.test.ts:103",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-register.test.ts:122",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-register.test.ts:163",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-register.test.ts:179",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-tilt.test.ts:87",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-tilt.test.ts:98",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3a-tilt.test.ts:113",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence-c10.test.ts:94",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence-c10.test.ts:114",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence-c10.test.ts:144",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:28",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:51",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:62",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:115",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:146",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:187",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:214",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:284",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-evidence.test.ts:303",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-register.test.ts:29",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-register.test.ts:59",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-register.test.ts:90",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-unseen-ops.test.ts:14",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-unseen-ops.test.ts:37",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-unseen-ops.test.ts:62",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3b-unseen-ops.test.ts:157",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-blind.test.ts:67",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-blind.test.ts:87",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-coin.test.ts:18#1",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-coin.test.ts:18#2",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-coin.test.ts:18#3",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-coin.test.ts:31",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-credentials.test.ts:40",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-transaction.test.ts:65",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-transaction.test.ts:118",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-transaction.test.ts:153",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-transaction.test.ts:179",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3c-transaction.test.ts:243",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:24",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:35",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:63",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:88",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:108",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:130",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-money.test.ts:141",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-soul-notes.test.ts:17",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-soul-notes.test.ts:40",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-soul-notes.test.ts:54",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-soul-notes.test.ts:72",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-steps.test.ts:51#1",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-steps.test.ts:51#2",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-steps.test.ts:51#3",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-tests.test.ts:85",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-tests.test.ts:97",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-trigger.test.ts:49",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-trigger.test.ts:59",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-trigger.test.ts:77",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:147",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:168",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:230",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:248",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:287",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:305",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:324",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:337",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e3d-weather.test.ts:348",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4-review.test.ts:65",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4-review.test.ts:121",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4-review.test.ts:134",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4a-crash.test.ts:31",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4a-crash.test.ts:113",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4a-slice.test.ts:132",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4b-service.test.ts:11",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4c-core.test.ts:36",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4c-core.test.ts:197",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4c-core.test.ts:221",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4d-worker.test.ts:32",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4d-worker.test.ts:68",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4d-worker.test.ts:86",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:41",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:63",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:76",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:106",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:124",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:155",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:176",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:187",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4i-interior.test.ts:198",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:25",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:53",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:65",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:86",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:110",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:142",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:152",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:175",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:194",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/e4j-interior.test.ts:211",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/kernel-vectors.test.ts:22",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/kernel-vectors.test.ts:33",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/kernel-vectors.test.ts:84",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/store.test.ts:133",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/store.test.ts:156",
+      "disposition": "unassessed"
+    },
+    {
+      "id": "S157:test/store.test.ts:216",
+      "disposition": "unassessed"
+    }
+  ],
+  "namedPart8Cases": [
+    {
+      "id": "P8-L1",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L2",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L3",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L4",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L5",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L6",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L7",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L8",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L9",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L10",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L11",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L12",
+      "fixtureAndOrderDecomposition": "unassessed"
+    },
+    {
+      "id": "P8-L13",
+      "fixtureAndOrderDecomposition": "unassessed"
+    }
+  ],
+  "inheritedVariants": [
+    {
+      "id": "V1",
+      "text": "A dependent run's release with its first opening already due",
+      "source": "C25",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V2",
+      "text": "Distinct notice kinds and their raising and resend",
+      "source": "C34",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V3",
+      "text": "Non-search and transitive dependencies",
+      "source": "C24",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V4",
+      "text": "The opposite notice and wait position order",
+      "source": "M1.24ozj-r0-N1",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V5",
+      "text": "The owner's automatic recovery after a failed write (`engine-fault`)",
+      "source": "M1.24ozo-r0-N1",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V6",
+      "text": "Actual admission, catch-up and held traffic",
+      "source": "C24",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V7",
+      "text": "First-item operation pairings and a second queued item",
+      "source": "C39",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V8",
+      "text": "Stage release expected per life",
+      "source": "M1.24ozi-r0-N1",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V9",
+      "text": "Several dependencies prepared by key",
+      "source": "M1.24ozc-r0-N1",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V10",
+      "text": "A begun `next`, owed occasions and the other release phases",
+      "source": "M1.24ox-r0-N2",
+      "classification": "unassessed"
+    },
+    {
+      "id": "V11",
+      "text": "Other unavailable release states (owed, running, closed, authorised) and recipient identities",
+      "source": "C39",
+      "classification": "unassessed"
+    }
+  ]
+}
