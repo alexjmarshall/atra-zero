@@ -1046,7 +1046,10 @@ export function noticeTrafficScript(f:Fixture,genesis:string,s:NoticeTrafficSche
     end:p,trace,boundaries,noticeSends};
 }
 export function checkNoticeTraffic(actual:NoticeTrafficHistory,f:Fixture,genesis:string,s:NoticeTrafficSchedule):void {
-  const want=noticeTrafficScript(f,genesis,s),schema=new SchemaInvariant();
+  checkNoticeTrafficAgainst(actual,noticeTrafficScript(f,genesis,s));
+}
+function checkNoticeTrafficAgainst(actual:NoticeTrafficHistory,want:NoticeTrafficHistory & {readonly noticeSends:readonly ExpectedNotice[]}):void {
+  const schema=new SchemaInvariant();
   eq(actual.acquired,want.acquired,'P7-I1','notice traffic acquisition');
   eq(actual.attempted,want.attempted,'P8-I1','notice traffic attempted writes');
   eq(actual.physical.length,want.physical.length,'P8-I1','notice traffic physical census');
@@ -1204,4 +1207,72 @@ export function checkNoticeRaise(actual:NoticeRaiseHistory,f:Fixture,genesis:str
     eq(a.before,[...w.before,...suffix],'P8-I1','notice raise send report boundary '+i);
     raw(a.physical,w.physical,schema);
   }
+}
+
+// M1.24ozo: acknowledgement handed in, killed before its report.
+// Derive the two complete histories from the independent clean script,
+// never from an observed attempt, receipt, notice state or restart.
+export interface NoticeAckCut {
+  readonly present:boolean;
+  readonly at:number;
+  readonly reopen:number;
+}
+export interface NoticeAckCutHistory extends NoticeTrafficHistory {
+  readonly firstEnd:PhysicalStatePrefix;
+  readonly reacquired:PhysicalStatePrefix;
+  readonly killedReplies:readonly unknown[];
+  readonly statusBefore:unknown;
+  readonly statusPrefix:PhysicalStatePrefix;
+  readonly kills:number;
+}
+export function noticeAckCutScript(f:Fixture,genesis:string,s:NoticeAckCut) {
+  const tick={kind:'tick',at:s.at} as const;
+  const ack={kind:'ack-first',at:s.at} as const;
+  const second:NoticeTrafficStep[]=[
+    ...(!s.present?[{kind:'ack-first',at:s.reopen} as const]:[]),
+    {kind:'replay',at:s.reopen},{kind:'ack-second',at:s.reopen},
+    {kind:'mismatch',at:s.reopen},{kind:'tick',at:s.reopen+60000},
+    {kind:'reconnect',at:s.reopen+60001},
+  ];
+  const plan:NoticeTrafficSchedule={first:s.present?[tick,ack]:[tick],reopen:s.reopen,second};
+  const clean=noticeTrafficScript(f,genesis,plan);
+  // Compute the attempted acknowledgement even if physically absent.
+  const withAck=noticeTrafficScript(f,genesis,{first:[tick,ack],reopen:s.reopen,
+    second:[{kind:'replay',at:s.reopen}]});
+  const pre=withAck.boundaries[0]!.prefix,post=withAck.boundaries[1]!.prefix;
+  const attempted=post.commits.at(-1)!;
+  const n=attempted.commit;
+  const firstEnd=s.present?post:pre;
+  const revise=(trace:readonly string[])=>{
+    const r=[...trace],i=r.indexOf('end');
+    // Every prefix taken before the interruption stays unchanged.
+    if(i<0)return r;
+    if(s.present){
+      if(r[i-1]!=='reported:'+n+':3')throw Error('bad prescribed acknowledgement report');
+      r.splice(i-1,2,'cut');
+    }else r.splice(i,1,'hand-in:'+n+':3','cut');
+    return r;
+  };
+  const attempts=[...clean.attempted];
+  if(!s.present)attempts.splice(pre.head.commit,0,attempted);
+  const want={...clean,attempted:attempts,trace:revise(clean.trace),
+    boundaries:clean.boundaries.filter(b=>!(b.life===1&&b.index===1))
+      .map(b=>({...b,before:revise(b.before)})),
+    noticeSends:clean.noticeSends.map(b=>({...b,before:revise(b.before)}))};
+  // At the successor opening the old token is answered iff the
+  // acknowledgement was present. A lost admission is unknown.
+  const statusPrefix=clean.physical[firstEnd.head.commit+1]!;
+  return {want,cutAt:n,firstEnd,statusPrefix,second,
+    statusBefore:s.present?{kind:'reply',body:canonical({token:ackToken(true),generation:1,
+      answer:'operational',done:'acknowledged'})}:{kind:'token',state:'unknown'}};
+}
+export function checkNoticeAckCut(actual:NoticeAckCutHistory,f:Fixture,genesis:string,s:NoticeAckCut):void {
+  const p=noticeAckCutScript(f,genesis,s);
+  eq(actual.firstEnd,p.firstEnd,'P8-I1','ack cut first-life durable prefix');
+  eq(actual.reacquired,p.firstEnd,'P7-I1','ack cut reacquisition');
+  eq(actual.kills,1,'P8-I2','ack cut kill census');
+  eq(actual.killedReplies,[],'P8-I1','ack cut unreported answer');
+  eq(actual.statusBefore,p.statusBefore,'P8-I4','ack cut successor status');
+  eq(actual.statusPrefix,p.statusPrefix,'P8-I4','ack cut status writes nothing');
+  checkNoticeTrafficAgainst(actual,p.want);
 }
