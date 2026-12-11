@@ -48,6 +48,7 @@ import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkTrafficRelations, checkOpeningRelations } from '../oracles/durability-invariants.ts';
 import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
 import { decodeLedger } from '../oracles/ledger-invariants.ts';
+import { checkModelDeliveries } from '../oracles/rebuild-invariants.ts';
 import { deepStrictEqual } from 'node:assert/strict';
 import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
@@ -346,6 +347,8 @@ export class Harness {
     if (this.#life !== null) throw new Error('an engine is running');
     await this.#flushing;
     if (this.#failure !== null) throw this.#failure.error;
+    // Check the terminated life's durable output before starting its successor.
+    if (this.#hookStart !== undefined) await this.#checkBookPrefix();
     const resumed = this.#resumed;
     this.#resumed = this.#restart = null;
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
@@ -410,6 +413,17 @@ export class Harness {
     checkTrafficRelations(events, start.commits);
     checkOpeningRelations(events, start.commits);
     checkDependencyTimes(decodeLedger(point.commits), this.#hookMoments);
+    const modelBodies: unknown[] = [];
+    for (const e of events) {
+      if ((e.kind !== 'delivery' && e.kind !== 'lost') || !['narrator', 'preparer', 'author'].includes(e.to.party)) continue;
+      const body = typeof e.body === 'object' && e.body.kind === 'reply' ? e.body.body : e.body;
+      if (typeof body === 'string') {
+        let decoded: unknown;
+        try { decoded = JSON.parse(body); } catch { decoded = body; }
+        modelBodies.push(decoded);
+      } else modelBodies.push(body);
+    }
+    checkModelDeliveries(modelBodies);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */

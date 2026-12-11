@@ -1,6 +1,7 @@
 // Test-only physical observation after the actual backing commit and before
 // the writer receives its report. No expectation is consulted here.
 import { deepStrictEqual, rejects } from 'node:assert/strict';
+import { checkRejectedIngress } from '../oracles/refusal-invariants.ts';
 import { RequestUnserved, type RequestDesk } from '../../src/core/requests.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
 import type { CommitPlan, Head } from '../../src/core/ports/store.ts';
@@ -36,13 +37,13 @@ export async function checkFreshIngressRoles(desk: RequestDesk, request: DeskReq
   for (const sender of parties.filter(s => s.party !== request.sender.party)) {
     await rejects(desk.request({ ...request, sender }), RequestUnserved);
     deepStrictEqual(await desk.status({ sender, token: request.token, generation: request.generation }), { kind: 'token', state: 'unknown' });
-    deepStrictEqual(await snapshot(), before);
+    checkRejectedIngress({ admitted: false, before, after: await snapshot() });
   }
   // Non-object or non-strict JSON is outside B20; it cannot take the token.
   for (const payload of ['null', '[]', 'false', '1', '"word"', '{"text":1,"text":2}', '{"text":']) {
     await rejects(desk.request({ ...request, payload }), RequestUnserved);
     deepStrictEqual(await desk.status(request), { kind: 'token', state: 'unknown' });
-    deepStrictEqual(await snapshot(), before);
+    checkRejectedIngress({ admitted: false, before, after: await snapshot() });
   }
 }
 export async function checkAnsweredIngressRoles(desk: RequestDesk, request: DeskRequest, snapshot: () => Promise<unknown>): Promise<void> {
@@ -50,6 +51,6 @@ export async function checkAnsweredIngressRoles(desk: RequestDesk, request: Desk
   for (const sender of parties.filter(s => s.party !== request.sender.party || (s.party === 'relay' && s.player !== request.sender.player))) {
     deepStrictEqual(await desk.request({ ...request, sender }), { kind: 'status', status: 'token-foreign' });
     deepStrictEqual(await desk.status({ sender, token: request.token, generation: request.generation }), { kind: 'token', state: 'unknown' });
-    deepStrictEqual(await snapshot(), before);
+    checkRejectedIngress({ admitted: false, before, after: await snapshot() });
   }
 }

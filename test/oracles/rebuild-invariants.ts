@@ -77,6 +77,13 @@ function noLedger(value: unknown, canaries: readonly string[]): void {
   }
 }
 
+/** The ledger separation part of the rebuild invariant also applies to real
+ * model-facing sends when no full held-view probe is available. */
+export function checkModelDeliveries(deliveries: readonly unknown[], canaries: readonly string[] = []): void {
+  requireThat(canaries.every(x => x.length > 0), 'P8-I3', 'empty ledger canary');
+  for (const delivery of deliveries) noLedger(delivery, canaries);
+}
+
 /** At each scripted observation, including after a restart. Compare the held views,
  * fresh views with and without ledger, the operational/disclosure folds, and every
  * answered token. An independent obligation is required even if two bad views agree. */
@@ -111,8 +118,7 @@ export function checkRebuild(input: RebuildInput, held: HeldRebuild, probe: Rebu
     const receipt = input.ledger.find(x => x.kind === 'receipt' && x.token === token)!;
     equal(probe.reply(structuredClone({ ...bare, receipt }), token), reply, 'P8-I3', 'reply rebuilt from its receipt differs: ' + token);
   }
-  requireThat(expected.ledgerCanaries.every(x => x.length > 0), 'P8-I3', 'empty ledger canary');
-  for (const delivery of held.modelDeliveries) noLedger(delivery, expected.ledgerCanaries);
+  checkModelDeliveries(held.modelDeliveries, expected.ledgerCanaries);
   equal(held.modelDeliveries, expected.modelDeliveries, 'P8-I3', 'model delivery differs from independent expectation');
 }
 
