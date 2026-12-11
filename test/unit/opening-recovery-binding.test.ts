@@ -1353,13 +1353,16 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
             try {
               await ports.store.commit(recordCommit(head.commit + 1, [{ kind: 'opening', generation: 1, life, release: RELEASE }]));
               failed = false;
-              break;
             } catch (error) {
               if (!(error instanceof WriteFailed)) throw error;
+              continue;
             }
+            ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
+            if (!settled) await settle();
+            // An overdue timer is phase-2 work. A known failed write here
+            // requires another phase-1 opening before any replay is served.
+            if (!failed) return;
           }
-          ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
-          if (!settled) await settle();
         }
         await open();
         ports.transport.serve({ connected() {}, async arrive(a) {
@@ -1399,8 +1402,8 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
   }
   async function judged(faults: readonly Fault[]) {
-    const want = await execute(faults, true);
-    const got = await execute(faults, false);
+    const want = await execute(faults, true).catch(cause => { throw new Error('reference: ' + canonical(faults), { cause }); });
+    const got = await execute(faults, false).catch(cause => { throw new Error('engine: ' + canonical(faults), { cause }); });
     deepStrictEqual(got, want, canonical(faults));
     ok(got.alive);
     deepStrictEqual(got.store.slice(0, initial.length), initial);
@@ -1548,8 +1551,8 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
   }
   async function judged(faults: readonly Fault[]) {
-    const want = await execute(faults, true);
-    const got = await execute(faults, false);
+    const want = await execute(faults, true).catch(cause => { throw new Error('reference: ' + canonical(faults), { cause }); });
+    const got = await execute(faults, false).catch(cause => { throw new Error('engine: ' + canonical(faults), { cause }); });
     deepStrictEqual(got, want, canonical(faults));
     ok(got.alive);
     deepStrictEqual(got.store.slice(0, initial.length), initial);
