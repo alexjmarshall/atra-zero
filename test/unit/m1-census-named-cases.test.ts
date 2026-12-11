@@ -48,7 +48,8 @@ test('named case controls catch omission even where the manifest member stays re
 /* Round 1: source-side reconciliation, not a census-derived expectation.
  * The clause interpretation is independently reviewable and frozen by the designer.
  */
-type SourceClause={key:string;text:string;fixtures?:string[];writer?:string[];opening?:string[];note:string};
+type Disposition='fixture'|'outcome-predicate'|'later'|'context'|'writer-order'|'writer-and-fixture'|'opening-vector';
+type SourceClause={key:string;text:string;disposition:Disposition;laterMilestone?:'M3';fixtures?:string[];writer?:string[];opening?:string[];note:string};
 type SourceContract={clauses:SourceClause[];writerClauses:SourceClause[];openingClauses:SourceClause[];distinctHistorySlots:Slot[];matrixCoordinates:typeof plan.matrixCoordinates;writerExpected:{id:string;plannedExecutionIds:string[]}[];openingPositive:string[];openingNegative:string[]};
 const authority=JSON.parse(read('part8-source-contract.json')) as SourceContract;
 const domain=JSON.parse(read('domain-census-draft.json')) as {plannedExecutions:{id:string;fixture:string}[];physicalHistoryCount:number};
@@ -70,10 +71,38 @@ function sourceCases(){
   }
   return out;
 }
+// Exceptional non-history dispositions come from the source's structure and explicit M3 clause,
+// not from whether the proposed contract happens to have an empty list. The two mixed obligations
+// are separately identified; the source interpretation remains subject to the designer's freeze.
+function expectedDisposition(key:string):Disposition {
+  if(key==='P8-L3/scenario/13')return 'later';
+  if(key==='P8-L4/outcome')return 'fixture'; // the repeated acknowledgement also needs a history
+  if(key.endsWith('/outcome'))return 'outcome-predicate';
+  if(key.startsWith('P8-L'))return 'fixture';
+  if(key==='P8-8/clause/1')return 'writer-and-fixture';
+  if(key.startsWith('P8-8/'))return ['P8-8/clause/9','P8-8/clause/10'].includes(key)?'context':'writer-order';
+  assert(key.startsWith('P8-47/'),'unknown source clause section');
+  return [1,2,3,10,11,12,13,14].some(i=>key==='P8-47/clause/'+i)?'context':'opening-vector';
+}
+function checkDisposition(x:SourceClause){
+  const kind=expectedDisposition(x.key);
+  assert.equal(x.disposition,kind,'source clause disposition: '+x.key);
+  assert.equal(x.laterMilestone,kind==='later'?'M3':undefined,'source clause milestone: '+x.key);
+  if(kind==='later')assert(x.text.includes('(M3)'),'source later milestone absent');
+  const required={fixtures:kind==='fixture'||kind==='writer-and-fixture',
+    writer:kind==='writer-order'||kind==='writer-and-fixture',opening:kind==='opening-vector'};
+  for(const field of ['fixtures','writer','opening'] as const){
+    const links=x[field]??[];
+    assert(Array.isArray(links)&&links.every(v=>typeof v==='string'&&v.length>0),'source clause binding type: '+x.key);
+    assert.equal(links.length>0,required[field],'source clause binding: '+x.key+' '+field);
+    assert.equal(new Set(links).size,links.length,'source clause duplicate binding: '+x.key+' '+field);
+  }
+}
 function checkSource(p=plan,actual=rows,d=domain,w=writer,o=opening,c=authority){
   const anchor=(a:SourceClause[],expected:{key:string;text:string}[])=>{
     assert.deepEqual(a.map(({key,text})=>({key,text})),expected,'source clause omission or change');
     assert(a.every(x=>x.note.trim()),'missing clause disposition');
+    for(const x of a)checkDisposition(x);
   };
   anchor(c.clauses,sourceCases());
   anchor(c.writerClauses,sourceLines(read('source-part8-writer-order.md')).map((text,i)=>({key:'P8-8/clause/'+(i+1),text})));
@@ -108,4 +137,30 @@ test('source-side Part 8 clause reconciliation survives coordinated draft change
   assert.throws(()=>checkSource(plan,rows,domain,{rows:writer.rows.slice(1)}),/source writer order omission/);
   assert.throws(()=>checkSource(plan,rows,domain,writer,{...opening,negative:opening.negative.slice(1)}),/source opening refusal omission/);
   assert.throws(()=>checkSource(plan,rows,domain,writer,opening,{...authority,clauses:authority.clauses.slice(1)}),/source clause omission/);
+});
+
+test('source clause dispositions prevent coordinated omission from the contract itself',()=>{
+  const change=(group:'clauses'|'writerClauses'|'openingClauses',key:string,patch:Partial<SourceClause>):SourceContract=>
+    ({...authority,[group]:authority[group].map(x=>x.key===key?{...x,...patch}:x)});
+  const id='P8-L7/fresh-ask-still-waiting',key='P8-L7/scenario/5';
+  const p={...plan,caseRequirements:plan.caseRequirements.map(x=>({...x,fixtureIds:x.fixtureIds.filter(v=>v!==id)}))};
+  const d={...domain,plannedExecutions:domain.plannedExecutions.filter(x=>x.fixture!==id),physicalHistoryCount:domain.physicalHistoryCount-1};
+  const a=rows.filter(x=>x.id!==id);
+  assert.throws(()=>checkSource(p,a,d,writer,opening,change('clauses',key,{fixtures:[]})),/source clause binding/);
+  assert.throws(()=>checkSource(p,a,d,writer,opening,change('clauses',key,{fixtures:[],disposition:'context'})),/source clause disposition/);
+  assert.throws(()=>checkSource(p,a,d,writer,opening,change('clauses',key,{fixtures:[],disposition:'later',laterMilestone:'M3'})),/source clause disposition/);
+  // Apply the same removal at every required clause link, including each mixed obligation and
+  // the explicit scenario in L4's outcome. A shared binding surviving elsewhere is not enough.
+  for(const group of ['clauses','writerClauses','openingClauses'] as const){
+    for(const clause of authority[group]){
+      for(const field of ['fixtures','writer','opening'] as const){
+        if(!clause[field]?.length)continue;
+        const changed=change(group,clause.key,{[field]:[]});
+        assert.throws(()=>checkSource(plan,rows,domain,writer,opening,changed),/source clause binding/);
+        const disguised=change(group,clause.key,{[field]:[],disposition:'context'});
+        assert.throws(()=>checkSource(plan,rows,domain,writer,opening,disguised),/source clause disposition/);
+      }
+    }
+  }
+  assert.throws(()=>checkSource(plan,rows,domain,writer,opening,change('clauses','P8-L3/scenario/13',{laterMilestone:undefined})),/source clause milestone/);
 });
