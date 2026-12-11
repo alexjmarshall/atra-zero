@@ -200,7 +200,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, joi
     }
     boundary('open');
   };
-  harness = new Harness({schedule, store, engine, parties: {lienhart: outbox('table', player), preparer: preparer(author)}});
+  harness = new Harness({shim: true, schedule, store, engine, parties: {lienhart: outbox('table', player), preparer: preparer(author)}});
   await harness.run();
   const h = await store.head();
   return {events: harness.events, store: await store.commits(1, h.commit), recorded: harness.recorded, alive: harness.alive, devices: harness.devices};

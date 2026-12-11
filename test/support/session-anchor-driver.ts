@@ -14,6 +14,7 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { copyPort, type OpenedGeneration } from '../../src/adapters/node/generations.ts';
 import { playGenesis } from './play-genesis.ts';
 import type { Event } from '../oracles/session-anchor-vectors.ts';
+import { checkM1PhysicalPrefix, readStatePrefix } from '../oracles/m1-invariant-gate.ts';
 
 export const genesis = playGenesis('a73-session-oracle');
 export const token = 'a73-session-00000001';
@@ -82,6 +83,8 @@ export async function engine(o: OpenedGeneration, emit: (e: Event) => void, befo
     anchor: async commit => {
       const [stored] = await o.store.commits(commit, commit);
       ok(stored?.records.some(r => { const v=JSON.parse(r.text); return v.kind==='receipt' && v.token===token; }), 'anchor called for durable session receipt');
+      // The session is durable even if this process dies before its anchor.
+      checkM1PhysicalPrefix(await readStatePrefix(o.store));
       receiptCommit = commit;
       event('session',commit);
       await beforeAnchor();
@@ -93,8 +96,10 @@ export async function engine(o: OpenedGeneration, emit: (e: Event) => void, befo
       return copyPort(o)(session);
     },
   });
+  checkM1PhysicalPrefix(await readStatePrefix(o.store));
   const answer = async (kind: 'first'|'resend'|'status'): Promise<Answer> => {
     const result = await (kind === 'status' ? desk.status(question) : desk.request(request));
+    checkM1PhysicalPrefix(await readStatePrefix(o.store));
     event(kind, receiptCommit ?? 0);
     return result;
   };

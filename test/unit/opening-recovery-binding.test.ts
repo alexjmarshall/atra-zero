@@ -342,6 +342,8 @@ class Milestones implements Store {
 }
 
 interface Outcome extends OpeningOutcome {
+  /** A deliberately mutated, fault-free negative observation may retain the rejected output. */
+  readonly hookFailure?: InvariantFailure;
   /** What the harness saw, unprojected. */
   readonly raw: { readonly events: readonly Observed[]; readonly store: readonly StoredCommit[] };
   readonly seeded: readonly StoredCommit[];
@@ -411,7 +413,14 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
       checkAppendOnlyHistory(harness.events, physical);
     },
   });
-  await harness.run();
+  let hookFailure: InvariantFailure | undefined;
+  try { await harness.run(); }
+  catch (error) {
+    // Retain rejected output only for the existing explicit mutation controls,
+    // never for an ordinary run or a run that needs to continue after restart.
+    if (mutant === undefined || faults.length !== 0 || !(error instanceof InvariantFailure)) throw error;
+    hookFailure = error;
+  }
   const h = await store.head();
   const all = await store.commits(1, h.commit);
   const result: Outcome = {
@@ -419,6 +428,7 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
     store: all.map((c) => project(f, c)),
     recorded: harness.recorded, alive: harness.alive, devices: harness.devices,
     raw: { events: harness.events, store: all }, seeded, physical, phaseChanges, notices,
+    ...(hookFailure === undefined ? {} : { hookFailure }),
   };
   return result;
 }
@@ -429,6 +439,7 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
 async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mutant,
     backingStore: (seeded: Store) => Store = seeded => seeded): Promise<Outcome> {
   const result = await observeOpeningRun(f, faults, mutant, backingStore);
+  if (result.hookFailure !== undefined) throw result.hookFailure;
   const plan = checkActualOpeningPrefixes(f, result, faults);
   const rawAudit = durablePrefixObserver(plan);
   for (const point of result.physical) await rawAudit(point);

@@ -110,48 +110,69 @@ function resolveRefusalProse(events: readonly Observed[], expected: TrafficOblig
 export function checkTraffic(events: readonly Observed[], contract: TrafficObligations): void {
   const expected = Object.values(contract.answers).some(a => a.refusalProse !== undefined)
     ? resolveRefusalProse(events, contract) : contract;
+  checkTrafficTrace(events, [], expected);
+}
+
+/** The invariant's intrinsic token/visibility relations are available for
+ * every real harness history, including a pre-seeded or resumed book.
+ * Unlike checkTraffic, this does not assert a script's send census or exact
+ * expected reply bytes where the caller supplies no such obligation. */
+export function checkTrafficRelations(events: readonly Observed[], initial: readonly StoredCommit[]): void {
+  checkTrafficTrace(events, initial);
+}
+
+function checkTrafficTrace(events: readonly Observed[], initial: readonly StoredCommit[], expected?: TrafficObligations): void {
   const durable = new Map<number, { c: StoredCommit; life: number; reported: boolean }>();
   const admissions = new Map<string, Fields>(), receipts = new Map<string, Fields>();
   const arrivals: { life: number; arrival: IndexedArrival; done: boolean }[] = [];
   let pending: { c: StoredCommit; life: number; reported: boolean } | undefined;
   let sendIndex = 0;
+  const writtenAnswers = new Map<string, string>();
+  const register = (c: StoredCommit): void => {
+  for (const rec of records(c)) {
+    const token = rec.token;
+    if (rec.kind === 'admission') {
+      demand(typeof token === 'string' && !admissions.has(token), 'P8-I4', 'duplicate admission');
+      const digest = hash(json({ operation: rec.operation, payload: rec.request }));
+      demand(rec.digest === digest, 'P8-I4', 'admission digest mismatch');
+      admissions.set(token, rec);
+    } else if (rec.kind === 'receipt') {
+      demand(typeof token === 'string' && !receipts.has(token), 'P8-I4', 'duplicate receipt');
+      const admitted = admissions.get(token);
+      demand(admitted !== undefined && admitted.generation === rec.generation, 'P8-I4', 'receipt without its own admission/generation');
+      demand(receiptAnswers.includes(String(rec.answer)), 'P8-I4', 'transport status or invalid answer in receipt');
+      if (expected !== undefined) demand(Object.hasOwn(expected.answers, token), 'P8-I4', 'missing independent answer obligation');
+      if (expected !== undefined && (rec.answer === 'refused' || rec.answer === 'operational')) {
+        const wanted = expected.answers[token]!;
+        demand(wanted.receiptReply !== undefined, 'P8-I4', 'missing independent receipt body');
+        equal(json(rec.reply), wanted.receiptReply, 'P8-I4', 'durable receipt body differs');
+        const party = (admitted.sender as Sender).party;
+        // Part 8 §5/42: the relay and steward see closed acknowledgements,
+        // not the ledger's internal reply; preparer refusals remain raw.
+        const internal = rec.reply as Fields;
+        const wire = party === 'relay' || party === 'steward'
+          ? json({ token, generation: rec.generation, answer: rec.answer,
+              ...(rec.answer === 'refused' ? { refused: internal.refused } : { done: internal.done }) })
+          : json(rec.reply);
+        equal(wanted.first, wire, 'P8-I4', 'wrong wire acknowledgement obligation');
+        demand(wanted.replay === undefined || wanted.replay === wire, 'P8-I4', 'changed acknowledgement on replay');
+      }
+      receipts.set(token, rec);
+    }
+  }
+  };
+  for (const c of initial) {
+    demand(c.commit === durable.size + 1, 'P8-I1', 'noncontiguous acquired prefix');
+    durable.set(c.commit, { c, life: 0, reported: true });
+    register(c);
+  }
   for (const [index, event] of events.entries()) {
     if (event.kind === 'commit') {
       const c = event.commit;
       demand(!durable.has(c.commit) && c.commit === durable.size + 1, 'P8-I1', 'noncontiguous durable trace');
       pending = { c, life: event.engine, reported: false };
       durable.set(c.commit, pending);
-      for (const rec of records(c)) {
-        const token = rec.token;
-        if (rec.kind === 'admission') {
-          demand(typeof token === 'string' && !admissions.has(token), 'P8-I4', 'duplicate admission');
-          const digest = hash(json({ operation: rec.operation, payload: rec.request }));
-          demand(rec.digest === digest, 'P8-I4', 'admission digest mismatch');
-          admissions.set(token, rec);
-        } else if (rec.kind === 'receipt') {
-          demand(typeof token === 'string' && !receipts.has(token), 'P8-I4', 'duplicate receipt');
-          const admitted = admissions.get(token);
-          demand(admitted !== undefined && admitted.generation === rec.generation, 'P8-I4', 'receipt without its own admission/generation');
-          demand(receiptAnswers.includes(String(rec.answer)), 'P8-I4', 'transport status or invalid answer in receipt');
-          demand(Object.hasOwn(expected.answers, token), 'P8-I4', 'missing independent answer obligation');
-          if (rec.answer === 'refused' || rec.answer === 'operational') {
-            const wanted = expected.answers[token]!;
-            demand(wanted.receiptReply !== undefined, 'P8-I4', 'missing independent receipt body');
-            equal(json(rec.reply), wanted.receiptReply, 'P8-I4', 'durable receipt body differs');
-            const party = (admitted.sender as Sender).party;
-            // Part 8 §5/42: the relay and steward see closed acknowledgements,
-            // not the ledger's internal reply; preparer refusals remain raw.
-            const internal = rec.reply as Fields;
-            const wire = party === 'relay' || party === 'steward'
-              ? json({ token, generation: rec.generation, answer: rec.answer,
-                  ...(rec.answer === 'refused' ? { refused: internal.refused } : { done: internal.done }) })
-              : json(rec.reply);
-            equal(wanted.first, wire, 'P8-I4', 'wrong wire acknowledgement obligation');
-            demand(wanted.replay === undefined || wanted.replay === wire, 'P8-I4', 'changed acknowledgement on replay');
-          }
-          receipts.set(token, rec);
-        }
-      }
+      register(c);
       continue;
     }
     if (event.kind === 'boundary' && event.boundary.class === 'store' && event.boundary.moment === 'reported') {
@@ -165,10 +186,12 @@ export function checkTraffic(events: readonly Observed[], contract: TrafficOblig
       continue;
     }
     if (event.kind !== 'delivery' && event.kind !== 'lost') continue;
-    const obligation = expected.sends[sendIndex++];
-    demand(obligation !== undefined, 'P8-I1', 'unaccounted send');
-    equal({ to: event.to, message: event.message, token: event.token, body: event.body },
-      { to: obligation.to, message: obligation.message, token: obligation.token, body: obligation.body }, 'P8-I1', 'send differs from independent script');
+    const obligation = expected?.sends[sendIndex++];
+    if (expected !== undefined) {
+      demand(obligation !== undefined, 'P8-I1', 'unaccounted send');
+      equal({ to: event.to, message: event.message, token: event.token, body: event.body },
+        { to: obligation.to, message: obligation.message, token: obligation.token, body: obligation.body }, 'P8-I1', 'send differs from independent script');
+    }
     const visible = (n: number): boolean => {
       const got = durable.get(n);
       return got !== undefined && (got.reported || got.life < event.engine);
@@ -190,16 +213,16 @@ export function checkTraffic(events: readonly Observed[], contract: TrafficOblig
       try { const page = JSON.parse(answer.body); return Array.isArray(page.events) && page.events.length === 0; }
       catch { return false; }
     })();
-    if (!damaged && !isStatus && !emptyPage) demand(obligation.dependencies.length > 0, 'P8-I1', 'send lacks durable-cause obligation');
-    for (const dep of obligation.dependencies) {
+    if (obligation !== undefined && !damaged && !isStatus && !emptyPage) demand(obligation.dependencies.length > 0, 'P8-I1', 'send lacks durable-cause obligation');
+    for (const dep of obligation?.dependencies ?? []) {
       const got = durable.get(dep.commit);
       demand(visible(dep.commit), 'P8-I1', 'send before durable report: commit ' + dep.commit);
       demand(got !== undefined && (dep.kind === 'entry' ? got.c.entries : got.c.records).some(x => x.text === dep.text),
         'P8-I1', 'durable commit does not contain exact send dependency');
     }
-    if (obligation.anchor !== undefined) {
+    if (obligation?.anchor !== undefined) {
       const { commit, generation } = obligation.anchor;
-      demand((expected.anchors ?? []).some(a => a.before <= index && a.generation === generation && a.commit >= commit),
+      demand((expected?.anchors ?? []).some(a => a.before <= index && a.generation === generation && a.commit >= commit),
         'P8-I1', 'session answer before anchor');
     }
     if (event.token === undefined) {
@@ -225,8 +248,31 @@ export function checkTraffic(events: readonly Observed[], contract: TrafficOblig
           hash(json({ operation: match.arrival.operation, payload: JSON.parse(match.arrival.payload) })) === admission.digest,
           'P8-I4', 'reply to mismatched request');
       }
-      const wanted = expected.answers[token];
-      demand(wanted !== undefined && (answer.body === wanted.first || answer.body === wanted.replay), 'P8-I4', 'reply differs from receipt obligation');
+      if (expected !== undefined) {
+        const wanted = expected.answers[token];
+        demand(wanted !== undefined && (answer.body === wanted.first || answer.body === wanted.replay), 'P8-I4', 'reply differs from receipt obligation');
+      } else if (receipt.answer === 'refused' || receipt.answer === 'operational') {
+        const internal = receipt.reply as Fields;
+        const party = (admission.sender as Sender).party;
+        const wire = party === 'relay' || party === 'steward'
+          ? json({ token, generation: receipt.generation, answer: receipt.answer,
+              ...(receipt.answer === 'refused' ? { refused: internal.refused } : { done: internal.done }) })
+          : json(receipt.reply);
+        equal(answer.body, wire, 'P8-I4', 'reply differs from durable receipt');
+      } else if (receipt.answer === 'wrote' && ['relay','steward'].includes((admission.sender as Sender).party)) {
+        // The complete readability oracle requires the independent reader
+        // roster. Even without that input no acknowledgement may name another
+        // token's batch, expose extra fields, or change on a repeated answer.
+        const ack = JSON.parse(answer.body) as Fields;
+        demand(Array.isArray(receipt.batches) && Array.isArray(ack.batches) &&
+          ack.batches.every(n => (receipt.batches as unknown[]).includes(n)) &&
+          new Set(ack.batches).size === ack.batches.length, 'P8-I4', 'written acknowledgement names an unowned batch');
+        equal(answer.body, json({ token, generation: receipt.generation, answer: 'wrote', batches: ack.batches }),
+          'P8-I4', 'invalid written acknowledgement');
+        const first = writtenAnswers.get(token);
+        if (first !== undefined) equal(answer.body, first, 'P8-I4', 'written acknowledgement changes on replay');
+        writtenAnswers.set(token, answer.body);
+      }
     } else if (answer?.kind === 'status') {
       if (answer.status === 'token-foreign') demand(admission === undefined || !owns, 'P8-I4', 'owner marked foreign');
       if (answer.status === 'attempt-closed') {
@@ -246,8 +292,10 @@ export function checkTraffic(events: readonly Observed[], contract: TrafficOblig
       demand(answer.state === 'unknown' ? !owns : answer.state === 'open' && owns && receipt === undefined, 'P8-I4', 'wrong status answer');
     } else throw new InvariantFailure('P8-I4', 'token answer is not an answer');
   }
-  equal(sendIndex, expected.sends.length, 'P8-I1', 'missing expected send(s)');
-  equal([...receipts.keys()].sort(), Object.keys(expected.answers).sort(), 'P8-I4', 'receipt obligation mismatch');
+  if (expected !== undefined) {
+    equal(sendIndex, expected.sends.length, 'P8-I1', 'missing expected send(s)');
+    equal([...receipts.keys()].sort(), Object.keys(expected.answers).sort(), 'P8-I4', 'receipt obligation mismatch');
+  }
 }
 
 export interface OpeningObligation {
@@ -266,10 +314,38 @@ export interface OpeningObservation {
   readonly attemptedBeforeCheck: readonly StoredCommit[];
   readonly damageNotice?: unknown;
 }
+function checkOpeningBeforeCheck(actual: Pick<OpeningObservation, 'before'|'beforeCheck'|'attemptedBeforeCheck'>): void {
+  equal(actual.beforeCheck, actual.before, 'P8-I2', 'phase 1 changed store before check');
+  demand(actual.attemptedBeforeCheck.length === 0, 'P8-I2', 'phase 1 attempted a write before check');
+}
+
+/** Run on opening boundary markers that the actual driver already emits.
+ * No invented phase markers or independently owed work. The backing prefix
+ * must also have been reconciled to these durable events by the caller. */
+export function checkOpeningRelations(events: readonly Observed[], acquired: readonly StoredCommit[]): void {
+  let prefix = [...acquired];
+  const opening = new Map<number, { before: readonly StoredCommit[]; checked: boolean }>();
+  for (const e of events) {
+    if (e.kind === 'boundary' && e.boundary.class === 'opening' && e.boundary.moment === 'acquired') {
+      demand(!opening.has(e.engine), 'P8-I2', 'repeated opening acquisition in one engine life');
+      opening.set(e.engine, { before: [...prefix], checked: false });
+    }
+    const phase = opening.get(e.engine);
+    if (phase !== undefined && !phase.checked) {
+      if (e.kind === 'boundary' && e.boundary.class === 'opening' && e.boundary.moment === 'checked') {
+        checkOpeningBeforeCheck({ before: phase.before, beforeCheck: prefix, attemptedBeforeCheck: [] });
+        phase.checked = true;
+      }
+      if ((e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'before call') || e.kind === 'commit')
+        throw new InvariantFailure('P8-I2', 'phase 1 attempted a write before check');
+    }
+    if (e.kind === 'commit') prefix.push(e.commit);
+  }
+}
+
 export function checkOpening(actual: OpeningObservation, expected: OpeningObligation): void {
   const id = 'P8-I2';
-  equal(actual.beforeCheck, actual.before, id, 'phase 1 changed store before check');
-  demand(actual.attemptedBeforeCheck.length === 0, id, 'phase 1 attempted a write before check');
+  checkOpeningBeforeCheck(actual);
   if (!expected.whole) {
     equal(actual.phase1, actual.before, id, 'damaged book was written');
     equal(actual.phase2, actual.before, id, 'damaged book entered phase 2');
@@ -357,8 +433,7 @@ export function checkOpeningPrefix(actual: OpeningObservation, expected: Interru
     id, 'invalid independent interrupted opening obligation');
   demand(expected.administrative !== undefined, id, 'missing administrative obligation');
   if (expected.phase2Complete) return checkOpening(actual, expected);
-  equal(actual.beforeCheck, actual.before, id, 'phase 1 changed store before check');
-  demand(actual.attemptedBeforeCheck.length === 0, id, 'phase 1 attempted a write before check');
+  checkOpeningBeforeCheck(actual);
   const admin = expected.administrative;
   demand(admin.commit === actual.before.length + 1 && admin.entries.length === 0, id, 'bad administrative obligation');
   const rs = records(admin);

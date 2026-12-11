@@ -5,11 +5,11 @@
 // Part 7 §§6–7, Part 8 §§12–15, Part 9 I1. No engine fold or renderer is used
 // by the gate itself. This is not yet the full M1 run/restore gate.
 import { deepStrictEqual } from 'node:assert/strict';
-import { checkBook, InvariantFailure } from './book-invariants.ts';
-import { checkWarrants, checkAudiences, type AudienceObservation } from './warrant-audience-invariants.ts';
+import { checkBook, checkBookChain, InvariantFailure } from './book-invariants.ts';
+import { checkWarrants, checkAudiences, checkWarrantCitations, checkWrittenAudiences, type AudienceObservation } from './warrant-audience-invariants.ts';
 import { decodeLedger, foldLedger } from './ledger-invariants.ts';
 import { checkRebuild, type HeldRebuild, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
-import { SchemaInvariant, checkSchemaBoundary } from './schema-invariants.ts';
+import { SchemaInvariant, checkSchemaBoundary, checkStoredSchemas } from './schema-invariants.ts';
 import type { Head, Store, StoredCommit } from '../../src/core/ports/store.ts';
 import type { DurablePrefixContract } from './m1-boundary-invariants.ts';
 
@@ -24,6 +24,24 @@ export interface PhysicalStatePrefix {
   readonly genesis: string;
   readonly commits: readonly StoredCommit[];
 }
+// The raw checks are independent of scenario-specific expectations and can
+// run on every real backing prefix. Existing state/traffic observers remain
+// responsible for their stronger expectations when those inputs are available.
+let sharedSchemas: SchemaInvariant | undefined;
+export function checkM1PhysicalPrefix(prefix: PhysicalStatePrefix): void {
+  checkBookChain(prefix.genesis, prefix.commits);
+  demand(prefix.commits.length === prefix.head.commit &&
+    prefix.commits.reduce((n,c) => n + c.entries.length, 0) === prefix.head.seq,
+    'P7-I1', 'physical head differs from book');
+  const schema = sharedSchemas ??= new SchemaInvariant();
+  checkStoredSchemas(schema, prefix.commits, 'shared hook');
+  checkWarrantCitations(prefix.commits);
+  checkWrittenAudiences(prefix.commits);
+  foldLedger(decodeLedger(prefix.commits), {
+    validRecord: r => schema.validate('urn:atra:zero:crash:record', r).valid,
+  });
+}
+
 export interface M1StateObservation {
   readonly id: string;
   readonly kind: M1StateBoundaryIdentity['kind'];

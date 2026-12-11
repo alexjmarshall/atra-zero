@@ -78,6 +78,64 @@ function notFuture(value: unknown, moment: Moment, seq: unknown): void {
   if (t.until !== undefined) notFuture(t.until, moment, seq);
 }
 
+/** Reused intrinsic batch shape, independent of case-member expectations. */
+function checkBatchShape(entries: readonly Fields[], first: number): Fields | undefined {
+  const actual = entries.map(signature);
+  // Intrinsic M1 shapes as well as the act-specific obligation. Neither a rehashed
+  // truncated batch nor a misplaced entry is excused by a valid chain.
+  const head = entries[0]!;
+  if (head.kind === 'said' || (head.kind === 'aside' && head.writer === 'relay')) {
+    demand(entries.length === 1, 'P7-I1', `message batch ${first} must be a single entry in M1`);
+  }
+  if (actual.includes('world:session')) {
+    demand(actual.length === 1 && actual[0] === 'world:session', 'P7-I1', `session batch ${first} must be a single entry in M1`);
+  }
+  const correction = entries.find(e => e.kind === 'correction');
+  if (correction !== undefined) {
+    demand(correction === head && entries.filter(e => e.kind === 'correction').length === 1, 'P7-I1', `correction must head its own batch ${first}`);
+    const p = object(correction.payload, 'correction payload');
+    if (p.does !== 'amend') demand(entries.length === 1, 'P7-I1', `non-amending correction batch ${first} must be a single entry in M1`);
+  }
+
+  return correction;
+}
+
+/** The intrinsic part of the book invariant, available even when a harness
+ * mechanism has no independently scripted batch census or fictional clock.
+ * Check the backing bytes, not a batch expectation copied from those bytes.
+ * The full checkBook below still requires the independent shape and moment.
+ */
+export function checkBookChain(genesis: string, commits: readonly StoredCommit[]): void {
+  parseCanonical(genesis, 'genesis');
+  let prev = sha(genesis), next = 1;
+  for (const [i, commit] of commits.entries()) {
+    demand(commit.commit === i + 1, 'P7-I1', `commit order at ${i + 1}`);
+    if (commit.entries.length === 0) {
+      demand(commit.records.length > 0, 'P7-I1', `empty commit ${commit.commit}`);
+      continue;
+    }
+    const first = next;
+    const entries: Fields[] = [];
+    for (const stored of commit.entries) {
+      const e = parseCanonical(stored.text, `entry ${next}`);
+      demand(stored.seq === next && e.seq === next, 'P7-I1', `sequence gap or mismatch at ${next}`);
+      demand(e.batch === first, 'P7-I1', `entry ${next} does not name batch ${first}`);
+      demand(e.prev === prev, 'P7-I1', `wrong predecessor at ${next}`);
+      time(e.fiction);
+      prev = sha(stored.text);
+      next++;
+      entries.push(e);
+    }
+    const correction = checkBatchShape(entries, first);
+    if (correction !== undefined) {
+      const payload = object(correction.payload, 'correction payload');
+      time(payload.speaks_of);
+      for (const e of entries) if (payload.does === 'amend' && signature(e).startsWith('return:enter:'))
+        demand(canonical(e.fiction) === canonical(payload.speaks_of), 'P4-T17', `amended fact ${String(e.seq)} must keep speaks_of`);
+    }
+  }
+}
+
 /**
  * Run on the complete durable prefix, including a resumed checkpoint's prefix.
  * The obligations must be authored from the schedule/act and governing batch rules,
@@ -117,21 +175,7 @@ export function checkBook(genesis: string, commits: readonly StoredCommit[], exp
     }
     const actual = entries.map(signature);
     demand(canonical(actual) === canonical(obligation.entries), 'P7-I1', `incomplete or wrong batch ${first}: expected ${obligation.entries.join(', ')}, got ${actual.join(', ')}`);
-    // Intrinsic M1 shapes as well as the act-specific obligation. Neither a rehashed
-    // truncated batch nor a misplaced entry is excused by a valid chain.
-    const head = entries[0]!;
-    if (head.kind === 'said' || (head.kind === 'aside' && head.writer === 'relay')) {
-      demand(entries.length === 1, 'P7-I1', `message batch ${first} must be a single entry in M1`);
-    }
-    if (actual.includes('world:session')) {
-      demand(actual.length === 1 && actual[0] === 'world:session', 'P7-I1', `session batch ${first} must be a single entry in M1`);
-    }
-    const correction = entries.find(e => e.kind === 'correction');
-    if (correction !== undefined) {
-      demand(correction === head && entries.filter(e => e.kind === 'correction').length === 1, 'P7-I1', `correction must head its own batch ${first}`);
-      const p = object(correction.payload, 'correction payload');
-      if (p.does !== 'amend') demand(entries.length === 1, 'P7-I1', `non-amending correction batch ${first} must be a single entry in M1`);
-    }
+    const correction = checkBatchShape(entries, first);
     for (const e of entries) {
       time(e.fiction);
       // Part 4 §12 exempts the correction entry's own date, not its entire batch.

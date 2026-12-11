@@ -44,6 +44,12 @@ import { checkSender, sameSender, senderKey, type Answer, type Arrival, type Sen
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
+import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
+import { checkTrafficRelations, checkOpeningRelations } from '../oracles/durability-invariants.ts';
+import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
+import { decodeLedger } from '../oracles/ledger-invariants.ts';
+import { checkModelDeliveries } from '../oracles/rebuild-invariants.ts';
+import { deepStrictEqual } from 'node:assert/strict';
 import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
 /** An input from outside the engine, `at` milliseconds after the run begins. */
@@ -196,7 +202,7 @@ interface Life {
   report: ((report: SupervisorReport) => void) | null;
   /** Supervisor reports held during this live life before `onReport` registers. */
   readonly heldReports: SupervisorReport[];
-  readonly writes: { readonly due: number; readonly finish: () => Promise<void>; readonly plan: StoredCommit }[];
+  readonly writes: { readonly due: number; readonly finish: () => Promise<void>; readonly plan: StoredCommit; readonly handed: number }[];
 }
 
 const soonest = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined ? b : b === undefined ? a : Math.min(a, b));
@@ -208,6 +214,9 @@ export class Harness {
   readonly events: Observed[] = [];
   readonly #schedule: Schedule;
   readonly #store: Store;
+  readonly #shim: boolean;
+  #hookStart: DurablePoint | undefined;
+  readonly #hookMoments: CommitMoment[] = [];
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
@@ -258,6 +267,8 @@ export class Harness {
     readonly schedule: Schedule;
     /** The durable store, which outlives every engine. */
     readonly store: Store;
+    /** True only for harness self-tests using an artificial non-campaign ledger. */
+    readonly shim?: true;
     /** Starts an engine on these ports. */
     readonly engine: (ports: Ports) => void | Promise<void>;
     /** Asked at each boundary where the schedule has no fault. */
@@ -276,6 +287,7 @@ export class Harness {
     if (new Set(ties).size !== 3) throw new RangeError('ties name each of store, time and input once');
     if (latency.some((ms) => !Number.isSafeInteger(ms) || ms < 0)) throw new RangeError('a latency is a whole number of milliseconds');
     this.#store = of.store;
+    this.#shim = of.shim === true;
     this.#durableAudit = of.durableAudit;
     this.#eventAudit = of.eventAudit;
     this.#engine = of.engine;
@@ -335,13 +347,21 @@ export class Harness {
     if (this.#life !== null) throw new Error('an engine is running');
     await this.#flushing;
     if (this.#failure !== null) throw this.#failure.error;
+    // Check the terminated life's durable output before starting its successor.
+    if (this.#hookStart !== undefined) await this.#checkBookPrefix();
     const resumed = this.#resumed;
     this.#resumed = this.#restart = null;
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
     this.#life = life;
     if (this.#durableAudit !== undefined) await this.#observeDurable(resumed === null ? 'acquire' : 'resume', life.number, this.now);
+    if (!this.#shim && this.#hookStart === undefined) {
+      this.#hookStart = this.#durablePoints.at(-1) ?? await readDurablePoint(this.#store, {
+        kind: resumed === null ? 'acquire' : 'resume', engine: life.number, at: this.now, events: this.events.length,
+      });
+    }
     this.#watch(life, (async () => this.#engine(this.#ports(life)))());
     await this.#settle();
+    if (resumed !== null || life.number > 1) await this.#checkBookPrefix();
   }
 
   /**
@@ -371,6 +391,39 @@ export class Harness {
       await between?.();
     }
     if (this.#durableAudit !== undefined) await this.#observeDurable('end', this.#lives, this.now);
+    await this.#settle();
+    await this.#checkBookPrefix();
+  }
+
+  /** Shared end/restart hook. The physical invariants need only the backing prefix;
+   * run-specific observers still judge their independent expectations. */
+  async #checkBookPrefix(): Promise<void> {
+    // Reference machines with strings/illustrative records are not books;
+    // their existing independent controls still run without alteration.
+    if (this.#shim) return;
+    const point = await readDurablePoint(this.#store, { kind: 'end', engine: this.#lives, at: this.now, events: this.events.length });
+    checkM1PhysicalPrefix(point);
+    const start = this.#hookStart;
+    if (start === undefined) throw new InvariantFailure('P8-I1', 'missing backing acquisition');
+    const events = this.events.slice(start.events);
+    const appended = events.flatMap(e => e.kind === 'commit' ? [e.commit] : []);
+    try {
+      deepStrictEqual([point.genesis, point.commits], [start.genesis, [...start.commits, ...appended]]);
+    } catch { throw new InvariantFailure('P8-I1', 'physical prefix changed without an observed append'); }
+    checkTrafficRelations(events, start.commits);
+    checkOpeningRelations(events, start.commits);
+    checkDependencyTimes(decodeLedger(point.commits), this.#hookMoments);
+    const modelBodies: unknown[] = [];
+    for (const e of events) {
+      if ((e.kind !== 'delivery' && e.kind !== 'lost') || !['narrator', 'preparer', 'author'].includes(e.to.party)) continue;
+      const body = typeof e.body === 'object' && e.body.kind === 'reply' ? e.body.body : e.body;
+      if (typeof body === 'string') {
+        let decoded: unknown;
+        try { decoded = JSON.parse(body); } catch { decoded = body; }
+        modelBodies.push(decoded);
+      } else modelBodies.push(body);
+    }
+    checkModelDeliveries(modelBodies);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
@@ -465,12 +518,12 @@ export class Harness {
     // A preparer's process exits when its supervisor's engine does.
     for (const working of [...this.#working]) if (working.run !== null) this.#end(working);
     // Whole commits, in order (S2, S3). Selected durable writes finish before another engine opens.
-    const plans = killed.present ? life.writes.map((w) => w.plan) : [];
+    const plans = killed.present ? [...life.writes] : [];
     life.writes.length = 0;
     if (plans.length > 0) {
       const work = this.#flushing.then(async () => {
-        for (const plan of plans) {
-          const head = await this.#write(plan, engine, at);
+        for (const { plan, handed } of plans) {
+          const head = await this.#write(plan, engine, at, handed);
           if (head instanceof WriteFailed) {
             throw new Error(`inconclusive: the store refused commit ${plan.commit} required for a present kill`, { cause: head });
           }
@@ -483,7 +536,7 @@ export class Harness {
   }
 
   /** Commits to the store beneath, or gives its refusal, which wrote nothing. */
-  async #write(plan: StoredCommit, engine = this.#lives, at = this.now): Promise<Head | WriteFailed> {
+  async #write(plan: StoredCommit, engine: number, at: number, handed: number): Promise<Head | WriteFailed> {
     let head: Head;
     try {
       head = await this.#store.commit(plan);
@@ -491,6 +544,7 @@ export class Harness {
       if (error instanceof WriteFailed) return error;
       throw new Error(`inconclusive: the store didn't say whether commit ${plan.commit} is durable`, { cause: error });
     }
+    this.#hookMoments.push({ commit: plan.commit, handed, durable: at });
     this.#observe({ kind: 'commit', commit: plan }, engine, at);
     if (this.#durableAudit !== undefined) await this.#observeDurable('durable', engine, at, head);
     return head;
@@ -796,15 +850,17 @@ export class Harness {
     } catch (error) {
       return Promise.reject(error as Error);
     }
+    const handed = this.now;
     this.boundary({ class: 'store', moment: 'before call' });
     if (!life.alive) return never();
     return new Promise<Head>((resolve, reject) => {
       const write = {
         plan: stored,
+        handed,
         due: (this.#lastDue = Math.max(this.#lastDue, this.#elapsed + (this.#schedule.latency[this.#commits++] ?? 0))),
         finish: async (): Promise<void> => {
           life.writes.shift();
-          const head = await this.#write(stored, life.number);
+          const head = await this.#write(stored, life.number, this.now, handed);
           if (head instanceof WriteFailed) return reject(head);
           this.boundary({ class: 'store', moment: 'reported' });
           if (life.alive) resolve(head);

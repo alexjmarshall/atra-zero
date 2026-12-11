@@ -69,7 +69,7 @@ function engine(ports: Ports, broken?: 'replies early'): void {
 
 async function play(of: Partial<Schedule> = {}, decide?: (b: Boundary) => Verdict, start: (ports: Ports) => void = engine): Promise<{ harness: Harness; store: MemoryStore }> {
   const store = new MemoryStore('{}');
-  const harness = new Harness({ schedule: { ...schedule, ...of }, store, engine: start, ...(decide === undefined ? {} : { decide }) });
+  const harness = new Harness({ shim: true, schedule: { ...schedule, ...of }, store, engine: start, ...(decide === undefined ? {} : { decide }) });
   await harness.run();
   return { harness, store };
 }
@@ -251,7 +251,7 @@ test("a store that doesn't say what became of a commit makes the run inconclusiv
   }
   const killed = (b: Boundary): Verdict => (b.moment === 'in the store' ? { killed: true, present: true } : 'go');
   for (const decide of [(): Verdict => 'go', killed]) {
-    await rejects(new Harness({ schedule, store: new Unsure('{}'), engine, decide }).run(), /inconclusive/);
+    await rejects(new Harness({ shim: true, schedule, store: new Unsure('{}'), engine, decide }).run(), /inconclusive/);
   }
 });
 
@@ -259,5 +259,5 @@ test('an engine that fails ends the run, and a fault that cannot fall where it i
   await rejects(play({}, undefined, () => { throw new Error('the engine broke'); }), /the engine broke/);
   await rejects(play({}, (b) => (b.moment === 'arrived' ? 'lost' : 'go')), /no message to lose/);
   await rejects(play({}, (b) => (b.moment === 'before call' ? 'write failed' : 'go')), /no write to fail/);
-  throws(() => new Harness({ schedule: { ...schedule, inputs: [...schedule.inputs].reverse() }, store: new MemoryStore('{}'), engine }), /in order of time/);
+  throws(() => new Harness({ shim: true, schedule: { ...schedule, inputs: [...schedule.inputs].reverse() }, store: new MemoryStore('{}'), engine }), /in order of time/);
 });

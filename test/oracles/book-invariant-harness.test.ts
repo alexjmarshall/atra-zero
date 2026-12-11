@@ -9,6 +9,7 @@ import { play, rehearse, resumes, type Scenario } from '../support/harness-runs.
 const genesis = '{"campaign":"invariant-harness"}';
 const moment = { day: '1495-09-16', minute: 600 };
 const scenario = (broken: boolean): Scenario => ({
+  shim: true,
   schedule: { start: 1_000_000, until: 50, seed: '7', latency: [1], ties: ['store', 'time', 'input'], inputs: [], faults: [] },
   store: () => new MemoryStore(genesis),
   bookObligations: () => ({ genesis, batches: [{ commit: 1, entries: ['said'], moment }] }),
@@ -33,6 +34,7 @@ test('play checks the complete store before returning the outcome', async () => 
 const sender = { party: 'relay', campaign: 'invariant-harness', player: 'alex' } as const;
 function resumedScenario(broken: boolean, different = false): Scenario {
   return {
+    shim: true,
     schedule: { start: 1_000_000, until: 100, seed: '7', latency: [1, 1], ties: ['store', 'time', 'input'], faults: [],
       inputs: [10, 40].map((at, n) => ({ at, kind: 'arrival' as const, arrival: {
         kind: 'request' as const, sender, generation: 1, token: 'relay-alex-00000' + (n + 1), operation: 'message', payload: '{}',

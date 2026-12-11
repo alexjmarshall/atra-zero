@@ -162,7 +162,7 @@ const schedule: Schedule = {
   faults: [],
   scripts: { preparer: [submission(1, 1, 'refuse'), submission(1, 2), submission(2, 1)] as unknown as Json },
 };
-const scenario: Scenario = { schedule, engine: engine(), parties };
+const scenario: Scenario = { shim: true, schedule, engine: engine(), parties };
 
 const held = ({ store }: Outcome): Held[] => store.map((c) => JSON.parse(c.records[0]!.text) as Held);
 const tokens = (outcome: Outcome): string[] => held(outcome).flatMap((r) => (r.token === undefined ? [] : [r.token]));
@@ -500,7 +500,7 @@ test('recovery waits for delayed present commits in order and credits the killed
     };
     const fault: Fault = { boundary: { class: 'store', ordinal: 4, moment: 'in the store' }, verdict: { killed: true, present, down: 0 } };
     const runSchedule: Schedule = { start: 1_000_000, until: 1_000, seed: '7', latency: [5, 5], ties: ['store', 'time', 'input'], inputs: [], faults: [fault] };
-    const running = play({ schedule: runSchedule, engine: delayedEngine, store: () => new OrderedDelayedStore('{}') });
+    const running = play({ shim: true, schedule: runSchedule, engine: delayedEngine, store: () => new OrderedDelayedStore('{}') });
     for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve));
     if (present) {
       strictEqual(commitsCalled, 1, 'second write waits for first write to finish');
@@ -534,7 +534,7 @@ test('a barrier preserves a prerequisite write latency and fails if time must st
     ],
     faults: [],
   };
-  await rejects(play({ schedule: base, engine: engine('writes at opening'), parties }), /not reached by every sender/);
+  await rejects(play({ shim: true, schedule: base, engine: engine('writes at opening'), parties }), /not reached by every sender/);
 
   const afterWrite: Schedule = {
     ...base,
@@ -546,7 +546,7 @@ test('a barrier preserves a prerequisite write latency and fails if time must st
   };
   const firstTokens: string[] = [];
   for (const one of orders(afterWrite)) {
-    const outcome = await play({ schedule: one, engine: engine('writes at opening'), parties });
+    const outcome = await play({ shim: true, schedule: one, engine: engine('writes at opening'), parties });
     const startupCommit = outcome.events.find((e) => e.kind === 'commit')!;
     strictEqual(startupCommit.at, afterWrite.start + 30);
     const arrivals = outcome.events.flatMap((e) => (e.kind === 'arrival' && e.arrival.kind === 'request' ? [{ at: e.at, token: e.arrival.token }] : []));
@@ -567,7 +567,7 @@ test('independent party work runs on schedule during engine downtime and queues 
     inputs: [submit(10, 'alex', 'during-downtime')],
     faults: [{ boundary: { class: 'store', ordinal: 2, moment: 'in the store' }, verdict: { killed: true, present: true, down: 50 } }],
   };
-  const outcome = await play({ schedule: downSchedule, engine: engine('writes at opening'), parties });
+  const outcome = await play({ shim: true, schedule: downSchedule, engine: engine('writes at opening'), parties });
   const durable = outcome.events.find((e) => e.kind === 'boundary' && e.boundary.party === 'table' && e.boundary.moment === 'outbox durable');
   ok(durable !== undefined);
   strictEqual(durable.at, downSchedule.start + 10);
@@ -617,7 +617,7 @@ test('recovery delivers held arrivals, supervisor reports and connections in sch
     });
   };
 
-  const outcome = await play({ schedule, engine: mixedEngine });
+  const outcome = await play({ shim: true, schedule, engine: mixedEngine });
   deepStrictEqual(callbacks, [
     'life2:arrive:token-first-0000000',
     'life2:report:exited:runLife=1:confirmed=false',
@@ -675,7 +675,7 @@ test('a backing-store WriteFailed during a present kill fails the run as inconcl
     faults: [{ boundary: { class: 'store', ordinal: 2, moment: 'in the store' }, verdict: { killed: true, present: true, down: 0 } }],
   };
 
-  await rejects(play({ schedule, engine: writingEngine, store: () => refusingStore }), /inconclusive/i);
+  await rejects(play({ shim: true, schedule, engine: writingEngine, store: () => refusingStore }), /inconclusive/i);
   strictEqual(starts, 1);
   strictEqual((await backing.head()).commit, 0);
 });
@@ -719,7 +719,7 @@ test('a live supervisor listener receives scheduled reports before transport lis
     inputs: [{ at: 10, kind: 'report', report: { kind: 'exited', run: run1 } }],
     faults: [],
   };
-  const earlier = await play({ schedule: earlierSchedule, engine: makeOpeningEngine(earlierLog) });
+  const earlier = await play({ shim: true, schedule: earlierSchedule, engine: makeOpeningEngine(earlierLog) });
   deepStrictEqual(earlierLog, ['report@1000010:confirmed=true', 'serve@1000010']);
   const reportEvent = earlier.events.find((e) => e.kind === 'report');
   ok(reportEvent !== undefined);
@@ -732,7 +732,7 @@ test('a live supervisor listener receives scheduled reports before transport lis
     ...earlierSchedule,
     inputs: [{ at: 20, kind: 'report', report: { kind: 'exited', run: run1 } }],
   };
-  const tied = await play({ schedule: tieSchedule, engine: makeOpeningEngine(tieLog) });
+  const tied = await play({ shim: true, schedule: tieSchedule, engine: makeOpeningEngine(tieLog) });
   deepStrictEqual(tieLog, ['deadline@1000020', 'serve@1000020', 'report@1000020:confirmed=true']);
   const deadlineIdx = tied.events.findIndex((e) => e.kind === 'boundary' && e.boundary.class === 'time');
   const reportIdx = tied.events.findIndex((e) => e.kind === 'report');
@@ -782,7 +782,7 @@ test('a live supervisor listener receives scheduled reports before transport lis
     ],
     faults: [{ boundary: { class: 'arrive', ordinal: 1, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } }],
   };
-  await play({ schedule: phase2Schedule, engine: phase2Engine });
+  await play({ shim: true, schedule: phase2Schedule, engine: phase2Engine });
   deepStrictEqual(phase2Log, [
     'life2:report@1000060:runLife=2:confirmed=true',
     'life2:arrive@1000060:token-held-00000000',
@@ -828,7 +828,7 @@ test('a second kill during held-queue drainage preserves remaining mixed inputs 
     });
   };
 
-  const outcome = await play({ schedule, engine: drainEngine });
+  const outcome = await play({ shim: true, schedule, engine: drainEngine });
   deepStrictEqual(callbacks, [
     'life3:report:exited:runLife=1:confirmed=false',
     'life3:connected:steward',
@@ -919,7 +919,7 @@ test('pre-registration supervisor reports in a live life drain at onReport indep
     ],
     faults: [],
   };
-  await play({ schedule: withArrivalSchedule, engine: makeLiveOpeningEngine(withArrivalLog) });
+  await play({ shim: true, schedule: withArrivalSchedule, engine: makeLiveOpeningEngine(withArrivalLog) });
   deepStrictEqual(withArrivalLog, [
     'register@1000010',
     'report@1000010:confirmed=true',
@@ -933,7 +933,7 @@ test('pre-registration supervisor reports in a live life drain at onReport indep
     ...withArrivalSchedule,
     inputs: [{ at: 5, kind: 'report', report: { kind: 'exited', run: run1 } }],
   };
-  await play({ schedule: noArrivalSchedule, engine: makeLiveOpeningEngine(noArrivalLog) });
+  await play({ shim: true, schedule: noArrivalSchedule, engine: makeLiveOpeningEngine(noArrivalLog) });
   deepStrictEqual(noArrivalLog, [
     'register@1000010',
     'report@1000010:confirmed=true',
@@ -982,7 +982,7 @@ test('multiple pre-registration reports drain in order before same-instant and l
     });
     void clock.arm(clock.now() + 10);
   };
-  await play({ schedule: multiSchedule, engine: multiEngine });
+  await play({ shim: true, schedule: multiSchedule, engine: multiEngine });
   deepStrictEqual(multiLog, [
     'report@1000010:n=1:lost',
     'report@1000010:n=2:exited',
@@ -1025,7 +1025,7 @@ test('multiple pre-registration reports drain in order before same-instant and l
     });
     void clock.arm(clock.now() + 10);
   };
-  await play({ schedule: reverseSchedule, engine: reverseEngine });
+  await play({ shim: true, schedule: reverseSchedule, engine: reverseEngine });
   deepStrictEqual(reverseLog, [
     'arrive@1000010:token-first-0000000',
     'arrive@1000010:token-second-000000',
@@ -1073,7 +1073,7 @@ test('pre-registration report eligibility is not backdated at an exact deadline 
       },
     });
   };
-  const tieOutcome = await play({ schedule: tieSchedule, engine: tieEngine });
+  const tieOutcome = await play({ shim: true, schedule: tieSchedule, engine: tieEngine });
   deepStrictEqual(tieLog, [
     'deadline@1000010',
     'register-on-arrival@1000010',
@@ -1127,7 +1127,7 @@ test('pre-registration report eligibility is not backdated at an exact deadline 
       });
     }
   };
-  await play({ schedule: killSchedule, engine: killEngine });
+  await play({ shim: true, schedule: killSchedule, engine: killEngine });
   deepStrictEqual(killLog, [
     'life1:report@1000010:n=1:runLife=1',
     'life2:arrive@1000060:token-survives-0000',
@@ -1142,7 +1142,7 @@ test('pre-registration report eligibility is not backdated at an exact deadline 
       { boundary: { class: 'supervisor', ordinal: 2, moment: 'exited' }, verdict: { killed: true, present: false, down: 50 } },
     ],
   };
-  await play({
+  await play({ shim: true,
     schedule: firstKillSchedule,
     engine: ({ clock, supervisor, transport }: Ports): void => {
       const myLife = ++lifeNumber;
@@ -1192,7 +1192,7 @@ async function reached(inputs: readonly Input[], lives: readonly { readonly serv
     register();
   };
   const killed: Fault = { boundary: { class: 'arrive', ordinal: 1, moment: 'arrived', message: 'request' }, verdict: { killed: true, present: false, down: 50 } };
-  const outcome = await play({
+  const outcome = await play({ shim: true,
     schedule: { start, until: 1_000, seed: '7', latency: [], ties: ['store', 'time', 'input'], inputs: [says(0, 'alex', 'kill'), ...inputs], faults: [killed, ...faults] },
     engine: starts,
   });
