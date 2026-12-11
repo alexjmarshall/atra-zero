@@ -13,7 +13,7 @@ import { RequestDesk, type OperationHandler } from '../../src/core/requests.ts';
 import type { Run } from '../../src/core/ports/supervisor.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
+import { Harness, type Fault, type Ports, type Schedule, type Party } from '../support/harness.ts';
 import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
@@ -23,7 +23,7 @@ import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLAN
  * exit counts. A second engine kill must not turn interruption into failure.
  * The input script supplies at most one confirmed death, so this is not
  * the pass's second-failure/empty-batch case. */
-export function registerPassMatrix(mode: 'supervisor' | 'submission') { return test('M1.25o B20: pass restart and ' + mode + ' matrix', async t => {
+export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') { return test('M1.25o B20: pass restart and ' + mode + ' matrix', async t => {
   const seeded = await seed('pass');
   const initial = await seeded.commits(1, (await seeded.head()).commit);
   const at = Date.parse('2026-12-08T07:00:00Z');
@@ -36,9 +36,9 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
   const status = { kind: 'status', sender: NARRATOR, token: 'matrix-pass-status-1', generation: 1 } as const;
   const refused = { refused: [{ code: 'made-up', path: '/items/0', stands_if: 'a scripted refusal' }] };
   const refusal: Answer = { kind: 'reply', body: canonical(refused) };
-  const sub = (ordinal: number) => {
-    const payload = { from: { run: reported, ordinal }, items: [{ opaque: true }] };
-    return { kind: 'request', sender: PREPARER, generation: 1, token: submissionToken(reported, ordinal), operation: 'submission', payload: canonical(payload) } as const;
+  const sub = (ordinal: number, run: Run = reported) => {
+    const payload = { from: { run, ordinal }, items: [{ opaque: true }] };
+    return { kind: 'request', sender: PREPARER, generation: 1, token: submissionToken(run, ordinal), operation: 'submission', payload: canonical(payload) } as const;
   };
   // Five distinct refusals, with the fourth and fifth resent. The fifth,
   // and only the fifth, fails the live attempt atomically with its receipt.
@@ -52,7 +52,7 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
         ...(mode === 'supervisor' ? [
           { at: 100, kind: 'report' as const, report: { kind: 'lost' as const, run: reported } },
           { at: 200, kind: 'report' as const, report: { kind: 'exited' as const, run: reported } },
-        ] : submissions),
+        ] : mode === 'submission' ? submissions : []),
         ...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
         // Once both scheduled faults have happened, make a fault-free
         // recovery probe, even if the final fault stopped the writer on
@@ -135,9 +135,9 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
             deepStrictEqual(a, status);
             return { kind: 'token', state: 'unknown' };
           }
-          ok(a.kind === 'request' && mode === 'submission');
+          ok(a.kind === 'request' && mode !== 'supervisor');
           const payload = JSON.parse(a.payload) as { from: { run: Run; ordinal: number }; items: { opaque: boolean }[] };
-          deepStrictEqual(a, sub(payload.from.ordinal));
+          deepStrictEqual(a, sub(payload.from.ordinal, mode === 'party' ? payload.from.run : reported));
           const head = await ports.store.head();
           const rows = (await ports.store.commits(1, head.commit)).flatMap(parse);
           // A durable receipt wins before the live-attempt check (section 5).
@@ -212,7 +212,23 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
         return desk.request(a);
       } });
     };
-    const harness = new Harness({ store, schedule, engine });
+    // A preparer script really receives the first number's request and
+    // sends one refusal-producing submission. Repeated lives use their own
+    // run identity. Number 2 receives no submission in this short scenario:
+    // its outcome is not part of the party boundary exercise.
+    const parties: Record<string, Party> = mode === 'party' ? {
+      preparer: { party: 'preparer', sender: PREPARER, start: desk => ({
+        async receive(message, body) {
+          strictEqual(message, 'preparer request');
+          const run = (JSON.parse(body) as { run: Run }).run;
+          deepStrictEqual(run, desk.run);
+          if (run.n !== 1) return;
+          await desk.reached('request received');
+          await desk.send(sub(1, run), 'submission sent');
+        },
+      }) },
+    } : {};
+    const harness = new Harness({ store, schedule, engine, parties });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
@@ -227,7 +243,11 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
     const counted = rows.filter(r => r.kind === 'run ended' && r.outcome === 'failed');
     ok(counted.length <= 1);
     for (const r of counted) {
-      deepStrictEqual([r.run, r.failure], [reported, mode === 'supervisor' ? 'preparer died' : 'submissions refused']);
+      if (mode === 'party') {
+        const run = r.run as Run;
+        deepStrictEqual([run.key, run.generation, run.n, r.failure], [PASS, 1, 1, 'preparer died']);
+        ok(rows.some(s => s.kind === 'run started' && canonical(s.run) === canonical(run)));
+      } else deepStrictEqual([r.run, r.failure], [reported, mode === 'supervisor' ? 'preparer died' : 'submissions refused']);
       if (mode === 'submission') {
         const failureCommit = got.store.find(c => parse(c).some(x => x.kind === 'run ended' && x.failure === 'submissions refused'));
         ok(failureCommit && parse(failureCommit).some(x => x.kind === 'receipt' && x.token === sub(5).token && x.answer === 'refused'));
@@ -241,11 +261,17 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
   const clean = await judged([]);
   const cuts = boundaries(clean.events);
   if (mode === 'supervisor') deepStrictEqual(cuts.filter(e => e.boundary.class === 'supervisor').map(e => e.boundary.moment), ['disconnected', 'exited']);
-  else {
+  else if (mode === 'submission') {
     const rows = clean.store.slice(initial.length).flatMap(parse);
     strictEqual(rows.filter(r => r.kind === 'receipt' && r.answer === 'refused').length, 5);
     strictEqual(rows.filter(r => r.kind === 'run ended' && r.failure === 'submissions refused').length, 1);
     ok(cuts.some(e => e.boundary.class === 'arrive' && e.boundary.message === 'submission'));
+  } else {
+    deepStrictEqual(cuts.filter(e => e.boundary.class === 'party' && e.boundary.party === 'preparer').map(e => e.boundary.moment),
+      ['request received', 'submission sent', 'answer received']);
+    const rows = clean.store.slice(initial.length).flatMap(parse);
+    strictEqual(rows.filter(r => r.kind === 'receipt' && r.answer === 'refused').length, 1);
+    strictEqual(rows.filter(r => r.kind === 'run ended' && r.outcome === 'failed').length, 0);
   }
   const report = coverageTable("B20", "pass " + mode, line => t.diagnostic(line));
   let singles = 0, doubles = 0;
