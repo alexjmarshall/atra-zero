@@ -52,7 +52,9 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
     let deadline: number | undefined, resend: number | undefined, raised: unknown;
     let error: unknown;
     const append = async (drafts: readonly Record<string, unknown>[]) => {
-      await ports.store.commit(recordCommit((await ports.store.head()).commit + 1, drafts));
+      const committed = (await ports.store.head()).commit + 1;
+      await ports.store.commit(recordCommit(committed, drafts));
+      return committed;
     };
     const knownFailure = (cause: unknown) => {
       if (!(cause instanceof WriteFailed)) { error = cause; return; }
@@ -85,17 +87,20 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         await ports.clock.arm(resend);
       }
     };
-    const start = async () => {
+    const start = async (after: number) => {
       const run = { key: finding, n: 3, generation: 1, life };
       deadline = ports.clock.now() + 300_000;
       await ports.clock.arm(deadline);
-      await append([{ kind: 'run started', run, occasion_kind: 'a finding', as_of: 0, deadline: new Date(deadline).toISOString(), grant },
-        ...(used ? [] : [{ kind: 'release used', occasion: finding, grant, run }])]);
+      // Opening's durability fixes the next position and makes the run
+      // eligible (§8). Do not insert a new asynchronous head read here.
+      await ports.store.commit(recordCommit(after + 1, [{ kind: 'run started', run, occasion_kind: 'a finding', as_of: 0, deadline: new Date(deadline).toISOString(), grant },
+        ...(used ? [] : [{ kind: 'release used', occasion: finding, grant, run }])]));
       active = run;
       used = true;
       publish(ports, run);
     };
     async function open() {
+      let committed: number;
       for (;;) {
         const prior = rows(await read(ports.store));
         life = prior.filter(r => r.kind === 'opening').length + 1;
@@ -105,7 +110,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         const third = prior.filter(r => r.kind === 'notice raised').find(r =>
           (r.notice as { concerns?: { n?: number } }).concerns?.n === 3);
         try {
-          await append([{ kind: 'opening', generation: 1, life, release },
+          committed = await append([{ kind: 'opening', generation: 1, life, release },
             ...(interrupted === undefined ? [] : [{ kind: 'run ended', run: interrupted, outcome: 'interrupted' }])]);
           active = undefined; deadline = undefined; resend = undefined;
           raised = third?.notice; failed = false;
@@ -115,7 +120,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         }
       }
       ports.clock.onWake(() => { void expire().catch(knownFailure); });
-      if (raised === undefined) void start().catch(knownFailure);
+      if (raised === undefined) void start(committed).catch(knownFailure);
       else void sendNotice().catch(knownFailure);
     }
     await open();
