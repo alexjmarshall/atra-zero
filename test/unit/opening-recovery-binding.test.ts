@@ -1612,7 +1612,7 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
  * exit counts. A second engine kill must not turn interruption into failure.
  * The input script supplies at most one confirmed death, so this is not
  * the pass's second-failure/empty-batch case. */
-test('M1.25o B20: pass restart and supervisor report matrix', async t => {
+for (const mode of ['supervisor', 'submission'] as const) test('M1.25o B20: pass restart and ' + mode + ' matrix', async t => {
   const seeded = await seed('pass');
   const initial = await seeded.commits(1, (await seeded.head()).commit);
   const at = Date.parse('2026-12-08T07:00:00Z');
@@ -1623,14 +1623,25 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
     return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => hash(r.text)) }) } };
   };
   const status = { kind: 'status', sender: NARRATOR, token: 'matrix-pass-status-1', generation: 1 } as const;
+  const refused = { refused: [{ code: 'made-up', path: '/items/0', stands_if: 'a scripted refusal' }] };
+  const refusal: Answer = { kind: 'reply', body: canonical({ answer: 'refused', ...refused }) };
+  const sub = (ordinal: number) => {
+    const payload = { from: { run: reported, ordinal }, items: [{ opaque: true }] };
+    return { kind: 'request', sender: PREPARER, generation: 1, token: submissionToken(reported, ordinal), operation: 'submission', payload: canonical(payload) } as const;
+  };
+  // Five distinct refusals, with the fourth and fifth resent. The fifth,
+  // and only the fifth, fails the live attempt atomically with its receipt.
+  const submissions = [1, 2, 3, 4, 4, 5, 5].map((ordinal, i) => ({ at: 20 + i * 20, kind: 'arrival' as const, arrival: sub(ordinal) }));
   async function execute(faults: readonly Fault[], model: boolean) {
     const store = new MemoryStore(GENESIS);
     for (const c of initial) await store.commit(c);
     const schedule: Schedule = {
       start: at, until: 2000, seed: '1', latency: Array.from({length: 100}, () => 1), ties: ['store', 'time', 'input'],
       inputs: [
-        { at: 100, kind: 'report', report: { kind: 'lost', run: reported } },
-        { at: 200, kind: 'report', report: { kind: 'exited', run: reported } },
+        ...(mode === 'supervisor' ? [
+          { at: 100, kind: 'report' as const, report: { kind: 'lost' as const, run: reported } },
+          { at: 200, kind: 'report' as const, report: { kind: 'exited' as const, run: reported } },
+        ] : submissions),
         ...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
       ], faults,
     };
@@ -1698,16 +1709,68 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
           if (pending !== undefined) await pending;
           if (fault !== undefined) throw fault;
           if (failed) await open();
-          deepStrictEqual(a, status);
-          return { kind: 'token', state: 'unknown' };
+          if (a.kind === 'status') {
+            deepStrictEqual(a, status);
+            return { kind: 'token', state: 'unknown' };
+          }
+          ok(a.kind === 'request' && mode === 'submission');
+          const payload = JSON.parse(a.payload) as { from: { run: Run; ordinal: number }; items: { opaque: boolean }[] };
+          deepStrictEqual(a, sub(payload.from.ordinal));
+          const head = await ports.store.head();
+          const rows = (await ports.store.commits(1, head.commit)).flatMap(parse);
+          // A durable receipt wins before the live-attempt check (section 5).
+          if (rows.some(r => r.kind === 'receipt' && r.token === a.token)) return refusal;
+          if (active === undefined || canonical(active) !== canonical(payload.from.run)) return { kind: 'status', status: 'attempt-closed' };
+          const distinct = new Set(rows.filter(r => r.kind === 'admission' && r.operation === 'submission')
+            .map(r => r.request as { from: { run: Run; ordinal: number } })
+            .filter(r => canonical(r.from.run) === canonical(active)).map(r => r.from.ordinal));
+          distinct.add(payload.from.ordinal);
+          const fifth = distinct.size === 5;
+          try {
+            await append([
+              { kind: 'admission', token: a.token, sender: PREPARER, generation: 1, operation: 'submission', digest: hash(canonical({ operation: 'submission', payload })), request: payload },
+              ...(fifth ? [{ kind: 'run ended', run: active, outcome: 'failed', failure: 'submissions refused' }] : []),
+              { kind: 'receipt', token: a.token, generation: 1, as_of: 1, answer: 'refused', reply: refused },
+            ]);
+            if (fifth) {
+              active = undefined; failures++;
+              starting = start().catch(cause => {
+                if (!(cause instanceof WriteFailed)) { fault = cause; return; }
+                failed = true;
+              });
+            }
+            return refusal;
+          } catch (cause) {
+            if (!(cause instanceof WriteFailed)) throw cause;
+            failed = true;
+            return { kind: 'status', status: 'engine-fault' };
+          }
         } });
         return;
       }
       let life: Life<Item> | undefined;
       let desk: RequestDesk;
+      const submission: OperationHandler = {
+        parties: ['preparer'],
+        gate: request => {
+          const { from } = request.payload as unknown as { from: { run: Run; ordinal: number } };
+          return life!.occasions.admit(from.run, from.ordinal).as === 'attempt-closed' ? 'attempt-closed' : undefined;
+        },
+        serve: async context => {
+          const { from } = context.request.payload as unknown as { from: { run: Run; ordinal: number } };
+          const l = life!;
+          const failure = l.occasions.onRefused(from.run, from.ordinal);
+          await context.write({ records: failure?.records ?? [], settle: { answer: 'refused', reply: refused }, written: '2026-12-08T07:00:00Z' });
+          // This made-up submission operation is the preparer binding,
+          // not M3's actual adjudicator. The writer takes the owed start
+          // as it does after a supervisor failure.
+          if (failure !== undefined) l.loop.add({ kind: 'owed', at: ports.clock.now(), entry: 1, occasion: PASS, start: true });
+        },
+        render: r => canonicalJson({ answer: r.answer, ...(r.reply as object) } as Json),
+      };
       async function open() {
         for (;;) {
-          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1, operations: new Map() });
+          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1, operations: new Map([['submission', submission]]) });
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, {
               requests: desk, onRunStarted: publish,
@@ -1722,8 +1785,9 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
       ports.supervisor.onReport(r => { if (!life!.loop.stopped) life!.report(r); });
       ports.transport.serve({ connected() {}, async arrive(a) {
         if (life!.loop.stopped) await open();
-        ok(a.kind === 'status');
-        return desk.status(a);
+        if (a.kind === 'status') return desk.status(a);
+        ok(a.kind === 'request');
+        return desk.request(a);
       } });
     };
     const harness = new Harness({ store, schedule, engine });
@@ -1740,15 +1804,28 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
     const rows = got.store.flatMap(c => parse(c));
     const counted = rows.filter(r => r.kind === 'run ended' && r.outcome === 'failed');
     ok(counted.length <= 1);
-    for (const r of counted) deepStrictEqual([r.run, r.failure], [reported, 'preparer died']);
+    for (const r of counted) {
+      deepStrictEqual([r.run, r.failure], [reported, mode === 'supervisor' ? 'preparer died' : 'submissions refused']);
+      if (mode === 'submission') {
+        const failureCommit = got.store.find(c => parse(c).some(x => x.kind === 'run ended' && x.failure === 'submissions refused'));
+        ok(failureCommit && parse(failureCommit).some(x => x.kind === 'receipt' && x.token === sub(5).token && x.answer === 'refused'));
+        for (const ordinal of [1, 2, 3, 4, 5]) strictEqual(rows.filter(x => x.kind === 'receipt' && x.token === sub(ordinal).token).length, 1);
+      }
+    }
     const last = rows.filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
     strictEqual(last?.kind, 'run started', canonical({ faults, last, events: got.events.slice(-20) }));
     return got;
   }
   const clean = await judged([]);
   const cuts = boundaries(clean.events);
-  deepStrictEqual(cuts.filter(e => e.boundary.class === 'supervisor').map(e => e.boundary.moment), ['disconnected', 'exited']);
-  const report = coverageTable("B20", "pass supervisor", line => t.diagnostic(line));
+  if (mode === 'supervisor') deepStrictEqual(cuts.filter(e => e.boundary.class === 'supervisor').map(e => e.boundary.moment), ['disconnected', 'exited']);
+  else {
+    const rows = clean.store.slice(initial.length).flatMap(parse);
+    strictEqual(rows.filter(r => r.kind === 'receipt' && r.answer === 'refused').length, 5);
+    strictEqual(rows.filter(r => r.kind === 'run ended' && r.failure === 'submissions refused').length, 1);
+    ok(cuts.some(e => e.boundary.class === 'arrive' && e.boundary.message === 'submission'));
+  }
+  const report = coverageTable("B20", "pass " + mode, line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of cuts.flatMap(e => faultsAt(e.boundary, false))) {
     const once = await judged([first]); singles++; report.count(once.recorded);
@@ -1758,5 +1835,5 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
   }
   ok(singles > 0 && doubles > 0);
   report.finish();
-  t.diagnostic('B20 | pass supervisor reports | ' + singles + ' single, ' + doubles + ' second faults');
+  t.diagnostic('B20 | pass ' + mode + ' | ' + singles + ' single, ' + doubles + ' second faults');
 });
