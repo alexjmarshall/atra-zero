@@ -13,8 +13,8 @@
     },
     "M1.24G5": {
       "existing": 5,
-      "new": 11,
-      "unassessed": 13
+      "new": 22,
+      "unassessed": 2
     },
     "M1.24G3": {
       "existing": 21,
@@ -450,7 +450,8 @@
       "id": "P8-L2/restore-open-wait#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-open-wait#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "restored-messages.test.ts:369 is a reference; engine-opening.test.ts:1320,1433 exercise ordinary reopening, not a restored generation carrying the open admission and settling at the recorded deadline."
     },
     {
       "id": "P8-L2/restore-same-copy-twice#own",
@@ -479,19 +480,22 @@
       "id": "P8-L2/restore-old-generation-submission#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-old-generation-submission#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:176 varies run generation in a live driver; ledger.test.ts:531 is a fold fixture. Neither submits an old run to the actual restored generation."
     },
     {
       "id": "P8-L2/restore-window-intent-only#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-window-intent-only#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "session-copy-node.test.ts:438 checks interruption and spent counter but not exact old-prefix equality at the no-intervening-commit window; ledger-invariants.test.ts:61 does not reacquire old generation before the next restore; restore-window.test.ts:153 is reference-only."
     },
     {
       "id": "P8-L2/restore-window-installed#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-window-installed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "journal-installation.test.ts:62 and the session restore boundary driver use an intervening commit after the copy; generations.test.ts:522 is a corrupt-anchor refusal. The exact clean installation window in restore-window.test.ts:153 is reference-only."
     },
     {
       "id": "P8-L2/restore-installation-b22#own",
@@ -784,7 +788,8 @@
       "id": "P8-L4/session-refused-between-valid#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/session-refused-between-valid#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:171 has no actual anchor/copy; engine-opening.test.ts:1888,2142 refuse then accept rather than two valid openings, refusal/replay, and fresh valid opening with own anchor and copy."
     },
     {
       "id": "P8-L4/correction-refused-then-fresh#own",
@@ -796,13 +801,15 @@
       "id": "P8-L4/unknown-players-ab#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/unknown-players-ab#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:111 with request-payload-vectors.ts:53 exercises actual desk faults, ledger and replay but no engine anchor/copy route, so absence of anchor/copy on the actual opening route is unobserved."
     },
     {
       "id": "P8-L4/unknown-players-ba#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/unknown-players-ba#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:111 with request-payload-vectors.ts:54 exercises reversed unknown-player order, ledger and replay but no engine anchor/copy route; absence of anchor/copy on that route is unobserved."
     },
     {
       "id": "P8-L4/missing-concerns-ab#own",
@@ -1002,7 +1009,8 @@
       "id": "P8-L4/restore-notice-identities#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/restore-notice-identities#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:209,231 and engine-opening.test.ts:642 cover notice delivery/ack without actual restore; missing actual copied A/B, discarded C, restored resend/ack and reused-position identity history."
     },
     {
       "id": "P8-L4/ack-correction-store-advanced#own",
@@ -1014,7 +1022,8 @@
       "id": "P8-L4/ack-session-anchor-store-advanced#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/ack-session-anchor-store-advanced#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "session-anchor.test.ts:111 checks held reply/resend/status and copy; engine-opening.test.ts:1856 checks held anchor; messages.test.ts:368 checks stable ack on direct desk. Missing post-anchor unrelated writes followed by same actual session ack."
     },
     {
       "id": "P8-L4/correction-still-blind-then-opened#own",
@@ -1973,7 +1982,8 @@
       "id": "V2/copy-failed#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V2/copy-failed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "session-copy-node.test.ts:153 damages a real copy and checks notice/send but lacks reconnect, due resends and acknowledgement; engine-opening.test.ts:2017 uses synthetic failure and :642 generic notices, not the integrated real failure."
     },
     {
       "id": "V3/answer#own",
@@ -2436,7 +2446,8 @@
       "id": "V11/restored-notice-identity#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/restore-notice-identities#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Same physical identity as P8-L4/restore-notice-identities#own; notice tests cover reopen/ack but not the complete actual copied/discarded/restored identity history."
     },
     {
       "id": "S176M/fight-course#own",
