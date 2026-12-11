@@ -1468,7 +1468,7 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
         let active: Run | undefined;
         let life = 0, failures = 0;
         let failed = false;
-        let pending: Promise<void> | undefined, fault: unknown;
+        let pending: Promise<void> | undefined, starting: Promise<void> | undefined, fault: unknown;
         const append = async (drafts: readonly Record<string, unknown>[]) => {
           const head = await ports.store.head();
           await ports.store.commit(recordCommit(head.commit + 1, drafts));
@@ -1497,10 +1497,16 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
               if (!(error instanceof WriteFailed)) throw error;
             }
           }
-          try { await start(); }
-          catch (error) { if (!(error instanceof WriteFailed)) throw error; failed = true; }
+          // Phase 3 starts the owed run without holding an unknown status
+          // question behind its commit. A supervisor report, unlike status,
+          // is ordered with the writer's work.
+          starting = start().catch(error => {
+            if (!(error instanceof WriteFailed)) { fault = error; return; }
+            failed = true;
+          });
         }
         const report = async (r: import('../../src/core/ports/supervisor.ts').SupervisorReport) => {
+          if (starting !== undefined) await starting;
           if (failed || r.kind !== 'exited' || active === undefined || canonical(r.run) !== canonical(active)) return;
           try {
             await append([{ kind: 'run ended', run: active, outcome: 'failed', failure: 'preparer died' }]);
