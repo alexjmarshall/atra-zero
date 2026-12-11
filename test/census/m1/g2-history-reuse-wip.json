@@ -22,9 +22,9 @@
       "unassessed": 96
     },
     "M1.24G4b": {
-      "existing": 3,
-      "new": 0,
-      "unassessed": 62
+      "existing": 11,
+      "new": 4,
+      "unassessed": 50
     }
   },
   "rows": [
@@ -1195,7 +1195,8 @@
       "id": "P8-L6/pass-fail-crash-fail#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/pass-fail-crash-fail#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:89 covers atomic second failure with no further start (distinct atomicity row). Missing separate full clean script with third would-succeed candidate and its non-admission; occasions.test.ts:131 is decision-model binding, not full actual writer history."
     },
     {
       "id": "P8-L6/pass-fail-crash-succeed#own",
@@ -1231,7 +1232,25 @@
       "id": "P8-L6/five-refusals-atomic-failure#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/five-refusals-atomic-failure#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/occasions-ledger.test.ts",
+        "blob": "0e33d3077a807ec832108313596d8af941d19609",
+        "line": 187,
+        "title": "M1.15: five distinct refusals, one ordinal resent: the fifth commits its receipt with the run's failure, lawfully",
+        "instance": {
+          "ordinals": [
+            1,
+            2,
+            3,
+            4,
+            4,
+            5
+          ]
+        }
+      },
+      "predicate": "Five distinct ordinals plus replay, fifth receipt and failure atomic; duplicate doesn't count, matrix store fault on fifth.",
+      "reason": "Actual writer, occasion decisions and fold; four durable refusals, resend ordinal four not counted, fifth receipt and failed end in one write, failure count one and next run two."
     },
     {
       "id": "P8-L6/accepted-submission-reply-lost#own",
@@ -1273,7 +1292,19 @@
       "id": "P8-L6/second-failure-empty-pass-atomic#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/second-failure-empty-pass-atomic#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/occasions-ledger.test.ts",
+        "blob": "0e33d3077a807ec832108313596d8af941d19609",
+        "line": 89,
+        "title": "M1.15: the pass fails twice: its second failure, close, empty commit and notice in one lawful commit",
+        "instance": {
+          "key": "KEY",
+          "failures": 2
+        }
+      },
+      "predicate": "Actual pass second failure and empty batch/close/notice in same commit; matrix tests present or absent together.",
+      "reason": "Actual BookWriter and Occasions, with LedgerFold checking each stored commit. Second failure, empty entry, close and notice in one write; closed, no third start. The scripted empty batch is M1 mechanism-only."
     },
     {
       "id": "P8-L6/search-a34-three-batch#own",
@@ -1291,25 +1322,68 @@
       "id": "P8-L6/finding-across-changed-release#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/finding-across-changed-release#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 558,
+        "title": "M1.20d: the release-occasion oracle (M1.20o), every case, bound to openEngine on real stores",
+        "instance": {
+          "case": "interrupted authorised finding with outstanding notice crosses release",
+          "ordinal": 1
+        },
+        "source": "test/oracles/release-occasion-vectors.ts",
+        "sourceBlob": "cb903b6f7c8e041482b78fda04327719d0ffaabd"
+      },
+      "predicate": "Run 3 interrupted with two failures/grant and outstanding notice, no begun work holding release; new release opens, B15 first phase3 commit before rerun, same key/number/cutoff/failures/grant and packet built new release.",
+      "reason": "Actual writer builds ledger and grant; openEngine interrupts prior authorised run, correction first in phase 3, actual sent packet observed under r2 from unchanged cutoff, number and grant preserved and outstanding notice retained. Independent expected runs, packets, notices, commits."
     },
     {
       "id": "P8-L6/finding-across-unchanged-release#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/finding-across-unchanged-release#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 558,
+        "title": "M1.20d: the release-occasion oracle (M1.20o), every case, bound to openEngine on real stores",
+        "instance": {
+          "case": "same release retains exact bytes despite later play",
+          "ordinal": 2
+        },
+        "source": "test/oracles/release-occasion-vectors.ts",
+        "sourceBlob": "cb903b6f7c8e041482b78fda04327719d0ffaabd"
+      },
+      "predicate": "Distinct unchanged bundle, same run identity except life, same packet bytes from fixed cutoff, no release correction, outstanding notice persists.",
+      "reason": "Distinct actual opening instance of release-occasion oracle with r1 unchanged; packet bytes equal despite later book, exact number, cutoff, grant and notice, no correction."
     },
     {
       "id": "P8-L7/glance-wait-deadline#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/glance-wait-deadline#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:1498 checks recorded deadline, exact replay and late finding but no fresh-token ask after that finding. waits-vectors.ts:100 bound at waits.test.ts:364 uses a scripted ask after late finding following a kill, not the complete clean actual desk history with original replay and fresh ask."
     },
     {
       "id": "P8-L7/fresh-ask-still-waiting#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/fresh-ask-still-waiting#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/waits.test.ts",
+        "blob": "8344359b88f0867b8dc04574b09188e12b3d1413",
+        "line": 364,
+        "title": "P8-L7: the engine's waits, through its writer and writer's loop, meet every case of M1.15o's waits oracle",
+        "instance": {
+          "case": "one finding settles every wait open on its occasion, in one commit",
+          "vectorLine": 227
+        },
+        "source": "test/oracles/waits-vectors.ts",
+        "sourceBlob": "ca22ccab3e86ceb1362bea84587c78090f8b5a63"
+      },
+      "predicate": "Distinct token opens second wait for same occasion, each settled once by own record; real wait histories, matrix kill second wait.",
+      "reason": "Actual writer and wait loop open glance and distinct ask for same occasion, different deadlines; finding settles both once with own receipts and history checker rejects duplicate or detached settlement. Scripted client mechanism, not full procedure."
     },
     {
       "id": "P8-L7/finding-committed-before-reply#own",
@@ -1335,19 +1409,48 @@
       "id": "P8-L7/offered-but-late-finding#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/offered-but-late-finding#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "waits-vectors.ts:152 has an offered timestamp but waits.test.ts:308-309 only delivers the item; offer is not exercised at a transport boundary. Actual engine-opening.test.ts:1532 checks delivery after timer but no earlier offer."
     },
     {
       "id": "P8-L7/two-waits-tied#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/two-waits-tied#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/waits.test.ts",
+        "blob": "8344359b88f0867b8dc04574b09188e12b3d1413",
+        "line": 364,
+        "title": "P8-L7: the engine's waits, through its writer and writer's loop, meet every case of M1.15o's waits oracle",
+        "instance": {
+          "case": "two waits due at one instant settle in the order of their positions",
+          "vectorLine": 164
+        },
+        "source": "test/oracles/waits-vectors.ts",
+        "sourceBlob": "ca22ccab3e86ceb1362bea84587c78090f8b5a63"
+      },
+      "predicate": "Two actual waits same due time, distinct positions, earlier-position settlement first, one receipt each.",
+      "reason": "Actual distinct waits opened at same instant with positions b then a; oracle asserts ordered settlements and matching deadlines/receipts; no duplicate."
     },
     {
       "id": "P8-L7/finding-handed-in-89-reported-94#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/finding-handed-in-89-reported-94#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/waits.test.ts",
+        "blob": "8344359b88f0867b8dc04574b09188e12b3d1413",
+        "line": 364,
+        "title": "P8-L7: the engine's waits, through its writer and writer's loop, meet every case of M1.15o's waits oracle",
+        "instance": {
+          "case": "a finding handed to the store at 89 and reported at 94 is never overtaken: found",
+          "vectorLine": 179
+        },
+        "source": "test/oracles/waits-vectors.ts",
+        "sourceBlob": "ca22ccab3e86ceb1362bea84587c78090f8b5a63"
+      },
+      "predicate": "Actual finding commit already begun before timer, cannot be overtaken even reported after due; found.",
+      "reason": "Actual writer hand-in tracked by SlowStore.begun; five-second scheduled report, real wait timer and writer loop; found settlement and receipt in finding commit despite timer due before report."
     },
     {
       "id": "P8-L7/finding-delivered-89-begun-92#own",
@@ -1393,13 +1496,28 @@
       "id": "P8-L7/next-wait-late-finding#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/next-wait-late-finding#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "waits-vectors.ts:242 at waits.test.ts:364 uses the real writer/hold but harness-written administrative open at :260, not actual opening. engine-opening.test.ts:2161 has actual phase 2 deadline and next end, but queues unrelated play instead of a late finding."
     },
     {
       "id": "P8-L7/waiting-written-not-hand-in#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/waiting-written-not-hand-in#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/waits.test.ts",
+        "blob": "8344359b88f0867b8dc04574b09188e12b3d1413",
+        "line": 364,
+        "title": "P8-L7: the engine's waits, through its writer and writer's loop, meet every case of M1.15o's waits oracle",
+        "instance": {
+          "case": "`written` on the waiting batch made to differ from its hand-in time changes nothing",
+          "vectorLine": 215
+        },
+        "source": "test/oracles/waits-vectors.ts",
+        "sourceBlob": "ca22ccab3e86ceb1362bea84587c78090f8b5a63"
+      },
+      "predicate": "Actual differing entry written timestamp and store hand-in; deadline uses hand-in only, result unchanged.",
+      "reason": "Actual bound writer uses fixed WRITTEN differing from fake clock hand-in; oracle expects deadline 90, waiting at 90, late finding at 100 settles none. Focused :368 independently checks explicit written mismatch and exact hand-in."
     },
     {
       "id": "P8-L8/offline-opening#own",
