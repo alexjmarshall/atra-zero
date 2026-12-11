@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { deepStrictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -133,7 +134,9 @@ test('P8-I1 actual harness: real store reports before send, including a lost sen
   const run = async (early: boolean, lose = false): Promise<Harness> => {
     const h = new Harness({ schedule, engine: engine(early), store: new MemoryStore('{}'),
       decide: (b: Boundary) => lose && b.class === 'send' && b.moment === 'sent' ? 'lost' : 'go' });
-    await h.run(); return h;
+    if (early) await assert.rejects(h.run(), /P8-I[14]:/);
+    else await h.run();
+    return h;
   };
   checkTraffic((await run(false)).events, expected([sent]));
   checkTraffic((await run(false, true)).events, expected([sent]));
