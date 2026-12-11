@@ -1,8 +1,8 @@
 # How a run works
 
-On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), run logs (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and switches (`STOP`, `HOLD`). Code never lives here, nor this state on a code branch, except `dispatcher/`, the designer's tool for waking runs; runs never edit it. **Core size:** RUN.md stays at 20 KB or less (20,000 UTF-8 bytes); a change that would exceed this replaces or shortens existing text instead of adding to it. Apply the same editorial discipline to procedures: state each rule once, replace or shorten existing text where possible, and keep only relevant work in each file.
+On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), run logs (`log/`), task reviews (`reviews/`), approvals (`approvals/`), blockers ([BLOCKED.md](BLOCKED.md)) and switches (`STOP`, `HOLD`). Code never lives here, nor this state on a code branch, except `dispatcher/`, the designer's tool for waking runs; runs never edit it. **Core size:** RUN.md stays at 20 KB or less (20,000 UTF-8 bytes); a change that would exceed this replaces or shortens existing text instead of adding to it. Procedures likewise state each rule once and keep only relevant work.
 
-**Claude**, **Sol** and **Gemini** run the build. Runners: `claude-a`, `claude-b`, `claude-c`, `sol`, `gemini`. Claude C waits for M1.C3 adoption and local smoke checks. The dispatcher's wake identifies the runner. Claude defaults to `claude-a` when not dispatched, unless the designer says otherwise. All runs follow the same steps and may overlap. `atra-rpg`'s `AGENTS.md` applies throughout; `zero/spec/` governs the code.
+**Claude**, **Sol** and **Gemini** run the build. Runners: `claude-a`, `claude-b`, `claude-c`, `sol`, `gemini`. Claude C waits for M1.C3 adoption and local smoke checks. The dispatcher's wake identifies the runner. Claude defaults to `claude-a` when not dispatched, unless the designer says otherwise. Runs follow the same steps and may overlap. `atra-rpg`'s `AGENTS.md` applies throughout; `zero/spec/` governs the code.
 
 ## The rules that never bend
 
@@ -22,14 +22,14 @@ On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), ru
 
 **1. Work in your own checkout.** Never share a working tree with another run. On the designer's computer, Sol and Gemini each keep their own clone in their own folder (or a Codex worktree), never the same one.
 
-**2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` by name (time order), the `reviews/` files about the task you take (its linked `reviews/tasks/<id>.md` brief before any work; review history as task-work.md limits it), and PLAN.md on `main`. Read each relevant procedure in full before entering its work; read the adopted text of any relied-on specification part in full, including tables and change records. Don't read all of `atra-rpg`'s `guide/Current Work.md`; add your line to it.
+**2. Read** this file, [QUEUE.md](QUEUE.md), the last five files in `log/` by name (time order), the `reviews/` files about the task you take (its linked `reviews/tasks/<id>.md` brief before any work; review history as task-work.md limits it), and PLAN.md on `main`. Read relevant procedures and relied-on adopted specification parts in full, including tables and change records. Don't read all of `atra-rpg`'s `guide/Current Work.md`; add your line to it.
 
 - [procedures/task-work.md](procedures/task-work.md): all task-level build, oracle, review or findings work, including `amend` and gated-PR tasks; their specialised procedures also apply.
 - [procedures/merging.md](procedures/merging.md): ordinary approved-task merges (including immediate reviewer merges) or non-milestone approved review/process reconciliation.
 - [procedures/chat-review.md](procedures/chat-review.md): task-level split-execution chat review, Sol's chat oracle authorship or manual Gemini relay.
 - [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task or inspecting recovery snapshots.
 - [procedures/local-dispatch.md](procedures/local-dispatch.md): every local dispatched run (registration and recovery notes).
-- For [procedures/rulings.md](procedures/rulings.md) and [procedures/milestones.md](procedures/milestones.md), see *Rulings and amendments* and *Milestones* below.
+- For rulings and milestones see their sections below.
 
 **2a. Rulings first.** Read `BLOCKED.md`'s *Ruled* section. An entry there is the designer's ruling on a blocker, copied from his GitHub comment with its link. Until it is carried out, carrying it out comes before any task, for whichever model sees it: claim the entry by adding `carrying: <you>, lease <UTC +50 min>` to it and pushing (step 4's lock), then follow *Rulings and amendments* below.
 
@@ -63,7 +63,7 @@ If nothing is open, log idle (step 9) and end. Never invent work.
 
 **Checkpoints.** Push your task branch at coherent points, and by 40 minutes at the latest, finished or not (`WIP:` commit; its tests may fail). Recovery snapshots do not replace this rule. **Local dispatched runs:** follow [procedures/local-dispatch.md](procedures/local-dispatch.md) after claiming, including worktree registration and recovery notes.
 
-**5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. A task too large for one run is split in the queue: do its first part, and add the rest as new tasks.
+**5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. During M1, read and follow the binding [convergence ruling](reviews/M1-convergence-designer-ruling.md) before work: checkpoint/resume, no split without designer approval, minimum adequate machinery, reuse, progress logs and mandatory escalation. It overrides conflicting procedures. After M1, follow the adopted next-milestone process.
 
 Follow step 2's procedures for task work, merging and reconciliation, chat-mode review, oracle authorship and manual Gemini relay, rulings, amendments and milestones.
 
