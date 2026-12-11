@@ -83,7 +83,9 @@ jobs:
           FILES: ${{ needs.plan.outputs.suite }}
         run: |
           if [ "$FILES" = '[]' ]; then echo "No test files."; exit 0; fi
-          mapfile -t files < <(node -e 'for (const f of JSON.parse(process.env.FILES)) console.log(f)')
+          # NUL-delimited, so every path arrives as one literal argument (M1.CIS-r0-F1).
+          mapfile -d '' -t files < <(node -e 'for (const f of JSON.parse(process.env.FILES)) process.stdout.write(f + "\0")')
+          [ "${#files[@]}" = "$(node -e 'console.log(JSON.parse(process.env.FILES).length)')" ] || { echo "file list lost in transport" >&2; exit 1; }
           node --import ./test/support/durability-opt-in.ts --test "${files[@]}"
 
   sweep:
@@ -104,7 +106,10 @@ jobs:
       - name: Install
         run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - name: Run the sweep
-        run: node --import ./test/support/durability-opt-in.ts --test "${{ matrix.file }}"
+        env:
+          FILE: ${{ matrix.file }}
+        # The path is data, never shell source (M1.CIS-r0-F1).
+        run: node --import ./test/support/durability-opt-in.ts --test "$FILE"
 
   test:
     needs: [plan, suite, sweep]
