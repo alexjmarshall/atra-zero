@@ -16,14 +16,19 @@
       "new": 24,
       "unassessed": 0
     },
-    "M1.24G3": {
-      "existing": 29,
-      "new": 88,
-      "unassessed": 0
-    },
     "M1.24G4b": {
       "existing": 22,
       "new": 43,
+      "unassessed": 0
+    },
+    "M1.24G3a": {
+      "existing": 18,
+      "new": 48,
+      "unassessed": 0
+    },
+    "M1.24G3b": {
+      "existing": 11,
+      "new": 40,
       "unassessed": 0
     }
   },
@@ -600,14 +605,14 @@
     },
     {
       "id": "P8-L3/two-messages-in-flight#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/two-messages-in-flight#own",
       "disposition": "new",
       "reason": "outbox.test.ts:138/201 use a fake engine; m1-relay-forcing.test.ts:381 uses real outbox/desk but its first message is schema-invalid, not two valid messages with second saved while first in flight. Need distinct two-written-message ordered history."
     },
     {
       "id": "P8-L3/racing-resends#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/racing-resends#own",
       "disposition": "existing",
       "site": {
@@ -632,28 +637,28 @@
     },
     {
       "id": "P8-L3/same-words-fresh-item#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/same-words-fresh-item#own",
       "disposition": "new",
       "reason": "outbox.test.ts:161 checks device against fake engine; m1-relay-forcing.test.ts:381 uses invalid then corrected payload rather than identical valid words on distinct tokens. Need actual two-admission/two-batch history."
     },
     {
       "id": "P8-L3/refused-tap#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/refused-tap#own",
       "disposition": "new",
       "reason": "messages.test.ts:150 actual tap returns not-his-stop but does not drive the immutable refusal replay and actual outbox. m1-relay-forcing.test.ts:381 bad message is /text schema fault, not tap."
     },
     {
       "id": "P8-L3/malformed-message-and-corrected#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/malformed-message-and-corrected#own",
       "disposition": "new",
       "reason": "outbox-desk.test.ts:198 drives actual synthetic quotation refusal but no queued next item/corrected fresh token; m1-relay-forcing.test.ts:381 has type-invalid text rather than malformed quotation. Need actual combined queue/repair history."
     },
     {
       "id": "P8-L3/wrong-character-before-quotation#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/wrong-character-before-quotation#own",
       "disposition": "existing",
       "site": {
@@ -675,14 +680,14 @@
     },
     {
       "id": "P8-L3/wrote-ack-message#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/wrote-ack-message#own",
       "disposition": "new",
       "reason": "outbox-desk.test.ts:179 uses scripted message handler; messages.test.ts:339 real message with correction and stored replay lacks device pending projection. Need actual message route with unrelated parties advancing and device acknowledgement evidence together."
     },
     {
       "id": "P8-L3/wrote-ack-aside#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/wrote-ack-aside#own",
       "disposition": "existing",
       "site": {
@@ -699,42 +704,42 @@
     },
     {
       "id": "P8-L3/same-words-message-then-aside#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/same-words-message-then-aside#own",
       "disposition": "new",
       "reason": "outbox.test.ts:416 preserves operation across restarts against fake engine; m1-relay-forcing.test.ts:381 runs separate same-operation repair histories, not actual mixed operation order and distinct tokens for identical words."
     },
     {
       "id": "P8-L3/same-words-aside-then-message#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/same-words-aside-then-message#own",
       "disposition": "new",
       "reason": "outbox.test.ts:416 fake engine and m1-relay-forcing.test.ts:381 single operation per history; no distinct reverse same-words order through actual desk/outbox."
     },
     {
       "id": "P8-L3/message-words-and-tap#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/message-words-and-tap#own",
       "disposition": "new",
       "reason": "messages.test.ts:150 confirms no declaration in actual said entry, but does not assert the first message's receipt and exact acknowledgement. Need complete actual ingress/receipt history."
     },
     {
       "id": "P8-L3/tap-alone-waits-other#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/tap-alone-waits-other#own",
       "disposition": "new",
       "reason": "messages.test.ts:150 refuses a tap with no pending stop; requests.test.ts:124 multi-write synthetic said worker is not an admitted tap with no step and preserved receipt/outbox outcome."
     },
     {
       "id": "P8-L3/aside-catchup-interrupted#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/aside-catchup-interrupted#own",
       "disposition": "new",
       "reason": "outbox.test.ts:621 tests supplied stream evidence with fake engine, and messages.test.ts:368 proves actual aside replay without the device catch-up signals. Need combined actual aside receipt/pending mechanism."
     },
     {
       "id": "P8-L4/correction-outbox#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-outbox#own",
       "disposition": "new",
       "reason": "m1-correction-forcing.test.ts:464 drives actual outbox but first request is missing schema fields, not otherwise-valid typed bond amendment refused not-built /writes/0; :340 tests actual fact ingress without full outbox finality. Need exact typed-bond refusal history."
@@ -748,21 +753,21 @@
     },
     {
       "id": "P8-L4/release-outbox#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/release-outbox#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:157 tests grant and pending refusal through real desk and run use; m1-steward-forcing.test.ts:263 actual outbox first fails schema, not second while grant unused. Need combined actual outbox/desk grant, pending refusal and single use."
     },
     {
       "id": "P8-L4/notice-acknowledgement-outbox#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/notice-acknowledgement-outbox#own",
       "disposition": "new",
       "reason": "m1-steward-forcing.test.ts:263 drives actual outbox with one notice; releases-notices.test.ts:315 shows no later due resend but has no real outbox/status and only one notice. Need combined selective notice cessation and exact operational reply."
     },
     {
       "id": "P8-L4/notice-acknowledged-twice#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/notice-acknowledged-twice#own",
       "disposition": "existing",
       "site": {
@@ -818,7 +823,7 @@
     },
     {
       "id": "P8-L4/correction-refused-then-fresh#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-refused-then-fresh#own",
       "disposition": "new",
       "reason": "corrections.test.ts:131 replays formerly absent citation after source written and then writes fresh token, but no queued next item and device finality; m1-correction-forcing.test.ts:464 is missing schema fields, not absent citation."
@@ -839,7 +844,7 @@
     },
     {
       "id": "P8-L4/missing-concerns-ab#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/missing-concerns-ab#own",
       "disposition": "existing",
       "site": {
@@ -868,7 +873,7 @@
     },
     {
       "id": "P8-L4/missing-concerns-ba#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/missing-concerns-ba#own",
       "disposition": "existing",
       "site": {
@@ -897,7 +902,7 @@
     },
     {
       "id": "P8-L4/amend-second-third-refuse#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/amend-second-third-refuse#own",
       "disposition": "existing",
       "site": {
@@ -922,7 +927,7 @@
     },
     {
       "id": "P8-L4/unknown-release-occasion#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/unknown-release-occasion#own",
       "disposition": "existing",
       "site": {
@@ -959,7 +964,7 @@
     },
     {
       "id": "P8-L4/notice-unknown-position#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/notice-unknown-position#own",
       "disposition": "existing",
       "site": {
@@ -993,7 +998,7 @@
     },
     {
       "id": "P8-L4/notice-wrong-generation#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/notice-wrong-generation#own",
       "disposition": "existing",
       "site": {
@@ -1027,7 +1032,7 @@
     },
     {
       "id": "P8-L4/notice-report-not-ledger#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/notice-report-not-ledger#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:339 includes a malformed damage-report cause schema control among a multi-request fixture, not a distinct actual report-not-ledger refusal/replay history with no acknowledgement record."
@@ -1041,7 +1046,7 @@
     },
     {
       "id": "P8-L4/ack-correction-store-advanced#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/ack-correction-store-advanced#own",
       "disposition": "new",
       "reason": "corrections.test.ts:516 verifies historical correction acknowledgement across narrowing and restart, but no actual correction outbox; m1-correction-forcing.test.ts:464 repair outbox does not advance by interfering parties between answer/retry/status."
@@ -1055,7 +1060,7 @@
     },
     {
       "id": "P8-L4/correction-still-blind-then-opened#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-still-blind-then-opened#own",
       "disposition": "existing",
       "site": {
@@ -1085,28 +1090,28 @@
     },
     {
       "id": "P8-L4/correction-patent-readable#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-patent-readable#own",
       "disposition": "new",
       "reason": "corrections.test.ts:466 actual readable patent receipt/replay lacks outbox pending and applied/completed-through indications; outbox.test.ts:621 uses fake engine. Need combined real correction and supplied indications."
     },
     {
       "id": "P8-L4/correction-patent-intersection-excludes#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-patent-intersection-excludes#own",
       "disposition": "new",
       "reason": "corrections.test.ts:466 unreadable patent control cites one entry without his character; does not build the distinct shared-audience intersection excluding Lienhart and actual device finality."
     },
     {
       "id": "P8-L4/correction-patent-no-character#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-patent-no-character#own",
       "disposition": "new",
       "reason": "corrections.test.ts:190 tests a steward playing no one but does not feed the actual receipt into outbox immediate finality. :466 control starts with no-player close, not patent. Need combined no-player patent fixture."
     },
     {
       "id": "P8-L4/correction-own-close#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-own-close#own",
       "disposition": "existing",
       "site": {
@@ -1132,28 +1137,28 @@
     },
     {
       "id": "P8-L4/correction-other-close#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-other-close#own",
       "disposition": "new",
       "reason": "corrections.test.ts:466 another player's close gives correct empty batch list and replay, but lacks the actual outbox final-at-once predicate required by this row."
     },
     {
       "id": "P8-L4/correction-earlier-narrowing#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-earlier-narrowing#own",
       "disposition": "new",
       "reason": "corrections.test.ts:291 recursively cites a correction after a narrowing; the separate direct prior-narrowing exclusion requires actual one-citation correction ack with no disclosed reason, not nested citation or writer-only control."
     },
     {
       "id": "P8-L4/correction-later-narrowing#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/correction-later-narrowing#own",
       "disposition": "new",
       "reason": "corrections.test.ts:516 verifies exact historical acknowledgement and an oracle-computed present comparison; does not invoke actual primitive reader on the stored correction at later cutoff. Need actual later-read observation, without release claim."
     },
     {
       "id": "P8-L4/nested-citation-narrowed#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/nested-citation-narrowed#own",
       "disposition": "existing",
       "site": {
@@ -1173,21 +1178,21 @@
     },
     {
       "id": "P8-L4/nested-citation-no-narrowing#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/nested-citation-no-narrowing#own",
       "disposition": "new",
       "reason": "corrections.test.ts:291 and :516 both include intervening narrowing; :190 nested vector has different setup and does not assert the prescribed #1/#2/#4 no-#3 distinct comparison. Need contrast fixture."
     },
     {
       "id": "P8-L4/withheld-correction-catchup#interrupted",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/withheld-correction-catchup#interrupted",
       "disposition": "new",
       "reason": "outbox.test.ts:621 tests synthetic stream evidence against a fake engine; corrections.test.ts:516 actual narrowing and receipt replay never drives actual outbox interrupted catch-up; need separate incomplete-through history."
     },
     {
       "id": "P8-L4/withheld-correction-catchup#completed",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/withheld-correction-catchup#completed",
       "disposition": "new",
       "reason": "outbox.test.ts:621 tests supplied completed signals using fake engine; corrections.test.ts:516 does not drive actual correction outbox through complete-through clearing with no disclosed reason."
@@ -1208,14 +1213,14 @@
     },
     {
       "id": "P8-L4/wrong-token-ack#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/wrong-token-ack#own",
       "disposition": "new",
       "reason": "outbox.test.ts:222 sequentially rejects wrong token and generation on one device, asserting final pending state; no distinct wrong-token history with separately observed unchanged durable item and queued following item."
     },
     {
       "id": "P8-L4/wrong-generation-ack#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L4/wrong-generation-ack#own",
       "disposition": "new",
       "reason": "outbox.test.ts:222 combines wrong-token, wrong-generation and waiting acknowledgements in one physical history; no distinct wrong-generation case with durable item/queue unchanged."
@@ -1664,14 +1669,14 @@
     },
     {
       "id": "P8-L8/offline-narrowing-withheld#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/offline-narrowing-withheld#own",
       "disposition": "new",
       "reason": "correction-readers.test.ts:86 supplies release records and reads constructed envelopes, not an actual post and correction receipt; messages.test.ts:339 commits a said entry and narrows it, not the prescribed post. Need actual post/narrowing plus as-of audience."
     },
     {
       "id": "P8-L8/online-narrowing-kept#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/online-narrowing-kept#own",
       "disposition": "new",
       "reason": "correction-readers.test.ts:86 and correction-notice.test.ts:38 use supplied records and constructed envelopes; no actual committed post, release ledger record, later narrowing and reconstructed fold together."
@@ -1713,7 +1718,7 @@
     },
     {
       "id": "P8-L8/whisper-narrowed#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/whisper-narrowed#own",
       "disposition": "new",
       "reason": "correction-readers.test.ts:109 checks a constructed close book; messages.test.ts:339 narrows a said entry rather than a whisper. Need actual whisper and narrowing receipt."
@@ -1727,14 +1732,14 @@
     },
     {
       "id": "P8-L8/correction-citing-post-offline-until-narrowed#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/correction-citing-post-offline-until-narrowed#own",
       "disposition": "new",
       "reason": "corrections.test.ts:516 commits a shown entry, correction and narrowing but checks acknowledgement replay, not the actual reader's first as-of exclusion after narrowing; correction-readers.test.ts:86 constructs envelopes. Need combined actual citation and withheld-read history."
     },
     {
       "id": "P8-L8/correction-citing-post-released-before-narrowing#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/correction-citing-post-released-before-narrowing#own",
       "disposition": "new",
       "reason": "corrections.test.ts:516 has no durable prior release record; correction-notice.test.ts:38 models release without committing the actual correction. Need both in the actual fold."
@@ -1748,14 +1753,14 @@
     },
     {
       "id": "P8-L8/correction-citing-withheld-correction#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/correction-citing-withheld-correction#own",
       "disposition": "new",
       "reason": "corrections.test.ts:291 is already bound to P8-L4/nested-citation-narrowed; :516 verifies historical receipts, not an actual first withheld correction read before the second citation. Need distinct actual nested withheld history."
     },
     {
       "id": "P8-L8/citations-readable-one-by-opening#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L8/citations-readable-one-by-opening#own",
       "disposition": "new",
       "reason": "correction-notice.test.ts:53 is a reference release control; corrections.test.ts:466 varies supplied opening context after a single citation. Need actual multiple-citation correction plus committed opening and reader projection."
@@ -1848,7 +1853,7 @@
     },
     {
       "id": "P8-L9/message-commit-reply-lost#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L9/message-commit-reply-lost#own",
       "disposition": "existing",
       "site": {
@@ -1870,14 +1875,14 @@
     },
     {
       "id": "P8-L9/generic-call-receipt-mechanism#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L9/generic-call-receipt-mechanism#own",
       "disposition": "new",
       "reason": "request-reference.test.ts:68 uses the reference model; requests.test.ts:173 scripted message worker is not a call worker. Need actual generic call admission and receipt with interrupted reply or resume."
     },
     {
       "id": "P8-L9/engine-kill-token-variant#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L9/engine-kill-token-variant#own",
       "disposition": "existing",
       "site": {
@@ -1920,7 +1925,7 @@
     },
     {
       "id": "P8-L10/unanswered-message-restart#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L10/unanswered-message-restart#own",
       "disposition": "existing",
       "site": {
@@ -1963,21 +1968,21 @@
     },
     {
       "id": "P8-L11/glance-waiting-reply-lost#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/glance-waiting-reply-lost#own",
       "disposition": "new",
       "reason": "waits.test.ts:364 runs actual wait vectors but no distinct lost waiting reply followed one second later by a finding, immutable token replay and fresh found ask together."
     },
     {
       "id": "P8-L11/choose-reply-lost-scene-change#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/choose-reply-lost-scene-change#own",
       "disposition": "new",
       "reason": "writer-checks-binding.test.ts:288 writes scripted choose call/return and changes scene order, but no actual desk lost receipt and unchanged replay after an intervening scene write."
     },
     {
       "id": "P8-L11/foreign-open#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/foreign-open#own",
       "disposition": "existing",
       "site": {
@@ -1997,7 +2002,7 @@
     },
     {
       "id": "P8-L11/foreign-answered#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/foreign-answered#own",
       "disposition": "existing",
       "site": {
@@ -2017,7 +2022,7 @@
     },
     {
       "id": "P8-L11/mismatch-open#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/mismatch-open#own",
       "disposition": "existing",
       "site": {
@@ -2037,14 +2042,14 @@
     },
     {
       "id": "P8-L11/mismatch-answered#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/mismatch-answered#own",
       "disposition": "new",
       "reason": "requests.test.ts:83 includes mismatch in the same physical history already assigned foreign-answered; :209 checks changed operation or malformed payload, not a distinct answered token with different words. Need distinct fixture."
     },
     {
       "id": "P8-L11/early-resend#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/early-resend#own",
       "disposition": "new",
       "reason": "requests.test.ts:70 is already assigned racing-resends, and holds the worker before a write, not the first store call in flight. Need distinct delayed-store delivery order."
@@ -2209,28 +2214,28 @@
     },
     {
       "id": "P8-L11/foreign-open-after-restart#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/foreign-open-after-restart#own",
       "disposition": "new",
       "reason": "requests.test.ts:246 reseeds and holds a resumed worker but sends only exact resends; :209 foreign checks are before restart. Need foreign attempt during the durable open recovery."
     },
     {
       "id": "P8-L11/foreign-answered-after-restart#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/foreign-answered-after-restart#own",
       "disposition": "new",
       "reason": "requests.test.ts:173 reseeds answered receipt and checks changed text from owner only; :83 foreign sender is before restart. Need distinct foreign attempt after restart."
     },
     {
       "id": "P8-L11/mismatch-open-after-restart#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/mismatch-open-after-restart#own",
       "disposition": "new",
       "reason": "requests.test.ts:246 reseeds and holds resumed worker but sends exact resends; :173 changed words only after receipt. Need mismatch during durable open recovery."
     },
     {
       "id": "P8-L11/mismatch-answered-after-restart#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L11/mismatch-answered-after-restart#own",
       "disposition": "existing",
       "site": {
@@ -2250,7 +2255,7 @@
     },
     {
       "id": "P1-B1#typed-write-refusal",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B1#typed-write-refusal",
       "disposition": "existing",
       "site": {
@@ -2268,84 +2273,84 @@
     },
     {
       "id": "P1-B1#existing-record-void-correction",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B1#existing-record-void-correction",
       "disposition": "new",
       "reason": "views.test.ts:862 builds a bond view without the actual writer/store; corrections.test.ts:190 void vector seeds a shown entry and supplies bond-1 as an existing handle, not a persisted bond; m1-record-rebuild.test.ts:217 withdraws death, not bond. Need real stored typed bond and as-of projection across correction."
     },
     {
       "id": "P1-B2#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B2#own",
       "disposition": "new",
       "reason": "writer-checks-binding.test.ts:166 covers individual bad entry class fixtures and :205 correction class, not the two independently malformed whisper batches plus the lawful comparator with all durable effects checked together."
     },
     {
       "id": "P1-B3#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B3#own",
       "disposition": "new",
       "reason": "messages.test.ts:132–150 exercises real said/declares; audience.test.ts exercises supplied envelopes. Need committed said followed by synthetic speech and actual before/after preparer projection excluding declaration."
     },
     {
       "id": "P1-B4#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B4#own",
       "disposition": "new",
       "reason": "audience.test.ts provides reader fixtures but not actual committed quarrel containing both marks and permitted projection from storage."
     },
     {
       "id": "P1-B5#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B5#own",
       "disposition": "new",
       "reason": "audience.test.ts tests crowd semantics on supplied entries; views.test.ts tests records from built books. Need durable crowd passage followed by named drinker with rebuilt audience excluding retroactive membership."
     },
     {
       "id": "P1-B6#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B6#own",
       "disposition": "new",
       "reason": "audience.test.ts tests blind/reader boundaries on supplied envelopes; need four independently committed truth histories with matched human/public fields and complete compared projections."
     },
     {
       "id": "P1-B7#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B7#own",
       "disposition": "new",
       "reason": "views.test.ts tests dated-entry/recordForReader on built books; writer-checks-binding.test.ts has real writer controls but not stored future-plan reconstruction with closed/open held projection and reader exclusions."
     },
     {
       "id": "P1-B8#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B8#own",
       "disposition": "new",
       "reason": "writer-checks-binding.test.ts tests dispatched fields at actual writer; no paired stored price ruling with fixed typed fields and contrasting prose plus malformed field rejection."
     },
     {
       "id": "P1-B9#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B9#own",
       "disposition": "new",
       "reason": "audience.test.ts tests speech and warrant on supplied envelopes; need committed speech with permitted preparer view and Gerbott excluded by actual stored audience."
     },
     {
       "id": "P1-B10#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B10#own",
       "disposition": "new",
       "reason": "corrections.test.ts:190 tests durable blind and sealed vectors but sealed vector cites shown/sealed sources, not two players' close entries; need cross-player correction and before/after blind model projection from actual store."
     },
     {
       "id": "P1-B11#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B11#own",
       "disposition": "new",
       "reason": "messages.test.ts:132 provides actual quoted said; audience.test.ts tests supplied speech. Need paired persisted said and synthetic speech with actual before/after projections and Veit excluded."
     },
     {
       "id": "P1-B12#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P1-B12#own",
       "disposition": "new",
       "reason": "corrections.test.ts:131 exercises fresh amended request; writer-checks-binding.test.ts:327 exercises gift-whisper atomic checks separately. No single planned fixture combines independently identified durable immutable refusal/retry and gift-whisper comparators."
@@ -2479,35 +2484,35 @@
     },
     {
       "id": "V7/table-message-then-message#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/two-messages-in-flight#own",
       "disposition": "new",
       "reason": "Approved shared physical identity P8-L3/two-messages-in-flight#own: outbox.test.ts:138/201 use a fake engine; m1-relay-forcing.test.ts:381 uses real outbox/desk but its first message is schema-invalid, not two valid messages with second saved while first in flight. Need distinct two-written-message ordered history."
     },
     {
       "id": "V7/table-message-then-aside#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/same-words-message-then-aside#own",
       "disposition": "new",
       "reason": "Approved shared physical identity P8-L3/same-words-message-then-aside#own: outbox.test.ts:416 preserves operation across restarts against fake engine; m1-relay-forcing.test.ts:381 runs separate same-operation repair histories, not actual mixed operation order and distinct tokens for identical words."
     },
     {
       "id": "V7/table-aside-then-message#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "P8-L3/same-words-aside-then-message#own",
       "disposition": "new",
       "reason": "Approved shared physical identity P8-L3/same-words-aside-then-message#own: outbox.test.ts:416 fake engine and m1-relay-forcing.test.ts:381 single operation per history; no distinct reverse same-words order through actual desk/outbox."
     },
     {
       "id": "V7/table-aside-then-aside#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/table-aside-then-aside#own",
       "disposition": "new",
       "reason": "outbox.test.ts:138/416 use fake engine; messages.test.ts:368 includes one actual aside, not two queued distinct asides through actual desk with independent durable receipts."
     },
     {
       "id": "V7/steward-correction-then-correction#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-correction-then-correction#own",
       "disposition": "new",
       "reason": "corrections.test.ts:217 sends two corrections concurrently without actual device outbox; m1-correction-forcing.test.ts:464 queues a schema refusal repair rather than two separately targeted ordered correction items."
@@ -2521,14 +2526,14 @@
     },
     {
       "id": "V7/steward-correction-then-release#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-correction-then-release#own",
       "disposition": "new",
       "reason": "steward-outbox.test.ts:56 is reference; m1-correction-forcing.test.ts:464 actual repair is same operation. Need actual correction and separately queued release with durable target states."
     },
     {
       "id": "V7/steward-correction-then-acknowledgement#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-correction-then-acknowledgement#own",
       "disposition": "new",
       "reason": "steward-outbox.test.ts:56 is reference; m1-correction-forcing.test.ts:464 actual repair is same operation. Need actual correction and separately queued notice acknowledgement."
@@ -2563,7 +2568,7 @@
     },
     {
       "id": "V7/steward-release-then-correction#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-release-then-correction#own",
       "disposition": "new",
       "reason": "steward-outbox.test.ts:56 reference schedules; m1-steward-forcing.test.ts:307 targets notice/release faults followed by release or acknowledgement, not correction. Need actual ordered release then correction."
@@ -2577,21 +2582,21 @@
     },
     {
       "id": "V7/steward-release-then-release#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-release-then-release#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:157 tests release and pending refusal directly, not the ordered actual outbox; target-remedy history starts with an unknown occasion, already assigned P8-L4. Need independent two-release queue."
     },
     {
       "id": "V7/steward-release-then-acknowledgement#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-release-then-acknowledgement#own",
       "disposition": "new",
       "reason": "steward-outbox.test.ts:56 is reference; releases-notices.test.ts:157 tests release directly; m1-steward-forcing.test.ts:307 has target refusal schedules, not a distinct lawful release followed by acknowledgement."
     },
     {
       "id": "V7/steward-acknowledgement-then-correction#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-acknowledgement-then-correction#own",
       "disposition": "new",
       "reason": "steward-outbox.test.ts:56 is reference; releases-notices.test.ts:315 checks actual acknowledgement receipts but no queued correction."
@@ -2605,14 +2610,14 @@
     },
     {
       "id": "V7/steward-acknowledgement-then-release#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-acknowledgement-then-release#own",
       "disposition": "new",
       "reason": "m1-steward-forcing.test.ts:307 actual wrong-target then release cases are already assigned V11, not a distinct ordered lawful acknowledgement then release; reference steward-outbox.test.ts:56 alone insufficient."
     },
     {
       "id": "V7/steward-acknowledgement-then-acknowledgement#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "V7/steward-acknowledgement-then-acknowledgement#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:315 actual two tokens acknowledge one notice, already assigned P8-L4/notice-acknowledged-twice, no actual outbox queue or separate target states."
@@ -2727,35 +2732,35 @@
     },
     {
       "id": "V11/release-owed#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/release-owed#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:143 verifies actual owed release refusal, but no queued second lawful item or outbox finality; steward-outbox.test.ts:125 is reference."
     },
     {
       "id": "V11/release-running#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/release-running#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:143 verifies actual running release refusal, but no queued second lawful item or outbox finality."
     },
     {
       "id": "V11/release-closed#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/release-closed#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:143 covers pass/unknown/owed/running, not a closed finding refusal plus distinct queued lawful item. Need actual closed fixture."
     },
     {
       "id": "V11/release-authorised#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/release-authorised#own",
       "disposition": "new",
       "reason": "releases-notices.test.ts:157 verifies actual second release refused while number authorised, but no actual queued second lawful item with device settlement."
     },
     {
       "id": "V11/notice-wrong-campaign#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/notice-wrong-campaign#own",
       "disposition": "existing",
       "site": {
@@ -2792,7 +2797,7 @@
     },
     {
       "id": "V11/notice-wrong-generation#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/notice-wrong-generation#own",
       "disposition": "existing",
       "site": {
@@ -2829,7 +2834,7 @@
     },
     {
       "id": "V11/notice-wrong-commit#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/notice-wrong-commit#own",
       "disposition": "existing",
       "site": {
@@ -2866,7 +2871,7 @@
     },
     {
       "id": "V11/notice-wrong-at#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/notice-wrong-at#own",
       "disposition": "existing",
       "site": {
@@ -2903,7 +2908,7 @@
     },
     {
       "id": "V11/notice-wrong-n#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/notice-wrong-n#own",
       "disposition": "existing",
       "site": {
@@ -2940,7 +2945,7 @@
     },
     {
       "id": "V11/notice-missing-position#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "V11/notice-missing-position#own",
       "disposition": "existing",
       "site": {
@@ -2984,49 +2989,49 @@
     },
     {
       "id": "S176M/fight-course#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/fight-course#own",
       "disposition": "new",
       "reason": "audience.test.ts reader matrix uses supplied envelopes; no actual paired committed fight-step and distinct blind wound-course histories with full independent projections."
     },
     {
       "id": "S176M/account-blind#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/account-blind#own",
       "disposition": "new",
       "reason": "book.test.ts and draw.test.ts give builder/salt controls; need two independently committed blind-account campaigns, independent confessional salts and equal permitted outward views."
     },
     {
       "id": "S176M/blind-human#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/blind-human#own",
       "disposition": "new",
       "reason": "audience.test.ts checks hidden fields on supplied entries; writer-checks-binding.test.ts checks classes on real writer. Need actual paired unknown/human/varied blind presence with all roles and wrong-class comparator."
     },
     {
       "id": "S176M/heart-roll#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/heart-roll#own",
       "disposition": "new",
       "reason": "audience.test.ts has supplied return projections; need paired actual committed heart/roll results with varied blind input and exact permitted fields/role comparator."
     },
     {
       "id": "S176M/block-day-held#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/block-day-held#own",
       "disposition": "new",
       "reason": "writer-checks-binding.test.ts:270 builds actual synthetic block; views.test.ts tests dated-entry projection separately. Need actual paired blocks and held weather/date/weight fields with role projections and lawful variation."
     },
     {
       "id": "S176M/price-held#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/price-held#own",
       "disposition": "new",
       "reason": "audience.test.ts tests held fields on supplied records; need paired durable ask:price returns with varied dw, fixed price/coins and independent narrator/preparer projection comparator."
     },
     {
       "id": "S176M/choice-order#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/choice-order#own",
       "disposition": "existing",
       "site": {
@@ -3043,7 +3048,7 @@
     },
     {
       "id": "S176M/finding-projection#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/finding-projection#own",
       "disposition": "new",
       "reason": "finding/opening tests cover durable protocol; audience.test.ts tests supplied projection. Need actual paired held finding/typed response and varied blind presence with lawful comparator."
@@ -3071,7 +3076,7 @@
     },
     {
       "id": "S176M/blind-distinct-salts#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S157:test/store.test.ts:133#own",
       "disposition": "new",
       "reason": "book.test.ts:62 tests salt at construction, blind-correction.test.ts reference validates vectors, audience.test.ts tests supplied envelopes; no paired actual writer/store history with equal hidden content, distinct keys, independent salts and equal permitted views."
@@ -3085,7 +3090,7 @@
     },
     {
       "id": "S176M/portrait-record-held#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/portrait-record-held#own",
       "disposition": "new",
       "reason": "views.test.ts rebuilds supplied person records; audience.test.ts supplies reader envelopes. Need actual pair committed persons differing only in sealed portrait, owner-close comparator and complete permitted projections."
@@ -3106,21 +3111,21 @@
     },
     {
       "id": "S176M/dated-adjustment-record#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/dated-adjustment-record#own",
       "disposition": "new",
       "reason": "views.test.ts record projections use constructed books; need actual stored typed date record with signed adjustment, zero and positive weights, rebuilt and checked against hidden narrator output."
     },
     {
       "id": "S176M/typed-unknown-record#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/typed-unknown-record#own",
       "disposition": "new",
       "reason": "views.test.ts uses built record inputs, audience.test.ts supplied hidden fields; need paired durable distinct typed unknowns with prior references, held options and varied blind presence."
     },
     {
       "id": "S176M/thing-contents-record#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/thing-contents-record#own",
       "disposition": "new",
       "reason": "views.test.ts uses built thing records; need actual committed absent/empty/nonempty contents triple, rebuilt and projected independently for permitted roles."
@@ -3134,14 +3139,14 @@
     },
     {
       "id": "S176M/cleric-faculties-record#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/cleric-faculties-record#own",
       "disposition": "new",
       "reason": "views.test.ts supplied person record fixtures are not real stored clerics with both explicit empty/named faculties and orders compared against rebuilt typed records."
     },
     {
       "id": "S176M/fresh-party-gate#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "actualHistoryId": "S176M/fresh-party-gate#own",
       "disposition": "new",
       "reason": "messages.test.ts:255 and corrections.test.ts:314 prove no durable admission and lawful same-token owner comparator, but neither independently observes worker invocation or full durable prefix; need instrumented fresh-token party gate and unchanged prefix plus valid comparator."
@@ -3155,14 +3160,14 @@
     },
     {
       "id": "S176M/close-entry-projection#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/close-entry-projection#own",
       "disposition": "new",
       "reason": "messages.test.ts:132 stores actual said entry; audience.test.ts supplies projected entries. Need two actual independent histories varying only close payload and exact owner/nonowner projections with metadata exclusion."
     },
     {
       "id": "S176M/post-batch-projection#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S176M/post-batch-projection#own",
       "disposition": "new",
       "reason": "writer-checks-binding.test.ts covers actual writer invalid batches; messages.test.ts:160 actual aside; audience.test.ts supplied projections. Need synthetic committed narration/speech/close batch, actual aside and atomic malformed comparator with independent projection."
@@ -3211,7 +3216,7 @@
     },
     {
       "id": "S157:test/e2a-keys.test.ts:41#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "P8-L9/message-commit-reply-lost#own",
       "disposition": "existing",
       "site": {
@@ -3233,7 +3238,7 @@
     },
     {
       "id": "S157:test/store.test.ts:133#own",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "actualHistoryId": "S157:test/store.test.ts:133#own",
       "disposition": "new",
       "reason": "Shared physical identity with S176M/blind-distinct-salts: builder and projection tests are separate; need real writer/store pair with same hidden content, distinct keys, independent salts and identical allowed projections."

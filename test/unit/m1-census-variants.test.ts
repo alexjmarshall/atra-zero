@@ -15,7 +15,7 @@ function check(rows: Row[]) {
     assert(r.owner && r.authority && r.api && r.fixture && r.predicate, 'missing owner or predicate');
     assert.equal(r.credit,'none');
     for (const id of r.candidatePart8Links) assert(p8.has(id),'unknown Part 8 link');
-    if(r.kind==='mechanism'||r.kind==='driver'||r.kind==='special-link') assert(/^M1\.24G(?:3|4a|4b|5)$/.test(r.owner),'missing live gate owner');
+    if(r.kind==='mechanism'||r.kind==='driver'||r.kind==='special-link') assert(/^M1\.24G(?:3a|3b|4a|4b|5)$/.test(r.owner),'missing live gate owner');
     if(r.kind==='later') assert(r.later && /^M[23]$/.test(r.owner));
     if(r.kind==='matrix') assert.equal(r.owner,'M1.25o');
   }

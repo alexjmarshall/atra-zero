@@ -94,7 +94,7 @@ function checkPart1(data: Part1[]) {
     assert.equal(x.sourceCase, source[2]);
     assert.equal(x.sourcePredicate, source[3]);
     assert.equal(x.route, 'mechanism');
-    assert.equal(x.owner, 'M1.24G3');
+    assert.equal(x.owner, 'M1.24G3b');
     assert.equal(x.completeCaseMilestone, 'M4');
     assert(x.fixture && x.predicate && x.api && x.completeCasePrerequisite);
   }

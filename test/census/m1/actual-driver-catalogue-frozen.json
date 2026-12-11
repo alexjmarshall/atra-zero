@@ -6,14 +6,14 @@
       "path": "test/oracles/m1-boundary-invariants.test.ts",
       "blob": "e534a84aaf3d1eebd6b0b781e8c2aeb1b5087d99",
       "family": "D1",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Actual B1/B20 production desk, writer and backing store.",
       "sites": [
         {
           "id": "D1/001",
           "line": 186,
           "anchor": "test('actual B1 durable prefixes satisfy independent chain, time, warrant, audience, ledger and stored schemas', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -26,7 +26,7 @@
           "id": "D1/002",
           "line": 198,
           "anchor": "test('present kill retains old-life durable observation and independently checks fresh acquisition', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -39,7 +39,7 @@
           "id": "D1/003",
           "line": 212,
           "anchor": "test('actual B1 checkpoint resume observes the restored durable prefix and remaining status', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -52,7 +52,7 @@
           "id": "D1/004",
           "line": 296,
           "anchor": "test('actual B1 traffic binding runs on clean, rehearsal and checkpoint-prefixed fault schedules', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -65,7 +65,7 @@
           "id": "D1/005",
           "line": 325,
           "anchor": "test('an unlisted durable write or restart cannot silently pass the independent prefix census', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -78,7 +78,7 @@
           "id": "D1/006",
           "line": 331,
           "anchor": "test('observer reads the backing bytes, not the valid proposed commit', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -91,7 +91,7 @@
           "id": "D1/007",
           "line": 343,
           "anchor": "test('actual B20 refusal and repeated token preserve the book and use the adopted acknowledgement', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -104,7 +104,7 @@
           "id": "D1/008",
           "line": 523,
           "anchor": "test('actual B1 checks each traffic prefix online: clean, rehearsed, lost status and present kill', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -117,7 +117,7 @@
           "id": "D1/009",
           "line": 537,
           "anchor": "test('actual B1 prefix checks fail closed on omitted, extra, wrong boundary, receipt and send obligations', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -130,7 +130,7 @@
           "id": "D1/010",
           "line": 558,
           "anchor": "test('actual physical prefix reconciliation runs before a wrong store write can be reported', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -143,7 +143,7 @@
           "id": "D1/011",
           "line": 568,
           "anchor": "test('physical observations are detached from an aliasing store and auditor mutation cannot rewrite checkpoint history', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -156,7 +156,7 @@
           "id": "D1/012",
           "line": 604,
           "anchor": "test('r0-F1: each malformed independent B1 traffic prefix guard rejects at its own diagnostic', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -169,7 +169,7 @@
           "id": "D1/013",
           "line": 625,
           "anchor": "test('r0-F2: play propagates the exact traffic audit failure even when the engine catches it', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -182,7 +182,7 @@
           "id": "D1/014",
           "line": 650,
           "anchor": "test('r0-F2: mutating the auditor event after observe cannot change either traffic history', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -195,7 +195,7 @@
           "id": "D1/015",
           "line": 683,
           "anchor": "test('a checkpoint taken after actual B1 resumption retains the original physical history', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -208,7 +208,7 @@
           "id": "D1/016",
           "line": 704,
           "anchor": "test('actual B1 rejects a rewrite of a reported entry at the physical end', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -221,7 +221,7 @@
           "id": "D1/017",
           "line": 727,
           "anchor": "test('actual checkpoint resume rejects a changed historical acquisition even when the copied state agrees', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -234,7 +234,7 @@
           "id": "D1/018",
           "line": 806,
           "anchor": "test('actual B1 runs the held-state gate alongside physical and traffic checks', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -247,7 +247,7 @@
           "id": "D1/019",
           "line": 820,
           "anchor": "test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -260,7 +260,7 @@
           "id": "D1/020",
           "line": 832,
           "anchor": "test('actual B1 requires its observer contract and reconciles settled state with the backing store', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -273,7 +273,7 @@
           "id": "D1/021",
           "line": 843,
           "anchor": "test('the actual runner owns the settled census, even when a binding omits its own checks', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -286,7 +286,7 @@
           "id": "D1/022",
           "line": 873,
           "anchor": "test('actual runner rejects bindings that return missing physical or traffic evidence', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -299,7 +299,7 @@
           "id": "D1/023",
           "line": 884,
           "anchor": "test('the actual runner owns the raw physical-prefix audit, including an unreported present write', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -312,7 +312,7 @@
           "id": "D1/024",
           "line": 1030,
           "anchor": "test('actual B20 uses the required physical, settled, traffic and refusal gates on clean, resumed and faulted schedules', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -325,7 +325,7 @@
           "id": "D1/025",
           "line": 1046,
           "anchor": "test('actual B20 rejects missing obligations and corrupt held state, without fixing the remedy wording', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -338,7 +338,7 @@
           "id": "D1/026",
           "line": 1062,
           "anchor": "test('actual B20 accepts reworded lawful refusal, rejects a semantically broken durable refusal and a wrong path', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -351,7 +351,7 @@
           "id": "D1/027",
           "line": 1106,
           "anchor": "test('actual ' + mechanism + ' complete focused traffic and state prefix census: ' + label, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -364,7 +364,7 @@
           "id": "D1/028",
           "line": 1132,
           "anchor": "test('actual lost-first B1 and B20 histories reject a forged successful first delivery', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -377,7 +377,7 @@
           "id": "D1/029",
           "line": 1141,
           "anchor": "test('actual absent-write B1 rejects a forged answered status and a fabricated held receipt on acquisition', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -390,7 +390,7 @@
           "id": "D1/030",
           "line": 1157,
           "anchor": "test('actual absent-write B20 must have the independent third arrival, not just the first retry', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -405,14 +405,14 @@
       "path": "test/oracles/m1-record-rebuild.test.ts",
       "blob": "930a8f79779ee9a9780453b3448b9ce78d1fe5bb",
       "family": "D2",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "reason": "Actual B13/B20 record and operational rebuilding.",
       "sites": [
         {
           "id": "D2/001",
           "line": 217,
           "anchor": "test('M1.24op actual record/cache and operational rebuild: B20 preserves book; B13 withdraws forward; reopening the desk replays', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -425,7 +425,7 @@
           "id": "D2/002",
           "line": 348,
           "anchor": "test('the actual correction refusal must explain the reference repair and the fresh item', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -438,7 +438,7 @@
           "id": "D2/003",
           "line": 557,
           "anchor": "test('actual B13/B20 required runner checks record withdrawal, replay, checkpoint, lost status and durable unreported correction', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -451,7 +451,7 @@
           "id": "D2/004",
           "line": 574,
           "anchor": "test('actual record runner rejects stale held state, absent held death schema and missing physical obligation', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -466,14 +466,14 @@
       "path": "test/oracles/m1-correction-forcing.test.ts",
       "blob": "5bea94c1649960cbe94a691b03e3d037be33b901",
       "family": "correction-ingress",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Actual typed correction/refusal through desk and writer.",
       "sites": [
         {
           "id": "correction-ingress/001",
           "line": 156,
           "anchor": "test('P7-I13 typed correction: ' + c.name + ' rejects forcing at each object depth', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -486,7 +486,7 @@
           "id": "correction-ingress/002",
           "line": 181,
           "anchor": "test('P7-I13 correction: a foreign role cannot use even a forced payload', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -499,7 +499,7 @@
           "id": "correction-ingress/003",
           "line": 198,
           "anchor": "test('P7-I12/I13 correction: oracle fails on broken actual observations', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -512,7 +512,7 @@
           "id": "correction-ingress/004",
           "line": 215,
           "anchor": "test('P7-I13 correction: a span cannot carry forcing inside its until', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -525,7 +525,7 @@
           "id": "correction-ingress/005",
           "line": 261,
           "anchor": "test('M1.AMZo actual correction: lawful span ends and simultaneous member faults', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -538,7 +538,7 @@
           "id": "correction-ingress/006",
           "line": 340,
           "anchor": "test('M1.24om correction: every enter shape rejects forcing at the fact and fields', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -551,7 +551,7 @@
           "id": "correction-ingress/007",
           "line": 349,
           "anchor": "test('M1.24om correction: nested fact faults precede the not-built boundary in pointer order', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -564,7 +564,7 @@
           "id": "correction-ingress/008",
           "line": 385,
           "anchor": "test('M1.24om correction: no other sender can admit a typed amendment', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -577,7 +577,7 @@
           "id": "correction-ingress/009",
           "line": 403,
           "anchor": "test('M1.24oz correction: conformance metadata and published secrets refused at each object', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -590,7 +590,7 @@
           "id": "correction-ingress/010",
           "line": 418,
           "anchor": "test('M1.24oz physical ingress gate rejects missing, rewritten and premature observations from an actual refusal',async()=>{",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -603,7 +603,7 @@
           "id": "correction-ingress/011",
           "line": 449,
           "anchor": "test('M1.24ozn correction schema-vector ingress: ' + v.id, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -618,14 +618,14 @@
       "path": "test/oracles/m1-relay-forcing.test.ts",
       "blob": "40658c1ccce14420ba88f85705dc4982335b5229",
       "family": "relay-ingress",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Actual message, aside and session ingress; session cases coordinate G5.",
       "sites": [
         {
           "id": "relay-ingress/001",
           "line": 171,
           "anchor": "test('M1.24on P7-I13 actual ' + c.name + ': forcing at every fixture object', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -638,7 +638,7 @@
           "id": "relay-ingress/002",
           "line": 190,
           "anchor": "test('M1.24on schema check wins over registration and malformed quotation; all paths in order', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -651,7 +651,7 @@
           "id": "relay-ingress/003",
           "line": 199,
           "anchor": "test('M1.24on actual foreign credentials cannot admit forced or lawful messages, asides or sessions', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -664,7 +664,7 @@
           "id": "relay-ingress/004",
           "line": 219,
           "anchor": "test('M1.24on broken actual refusal observations do not pass either oracle', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -677,7 +677,7 @@
           "id": "relay-ingress/005",
           "line": 306,
           "anchor": "test('M1.24oq value union: neither branch means the standing path once, including scalar and object faults', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -690,7 +690,7 @@
           "id": "relay-ingress/006",
           "line": 330,
           "anchor": "test('M1.24oq union plus two array indices: all faults of the first check in numerical order', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -703,7 +703,7 @@
           "id": "relay-ingress/007",
           "line": 345,
           "anchor": "test('M1.24oq array positions are values, not invented object member paths', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -716,7 +716,7 @@
           "id": "relay-ingress/008",
           "line": 351,
           "anchor": "test('M1.24oz relay: conformance metadata and published secrets at every declared object',async()=>{",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -729,7 +729,7 @@
           "id": "relay-ingress/009",
           "line": 364,
           "anchor": "test('M1.24ozn relay schema-vector ingress: ' + v.id, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -744,14 +744,14 @@
       "path": "test/oracles/m1-steward-forcing.test.ts",
       "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
       "family": "steward-ingress",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Actual release and acknowledgement, refusal and replay.",
       "sites": [
         {
           "id": "steward-ingress/001",
           "line": 190,
           "anchor": "test('M1.24oo actual ' + c.operation + ': lawful target and forcing at every object', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -764,7 +764,7 @@
           "id": "steward-ingress/002",
           "line": 212,
           "anchor": "test('M1.24oo actual ' + c.operation + ': schema wins over unknown target; all faults in order', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -777,7 +777,7 @@
           "id": "steward-ingress/003",
           "line": 221,
           "anchor": "test('M1.24oo actual ' + c.operation + ': foreign roles cannot claim lawful or forced payload', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -790,7 +790,7 @@
           "id": "steward-ingress/004",
           "line": 236,
           "anchor": "test('M1.24oo broken actual steward refusal observations fail independently', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-control-with-baseline",
           "disposition": "Independent adversarial observation/control around an actual driver: retain the control, bind every lawful actual baseline execution; deliberately broken paths are expected refusals of the oracle, not clean passes.",
           "fixtureIdentity": {
@@ -803,7 +803,7 @@
           "id": "steward-ingress/005",
           "line": 250,
           "anchor": "test('M1.24ozn steward schema-vector ingress: ' + v.id, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -816,7 +816,7 @@
           "id": "steward-ingress/006",
           "line": 269,
           "anchor": "test('M1.24ozo actual steward schema refusal requires repair and fresh item without fixing remedy prose',async()=>{",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -829,7 +829,7 @@
           "id": "steward-ingress/007",
           "line": 307,
           "anchor": "test('M1.24ozp target remedy controls through actual refusal writes and device replay',async()=>{",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -2137,14 +2137,14 @@
       "path": "test/unit/steward-targets-binding.test.ts",
       "blob": "f1acb7fe843c2c30512c5460a9165455ed727e4c",
       "family": "steward-target",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Actual desk, writer, outbox and target cases; restored notices coordinate G5.",
       "sites": [
         {
           "id": "steward-target/001",
           "line": 137,
           "anchor": "test('M1.16: M1.AMSo steward target controls through the real desk, writer and steward outbox (restore deferred to M1.19)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -2450,14 +2450,14 @@
       "path": "test/unit/outbox-desk.test.ts",
       "blob": "2a9f84ecc624be188f3927f4e79928d43d3347bf",
       "family": "sender-ack",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Actual outbox, desk, writer and fold; immutable acknowledgements.",
       "sites": [
         {
           "id": "sender-ack/001",
           "line": 179,
           "anchor": "test('a written answer through the real desk: the bytes, every resend, status and restore, and what the device keeps (M1.AMWo auditAnswers)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -2470,7 +2470,7 @@
           "id": "sender-ack/002",
           "line": 198,
           "anchor": "test('a refused answer through the real desk is the one the oracle expects, kept whole (M1.AMXo auditKept and auditSettlement)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3691,14 +3691,14 @@
       "path": "test/unit/requests.test.ts",
       "blob": "884af245b8bca52c59232c7928c9016140704c1b",
       "family": "requests",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Real desk/fold/worker with synthetic operation handler; actual transport protocol mechanism.",
       "sites": [
         {
           "id": "requests/001",
           "line": 58,
           "anchor": "test('a fresh request is admitted with its first commit and answered by its receipt, naming its batch', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3711,7 +3711,7 @@
           "id": "requests/002",
           "line": 70,
           "anchor": "test('an exact resend gets the same reply and writes nothing; one worker serves one claim', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3724,7 +3724,7 @@
           "id": "requests/003",
           "line": 83,
           "anchor": "test('a claimed token from another sender is token-foreign; with another digest, token-mismatch; neither writes', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3737,7 +3737,7 @@
           "id": "requests/004",
           "line": 91,
           "anchor": "test('a request of another generation is generation-changed, before its token is looked at', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3750,7 +3750,7 @@
           "id": "requests/005",
           "line": 97,
           "anchor": "test('status questions: answered with the reply, open waits, unknown for no admission or another sender', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3763,7 +3763,7 @@
           "id": "requests/006",
           "line": 108,
           "anchor": "test('a write that fails before admission leaves nothing: engine-fault, then unknown, and a resend is served afresh', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3776,7 +3776,7 @@
           "id": "requests/007",
           "line": 124,
           "anchor": "test('a request of several commits: admission on the first, the token on every batch, one receipt naming all', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3789,7 +3789,7 @@
           "id": "requests/008",
           "line": 139,
           "anchor": "test('a refusal in the ledger alone: admission and refused receipt in one commit, no batch, reply held whole', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3802,7 +3802,7 @@
           "id": "requests/009",
           "line": 158,
           "anchor": "test('a gate refuses a fresh request with a status, claiming and writing nothing', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3815,7 +3815,7 @@
           "id": "requests/010",
           "line": 166,
           "anchor": "test('an operation nobody serves, or a payload that is not a JSON object, is refused to the caller and claims nothing', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3828,7 +3828,7 @@
           "id": "requests/011",
           "line": 173,
           "anchor": "test('a desk seeded from the fold answers a resend from the stored receipt, and resumes an open request', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3841,7 +3841,7 @@
           "id": "requests/012",
           "line": 209,
           "anchor": "test('M1.10-r0-F1: a known token gets its status in order, whatever unserved operation or payload a resend carries', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3854,7 +3854,7 @@
           "id": "requests/013",
           "line": 246,
           "anchor": "test('M1.10-r0-F2: one worker serves a resumed claim, however often it is resumed or resent', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3867,7 +3867,7 @@
           "id": "requests/014",
           "line": 263,
           "anchor": "test('M1.10-r0-F3: after a known failure leaves a claim open, a recovery worker settles it and its receipt answers every later resend', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3880,7 +3880,7 @@
           "id": "requests/015",
           "line": 286,
           "anchor": "test('M1.10-r0-F4: an exact resend of an open submission meets its gate after the identity checks; a receipt outranks it', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3893,7 +3893,7 @@
           "id": "requests/016",
           "line": 309,
           "anchor": "test('M1.10-r1-F1: a handler that throws at once, before returning its promise, gives its waiters the fault; a later resume settles it', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3906,7 +3906,7 @@
           "id": "requests/017",
           "line": 329,
           "anchor": "test('M1.10-r1-F1: a handler that resumes its own token before its first await starts no second worker', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3919,7 +3919,7 @@
           "id": "requests/018",
           "line": 375,
           "anchor": "test(`M1.10-r2-F1 (${before}): a resume awaited straight after a fault starts recovery; one admission, one receipt`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3932,7 +3932,7 @@
           "id": "requests/019",
           "line": 396,
           "anchor": "test(`M1.10-r2-F1 (${before}): an exact resend and a status question at the fault boundary get the fault and open, and strand nothing`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3945,7 +3945,7 @@
           "id": "requests/020",
           "line": 418,
           "anchor": "test('M1.10-r2-F1: resumes racing a recovery after a fault still share one worker', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3958,7 +3958,7 @@
           "id": "requests/021",
           "line": 430,
           "anchor": "test('an answer is sent as its acknowledgement, never as its receipt (Part 8, sections 5, 41 and 42)', () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "focused-control",
           "disposition": "Direct predicate, vector, source or hand-built observation control, not an actual integrated history; retain, never substitute for required actual execution.",
           "fixtureIdentity": {
@@ -3973,14 +3973,14 @@
       "path": "test/unit/messages.test.ts",
       "blob": "93dc2bc8c3929de58843f000879a58a5bbde8942",
       "family": "messages",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Real message/aside/session handlers and B20 refusals; session coordinates G5.",
       "sites": [
         {
           "id": "messages/001",
           "line": 97,
           "anchor": "test(`schema fault paths as adopted (M1.AMYo): ${c.id}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -3993,7 +3993,7 @@
           "id": "messages/002",
           "line": 112,
           "anchor": "test(`refused in the ledger alone, in order (M1.AMPo, M1.AMQo): ${c.name}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4006,7 +4006,7 @@
           "id": "messages/003",
           "line": 132,
           "anchor": "test('a message writes his said entry, from his credential, answered by his acknowledgement (B1)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4019,7 +4019,7 @@
           "id": "messages/004",
           "line": 150,
           "anchor": "test('a message with words and a tap writes no declaration; a tap alone with no pending stop is refused not-his-stop', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4032,7 +4032,7 @@
           "id": "messages/005",
           "line": 160,
           "anchor": "test('an aside writes his aside entry, from player, to nobody in the fiction', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4045,7 +4045,7 @@
           "id": "messages/006",
           "line": 171,
           "anchor": "test('a session\\'s opening writes its session entry, numbered by the book; a refused one opens none (B12, B20)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4058,7 +4058,7 @@
           "id": "messages/007",
           "line": 188,
           "anchor": "test('a session\\'s opening is acknowledged as written, naming the batches he may read: here none (B12)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4071,7 +4071,7 @@
           "id": "messages/008",
           "line": 211,
           "anchor": "test(`an extra member is refused at its own path, in section 38's order (M1.12-r0-F1): ${JSON.stringify(extras)}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4084,7 +4084,7 @@
           "id": "messages/009",
           "line": 238,
           "anchor": "test(`a declaration its schema refuses is refused in the ledger alone, with words or without (M1.12-r0-F2): ${name}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4097,7 +4097,7 @@
           "id": "messages/010",
           "line": 255,
           "anchor": "test('each operation is served to its own party alone', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4110,7 +4110,7 @@
           "id": "messages/011",
           "line": 272,
           "anchor": "test('a \"__proto__\" member in a message is refused at its path', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4123,7 +4123,7 @@
           "id": "messages/012",
           "line": 339,
           "anchor": "test('a later narrowing does not reach back: a message, a lost reply, a B13 narrowing, a restart (M1.12-r1-F1)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4136,7 +4136,7 @@
           "id": "messages/013",
           "line": 368,
           "anchor": "test('an aside, a refusal and a session\\'s opening keep their acknowledgements through a narrowing and a restart (M1.12-r1-F1)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4151,14 +4151,14 @@
       "path": "test/unit/corrections.test.ts",
       "blob": "812809aece242a21750a1058891817f8948d5e21",
       "family": "corrections",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Real B13/B20 correction writer and desk; schema-only controls focused.",
       "sites": [
         {
           "id": "corrections/001",
           "line": 92,
           "anchor": "test('a schema fault is named at the field: missing, wrong, or another kind\\'s', () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "focused-control",
           "disposition": "Direct predicate, vector, source or hand-built observation control, not an actual integrated history; retain, never substitute for required actual execution.",
           "fixtureIdentity": {
@@ -4171,7 +4171,7 @@
           "id": "corrections/002",
           "line": 112,
           "anchor": "test(`refused in the ledger alone, in order (M1.AMCo): ${c.name}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4184,7 +4184,7 @@
           "id": "corrections/003",
           "line": 131,
           "anchor": "test('a formerly absent source: the old refusal replays, a fresh token writes (P8-L4)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4197,7 +4197,7 @@
           "id": "corrections/004",
           "line": 190,
           "anchor": "test(`B13 writes its correction entry (M1.AMCo), acknowledged to ${who} (M1.AMWo): ${c.name}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4210,7 +4210,7 @@
           "id": "corrections/005",
           "line": 217,
           "anchor": "test('corrections are judged in turn: a narrowing committed before another is in force for it', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4223,7 +4223,7 @@
           "id": "corrections/006",
           "line": 230,
           "anchor": "test('member-name paths are exact and in section 38\\'s order (M1.13b-r0-F1)', () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "focused-control",
           "disposition": "Direct predicate, vector, source or hand-built observation control, not an actual integrated history; retain, never substitute for required actual execution.",
           "fixtureIdentity": {
@@ -4236,7 +4236,7 @@
           "id": "corrections/007",
           "line": 248,
           "anchor": "test('a malformed fact is a refusal at its own path, not an exception (M1.13b-r0-F2)', () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "focused-control",
           "disposition": "Direct predicate, vector, source or hand-built observation control, not an actual integrated history; retain, never substitute for required actual execution.",
           "fixtureIdentity": {
@@ -4249,7 +4249,7 @@
           "id": "corrections/008",
           "line": 256,
           "anchor": "test('a refused member name or malformed fact settles B20 durably; the resend is the same, the next correction is judged', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4262,7 +4262,7 @@
           "id": "corrections/009",
           "line": 291,
           "anchor": "test('the acknowledgement judges a correction recursively at its commit (ruling #86)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4275,7 +4275,7 @@
           "id": "corrections/010",
           "line": 314,
           "anchor": "test('a correction from anyone but the steward is unserved: nothing read, claimed or written (M1.13b-r1-F1)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4288,7 +4288,7 @@
           "id": "corrections/011",
           "line": 337,
           "anchor": "test('a \"__proto__\" member is refused at its path and kept whole in the admission (M1.13b-r1-F2)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4301,7 +4301,7 @@
           "id": "corrections/012",
           "line": 466,
           "anchor": "test(`the acknowledgement stands as its commit fixed it, through a change and a restart (M1.13b-r1-F3): ${name}`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4314,7 +4314,7 @@
           "id": "corrections/013",
           "line": 492,
           "anchor": "test('a refused correction keeps its refused acknowledgement through a change and a restart (M1.13b-r1-F3)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4327,7 +4327,7 @@
           "id": "corrections/014",
           "line": 516,
           "anchor": "test('a later narrowing does not reach back: a lost reply, a narrowing, a restart (M1.13b-r2-F1)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -4342,14 +4342,14 @@
       "path": "test/unit/outbox.test.ts",
       "blob": "d49b9a62baed211cede08764c90262e5fe974225",
       "family": "outbox",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "reason": "Real outbox module with supplied link/ack; focused device-only controls distinct from actual desk-endpoint history.",
       "sites": [
         {
           "id": "outbox/001",
           "line": 138,
           "anchor": "test('items are saved, then sent one at a time in order, each asked about first', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4362,7 +4362,7 @@
           "id": "outbox/002",
           "line": 161,
           "anchor": "test('a client killed at any write, and any one answer lost: each item is written once, in order, with its operation', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4375,7 +4375,7 @@
           "id": "outbox/003",
           "line": 201,
           "anchor": "test('an open item, a lost answer and a status settle nothing, and hold what is behind them', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4388,7 +4388,7 @@
           "id": "outbox/004",
           "line": 222,
           "anchor": "test('an acknowledgement for another item settles nothing', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4401,7 +4401,7 @@
           "id": "outbox/005",
           "line": 235,
           "anchor": "test('the device keeps the acknowledgement, never the ledger receipt, closed and of its operation (Part 8, sections 5, 6, 41 and 42)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4414,7 +4414,7 @@
           "id": "outbox/006",
           "line": 297,
           "anchor": "test('a stored acknowledgement is held to the same rule when the outbox is opened again', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4427,7 +4427,7 @@
           "id": "outbox/007",
           "line": 322,
           "anchor": "test('a refused item keeps its words and operation until dismissed or composed again, allowing deliberate change', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4440,7 +4440,7 @@
           "id": "outbox/008",
           "line": 353,
           "anchor": "test('after a restore: what the store holds stands, and the rest is returned with its operation preserved', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4453,7 +4453,7 @@
           "id": "outbox/009",
           "line": 382,
           "anchor": "test('a restored request still open is waited for, and takes the answer the restored store gives', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4466,7 +4466,7 @@
           "id": "outbox/010",
           "line": 396,
           "anchor": "test('reconnecting while a sending hangs on the old connection resends the original operation, payload, generation and token', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4479,7 +4479,7 @@
           "id": "outbox/011",
           "line": 416,
           "anchor": "test('identical text submitted as message and aside keeps its distinct operation across restarts', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4492,7 +4492,7 @@
           "id": "outbox/012",
           "line": 432,
           "anchor": "test('steward operations are permitted for steward only, and table operations for relay only', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4505,7 +4505,7 @@
           "id": "outbox/013",
           "line": 471,
           "anchor": "test('mutating exposed items cannot alter the persisted item or either send attempt across a lost delivery and reopen', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4518,7 +4518,7 @@
           "id": "outbox/014",
           "line": 528,
           "anchor": "test('a failed write leaves the outbox to be opened again; only tables and the steward keep one', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4531,7 +4531,7 @@
           "id": "outbox/015",
           "line": 613,
           "anchor": "test('a taken written item is shown pending until its batch is held, as section 6 requires (M1.AMWo auditDisplay)', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4544,7 +4544,7 @@
           "id": "outbox/016",
           "line": 621,
           "anchor": "test('evidence clears only on its own stream and generation; an applied and a withheld batch clear alike', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4557,7 +4557,7 @@
           "id": "outbox/017",
           "line": 666,
           "anchor": "test('after a held restore, nothing from the old projection counts; a discarding one returns even a cleared item', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4570,7 +4570,7 @@
           "id": "outbox/018",
           "line": 703,
           "anchor": "test(`an earlier generation's item waits for reconciliation before fresh evidence counts (restored store ${holds ? 'holds' : 'discards'} it)`, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "component-control",
           "disposition": "Actual component with supplied/mock dependencies, or isolated port exercise; retain the component test, no integrated-engine or full-case credit. Actual integrated counterpart remains separately owned.",
           "fixtureIdentity": {
@@ -4583,7 +4583,7 @@
           "id": "outbox/019",
           "line": 751,
           "anchor": "test('a device projection records only the generation it reads, and a restore discards it', () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "kind": "focused-control",
           "disposition": "Direct predicate, vector, source or hand-built observation control, not an actual integrated history; retain, never substitute for required actual execution.",
           "fixtureIdentity": {
@@ -7230,14 +7230,14 @@
       "path": "test/oracles/writer-checks-binding.test.ts",
       "blob": "cef349789bcaabada04337081f5884254e0b89d1",
       "family": "writer-checks-binding",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "reason": "Actual normal BookWriter independent schema, warrant, correction and registry controls; direct predicate-only checks are focused.",
       "sites": [
         {
           "id": "writer-checks-binding/001",
           "line": 86,
           "anchor": "test('M1.9oa normal writer: ' + c.name, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7250,7 +7250,7 @@
           "id": "writer-checks-binding/002",
           "line": 91,
           "anchor": "test('M1.9oa ruling #32: same-day history is refused atomically', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7263,7 +7263,7 @@
           "id": "writer-checks-binding/003",
           "line": 166,
           "anchor": "test('M1.9oa normal writer with registry: ' + c.name, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7276,7 +7276,7 @@
           "id": "writer-checks-binding/004",
           "line": 183,
           "anchor": "test('M1.9oa correction: written class, shared unmarked audience, and existence are checked atomically', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7289,7 +7289,7 @@
           "id": "writer-checks-binding/005",
           "line": 193,
           "anchor": "test('M1.9oa correction: a prior or in-batch narrowing binds only going forward', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7302,7 +7302,7 @@
           "id": "writer-checks-binding/006",
           "line": 205,
           "anchor": "test('M1.9oa correction: close class belongs to the cited entry, not another player', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7315,7 +7315,7 @@
           "id": "writer-checks-binding/007",
           "line": 223,
           "anchor": "test('M1.9oa death ' + kind + ' storage id: ' + c.name, async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7328,7 +7328,7 @@
           "id": "writer-checks-binding/008",
           "line": 250,
           "anchor": "test('M1.9oa warrant input from durable book: existence, order, kind and actor', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "focused-with-actual-setup",
           "disposition": "Actual durable setup supplies input to a focused predicate; retain setup and direct control, do not claim that the absent act/tool handler executed.",
           "fixtureIdentity": {
@@ -7341,7 +7341,7 @@
           "id": "writer-checks-binding/009",
           "line": 288,
           "anchor": "test('M1.9oa commitment order: earlier message in this scene since the last post, not a future or stale one', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7354,7 +7354,7 @@
           "id": "writer-checks-binding/010",
           "line": 327,
           "anchor": "test('M1.9oa gift whispers: filled own slot, not another player, another kind, an empty slot or a future entry', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7367,7 +7367,7 @@
           "id": "writer-checks-binding/011",
           "line": 348,
           "anchor": "test('M1.9oa dispatched world entry: unknown row, fixed class and audience, and close audience refuse atomically', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {
@@ -7380,7 +7380,7 @@
           "id": "writer-checks-binding/012",
           "line": 368,
           "anchor": "test('M1.9oa imagination whisper: earlier own memory entry, not another player or its draw row', async () => {",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "kind": "actual-conformance-history",
           "disposition": "Actual production transition on the implemented route or durable mechanism; bind every existing conforming execution to the applicable gate. Synthetic domain inputs are not complete later cases.",
           "fixtureIdentity": {

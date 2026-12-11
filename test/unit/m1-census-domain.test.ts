@@ -7,7 +7,7 @@ const read=(name:string)=>readFileSync(new URL('../census/m1/'+name,import.meta.
 const json=<T>(name:string)=>JSON.parse(read(name)) as T;
 const sort=(x:string[])=>[...x].sort();
 const same=(a:string[],b:string[],msg:string)=>assert.deepEqual(sort(a),sort(b),msg);
-const live=(owner:string|null)=>!!owner&&/^M1\.24G(?:3|4a|4b|5)$/.test(owner);
+const live=(owner:string|null)=>!!owner&&/^M1\.24G(?:3a|3b|4a|4b|5)$/.test(owner);
 type Member={milestone:string;needs?:string[];status?:string};
 type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record<string,Member>};
 type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
@@ -52,7 +52,7 @@ function checkBindings(bindings:Binding[],own:Own[]){
     if(b.sourceScope==='M1 projection'){
       const a=approved.find(x=>x.id===b.id);
       assert(a&&b.approvedClass===a.approvedClass&&b.route===routes[a.approvedClass],'changed approved route '+b.id);
-      assert.equal(b.owner,a.approvedOwner,'changed approved owner '+b.id);
+      assert.equal(b.owner,a.approvedOwner==='M1.24G3'?g3Owner(b.id):a.approvedOwner,'changed approved owner '+b.id);
     }else{
       const a=laterSource.find(x=>x.id===b.id);
       assert(a,'unknown later source '+b.id);
@@ -332,4 +332,21 @@ test('frozen G4 split preserves exact planned ownership and counts',()=>{
   assert(ea.every(x=>a(x.fixture)));assert(eb.every(x=>!a(x.fixture)));
   assert.equal(census.plannedExecutions.length,281);
   assert.equal(census.physicalHistoryCount,274);
+});
+
+// Ruling #100: only the former G3 ownership is divided; identity and credit remain frozen.
+function g3Owner(id:string):string {
+  return /^P8-L(?:3|4|10|11)(?:\/|#|$)|^V[67](?:\/|#|$)|^S176M\/fresh-party-gate(?:#|$)/.test(id)?'M1.24G3a':'M1.24G3b';
+}
+test('G3 split preserves planned execution and reuse ownership',()=>{
+  const rows=json<{rows:{id:string;owner:string;disposition:string}[]}>('g2-history-reuse-wip.json').rows;
+  for(const [owner,existing,fresh] of [['M1.24G3a',18,48],['M1.24G3b',11,40]] as const){
+    const ps=census.plannedExecutions.filter(p=>p.owner===owner);
+    assert.equal(ps.length,existing+fresh);
+    assert(ps.every(p=>g3Owner(p.id)===owner));
+    assert.equal(rows.filter(r=>r.owner===owner&&r.disposition==='existing').length,existing);
+    assert.equal(rows.filter(r=>r.owner===owner&&r.disposition==='new').length,fresh);
+  }
+  assert.equal(rows.length,281);
+  for(const p of census.plannedExecutions)assert.equal(rows.find(r=>r.id===p.id)?.owner,p.owner);
 });

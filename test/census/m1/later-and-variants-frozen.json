@@ -9,7 +9,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual admission, one worker and immutable receipt on a synthetic call; not real narrator tool semantics.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -39,7 +39,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual multi-entry batch and recipient/audience checks on synthetic post-shaped records; not real post or reader service.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -222,7 +222,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "predicate": "Actual M1 outbox/ack and stored release identity checks where implemented; no actual catch-up stream mutant until M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -268,7 +268,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual durable release records and recipient identity checks; no stream mutation until M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -285,7 +285,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual correction/citation visibility mechanism and stored release state; no real erratum delivery or mutant before M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -302,7 +302,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual correction/citation visibility mechanism and stored release state; no real erratum delivery or mutant before M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -319,7 +319,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual nested-citation narrowing/visibility and release-history state; no real stream delivery mutant before M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -336,7 +336,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual citation readability/opening state; no real stream delivery mutant before M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -431,7 +431,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L3/refused-tap",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "predicate": "Actual B20 refused receipt and immutable refused acknowledgement/resend through desk/outbox without step; mechanism only where refusal is supplied by script, not fight's legality."
         }
       ],
@@ -511,7 +511,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/offline-narrowing-withheld",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual correction/narrowing, audience as-of and stored receipt; no claim to actual released events."
         }
       ],
@@ -526,7 +526,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/online-narrowing-kept",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual correction/narrowing plus supplied durable prior released record and fold projection; no real stream."
         }
       ],
@@ -634,7 +634,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/whisper-narrowed",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual narrowed whisper audience and correction receipt, no release claimed."
         }
       ],
@@ -689,7 +689,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/correction-citing-post-offline-until-narrowed",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual citation-aware audience and earlier narrowing, M1 ack/receipt; not actual withheld event/erratum."
         }
       ],
@@ -706,7 +706,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/correction-citing-post-released-before-narrowing",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual post correction and supplied prior release record, fold maintains state; no actual erratum delivery."
         }
       ],
@@ -740,7 +740,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/correction-citing-withheld-correction",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual nested citation audience gate/ack with earlier narrowing, no stream claim."
         }
       ],
@@ -770,7 +770,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/citations-readable-one-by-opening",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3b",
           "predicate": "Actual correction citations and opening makes previously sealed entry readable; stored correction head and later audience as-of, no real stream."
         }
       ],
@@ -932,7 +932,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L10/unanswered-message-restart",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "predicate": "Actual admitted/open message mechanism and same-token retry, restored ledger/receipt; no seed/handoff cursor."
         }
       ],
@@ -979,7 +979,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L11/choose-reply-lost-scene-change",
-          "owner": "M1.24G3",
+          "owner": "M1.24G3a",
           "predicate": "Actual stored receipt plus intervening scene write and same-token replay with no worker rerun; do not claim draw occasion replay."
         }
       ],
@@ -1037,7 +1037,7 @@
       "text": "Actual admission, catch-up and held traffic",
       "source": "C24",
       "classification": "missing driver capability",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "requiredShape": "Observe actual admission, held traffic and outbox acknowledgements; M2 real catch-up separately, no fake stream credit.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1046,7 +1046,7 @@
       "text": "First-item operation pairings and a second queued item",
       "source": "C39",
       "classification": "missing base shape",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3a",
       "requiredShape": "Enumerate first-item operation pairs and second queued item; distinct ordered pair fixtures; matrix faults boundaries.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1082,7 +1082,7 @@
       "text": "Other unavailable release states (owed, running, closed, authorised) and recipient identities",
       "source": "C39",
       "classification": "missing base shape",
-      "owner": "M1.24G3",
+      "owner": "M1.24G3b",
       "requiredShape": "Unavailable release states owed/running/closed/authorised and different recipient identity fixtures; assert refusal/receipt and no wrong delivery.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     }
