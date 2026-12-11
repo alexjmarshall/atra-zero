@@ -78,13 +78,13 @@ type MessageObservations = {
   readonly refusalOverride?: { readonly code: string; readonly path: string; readonly stands_if: string };
 };
 
-async function engine({ store, transport }: Ports, observations: MessageObservations = {}): Promise<void> {
+async function engine({ store, openWriter, transport }: Ports, observations: MessageObservations = {}): Promise<void> {
   // The same independent roster supplies both the message book and the
   // normal writer's semantic checks. A named options object is compatible
   // with the pre-M1.9c base as well as the repaired writer.
   const writerOptions = { store, schemas, secrets: conformanceSecrets(),
     registry: { characterOf: (player: string) => player === 'alex' ? roster.alex : undefined } };
-  const writer = await BookWriter.open(writerOptions);
+  const writer = await openWriter(writerStore => BookWriter.open({ ...writerOptions, store: writerStore }));
   const prefix = await store.commits(1, (await store.head()).commit);
   const fold = foldState(prefix);
   let entries = prefix.flatMap(c => c.entries.map(e => JSON.parse(e.text) as BookEntry));
@@ -815,6 +815,28 @@ test('actual B1 runs the held-state gate alongside physical and traffic checks',
   const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
   const restarted = await faulted(scenario, { boundary: present, verdict: { killed: true, present: true, down: 5 } });
   strictEqual(restarted.events.filter(event => event.kind === 'delivery').length, 1);
+});
+
+test('actual B1 writer acquisition cannot be supplied by an incidental audit read', async () => {
+  const real = actualB1();
+  const withRead = (hideWriter: boolean): ActualScenario => ({
+    ...real, bindState: (s, from, observe) => {
+      const bound = real.bindState(s, from, observe);
+      return { ...bound, engine: async ports => {
+        // The real writer still opens and the complete history is executed;
+        // the first read is deliberately outside the opening caller.
+        await ports.store.head();
+        await bound.engine(hideWriter ? { ...ports, openWriter: open => open(ports.store) } : ports);
+      } };
+    },
+  });
+  const { clean, checkpoints } = await rehearse(withRead(false));
+  ok(checkpoints.length > 0);
+  deepStrictEqual(await play(withRead(false)), clean);
+  const present: Boundary = { class: 'store', ordinal: 3, moment: 'in the store' };
+  await faulted(withRead(false), { boundary: present, verdict: { killed: true, present: true, down: 5 } });
+  await rejects(play(withRead(true)), /P9-I1: missing or extra acquiring-life read/);
+  await rejects(play(withRead(true), checkpoints[0]), /P9-I1: missing or extra acquiring-life read/);
 });
 
 test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {

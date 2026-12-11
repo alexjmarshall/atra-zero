@@ -130,6 +130,9 @@ export type PortObservation = { readonly engine: number; readonly at: number; re
 /** The ports an engine is given. */
 export interface Ports {
   readonly store: Store;
+  /** The actual writer-open call, using a separately tagged read facade.
+   * Reads made for audit or for later work never stand in for acquisition. */
+  readonly openWriter: <T>(open: (store: Store) => Promise<T>) => Promise<T>;
   readonly clock: Clock & WakeUps;
   readonly transport: Transport;
   readonly supervisor: Supervisor;
@@ -763,26 +766,35 @@ export class Harness {
   }
 
   #ports(life: Life, acquisition: 'acquire' | 'resume'): Ports {
-    let firstHead = true;
     const living = <T>(work: () => Promise<T>): Promise<T> => (life.alive ? work().then((value) => (life.alive ? value : never<T>())) : never<T>());
     const store = this.#store;
+    const readFacade = (opening: () => boolean): Store => ({
+      genesis: () => living(() => store.genesis()),
+      head: () => living(async () => {
+        const head = await store.head();
+        if (life.alive) {
+          this.#portObservations.push({ kind: 'head-read', engine: life.number, at: this.now,
+            events: this.events.length, acquisition: opening() ? acquisition : null,
+            head: structuredClone(head) });
+        }
+        return head;
+      }),
+      commits: (from, to) => living(() => store.commits(from, to)),
+      tails: () => living(() => store.tails()),
+      commit: (plan) => this.#commit(life, plan),
+    });
     return {
       randomness: { bytes: (n) => (life.alive ? this.#bytes(n) : new Uint8Array(n)) },
-      store: {
-        genesis: () => living(() => store.genesis()),
-        head: () => living(async () => {
-          const head = await store.head();
-          if (life.alive) {
-            this.#portObservations.push({ kind: 'head-read', engine: life.number, at: this.now,
-              events: this.events.length, acquisition: firstHead ? acquisition : null,
-              head: structuredClone(head) });
-            firstHead = false;
-          }
-          return head;
-        }),
-        commits: (from, to) => living(() => store.commits(from, to)),
-        tails: () => living(() => store.tails()),
-        commit: (plan) => this.#commit(life, plan),
+      store: readFacade(() => false),
+      openWriter: async open => {
+        let opening = true;
+        try {
+          return await open(readFacade(() => opening));
+        } finally {
+          // BookWriter retains its Store. Later reads through that very
+          // facade are ordinary reads, not new acquisitions.
+          opening = false;
+        }
       },
       clock: {
         now: () => this.now,

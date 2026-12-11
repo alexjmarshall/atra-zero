@@ -28,7 +28,7 @@ import { InvariantFailure } from './book-invariants.ts';
 import { checkNotInBookRemedy, checkRefusal } from './refusal-invariants.ts';
 import { refusalRemedyPlaceholder, type TrafficObligations, type SendObligation } from './durability-invariants.ts';
 import type { DurablePrefixContract, TrafficPrefixContract } from './m1-boundary-invariants.ts';
-import type { Boundary, Checkpoint, Schedule } from '../support/harness.ts';
+import type { Boundary, Checkpoint, Ports, Schedule } from '../support/harness.ts';
 import { play, rehearse, faulted, type ActualScenario } from '../support/harness-runs.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -84,8 +84,8 @@ async function read(store: Store) {
   const { commit } = await store.head();
   return commit === 0 ? [] : await store.commits(1, commit);
 }
-async function acquire(store: Store) {
-  const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis) });
+async function acquire(store: Store, openWriter: Ports['openWriter'] = open => open(store)) {
+  const writer = await openWriter(writerStore => BookWriter.open({ store: writerStore, schemas, secrets: playSecrets(genesis) }));
   const before = await read(store);
   const fold = foldOf(before);
   const stored = entriesOf(before);
@@ -500,9 +500,9 @@ function actualRecord(s: Schedule = recordSchedule,
           throw new InvariantFailure('P9-I1', 'unexpected actual record settled point');
         return inspect(store, live, boundary, { observe });
       };
-      return { plan, engine: async ({ store, transport }) => {
+      return { plan, engine: async ({ store, openWriter, transport }) => {
         life++;
-        const live = await acquire(store);
+        const live = await acquire(store, openWriter);
         current = { store, live };
         const initial = await sample(from !== undefined && life === 1 ? 'resume' : 'acquire', store, live);
         const start = initial.contract.prefix.commit;

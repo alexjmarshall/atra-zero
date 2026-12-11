@@ -10,18 +10,23 @@ const schedule: Schedule = { start: 100, until: 10, seed: '1', latency: [],
 test('acquisition evidence comes from the engine port, not the harness pre-read', async () => {
   const points: DurablePoint[] = [];
   const h = new Harness({ schedule, store: new MemoryStore('{}'), durableAudit: p => { points.push(p); },
-    engine: async ({ store }) => { await store.head(); await store.head(); } });
+    engine: async ({ store, openWriter }) => {
+      await store.head();
+      const retained = await openWriter(async writerStore => { await writerStore.head(); return writerStore; });
+      await retained.head();
+    } });
   await h.run();
-  deepStrictEqual(h.portObservations.filter(p => p.kind === 'head-read').map(p => p.acquisition), ['acquire', null]);
+  deepStrictEqual(h.portObservations.filter(p => p.kind === 'head-read').map(p => p.acquisition), [null, 'acquire', null]);
   checkAcquiringReads(points, h.portObservations);
   throws(() => checkAcquiringReads(points, []), /missing or extra acquiring-life read/);
   throws(() => checkAcquiringReads(points, h.portObservations.map(p => p.kind === 'head-read' ? { ...p, engine: 2 } : p)),
     /acquiring-life read at wrong boundary/);
   throws(() => checkAcquiringReads(points, h.portObservations.map(p => p.kind === 'head-read' ? { ...p, head: { commit: 1, seq: 1 } } : p)),
     /acquiring-life read differs from backing head/);
-  const absent = new Harness({ schedule, store: new MemoryStore('{}'), durableAudit: () => {}, engine: () => {} });
+  const absent = new Harness({ schedule, store: new MemoryStore('{}'), durableAudit: () => {}, engine: async ({ store }) => { await store.head(); } });
   await absent.run();
-  deepStrictEqual(absent.portObservations, []);
+  deepStrictEqual(absent.portObservations.map(p => p.kind === 'head-read' ? p.acquisition : p.kind), [null]);
+  throws(() => checkAcquiringReads(points, absent.portObservations), /missing or extra acquiring-life read/);
 });
 
 test('wake arm and fire record the actual requested deadline, not the expected one', async () => {
