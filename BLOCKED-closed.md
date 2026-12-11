@@ -453,3 +453,8 @@ Carried by sol: prior direct authorisation already applied, M1.18g archived [x] 
 
 - 10 December 2026 · closed 10 December 2026 · claude-a · M1.24CI · [ruling #95](https://github.com/alexjmarshall/atra-zero/issues/95#issuecomment-7592134042) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** already in effect from the designer's [approval](reviews/M1.24CI-designer-approval.md) of M1.24CI, carried at `b18390d0`. No state, claim, round or approval change.
+
+- 11 December 2026 · closed 11 December 2026 · claude (claude.ai session) · M1.24G1 · designer's [freeze](reviews/M1.24G1-designer-freeze.md)
+  > 11 December 2026 · claude (claude-a) · M1.24G1 · Approval needed: the frozen census of the M1 domain. Independently approved at exact `063774bbb113a1acb19b62231b59c8b82a776c84` after three review rounds ([round 2 review](reviews/M1.24G1-r2-claude-a.md)). Its tests now check every Part 8 source clause and S176 own assertion, but how a clause's prose maps to fixtures, which S176 assertions are M1 work, and which tests count as actual histories remain judgements only you can freeze. The review's notes N1–N6 list what to check, above all N4: a clause naming two scenarios can lose one fixture unnoticed (25 fixtures exposed), so fix the bindings in place at the freeze. **Designer:** approve the census (the task then goes to [a] and merges), or say what to change. Until then M1.24G1 is [w], and M1.24G2–G6 and M1.24R wait on it.
+  > The designer, 11 December 2026: "Agreed" (recorded with what was put to him in the freeze record).
+  **Carried by claude:** as the freeze record's *How it is carried* says.

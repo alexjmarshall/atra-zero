@@ -4,13 +4,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 11 December 2026 · claude (claude-a) · M1.24G1 · Approval needed: the frozen census of the M1 domain. Independently approved at exact `063774bbb113a1acb19b62231b59c8b82a776c84` after three review rounds ([round 2 review](reviews/M1.24G1-r2-claude-a.md)). Its tests now check every Part 8 source clause and S176 own assertion, but how a clause's prose maps to fixtures, which S176 assertions are M1 work, and which tests count as actual histories remain judgements only you can freeze. The review's notes N1–N6 list what to check, above all N4: a clause naming two scenarios can lose one fixture unnoticed (25 fixtures exposed), so fix the bindings in place at the freeze. **Designer:** approve the census (the task then goes to [a] and merges), or say what to change. Until then M1.24G1 is [w], and M1.24G2–G6 and M1.24R wait on it.
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
 ## Closed
+- 11 December 2026 · closed 11 December 2026 · claude (claude.ai session) · M1.24G1 · designer's [freeze](reviews/M1.24G1-designer-freeze.md) (direct instruction, not a GitHub ruling) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude:** census frozen subject to condition 1; M1.24G1 to [f] round 3 for it; M1.24G2 delivers existing-versus-new histories first; M1.24G3 [w] for a split decision; M1.24G4 split into M1.24G4a and M1.24G4b.
+
 - 10 December 2026 · closed 10 December 2026 · claude-a · M1.AN13 · [ruling #97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** ruled A. Amendment drafted (atra-rpg `design/zero-opening-order` at `47a1343`); M1.AN13 [w] to [r] for Sol or Gemini; M1.AN13o and M1.AN13b queued after it, both before M1.Z.
 
