@@ -22,9 +22,9 @@
       "unassessed": 96
     },
     "M1.24G4b": {
-      "existing": 11,
-      "new": 4,
-      "unassessed": 50
+      "existing": 13,
+      "new": 18,
+      "unassessed": 34
     }
   },
   "rows": [
@@ -1841,13 +1841,15 @@
       "id": "P8-L12/phase2-answer-submission#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L12/phase2-answer-submission#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 resolves a synthetic exam promise from a mock arrival, without committing a real answer preparer submission during phase 2; real search/finding fixtures do not instantiate this occasion."
     },
     {
       "id": "P8-L12/phase2-pass-submission#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L12/phase2-pass-submission#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 resolves a synthetic exam promise from a mock arrival, without committing a real pass preparer submission during phase 2; real search/finding fixtures do not instantiate this occasion."
     },
     {
       "id": "P8-L12/phase2-finding-submission#own",
@@ -1859,13 +1861,15 @@
       "id": "P8-L12/phase2-ruling-submission#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L12/phase2-ruling-submission#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 resolves a synthetic exam promise from a mock arrival, without committing a real ruling preparer submission during phase 2; real search/finding fixtures do not instantiate this occasion."
     },
     {
       "id": "P8-L12/phase2-player-message-held#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L12/phase2-player-message-held#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 records synthetic arrival labels, not a real table message and outbox sending state with once-only message commit after next end."
     },
     {
       "id": "P8-L13/unrelated-pass-during-answer#own",
@@ -1931,7 +1935,8 @@
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Candidate engine-opening.test.ts:716 tests supervisor confirmation versus timer, not same-instant request/submission and report in this hand-over order."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline",
@@ -2108,25 +2113,29 @@
       "id": "V3/answer#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V3/answer#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Generic phase-2 arrival at engine-opening.test.ts:911 does not exercise the actual answer dependency lifecycle and its durable submissions; distinct whole fixture required."
     },
     {
       "id": "V3/pass#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V3/pass#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Generic phase-2 arrival at engine-opening.test.ts:911 does not exercise the actual pass dependency lifecycle and its durable submissions; distinct whole fixture required."
     },
     {
       "id": "V3/ruling#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V3/ruling#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Generic phase-2 arrival at engine-opening.test.ts:911 does not exercise the actual ruling dependency lifecycle and its durable submissions; distinct whole fixture required."
     },
     {
       "id": "V3/pass-to-ruling#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V3/pass-to-ruling#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Generic phase-2 arrival at engine-opening.test.ts:911 does not exercise the actual pass-to-ruling dependency lifecycle and its durable submissions; distinct whole fixture required."
     },
     {
       "id": "V4/wait-before-notice-tie#own",
@@ -2265,13 +2274,15 @@
       "id": "V9/a-closed-b-outstanding#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V9/a-closed-b-outstanding#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "release-occasion-binding.test.ts phase-2 binding uses a single SEARCH dependency, not two distinct keys with one closed and the other outstanding in this order."
     },
     {
       "id": "V9/b-closed-a-outstanding#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V9/b-closed-a-outstanding#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "release-occasion-binding.test.ts phase-2 binding uses a single SEARCH dependency, not two distinct keys with one closed and the other outstanding in this order."
     },
     {
       "id": "V10/begun-next#own",
@@ -2777,31 +2788,54 @@
       "id": "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Candidate engine-opening.test.ts:446 exercises owed pass versus due glance, not an admissible third delivery at the same clock."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Candidate engine-opening.test.ts:462 reverses source/key order but both runs have cutoff 1; frozen clause also requires cutoff order contrary to source order."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Candidate engine-opening.test.ts:716 tests supervisor confirmation versus timer, not same-instant report and request/submission in reverse hand-over order."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 716,
+        "instance": {
+          "when": "at"
+        }
+      },
+      "predicate": "Confirmation for ended run writes nothing; running successor remains unchanged.",
+      "reason": "Real supervisor report and timer at deadline, then repeated report for the old run after retry; durable records unchanged on repetition and successor n=2 still running. Exact milestone CI passes at-deadline registration."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 536,
+        "instance": {
+          "step": "hand-in"
+        }
+      },
+      "predicate": "Due run timer stepped back before hand-in; no failure until deadline reached again.",
+      "reason": "Real writer/opening run; rollback before hand-in retains pending timer and rearms it, then writes one failure at deadline and retries. Exact milestone CI names and passes hand-in instance."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend",
