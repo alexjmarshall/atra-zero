@@ -7,9 +7,9 @@
   "evidence": "Exact milestone CI log identifies passing runtime registrations; source inspection matches distinct loop instances and independent predicates. No new execution by Sol. Existing is reuse eligibility, not completed invariant coverage. Partial audit retains unassessed rows; component-only or partial matches are not counted.",
   "counts": {
     "M1.24G4a": {
-      "existing": 17,
+      "existing": 22,
       "new": 0,
-      "unassessed": 53
+      "unassessed": 48
     },
     "M1.24G5": {
       "existing": 5,
@@ -23,8 +23,8 @@
     },
     "M1.24G4b": {
       "existing": 22,
-      "new": 39,
-      "unassessed": 4
+      "new": 43,
+      "unassessed": 0
     }
   },
   "rows": [
@@ -1177,19 +1177,51 @@
       "id": "P8-L5/opening-idle-twice#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L5/opening-idle-twice#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "predicate": "Two actual quiet opens; each writes only its opening, with no repeated records or publication.",
+      "reason": "openedTwice runs the real engine for the specified fixture; independent checkOpening and recoveryProblems audit the full actual stores, run/phase and publication census. Exact milestone CI confirms this distinct named runtime registration.",
+      "site": {
+        "path": "test/unit/opening-recovery-binding.test.ts",
+        "blob": "eecbb1a6c509b3d70bf71b570529a2b1932a1f10",
+        "line": 919,
+        "instance": {
+          "fixture": "idle"
+        }
+      }
     },
     {
       "id": "P8-L5/opening-pass-running-twice#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L5/opening-pass-running-twice#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "predicate": "Actual running pass interrupted and restarted under the same number, no completed failure or extra records.",
+      "reason": "openedTwice runs the real engine for the specified fixture; independent checkOpening and recoveryProblems audit the full actual stores, run/phase and publication census. Exact milestone CI confirms this distinct named runtime registration.",
+      "site": {
+        "path": "test/unit/opening-recovery-binding.test.ts",
+        "blob": "eecbb1a6c509b3d70bf71b570529a2b1932a1f10",
+        "line": 919,
+        "instance": {
+          "fixture": "pass"
+        }
+      }
     },
     {
       "id": "P8-L5/opening-dependent-release-change#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L5/opening-dependent-release-change#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "predicate": "Actual begun next with dependent started run and changed bundle; old release until begun work finishes, correction only on later quiescent opening.",
+      "reason": "playDeadlineRelease builds a real store and runs two lives; its independent history and notice checks compare durable bytes, phase/order, packets, stage release and first subsequent correction. Distinct first/second clock registration from V1 and other rows.",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 941,
+        "instance": {
+          "fixture": "begunSearch",
+          "first": 30000,
+          "second": 210000
+        }
+      }
     },
     {
       "id": "P8-L6/pass-fail-crash-fail#own",
@@ -1342,13 +1374,17 @@
       "id": "P8-L6/search-a34-three-batch#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/search-a34-three-batch#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "predicate": "Distinct synthetic three-batch waiting/finding/settlement history, actual wait timing, atomic close/receipt and one answer.",
+      "reason": "engine-opening.test.ts:2161 and :2645 drive a timer-only search with a receipt at the end, not the distinct A34 finding/close shape; the glance finding tests do not establish the search's three-batch order and receipt. New bound history needed."
     },
     {
       "id": "P8-L6/search-a34-two-batch#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/search-a34-two-batch#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "predicate": "Distinct two-batch waiting/finding/settlement history, actual wait timing, atomic close/receipt.",
+      "reason": "The timer-only search driver at engine-opening.test.ts:2645 always seeds a separate wait stage; no distinct two-batch A34 finding path with one answer and actual timing is asserted."
     },
     {
       "id": "P8-L6/finding-across-changed-release#own",
@@ -1969,13 +2005,17 @@
       "id": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "predicate": "Own actual writer order with delivery before deadline, ordered owed sources and tied timer/delivery positions, late exit inert.",
+      "reason": "order.test.ts:35,50 sorts isolated items; engine-opening.test.ts:716 proves a two-item exit/deadline branch, already allocated separately, not the complete mixed writer order. No distinct actual history asserting this compound predicate."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#delivery-at-deadline",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#delivery-at-deadline",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "predicate": "Own actual writer order with delivery at deadline, ordered owed sources and tied timer/delivery positions, deadline wins and late exit inert.",
+      "reason": "order.test.ts:35,50 checks isolated order and engine-opening.test.ts:716 asserts only the exit/deadline pair (already allocated separately); the distinct combined actual writer history is missing."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
@@ -2129,13 +2169,37 @@
       "id": "V1/first-opening-equal#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V1/first-opening-equal#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "predicate": "Phase 2 settles due wait in writer order, retaining old release for begun next/dependency; new release correction only after begun work ends and later opening admits it.",
+      "reason": "The actual playDeadlineRelease registration drives the specific first opening clock; independently checks attempts, acquisitions, timing, packet releases, phase and stage writes and subsequent correction, with no credit for the M3 procedure.",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 1123,
+        "instance": {
+          "fixture": "begunSearch",
+          "first": 90000,
+          "second": 60000
+        }
+      }
     },
     {
       "id": "V1/first-opening-overdue#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V1/first-opening-overdue#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "predicate": "Phase 2 settles due wait in writer order, retaining old release for begun next/dependency; new release correction only after begun work ends and later opening admits it.",
+      "reason": "The actual playDeadlineRelease registration drives the specific first opening clock; independently checks attempts, acquisitions, timing, packet releases, phase and stage writes and subsequent correction, with no credit for the M3 procedure.",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 1123,
+        "instance": {
+          "fixture": "begunSearch",
+          "first": 90001,
+          "second": 60000
+        }
+      }
     },
     {
       "id": "V2/tail-dropped#own",
