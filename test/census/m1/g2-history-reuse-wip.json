@@ -8,8 +8,8 @@
   "counts": {
     "M1.24G4a": {
       "existing": 24,
-      "new": 27,
-      "unassessed": 19
+      "new": 46,
+      "unassessed": 0
     },
     "M1.24G5": {
       "existing": 5,
@@ -2253,31 +2253,36 @@
       "id": "V2/tail-dropped#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V2/tail-dropped#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "release-occasion-binding.test.ts:1279 tests actual tail raising and first send after opening cut; :1253 tests timed resend but neither drives acknowledgement of that tail then proves no further reconnect/due resend. :1357 drives pre-existing occasion notices, not tail raising. Need combined tail notice traffic."
     },
     {
       "id": "V2/preparer-exhausted#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V2/preparer-exhausted#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:103 closes a finding on its second failure with notice but lacks actual notice traffic. release-occasion-binding.test.ts:1427 actually raises on third failure, not the required second; :1357 starts with a previously raised notice. Need second-failure raising and complete traffic in one history."
     },
     {
       "id": "V2/committed-empty-answer#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V2/committed-empty-answer#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:89 raises committed-empty on pass, not answer; release-occasion-binding.test.ts:1357 replays already raised occasion notices, not an actual exhausted answer's raising, full identity and traffic. Need distinct answer history."
     },
     {
       "id": "V2/committed-empty-pass#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V2/committed-empty-pass#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:642 drives real pass raising, resend, reconnect and acknowledgement but records only notice kind/position and writer head, not the full notice identity and recipient. Need full identity and recipient observation for this otherwise strong candidate."
     },
     {
       "id": "V2/committed-empty-ruling#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "V2/committed-empty-ruling#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:89 closes pass, not ruling; release-occasion-binding.test.ts:1357 starts with already raised notices and does not raise this distinct ruling notice. Need actual ruling exhaustion and full notice traffic."
     },
     {
       "id": "V2/copy-failed#own",
@@ -2875,19 +2880,22 @@
       "id": "S176M/account-reopen#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/account-reopen#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "book.test.ts:62 derives account salt in builder; audience.test.ts:186 checks supplied record visibility. Neither commits two separate account campaigns and compares independent permitted projections after reopening."
     },
     {
       "id": "S176M/body-write-atomic#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/body-write-atomic#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer.test.ts:145 fails/retries one message; node-store.test.ts:225 proves low-level rollback. Need actual body+cue multi-entry batch and matching receipt, known failure and corrected retry without partial state."
     },
     {
       "id": "S176M/weather-schema-refusal#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/weather-schema-refusal#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer-checks-binding.test.ts:348 covers unknown world dispatch and wrong class/audience; writer.test.ts:224 tests wrong said audience. Neither attempts invalid weather with an earlier valid entry and verifies atomic refusal plus lawful comparator."
     },
     {
       "id": "S176M/blind-distinct-salts#own",
@@ -2899,7 +2907,8 @@
       "id": "S176M/bond-fixed-fields#two-distinct-bonds",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/bond-fixed-fields#two-distinct-bonds",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts:428 computes supplied bond state; m1-record-rebuild.test.ts:217 covers correction/refusal rebuilding, not two distinct persisted prepared bonds, independently checked fixed fields and amounts after reopen."
     },
     {
       "id": "S176M/portrait-record-held#own",
@@ -2911,13 +2920,15 @@
       "id": "S176M/prepared-dispatch-atomic#dated-missing-option-weights",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/prepared-dispatch-atomic#dated-missing-option-weights",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts:624 verifies filtering of supplied dated entries; writer.test.ts:131 malformed single entries; no actual writer attempt with earlier valid entry plus invalid dated option weights, exact refusal path and valid comparator."
     },
     {
       "id": "S176M/prepared-dispatch-atomic#invalid-presence",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/prepared-dispatch-atomic#invalid-presence",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts:475 refuses supplied schema faults and writer.test.ts:224 rejects wrong said audience, not atomic invalid prepared presence dispatch with earlier valid entry, exact refusal and valid comparator."
     },
     {
       "id": "S176M/dated-adjustment-record#own",
@@ -2941,7 +2952,8 @@
       "id": "S176M/thing-owner-pledge-record#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/thing-owner-pledge-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts:275 and :428 derive record views and bond security from supplied entries, not actual durable thing owners/place and pledge events reconstructed after reopen."
     },
     {
       "id": "S176M/cleric-faculties-record#own",
@@ -2959,7 +2971,8 @@
       "id": "S176M/two-keyed-findings#one-then-other",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/two-keyed-findings#one-then-other",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:1131 settles two waits for the same occasion and lets another time out, not distinct keyed findings accepted one then the other with own receipts and untouched other wait after first."
     },
     {
       "id": "S176M/close-entry-projection#own",
@@ -2977,25 +2990,29 @@
       "id": "S176M/stored-draw-reopen#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/stored-draw-reopen#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "book.test.ts:62 checks derived blind/account salt and :105 reader round trip; no two distinct typed draw/unknown commits and actual reopen with independent inputs/outcomes/salts and no writes on reads."
     },
     {
       "id": "S176M/next-disconnect-orders#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/next-disconnect-orders#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 orders held arrivals and :2649 audits search recovery cuts; no both required actual disconnect orders with and without reconnect/resend and full stored reply after prior durable stage, before unrelated play."
     },
     {
       "id": "S176M/fresh-stale-finding#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S176M/fresh-stale-finding#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:156 tests accepted answer then closed attempt by direct admission predicate; engine-opening.test.ts:1348 replays a glance receipt, not original preparer submission. Need distinct actual finding submission replay and fresh ended-run ordinal no admission/write."
     },
     {
       "id": "B0/setup-memory#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "B0/setup-memory#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "opening.test.ts:92 checks first administrative commit/life/generation/release; genesis.test.ts:77 tests invalid Node entry points. No matching MemoryStore setup history covers validated registry/secrets, no premature work or forced content, immutable genesis and separate invalid-genesis refusal."
     },
     {
       "id": "B0/setup-node#own",
@@ -3008,7 +3025,8 @@
       "id": "S157:test/e2a-files.test.ts:11#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/committed-book-reopened#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "node-store.test.ts:27 reopens raw store with bytes but not saved responses; requests.test.ts:173 rebuilds synthetic worker and desk without full persisted book opening. Need distinct complete committed-state and reply restart case."
     },
     {
       "id": "S157:test/e2a-keys.test.ts:41#own",
@@ -3026,7 +3044,8 @@
       "id": "S157:test/store.test.ts:216#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "S157:test/store.test.ts:216#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "opening-damage-binding.test.ts:227 separately refuses corrupted forks; node-store.test.ts:27 reopens raw records; no distinct restart case compares complete committed game state and saved replies with independent expected state and rejects corrupted/incomplete success."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery",
