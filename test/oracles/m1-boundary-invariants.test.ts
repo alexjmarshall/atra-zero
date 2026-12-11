@@ -854,7 +854,7 @@ test('actual B1 must reconcile wake observations and checkpoint port history, ev
   }] }), /P9-I1: missing or extra wake observation/);
   await rejects(play({ ...real, wakePlan: () => ({ prefix: [], invocation: [{
     kind: 'arm', engine: 1, at: schedule.start, events: 0, deadline: schedule.start + 200,
-  }] }) }), /P9-I1: missing or extra wake observation/);
+  }] }) } satisfies ActualScenario), /P9-I1: missing or extra wake observation/);
   // A real message history, with an unexpected actual timer arm added on
   // the engine-facing port. Its deadline is beyond the schedule.
   await rejects(play({ ...real, bindState: (s, from, observe) => {
@@ -863,7 +863,7 @@ test('actual B1 must reconcile wake observations and checkpoint port history, ev
       await ports.clock.arm(s.start + 200);
       await bound.engine(ports);
     } };
-  } }), /P9-I1: missing or extra wake observation/);
+  } } satisfies ActualScenario), /P9-I1: missing or extra wake observation/);
 });
 
 test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {
