@@ -127,6 +127,7 @@ function checkTrafficTrace(events: readonly Observed[], initial: readonly Stored
   const arrivals: { life: number; arrival: IndexedArrival; done: boolean }[] = [];
   let pending: { c: StoredCommit; life: number; reported: boolean } | undefined;
   let sendIndex = 0;
+  const writtenAnswers = new Map<string, string>();
   const register = (c: StoredCommit): void => {
   for (const rec of records(c)) {
     const token = rec.token;
@@ -258,6 +259,19 @@ function checkTrafficTrace(events: readonly Observed[], initial: readonly Stored
               ...(receipt.answer === 'refused' ? { refused: internal.refused } : { done: internal.done }) })
           : json(receipt.reply);
         equal(answer.body, wire, 'P8-I4', 'reply differs from durable receipt');
+      } else if (receipt.answer === 'wrote' && ['relay','steward'].includes((admission.sender as Sender).party)) {
+        // The complete readability oracle requires the independent reader
+        // roster. Even without that input no acknowledgement may name another
+        // token's batch, expose extra fields, or change on a repeated answer.
+        const ack = JSON.parse(answer.body) as Fields;
+        demand(Array.isArray(receipt.batches) && Array.isArray(ack.batches) &&
+          ack.batches.every(n => (receipt.batches as unknown[]).includes(n)) &&
+          new Set(ack.batches).size === ack.batches.length, 'P8-I4', 'written acknowledgement names an unowned batch');
+        equal(answer.body, json({ token, generation: receipt.generation, answer: 'wrote', batches: ack.batches }),
+          'P8-I4', 'invalid written acknowledgement');
+        const first = writtenAnswers.get(token);
+        if (first !== undefined) equal(answer.body, first, 'P8-I4', 'written acknowledgement changes on replay');
+        writtenAnswers.set(token, answer.body);
       }
     } else if (answer?.kind === 'status') {
       if (answer.status === 'token-foreign') demand(admission === undefined || !owns, 'P8-I4', 'owner marked foreign');
