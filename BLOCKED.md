@@ -10,7 +10,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#99](https://github.com/alexjmarshall/atra-zero/issues/99#issuecomment-7610138139), 2026-12-11T04:45:03Z, not yet carried out:
+- Ruling on [#99](https://github.com/alexjmarshall/atra-zero/issues/99#issuecomment-7610138139), 2026-12-11T04:45:03Z, not yet carried out: carrying: sol, lease 2026-12-11T05:55Z
   > Ruling: I confirm my authorisation, already given in Chat, of the one-off attribution repair to M1.24G2.
   > 
   > I accept the completed repair at `cb700c5b327736a461a1e1c1318284716e6b46ca`, with the original history preserved at `archive/M1.24G2-before-attribution-repair-bd46de3`.
