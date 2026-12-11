@@ -3,6 +3,7 @@
 // This does NOT yet bind held views, deliveries, opening/restore or full traffic;
 // no milestone or manifest coverage follows from this slice alone.
 import { deepStrictEqual } from 'node:assert/strict';
+import { checkReportOrder } from './m1-report-observer.ts';
 import { checkTraffic, type TrafficObligations } from './durability-invariants.ts';
 import type { Boundary, Checkpoint, Observed } from '../support/harness.ts';
 import { checkBook, InvariantFailure, type BookObligations } from './book-invariants.ts';
@@ -96,6 +97,7 @@ export function checkActualTraffic(events: readonly Observed[], points: readonly
 /** Reconcile actual bytes with the append-only event trace. Used directly
  * when a mechanism has its own independent opening or traffic oracle. */
 export function checkAppendOnlyHistory(events: readonly Observed[], points: readonly DurablePoint[], from?: Checkpoint): void {
+  const reports = checkReportOrder(events);
   const commits = events.flatMap((e, i) => e.kind === 'commit' ? [{ e, i }] : []);
   const physical = completeTrafficPoints(events, points, from);
   const writes = physical.filter(p => p.kind === 'durable');
@@ -105,6 +107,11 @@ export function checkAppendOnlyHistory(events: readonly Observed[], points: read
     try {
       deepStrictEqual([p.engine, p.events, p.head.commit, p.commits.at(-1)], [e.engine, at + 1, e.commit.commit, e.commit]);
     } catch { throw new InvariantFailure('P8-I1', 'commit event differs from actual durable bytes or boundary'); }
+  }
+  for (const report of reports) {
+    const write = writes.find(p => p.events === report.writeIndex + 1);
+    try { deepStrictEqual(report.head, write?.head); }
+    catch { throw new InvariantFailure('P8-I1', 'reported head differs from actual durable head'); }
   }
   checkAppendOnlyPrefixes(events.length, physical);
 }
@@ -182,6 +189,7 @@ export function trafficPrefixAudit(contracts: readonly TrafficPrefixContract[], 
         answers: Object.fromEntries(want.receipts.map(t => [t, obligations.answers[t]!])),
       };
       events.push(structuredClone(event));
+      checkReportOrder(events);
       checkTraffic(events, wanted);
     },
     physical(points: readonly DurablePoint[], from?: Checkpoint): void {

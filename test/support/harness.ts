@@ -108,7 +108,7 @@ export interface Fault {
 }
 
 export type Observed = { /** Operational time. */ readonly at: number; /** Which engine, from 1. */ readonly engine: number } & (
-  | { readonly kind: 'boundary'; readonly boundary: Boundary }
+  | { readonly kind: 'boundary'; readonly boundary: Boundary; readonly reported?: Head }
   /** What reached the engine from outside. */
   | { readonly kind: 'arrival'; readonly arrival: Arrival }
   | { readonly kind: 'connection'; readonly sender: Sender }
@@ -415,8 +415,14 @@ export class Harness {
 
   /** Records a boundary a party, a copy or an opening reaches, and gives what happens there. */
   boundary(at: Omit<Boundary, 'ordinal'>): Verdict {
+    return this.#reachBoundary(at);
+  }
+
+  // Report identity is observer evidence, not part of the fault coordinate.
+  // Only the store shim can attach the head returned by the actual write.
+  #reachBoundary(at: Omit<Boundary, 'ordinal'>, reported?: Head): Verdict {
     const boundary: Boundary = { class: at.class, ordinal: ++this.#boundaries, moment: at.moment, ...(at.message === undefined ? {} : { message: at.message }), ...(at.party === undefined ? {} : { party: at.party }) };
-    this.#observe({ kind: 'boundary', boundary });
+    this.#observe({ kind: 'boundary', boundary, ...(reported === undefined ? {} : { reported: structuredClone(reported) }) });
     const fault = this.#schedule.faults.find((f) => f.boundary.ordinal === boundary.ordinal);
     if (fault !== undefined && canonicalJson(fault.boundary) !== canonicalJson(boundary)) this.#refuse(`boundary ${boundary.ordinal} isn't the one the schedule faults`);
     const verdict = fault?.verdict ?? this.#decide(boundary);
@@ -806,7 +812,7 @@ export class Harness {
           life.writes.shift();
           const head = await this.#write(stored, life.number);
           if (head instanceof WriteFailed) return reject(head);
-          this.boundary({ class: 'store', moment: 'reported' });
+          this.#reachBoundary({ class: 'store', moment: 'reported' }, head);
           if (life.alive) resolve(head);
         },
       };
