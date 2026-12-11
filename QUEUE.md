@@ -27,7 +27,7 @@ Merged tasks: [QUEUE-M1.md](QUEUE-M1.md).
 - [ ] M1.S · close · prefer claude · after M1.Z · area summary · by — · lease — · sha — · round 0 · **Summarise M1's runs** for the designer, as M0.S did for M0 (PLAN.md, *Who builds, and who checks*). A report in `atra-rpg`'s `research/platform/`.
 
 
-- [r] M1.PLN · review · prefer gemini · after — · area main-plan-owners · needs 1 · by — · lease — · sha fce3c9c · round 1 · Not by Claude; · reviewed gemini · **Round 1 for review**: PR #96's GitHub head had not synced to the branch's ruling commit; resynced, now exact `fce3c9c` ([response](reviews/M1.PLN-r0-gemini-response.md)), CI `test` success. · **Review PR #96** (exact `fce3c9c13f65a5fa1dcc5e115c53219deeae6aac`, target main): PLAN.md owners for the power-loss suite and the play-artifact check. [Brief](reviews/tasks/M1.PLN.md).
+- [r] M1.PLN · review · prefer gemini · after — · area main-plan-owners · needs 1 · by gemini · lease 2026-12-11T05:38Z · sha fce3c9c · round 1 · Not by Claude; · reviewed gemini · **Round 1 for review**: PR #96's GitHub head had not synced to the branch's ruling commit; resynced, now exact `fce3c9c` ([response](reviews/M1.PLN-r0-gemini-response.md)), CI `test` success. · **Review PR #96** (exact `fce3c9c13f65a5fa1dcc5e115c53219deeae6aac`, target main): PLAN.md owners for the power-loss suite and the play-artifact check. [Brief](reviews/tasks/M1.PLN.md).
 
 ## M0, the foundation
 
