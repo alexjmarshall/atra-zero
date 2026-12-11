@@ -17,9 +17,9 @@
       "unassessed": 0
     },
     "M1.24G3": {
-      "existing": 21,
-      "new": 0,
-      "unassessed": 96
+      "existing": 23,
+      "new": 30,
+      "unassessed": 64
     },
     "M1.24G4b": {
       "existing": 22,
@@ -602,7 +602,8 @@
       "id": "P8-L3/two-messages-in-flight#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/two-messages-in-flight#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:138/201 use a fake engine; m1-relay-forcing.test.ts:381 uses real outbox/desk but its first message is schema-invalid, not two valid messages with second saved while first in flight. Need distinct two-written-message ordered history."
     },
     {
       "id": "P8-L3/racing-resends#own",
@@ -633,19 +634,22 @@
       "id": "P8-L3/same-words-fresh-item#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/same-words-fresh-item#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:161 checks device against fake engine; m1-relay-forcing.test.ts:381 uses invalid then corrected payload rather than identical valid words on distinct tokens. Need actual two-admission/two-batch history."
     },
     {
       "id": "P8-L3/refused-tap#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/refused-tap#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:150 actual tap returns not-his-stop but does not drive the immutable refusal replay and actual outbox. m1-relay-forcing.test.ts:381 bad message is /text schema fault, not tap."
     },
     {
       "id": "P8-L3/malformed-message-and-corrected#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/malformed-message-and-corrected#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox-desk.test.ts:198 drives actual synthetic quotation refusal but no queued next item/corrected fresh token; m1-relay-forcing.test.ts:381 has type-invalid text rather than malformed quotation. Need actual combined queue/repair history."
     },
     {
       "id": "P8-L3/wrong-character-before-quotation#own",
@@ -673,49 +677,67 @@
       "id": "P8-L3/wrote-ack-message#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/wrote-ack-message#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox-desk.test.ts:179 uses scripted message handler; messages.test.ts:339 real message with correction and stored replay lacks device pending projection. Need actual message route with unrelated parties advancing and device acknowledgement evidence together."
     },
     {
       "id": "P8-L3/wrote-ack-aside#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/wrote-ack-aside#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/messages.test.ts",
+        "blob": "93dc2bc8c3929de58843f000879a58a5bbde8942",
+        "line": 368,
+        "instance": {
+          "operation": "aside",
+          "ordinal": 1
+        }
+      },
+      "predicate": "Actual distinct aside, unrelated written items and correction advance store; first receipt and rebuilt acknowledgement replay/status byte-identical, aside not public fiction.",
+      "reason": "Actual aside handler, durable receipt owning batch 2, later session and narrowing and reconstructed desk; independently derived written acknowledgement, exact status and resend with no write; actual reader verifies own aside at later cutoff."
     },
     {
       "id": "P8-L3/same-words-message-then-aside#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/same-words-message-then-aside#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:416 preserves operation across restarts against fake engine; m1-relay-forcing.test.ts:381 runs separate same-operation repair histories, not actual mixed operation order and distinct tokens for identical words."
     },
     {
       "id": "P8-L3/same-words-aside-then-message#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/same-words-aside-then-message#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:416 fake engine and m1-relay-forcing.test.ts:381 single operation per history; no distinct reverse same-words order through actual desk/outbox."
     },
     {
       "id": "P8-L3/message-words-and-tap#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/message-words-and-tap#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:150 confirms no declaration in actual said entry, but does not assert the first message's receipt and exact acknowledgement. Need complete actual ingress/receipt history."
     },
     {
       "id": "P8-L3/tap-alone-waits-other#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/tap-alone-waits-other#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:150 refuses a tap with no pending stop; requests.test.ts:124 multi-write synthetic said worker is not an admitted tap with no step and preserved receipt/outbox outcome."
     },
     {
       "id": "P8-L3/aside-catchup-interrupted#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/aside-catchup-interrupted#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:621 tests supplied stream evidence with fake engine, and messages.test.ts:368 proves actual aside replay without the device catch-up signals. Need combined actual aside receipt/pending mechanism."
     },
     {
       "id": "P8-L4/correction-outbox#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-outbox#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "m1-correction-forcing.test.ts:464 drives actual outbox but first request is missing schema fields, not otherwise-valid typed bond amendment refused not-built /writes/0; :340 tests actual fact ingress without full outbox finality. Need exact typed-bond refusal history."
     },
     {
       "id": "P8-L4/session-opening-outbox#own",
@@ -728,13 +750,15 @@
       "id": "P8-L4/release-outbox#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/release-outbox#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:157 tests grant and pending refusal through real desk and run use; m1-steward-forcing.test.ts:263 actual outbox first fails schema, not second while grant unused. Need combined actual outbox/desk grant, pending refusal and single use."
     },
     {
       "id": "P8-L4/notice-acknowledgement-outbox#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/notice-acknowledgement-outbox#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "m1-steward-forcing.test.ts:263 drives actual outbox with one notice; releases-notices.test.ts:315 shows no later due resend but has no real outbox/status and only one notice. Need combined selective notice cessation and exact operational reply."
     },
     {
       "id": "P8-L4/notice-acknowledged-twice#own",
@@ -796,7 +820,8 @@
       "id": "P8-L4/correction-refused-then-fresh#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-refused-then-fresh#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:131 replays formerly absent citation after source written and then writes fresh token, but no queued next item and device finality; m1-correction-forcing.test.ts:464 is missing schema fields, not absent citation."
     },
     {
       "id": "P8-L4/unknown-players-ab#own",
@@ -1004,7 +1029,8 @@
       "id": "P8-L4/notice-report-not-ledger#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/notice-report-not-ledger#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:339 includes a malformed damage-report cause schema control among a multi-request fixture, not a distinct actual report-not-ledger refusal/replay history with no acknowledgement record."
     },
     {
       "id": "P8-L4/restore-notice-identities#own",
@@ -1017,7 +1043,8 @@
       "id": "P8-L4/ack-correction-store-advanced#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/ack-correction-store-advanced#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:516 verifies historical correction acknowledgement across narrowing and restart, but no actual correction outbox; m1-correction-forcing.test.ts:464 repair outbox does not advance by interfering parties between answer/retry/status."
     },
     {
       "id": "P8-L4/ack-session-anchor-store-advanced#own",
@@ -1060,19 +1087,22 @@
       "id": "P8-L4/correction-patent-readable#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-patent-readable#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:466 actual readable patent receipt/replay lacks outbox pending and applied/completed-through indications; outbox.test.ts:621 uses fake engine. Need combined real correction and supplied indications."
     },
     {
       "id": "P8-L4/correction-patent-intersection-excludes#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-patent-intersection-excludes#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:466 unreadable patent control cites one entry without his character; does not build the distinct shared-audience intersection excluding Lienhart and actual device finality."
     },
     {
       "id": "P8-L4/correction-patent-no-character#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-patent-no-character#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:190 tests a steward playing no one but does not feed the actual receipt into outbox immediate finality. :466 control starts with no-player close, not patent. Need combined no-player patent fixture."
     },
     {
       "id": "P8-L4/correction-own-close#own",
@@ -1104,43 +1134,63 @@
       "id": "P8-L4/correction-other-close#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-other-close#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:466 another player's close gives correct empty batch list and replay, but lacks the actual outbox final-at-once predicate required by this row."
     },
     {
       "id": "P8-L4/correction-earlier-narrowing#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-earlier-narrowing#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:291 recursively cites a correction after a narrowing; the separate direct prior-narrowing exclusion requires actual one-citation correction ack with no disclosed reason, not nested citation or writer-only control."
     },
     {
       "id": "P8-L4/correction-later-narrowing#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-later-narrowing#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:516 verifies exact historical acknowledgement and an oracle-computed present comparison; does not invoke actual primitive reader on the stored correction at later cutoff. Need actual later-read observation, without release claim."
     },
     {
       "id": "P8-L4/nested-citation-narrowed#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/nested-citation-narrowed#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/corrections.test.ts",
+        "blob": "812809aece242a21750a1058891817f8948d5e21",
+        "line": 291,
+        "instance": {
+          "first": 1,
+          "correction": 2,
+          "narrowing": 3,
+          "clarification": 4,
+          "ordinal": 1
+        }
+      },
+      "predicate": "Actual #1 cited by #2, #3 narrows #1, #4 cites #2; first acknowledgement unchanged and #4 names no batch by recursive audience gate.",
+      "reason": "Real writer and correction desk build exact four-entry sequence. Independent acknowledgement oracle and actual reply compare; #2 names its batch, #4 names none despite readable head, earlier replay remains exact."
     },
     {
       "id": "P8-L4/nested-citation-no-narrowing#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/nested-citation-no-narrowing#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:291 and :516 both include intervening narrowing; :190 nested vector has different setup and does not assert the prescribed #1/#2/#4 no-#3 distinct comparison. Need contrast fixture."
     },
     {
       "id": "P8-L4/withheld-correction-catchup#interrupted",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/withheld-correction-catchup#interrupted",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:621 tests synthetic stream evidence against a fake engine; corrections.test.ts:516 actual narrowing and receipt replay never drives actual outbox interrupted catch-up; need separate incomplete-through history."
     },
     {
       "id": "P8-L4/withheld-correction-catchup#completed",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/withheld-correction-catchup#completed",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:621 tests supplied completed signals using fake engine; corrections.test.ts:516 does not drive actual correction outbox through complete-through clearing with no disclosed reason."
     },
     {
       "id": "P8-L4/withheld-correction-restored-catchup#interrupted",
@@ -1160,13 +1210,15 @@
       "id": "P8-L4/wrong-token-ack#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/wrong-token-ack#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:222 sequentially rejects wrong token and generation on one device, asserting final pending state; no distinct wrong-token history with separately observed unchanged durable item and queued following item."
     },
     {
       "id": "P8-L4/wrong-generation-ack#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/wrong-generation-ack#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:222 combines wrong-token, wrong-generation and waiting acknowledgements in one physical history; no distinct wrong-generation case with durable item/queue unchanged."
     },
     {
       "id": "P8-L5/opening-interrupted-long-next#own",
@@ -2344,19 +2396,22 @@
       "id": "V7/table-message-then-message#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/two-messages-in-flight#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Approved shared physical identity P8-L3/two-messages-in-flight#own: outbox.test.ts:138/201 use a fake engine; m1-relay-forcing.test.ts:381 uses real outbox/desk but its first message is schema-invalid, not two valid messages with second saved while first in flight. Need distinct two-written-message ordered history."
     },
     {
       "id": "V7/table-message-then-aside#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/same-words-message-then-aside#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Approved shared physical identity P8-L3/same-words-message-then-aside#own: outbox.test.ts:416 preserves operation across restarts against fake engine; m1-relay-forcing.test.ts:381 runs separate same-operation repair histories, not actual mixed operation order and distinct tokens for identical words."
     },
     {
       "id": "V7/table-aside-then-message#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/same-words-aside-then-message#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Approved shared physical identity P8-L3/same-words-aside-then-message#own: outbox.test.ts:416 fake engine and m1-relay-forcing.test.ts:381 single operation per history; no distinct reverse same-words order through actual desk/outbox."
     },
     {
       "id": "V7/table-aside-then-aside#own",
