@@ -10,6 +10,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#99](https://github.com/alexjmarshall/atra-zero/issues/99#issuecomment-7610138139), 2026-12-11T04:45:03Z, not yet carried out:
+  > Ruling: I confirm my authorisation, already given in Chat, of the one-off attribution repair to M1.24G2.
+  > 
+  > I accept the completed repair at `cb700c5b327736a461a1e1c1318284716e6b46ca`, with the original history preserved at `archive/M1.24G2-before-attribution-repair-bd46de3`.
+  > 
+  > Resume M1.24G2 under its existing brief and acceptance criteria. No further branch repair is required. Reconcile this ruling with the existing closed blocker record without duplicating the repair or disturbing any active claim.
+  > 
+  > This is an exceptional authorisation, not a standing permission to force-push or relax attribution requirements. All other governance and review requirements remain unchanged.
+
 ## Closed
 - 11 December 2026 · closed 11 December 2026 · sol · M1.24G2 · designer's direct chat authorisation ([record](reviews/M1.24G2-attribution-repair.md))
   **Carried by sol:** original head archived; exact WIP blobs preserved, two commits reconstructed with attribution; guarded task ref update to `cb700c5`; G2 released at [ ]. CI in_progress; no review or coverage credit.
