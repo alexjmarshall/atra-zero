@@ -83,6 +83,8 @@ export async function engine(o: OpenedGeneration, emit: (e: Event) => void, befo
     anchor: async commit => {
       const [stored] = await o.store.commits(commit, commit);
       ok(stored?.records.some(r => { const v=JSON.parse(r.text); return v.kind==='receipt' && v.token===token; }), 'anchor called for durable session receipt');
+      // The session is durable even if this process dies before its anchor.
+      checkM1PhysicalPrefix(await readStatePrefix(o.store));
       receiptCommit = commit;
       event('session',commit);
       await beforeAnchor();

@@ -8,7 +8,7 @@ import type { OutboxChange, OutboxItem, OutboxOperation } from '../../src/core/o
 import type { StoredCommit } from '../../src/core/ports/store.ts';
 import type { PhysicalStatePrefix } from './m1-invariant-gate.ts';
 import type { RefusalObligation, RefusalSnapshot } from './refusal-invariants.ts';
-import { checkRefusalEffect, checkRequestInvalidRemedy, checkStewardTargetRemedy } from './refusal-invariants.ts';
+import { checkRefusal, checkRefusalEffect, checkRequestInvalidRemedy, checkStewardTargetRemedy } from './refusal-invariants.ts';
 import { expectedB20 } from './ingress-refusal-history.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -108,8 +108,18 @@ export function checkIngressOutbox(s:IngressOutboxSpec,plan:OutboxSchedule,o:Out
   const refusal=expectedB20(n+1,seq,obligation);
   const firstRefusal = o.traffic.find(t => t.kind === 'send' && t.item.seq === 1 && t.answer?.kind === 'reply');
   if (firstRefusal?.answer?.kind !== 'reply') throw new InvariantFailure('P7-I12','missing actual refusal');
-  checkRefusalEffect({ before: firstRefusal.before, after: firstRefusal.after,
-    reply: JSON.parse(firstRefusal.answer.body) }, obligation);
+  const effect = { before: firstRefusal.before, after: firstRefusal.after,
+    reply: JSON.parse(firstRefusal.answer.body) };
+  checkRefusalEffect(effect, obligation);
+  // A status retry before the next item has a held-state replay observation.
+  // The final replay after the second item is checked separately below.
+  for (const replay of o.traffic.slice(o.traffic.indexOf(firstRefusal) + 1)) {
+    if (replay.item.seq !== 1) break;
+    if (replay.answer?.kind !== 'reply') continue;
+    eq(replay.before, effect.after, 'P7-I12', 'state changed before refusal replay');
+    checkRefusal({ ...effect, afterReplay: replay.after,
+      replay: JSON.parse(replay.answer.body) }, obligation);
+  }
   const base=o.prefix.commits;
   eq(o.prefix.head,s.seed,'P8-I1','wrong fixture head');
   eq(o.before.commits,base,'P8-I1','fixture physical prefix not held');
