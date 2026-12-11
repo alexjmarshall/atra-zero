@@ -1,6 +1,8 @@
 // frozen O1 composite source and execution identity validation. No coverage status asserted.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 const read=(name:string)=>readFileSync(new URL('../census/m1/'+name,import.meta.url),'utf8');
@@ -157,7 +159,6 @@ function checkExecutions(execs:Exec[],sharing=census.compatibleBindings){
   }
   assert.equal(new Set(execs.map(e=>e.actualHistoryId)).size,census.physicalHistoryCount,'physical history count');
 }
-const source=(path:string)=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const gitBlob=(s:string)=>{const b=Buffer.from(s,'utf8');return createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');};
 const scan=(src:string)=>src.split('\n').map((s,i)=>({line:i+1,anchor:s.trim()})).filter(s=>/^(test|it)(?:\.(?:only|skip|todo))?\s*\(/.test(s.anchor));
 function checkDrivers(files:Driver[], observed:Map<string,{line:number;anchor:string}[]>){
@@ -226,14 +227,17 @@ const expectedDriverPaths= [
   'test/unit/log-inspector.test.ts',
   'test/unit/node-supervisor.test.ts'
 ];
-const observed=new Map(expectedDriverPaths.map(p=>[p,scan(source(p))]));
+// 11 Dec done-line ruling §2: the census is a frozen historical reference, not a
+// live source-registration gate. Check the original bytes at its recorded pin.
+const historical=(path:string)=>execFileSync('git',['show',drivers.pin+':'+path],{cwd:fileURLToPath(new URL('../../',import.meta.url)),encoding:'utf8',maxBuffer:8*1024*1024});
+const observed=new Map(expectedDriverPaths.map(p=>[p,scan(historical(p))]));
 test('O1 frozen: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
   checkBindings(census.manifestRows,s176.rows);checkCompleteCases();checkExecutions(census.plannedExecutions);
 });
 test('O1 frozen: existing driver source registration sites are all classified at the pinned engine revision',()=>{
   checkDrivers(drivers.files,observed);
-  for(const f of drivers.files)assert.equal(gitBlob(source(f.path)),f.blob,'driver source changed; reconcile actual history catalogue');
-  // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
+  for(const f of drivers.files)assert.equal(gitBlob(historical(f.path)),f.blob,'historical driver source differs from frozen catalogue');
+  // Validate the historical baseline classification; also retain every baseline test file in the current tree.
   const files=['oracles','unit'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).filter(n=>n.endsWith('.test.ts')).map(n=>'test/'+dir+'/'+n));
   const excluded=new Set(census.sourceControlExclusions.map(x=>x.path));
   same([...expectedDriverPaths,...excluded],census.baselineTestFileAudit.paths,'unclassified or duplicate baseline test file');
@@ -243,7 +247,7 @@ test('O1 frozen: existing driver source registration sites are all classified at
   // Exact names only; never exempt a directory or arbitrary "census" prefix.
   same(census.censusOnlyTestFiles,['test/unit/m1-census-domain.test.ts','test/unit/m1-census-execution-accounting.test.ts'],'unexpected validator exclusion');
   const censusOnly=new Set(census.censusOnlyTestFiles);
-  const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&!censusOnly.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine(?:<[^>\n]+>)?\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
+  const suspicious=census.baselineTestFileAudit.paths.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&!censusOnly.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine(?:<[^>\n]+>)?\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(historical(p)));
   assert.deepEqual(suspicious,[],'unclassified possible actual driver; inspect, do not assume focused');
 });
 test('O1 frozen controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
