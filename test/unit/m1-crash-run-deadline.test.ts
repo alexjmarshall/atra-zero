@@ -162,11 +162,13 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
     for (const cm of initial) await store.commit(cm);
     const schedule: Schedule = {
       start: Date.parse(written) + 1_000_000,
-      until: faults.length === 2 ? 361_200 : 361_000,
+      // Identical external inputs in the clean and first/second runs. A
+      // new probe in a double run could overtake its trace-selected fault
+      // when the first fault's downtime has extended the original run.
+      until: 361_000,
       seed: '1', latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'],
       inputs: [
         { at: 360_900, kind: 'arrival', arrival: status },
-        ...(faults.length === 2 ? [{ at: 361_100, kind: 'arrival' as const, arrival: status }] : []),
       ], faults,
     };
     const harness = new Harness({ store, schedule, engine: model ? reference : actual });
