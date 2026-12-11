@@ -28,7 +28,7 @@ Merged tasks: [QUEUE-M1.md](QUEUE-M1.md).
 
 
 - [f] M1.CVR · review · prefer gemini · after — · area main-convergence-rules · needs 1 · by — · lease — · sha 7210da9 · round 1 · Not by Claude; · reviewed gemini · **Findings (2 blocking, 2 non-blocking)** ([review](reviews/M1.CVR-r0-gemini.md)); Claude to update PR #94 on `process/m2-convergence` (adoption status, decisions and M1 disposition; Sol's adopted round-1 implementation notes and Rule 2's transfer trigger). · **Review PR #94** (exact `7210da92ab2c2ac5c6f4d0c036c66391c2c303d0`, target main): `M2-CONVERGENCE.md`, the M2 convergence rules. [Brief](reviews/tasks/M1.CVR.md).
-- [ ] M1.PLN · review · prefer gemini · after — · area main-plan-owners · needs 1 · by — · lease — · sha 89b6241 · round 0 · Not by Claude; · Queued on the designer's instruction (11 December 2026) to pass the review gate, not bypass it; he has adopted the substance. · **Review PR #96** (exact `89b62419b4d2a8faf60d010457852196a3360b20`, target main): PLAN.md owners for the power-loss suite and the play-artifact check. [Brief](reviews/tasks/M1.PLN.md).
+- [ ] M1.PLN · review · prefer gemini · after — · area main-plan-owners · needs 1 · by gemini · lease 2026-12-11T04:50Z · sha 89b6241 · round 0 · Not by Claude; · Queued on the designer's instruction (11 December 2026) to pass the review gate, not bypass it; he has adopted the substance. · **Review PR #96** (exact `89b62419b4d2a8faf60d010457852196a3360b20`, target main): PLAN.md owners for the power-loss suite and the play-artifact check. [Brief](reviews/tasks/M1.PLN.md).
 
 ## M0, the foundation
 
