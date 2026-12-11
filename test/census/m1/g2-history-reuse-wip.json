@@ -17,9 +17,9 @@
       "unassessed": 29
     },
     "M1.24G3": {
-      "existing": 0,
+      "existing": 9,
       "new": 0,
-      "unassessed": 117
+      "unassessed": 108
     },
     "M1.24G4b": {
       "existing": 0,
@@ -532,7 +532,26 @@
       "id": "P8-L3/racing-resends#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/racing-resends#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/requests.test.ts",
+        "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+        "line": 70,
+        "title": "an exact resend gets the same reply and writes nothing; one worker serves one claim",
+        "instance": {
+          "token": "bbbbbbbbbbbbbbbb",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/unit/requests.test.ts",
+            "line": 33,
+            "role": "scripted B1 operation and real store/writer/desk/fold setup"
+          }
+        ]
+      },
+      "predicate": "Two concurrent same-token actual attempts join one worker and produce one admission and batch with same acknowledgement.",
+      "reason": "Two concurrent same-token desk requests held on one worker before release; scripted B1 handler invokes real writer with one entry and settlement; fold accepts durable admission and receipt, one handler call and one commit, equal replies and later exact resend. No transport-loss or process-kill credit."
     },
     {
       "id": "P8-L3/same-words-fresh-item#own",
@@ -556,7 +575,23 @@
       "id": "P8-L3/wrong-character-before-quotation#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L3/wrong-character-before-quotation#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/messages.test.ts",
+        "blob": "93dc2bc8c3929de58843f000879a58a5bbde8942",
+        "line": 112,
+        "title": "refused in the ledger alone, in order (M1.AMPo, M1.AMQo): NPC and malformed quotation: registration alone",
+        "instance": {
+          "name": "NPC and malformed quotation: registration alone",
+          "character": "clerk",
+          "ordinal": 1
+        },
+        "source": "test/oracles/request-payload-vectors.ts",
+        "sourceBlob": "27d7a3856c088cbe776b532a59a8cff662bc8d98",
+        "sourceLine": 39
+      },
+      "predicate": "NPC/unregistered character and unclosed quote; unregistered alone, no quotation-malformed, exact replay, no book effect.",
+      "reason": "Independent NPC-plus-malformed-quotation vector through actual messageOperations, RequestDesk and BookWriter; only unregistered /character expected, ledger fold validates one two-record/no-entry refusal, independent acknowledgement compared, exact resend and unchanged head. Does not conflate other character vectors."
     },
     {
       "id": "P8-L3/wrote-ack-message#own",
@@ -682,7 +717,38 @@
       "id": "P8-L4/unknown-release-occasion#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/unknown-release-occasion#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target unknown occasion then release: clean",
+        "instance": {
+          "target": "unknown occasion",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Release-pending /occasion, refusal ledger alone, no grant or run, same token replay.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Unknown attic finding against an exhausted cellar finding; release-pending /occasion; no new grant or run on the bad request. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "P8-L4/notice-unknown-position#own",
@@ -1768,37 +1834,223 @@
       "id": "V11/notice-wrong-campaign#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/notice-wrong-campaign#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target campaign then release: clean",
+        "instance": {
+          "target": "campaign",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Wrong campaign with the real notice's other identity fields. Notice-unknown /notice, no false acknowledgement. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "V11/notice-wrong-generation#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/notice-wrong-generation#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target generation then release: clean",
+        "instance": {
+          "target": "generation",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Generation 2 instead of 1 at the real position. Notice-unknown /notice, no false acknowledgement. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "V11/notice-wrong-commit#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/notice-wrong-commit#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target commit then release: clean",
+        "instance": {
+          "target": "commit",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Commit 8 instead of 5. Notice-unknown /notice, no false acknowledgement. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "V11/notice-wrong-at#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/notice-wrong-at#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target entry then release: clean",
+        "instance": {
+          "target": "entry",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Entry position 1 instead of 0. Notice-unknown /notice, no false acknowledgement. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "V11/notice-wrong-n#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/notice-wrong-n#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target record then release: clean",
+        "instance": {
+          "target": "record",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Record position 0 (run end) instead of 1 (raised notice). Notice-unknown /notice, no false acknowledgement. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "V11/notice-missing-position#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/notice-missing-position#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target nonexistent record then release: clean",
+        "instance": {
+          "target": "nonexistent record",
+          "next": "release",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "blob": "684e70b394f5d16803295f0044c9a1b9c3964630",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "blob": "4bdb51cfd47d2c860a98185b4b341d4209b925ad",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "blob": "9e3340ab0a763e308000c212e9cd5e0cc7cb2a88",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "reason": "Fresh actual production desk, writer, store, notices, occasions and outbox for the named parameter instance. Record position n=2 does not exist in the actual commit. Notice-unknown /notice, no false acknowledgement. Oracle compares the exact B20 admission/refusal with no entries, full physical census and held state before the second item, distinct following lawful release and receipt, device settlement, actual ask/send answers and unchanged final exact replay. Other schedules remain distinct actual histories; no fault-matrix or notice-delivery claim."
     },
     {
       "id": "V11/restored-notice-identity#own",
