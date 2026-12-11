@@ -9,6 +9,7 @@ import type { DurableObserver, DurablePoint } from './invariant-history.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
 import type { TrafficObligations } from '../oracles/durability-invariants.ts';
 import { m1StateAudit, type M1StateBoundaryIdentity, type M1StateContract, type M1StateObservation } from '../oracles/m1-invariant-gate.ts';
+import { checkAcquiringReads } from '../oracles/m1-port-observers.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
 interface ScenarioInputs {
@@ -199,6 +200,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   await harness.run(between === undefined ? undefined : () => between(harness));
   eventTraffic?.finish();
   await finishState?.(harness);
+  if (scenario.kind === 'actual') checkAcquiringReads(points, harness.portObservations);
   const { commit } = await store.head();
   const committed = commit === 0 ? [] : await store.commits(1, commit);
   if (scenario.bookObligations !== undefined) {

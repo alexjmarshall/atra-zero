@@ -120,6 +120,13 @@ export type Observed = { /** Operational time. */ readonly at: number; /** Which
   | { readonly kind: 'run'; readonly run: Run; readonly change: 'start' | 'stop' }
 );
 
+/** Actual engine-facing read and clock observations, separate from fault coordinates. */
+export type PortObservation = { readonly engine: number; readonly at: number; readonly events: number } & (
+  | { readonly kind: 'head-read'; readonly acquisition: 'acquire' | 'resume' | null; readonly head: Head }
+  | { readonly kind: 'arm' | 'fire'; readonly deadline: number }
+  | { readonly kind: 'disarm' }
+);
+
 /** The ports an engine is given. */
 export interface Ports {
   readonly store: Store;
@@ -211,6 +218,7 @@ export class Harness {
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
+  readonly #portObservations: PortObservation[] = [];
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -321,6 +329,11 @@ export class Harness {
     return this.#schedule.start + this.#elapsed + this.#stepped;
   }
 
+  /** Detached observations for this invocation, excluding the checkpoint prefix. */
+  get portObservations(): readonly PortObservation[] {
+    return structuredClone(this.#portObservations);
+  }
+
   get alive(): boolean {
     return this.#life !== null;
   }
@@ -340,7 +353,7 @@ export class Harness {
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
     this.#life = life;
     if (this.#durableAudit !== undefined) await this.#observeDurable(resumed === null ? 'acquire' : 'resume', life.number, this.now);
-    this.#watch(life, (async () => this.#engine(this.#ports(life)))());
+    this.#watch(life, (async () => this.#engine(this.#ports(life, resumed === null ? 'acquire' : 'resume')))());
     await this.#settle();
   }
 
@@ -572,6 +585,8 @@ export class Harness {
       else this.#later.shift()!.happen();
     }
     else {
+      this.#portObservations.push({ kind: 'fire', engine: life.number, at: this.now,
+        events: this.events.length, deadline: life.wakeAt! });
       life.wakeAt = null;
       this.boundary({ class: 'time', moment: 'deadline' });
       if (life.alive) life.wake();
@@ -747,22 +762,40 @@ export class Harness {
     return this.#randomness.bytes(n);
   }
 
-  #ports(life: Life): Ports {
+  #ports(life: Life, acquisition: 'acquire' | 'resume'): Ports {
+    let firstHead = true;
     const living = <T>(work: () => Promise<T>): Promise<T> => (life.alive ? work().then((value) => (life.alive ? value : never<T>())) : never<T>());
     const store = this.#store;
     return {
       randomness: { bytes: (n) => (life.alive ? this.#bytes(n) : new Uint8Array(n)) },
       store: {
         genesis: () => living(() => store.genesis()),
-        head: () => living(() => store.head()),
+        head: () => living(async () => {
+          const head = await store.head();
+          if (life.alive) {
+            this.#portObservations.push({ kind: 'head-read', engine: life.number, at: this.now,
+              events: this.events.length, acquisition: firstHead ? acquisition : null,
+              head: structuredClone(head) });
+            firstHead = false;
+          }
+          return head;
+        }),
         commits: (from, to) => living(() => store.commits(from, to)),
         tails: () => living(() => store.tails()),
         commit: (plan) => this.#commit(life, plan),
       },
       clock: {
         now: () => this.now,
-        arm: (at) => living(async () => void (life.wakeAt = at)),
-        disarm: () => living(async () => void (life.wakeAt = null)),
+        arm: (at) => living(async () => {
+          this.#portObservations.push({ kind: 'arm', engine: life.number, at: this.now,
+            events: this.events.length, deadline: at });
+          life.wakeAt = at;
+        }),
+        disarm: () => living(async () => {
+          this.#portObservations.push({ kind: 'disarm', engine: life.number, at: this.now,
+            events: this.events.length });
+          life.wakeAt = null;
+        }),
         onWake: (listener) => void (life.wake = listener),
       },
       supervisor: {
