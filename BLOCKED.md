@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 11 December 2026 · sol · M1.24G2 · Designer intervention needed: Sol's intermediate WIP commit `b0171d75ddaa8738d8ead98843bc55e46f61648e` omitted required attribution trailers. [Exact head CI](https://github.com/alexjmarshall/atra-zero/actions/runs/48710055933) at `bd46de334edf73aa1ee4e6f0dbcd7f5262fb7c42` rejects that ancestor despite correct trailers on the descendant. Preserve the current WIP contents and provenance; please repair the task ref yourself or explicitly rule on a safe replacement-branch procedure preserving the original history. No force push or relaxation of CI by Sol. The partial census is intact (31 existing of 281); this is not the later G3 split decision.
+
 
 ## Ruled
 
