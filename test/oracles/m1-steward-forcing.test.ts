@@ -31,6 +31,11 @@ import { outbox } from '../support/harness-parties.ts';
 import { play } from '../support/harness-runs.ts';
 import { boundaries, continuation, coverageTable, faultsAt, reached } from './m1-crash-matrix.ts';
 
+import { openEngine, type Life } from '../../src/core/engine-opening.ts';
+import type { Item } from '../../src/core/order.ts';
+import type { Run } from '../../src/core/ports/supervisor.ts';
+import { options } from '../support/opening-recovery-fixture.ts';
+
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
 const written = '2026-12-08T02:07:00Z';
@@ -461,4 +466,153 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
   ok(singles > 0 && doubles > 0);
   report.finish();
   t.diagnostic('B20 | ' + c.record + ' | ' + singles + ' single, ' + doubles + ' second faults');
+});
+
+/** M1.25o B20: the first run of the number authorised by the exhausted
+ * finding's grant, and interruptions of that run. Reuse the steward
+ * fixture above; its old notice is acknowledged before the clean
+ * execution. A short schedule isolates the run-start/release-used
+ * boundary from the run-deadline and notice-resend histories. */
+test('M1.25o B20: first authorised run uses its grant once, every cut and recovery', async t => {
+  const seeded = await fixture();
+  const grantAnswer = await seeded.desk.request(send(cases[0]!, cases[0]!.payload, first));
+  const ackAnswer = await seeded.desk.request(send(cases[1]!, cases[1]!.payload, fresh));
+  deepStrictEqual(body(grantAnswer), { token: first, generation: 1, answer: 'operational', done: 'granted' });
+  deepStrictEqual(body(ackAnswer), { token: fresh, generation: 1, answer: 'operational', done: 'acknowledged' });
+  const initial = (await seeded.snapshot()).commits;
+  const rows = (prefix: readonly StoredCommit[]) => prefix.flatMap(cm => cm.records.map(r => JSON.parse(r.text) as Record<string, unknown>));
+  const grant = { commit: 6, at: 0, n: 1 };
+  deepStrictEqual(rows(initial).filter(r => r.kind === 'release granted').map(r => r.position), [grant]);
+  strictEqual(rows(initial).filter(r => r.kind === 'release used').length, 0);
+  const read = async (store: Store) => store.commits(1, (await store.head()).commit);
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const recordCommit = (commit: number, drafts: readonly Record<string, unknown>[]): StoredCommit => {
+    const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: 0, n } }) }));
+    return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => hash(r.text)) }) } };
+  };
+  const release = 'ab'.repeat(32);
+  const sender = { party: 'narrator', campaign: 'p05' } as const;
+  const preparer = { party: 'preparer', campaign: 'p05' } as const;
+  const status = { kind: 'status', sender, token: 'matrix-authorised-status-1', generation: 1 } as const;
+  const publish = (ports: Ports, run: Run) => {
+    ports.supervisor.start(run);
+    ports.transport.send(preparer, canonical({ run }));
+  };
+  async function reference(ports: Ports) {
+    let active: Run | undefined, used = false, life = 0, failed = false;
+    let error: unknown;
+    const append = async (drafts: readonly Record<string, unknown>[]) => {
+      await ports.store.commit(recordCommit((await ports.store.head()).commit + 1, drafts));
+    };
+    const start = async () => {
+      const run = { key: finding, n: 3, generation: 1, life };
+      const deadline = new Date(ports.clock.now() + 300_000).toISOString();
+      await append([{ kind: 'run started', run, occasion_kind: 'a finding', as_of: 0, deadline, grant },
+        ...(used ? [] : [{ kind: 'release used', occasion: finding, grant, run }])]);
+      active = run;
+      used = true;
+      publish(ports, run);
+    };
+    async function open() {
+      for (;;) {
+        const prior = rows(await read(ports.store));
+        life = prior.filter(r => r.kind === 'opening').length + 1;
+        used = prior.some(r => r.kind === 'release used');
+        const last = prior.filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
+        const interrupted = last?.kind === 'run started' ? last.run : undefined;
+        try {
+          await append([{ kind: 'opening', generation: 1, life, release },
+            ...(interrupted === undefined ? [] : [{ kind: 'run ended', run: interrupted, outcome: 'interrupted' }])]);
+          active = undefined;
+          failed = false;
+          break;
+        } catch (cause) {
+          if (!(cause instanceof WriteFailed)) throw cause;
+        }
+      }
+      void start().catch(cause => {
+        if (!(cause instanceof WriteFailed)) { error = cause; return; }
+        failed = true;
+      });
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (error !== undefined) throw error;
+      if (failed) await open();
+      deepStrictEqual(a, status);
+      return { kind: 'token', state: 'unknown' };
+    } });
+  }
+  async function actual(ports: Ports) {
+    let life: Life<Item> | undefined;
+    let desk: RequestDesk;
+    async function open() {
+      for (;;) {
+        desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+          generation: () => 1, operations: new Map() });
+        try {
+          life = await openEngine(options(ports.store, ports.clock, ports.clock, {
+            secrets: playSecrets(genesis), campaign: 'p05', source: () => 0,
+            written: () => written, requests: desk, onRunStarted: run => publish(ports, run),
+          }));
+          return;
+        } catch (cause) {
+          if (!(cause instanceof EngineFault && cause.cause instanceof WriteFailed)) throw cause;
+        }
+      }
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (life!.loop.stopped) await open();
+      ok(a.kind === 'status');
+      return desk.status(a);
+    } });
+  }
+  async function judged(faults: readonly Fault[]) {
+    const expectedStore = new MemoryStore(genesis), actualStore = new MemoryStore(genesis);
+    for (const cm of initial) { await expectedStore.commit(cm); await actualStore.commit(cm); }
+    const schedule: Schedule = {
+      start: Date.parse(written) + 1_000_000, until: faults.length === 2 ? 2500 : 2000,
+      seed: '1', latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'],
+      inputs: [...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
+        ...(faults.length === 2 ? [{ at: 2200, kind: 'arrival' as const, arrival: status }] : [])],
+      faults,
+    };
+    const want = await play({ schedule, store: () => expectedStore, engine: reference });
+    const got = await play({ schedule, store: () => actualStore, engine: actual });
+    reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
+    deepStrictEqual(got, want, canonical(faults));
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, initial.length), initial);
+    const appended = got.store.slice(initial.length);
+    const starts = rows(appended).filter(r => r.kind === 'run started');
+    const uses = rows(appended).filter(r => r.kind === 'release used');
+    ok(starts.length > 0);
+    strictEqual(uses.length, 1);
+    deepStrictEqual([uses[0]!.grant, uses[0]!.run], [grant, starts[0]!.run]);
+    const firstStart = appended.find(cm => rows([cm]).some(r => r.kind === 'run started'))!;
+    deepStrictEqual(rows([firstStart]).map(r => r.kind), ['run started', 'release used']);
+    for (const start of starts) {
+      deepStrictEqual(start.grant, grant);
+      strictEqual((start.run as Run).n, 3);
+      strictEqual(start.as_of, 0);
+    }
+    const ended = rows(appended).filter(r => r.kind === 'run ended');
+    ok(ended.every(r => r.outcome === 'interrupted'));
+    const last = rows(appended).filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
+    strictEqual(last?.kind, 'run started', canonical({ faults, last }));
+    return got;
+  }
+  const clean = await judged([]);
+  const report = coverageTable('B20', 'first authorised finding run', line => t.diagnostic(line));
+  let singles = 0, doubles = 0;
+  for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++; report.count(once.recorded);
+    for (const second of continuation(once.events, first, false)) {
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  report.finish();
+  t.diagnostic('B20 | first authorised finding run | ' + singles + ' single, ' + doubles + ' second faults');
 });
