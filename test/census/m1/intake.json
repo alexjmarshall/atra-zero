@@ -1,5 +1,5 @@
 {
-  "status": "WIP source intake only; not a census, not approved, no coverage credit",
+  "status": "Frozen supporting intake and manifest projection; historical source pins retained; no coverage credit.",
   "pins": {
     "engine": "c9675ef5c13da833c90515128ae47ad26ed3d5cd",
     "rpg": "ca2b441f31804c1a0e7df5ef89e8ad6ddde4798e",
@@ -185,7 +185,7 @@
     {
       "id": "P8-L1",
       "approvedClass": "M1 mechanism, full case M4",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated M1 mechanism history; full case remains later"
     },
@@ -206,14 +206,14 @@
     {
       "id": "P8-L11/next-stage-write-failed-recovered",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L11/preparer-refusal-reply-lost",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
@@ -234,84 +234,84 @@
     {
       "id": "P8-L12/phase2-answer-submission",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L12/phase2-finding-submission",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L12/phase2-pass-submission",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L12/phase2-player-message-held",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L12/phase2-ruling-submission",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/concurrent-players-each-order",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/dependent-ruling-during-next",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/killed-with-unrelated-submission-held",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/opening-priority-order",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/queued-player-messages-during-next",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/unrelated-submission-held-during-next",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L13/writer-order-ties-and-late-confirmation",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
@@ -332,119 +332,119 @@
     {
       "id": "P8-L2/damage-batch-missing-entry",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-batch-token-missing-from-receipt",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-entry-removed",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-fifth-refusal-split",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-gap",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-generation-not-increasing",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-genesis-changed",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-glance-deadline-receipt-later-commit",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-glance-deadline-receipt-missing",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-glance-finding-receipt-later-commit",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-glance-finding-receipt-missing",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-mid-book-byte",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-receipt-names-batch-without-token",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-release-used-twice",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-run-ended-without-start",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/damage-waiting-receipt-wrong-step",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
     {
       "id": "P8-L2/release-missing",
       "approvedClass": "special oracle (damage, missing release)",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "one gated actual own-oracle run per member with named controls"
     },
@@ -591,112 +591,112 @@
     {
       "id": "P8-L5",
       "approvedClass": "M1 mechanism, full case M4",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated M1 mechanism history; full case remains later"
     },
     {
       "id": "P8-L6/accepted-submission-reply-lost",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/answer-interrupted-twice",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/finding-cutoff-preserved",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/finding-exhausted-release-and-rerun",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/five-refusals-atomic-failure",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/late-submission-from-interrupted-run",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/pass-death-confirmed-run-1",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/pass-fail-crash-fail",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/pass-fail-crash-succeed",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/preparer-connection-lost-and-restored",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/preparer-exit-mid-run",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/preparer-lost-to-deadline",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/preparer-request-sent-again",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L6/second-failure-empty-pass-atomic",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
     {
       "id": "P8-L7",
       "approvedClass": "M1 mechanism, full case M4",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4b",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated M1 mechanism history; full case remains later"
     },
@@ -710,7 +710,7 @@
     {
       "id": "P8-L9/committed-book-reopened",
       "approvedClass": "base scenario",
-      "approvedOwner": "M1.24G4",
+      "approvedOwner": "M1.24G4a",
       "disposition": "unresolved binding",
       "acceptanceRoute": "gated clean run on each named fixture/order, plus matrix R and G and own predicate"
     },
@@ -1468,7 +1468,7 @@
       "id": "S157:test/e2a-files.test.ts:11",
       "disposition": "draft binding; verify fixture and full assertion, no coverage credit",
       "candidateBinding": "P8-L9/committed-book-reopened",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "requiredAssertion": "same committed state and saved replies after restart, never second act"
     },
     {

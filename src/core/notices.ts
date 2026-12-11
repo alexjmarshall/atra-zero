@@ -91,9 +91,10 @@ export class Notices {
     return due;
   }
 
-  /** The steward's client reconnected: every unacknowledged notice is due again at once. */
-  reconnected(): void {
+  /** The steward's client reconnected: every unacknowledged notice, in the order raised, is due again at once. */
+  reconnected(): Raised[] {
     for (const [key, k] of this.#kept) if (!k.acknowledged) this.#sendAt.delete(key);
+    return this.unacknowledged();
   }
 
   /**

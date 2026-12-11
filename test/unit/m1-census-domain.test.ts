@@ -1,4 +1,4 @@
-// WIP O1 composite source and execution identity validation. No coverage status asserted.
+// frozen O1 composite source and execution identity validation. No coverage status asserted.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -7,7 +7,7 @@ const read=(name:string)=>readFileSync(new URL('../census/m1/'+name,import.meta.
 const json=<T>(name:string)=>JSON.parse(read(name)) as T;
 const sort=(x:string[])=>[...x].sort();
 const same=(a:string[],b:string[],msg:string)=>assert.deepEqual(sort(a),sort(b),msg);
-const live=(owner:string|null)=>!!owner&&/^M1\.24G[345]$/.test(owner);
+const live=(owner:string|null)=>!!owner&&/^M1\.24G(?:3|4a|4b|5)$/.test(owner);
 type Member={milestone:string;needs?:string[];status?:string};
 type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record<string,Member>};
 type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
@@ -16,19 +16,19 @@ type Exec={id:string;fixture:string;order:string;kind:string;owner:string;dispos
 type Site={id:string;line:number;anchor:string;owner:string;kind:string;disposition:string;fixtureIdentity:{sourceRegistration:string;titleExpression:string;instance:string}};
 type Driver={path:string;blob:string;family:string;owner:string;reason:string;sites:Site[]};
 type Own={id:string;completeCase:{milestone:string;assertion:string;prerequisite:string};m1:{kind:string;links:string[];why:string}};
-const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[];censusOnlyTestFiles:string[];baselineTestFileAudit:{pin:string;paths:string[];rule:string}}>('domain-census-draft.json');
+const census=json<{manifestRows:Binding[];setup:Fixture[];ownCompleteCases:Fixture[];plannedExecutions:Exec[];compatibleBindings:{obligation:string;execution:string;reason:string}[];physicalHistoryCount:number;sourceControlExclusions:{path:string;reason:string}[];censusOnlyTestFiles:string[];baselineTestFileAudit:{pin:string;paths:string[];rule:string}}>('domain-census-frozen.json');
 const manifest=json<{rows:Manifest[]}>('source-manifest.json').rows;
 const approved=json<{manifestProjection:{id:string;approvedClass:string;approvedOwner:string|null}[]}>('intake.json').manifestProjection;
-const laterSource=json<{laterFamilyMembers:{id:string;completeCaseMilestone:string;prerequisites:string[];m1Mechanism:{owner:string;predicate:string}[]}[]}>('later-and-variants-draft.json').laterFamilyMembers;
+const laterSource=json<{laterFamilyMembers:{id:string;completeCaseMilestone:string;prerequisites:string[];m1Mechanism:{owner:string;predicate:string}[]}[]}>('later-and-variants-frozen.json').laterFamilyMembers;
 const routes:Record<string,string>={"M1 mechanism, full case M4":"owned-history","invariant":"common-invariant-gate","base scenario":"owned-history","special oracle (restore, copy)":"owned-history","special oracle (damage, missing release)":"owned-history","matrix":"matrix","broken engine":"broken-engine","passed":"prior-passed-control"};
 const index=json<{checks:{id:string}[]}>('source-index.json').checks;
 const named=json<{caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:{fixture:string;orders:string[]}[]}>('named-case-requirements.json');
-const p1=json<{rows:Fixture[]}>('part1-mechanisms-draft.json').rows;
-const p8=json<{rows:Fixture[]}>('part8-fixtures-draft.json').rows;
-const variants=json<{rows:Fixture[]}>('variant-bindings-draft.json').rows;
-const s176=json<{rows:Own[];mechanisms:Fixture[]}>('s176-reconciliation-draft.json');
-const gap=json<{mechanisms:Fixture[]}>('s176-gap-bindings-draft.json').mechanisms;
-const drivers=json<{files:Driver[];pin:string}>('actual-driver-catalogue-draft.json');
+const p1=json<{rows:Fixture[]}>('part1-mechanisms-frozen.json').rows;
+const p8=json<{rows:Fixture[]}>('part8-fixtures-frozen.json').rows;
+const variants=json<{rows:Fixture[]}>('variant-bindings-frozen.json').rows;
+const s176=json<{rows:Own[];mechanisms:Fixture[]}>('s176-reconciliation-frozen.json');
+const gap=json<{mechanisms:Fixture[]}>('s176-gap-bindings-frozen.json').mechanisms;
+const drivers=json<{files:Driver[];pin:string}>('actual-driver-catalogue-frozen.json');
 const sourceOwn=read('source-s176.csv').trimEnd().split('\n').slice(1).map(l=>[...l.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map(m=>m[1]!.replace(/""/g,'"'))).filter(c=>c[2]==='own');
 const known=new Map([...p1,...p8,...variants,...gap,...s176.mechanisms,...census.setup,...census.ownCompleteCases].map(x=>[x.id,x]));
 function expectedManifest(){
@@ -227,10 +227,10 @@ const expectedDriverPaths= [
   'test/unit/node-supervisor.test.ts'
 ];
 const observed=new Map(expectedDriverPaths.map(p=>[p,scan(source(p))]));
-test('O1 WIP: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
+test('O1 frozen: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
   checkBindings(census.manifestRows,s176.rows);checkCompleteCases();checkExecutions(census.plannedExecutions);
 });
-test('O1 WIP: existing driver source registration sites are all classified at the pinned engine revision',()=>{
+test('O1 frozen: existing driver source registration sites are all classified at the pinned engine revision',()=>{
   checkDrivers(drivers.files,observed);
   for(const f of drivers.files)assert.equal(gitBlob(source(f.path)),f.blob,'driver source changed; reconcile actual history catalogue');
   // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
@@ -246,7 +246,7 @@ test('O1 WIP: existing driver source registration sites are all classified at th
   const suspicious=files.filter(p=>!expectedDriverPaths.includes(p)&&!excluded.has(p)&&!censusOnly.has(p)&&/\b(?:new\s+(?:BookWriter|RequestDesk)|BookWriter\.open\s*\(|openEngine(?:<[^>\n]+>)?\s*\(|play\s*\(\s*actual[A-Z]|createCampaign\s*\(|openActive\s*\()/.test(source(p)));
   assert.deepEqual(suspicious,[],'unclassified possible actual driver; inspect, do not assume focused');
 });
-test('O1 WIP controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
+test('O1 frozen controls reject missing mechanism owner, omitted later/own row, reference substitution, duplicate history and unclassified driver',()=>{
   assert.throws(()=>checkBindings(census.manifestRows.slice(1),s176.rows),/projection/);
   assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P1-B1'?{...x,route:'later-only',owner:null}:x),s176.rows),/changed approved route/);
   assert.throws(()=>checkBindings(census.manifestRows.map(x=>x.id==='P8-M/B16'?{...x,route:'later-only',m1Predicates:[],fixtures:[]}:x),s176.rows),/discarded later member mechanism/);
@@ -265,14 +265,14 @@ test('O1 WIP controls reject missing mechanism owner, omitted later/own row, ref
   assert.throws(()=>checkDrivers(drivers.files.map((f,i)=>i===0?{...f,sites:f.sites.slice(1)}:f),observed),/site unclassified/);
 });
 
-const writerOrders=json<{rows:{id:string;owner:string;plannedExecutionIds:string[];candidateExistingSites:string[]}[]}>('writer-order-draft.json').rows;
-const variantDrivers=json<{rows:{id:string;kind:string;owner:string;driverAllocation?:{sites:string[];historyIds:string[];note:string}}[]}>('variant-bindings-draft.json').rows;
+const writerOrders=json<{rows:{id:string;owner:string;plannedExecutionIds:string[];candidateExistingSites:string[]}[]}>('writer-order-frozen.json').rows;
+const variantDrivers=json<{rows:{id:string;kind:string;owner:string;driverAllocation?:{sites:string[];historyIds:string[];note:string}}[]}>('variant-bindings-frozen.json').rows;
 function checkOrderAllocations(orders=writerOrders,driverRows=variantDrivers,execs=census.plannedExecutions){
   const expected=['owed-timer-delivery','owed-source-not-cutoff','timers-by-position','deliveries-and-report','late-confirmation','clock-back','commit-not-overtaken','earlier-delivery-not-starved','hold-admin'].map(x=>'P8-8/'+x);
   same(orders.map(x=>x.id),expected,'missing writer-order clause');
   const ids=new Set(execs.map(e=>e.id)),sites=new Set(drivers.files.flatMap(f=>f.sites.map(s=>s.id)));
   for(const o of orders){
-    assert.equal(o.owner,'M1.24G4');
+    assert.equal(o.owner,'M1.24G4b');
     assert(o.plannedExecutionIds.length&&o.plannedExecutionIds.every(id=>ids.has(id)),'writer-order clause without execution');
     assert(o.candidateExistingSites.length&&o.candidateExistingSites.every(id=>sites.has(id)),'unknown candidate existing site');
   }
@@ -283,9 +283,20 @@ function checkOrderAllocations(orders=writerOrders,driverRows=variantDrivers,exe
   same(ds.map(x=>x.id),['V5/owner-auto-recovery','V6/held-admission-traffic','V8/stage-release-per-life','V11/foreign-recipient'],'missing inherited driver capability');
   for(const v of ds){const a=v.driverAllocation;assert(live(v.owner)&&a&&a.note&&a.sites.length&&a.historyIds.length,'unassigned driver capability '+v.id);assert(a.sites.every(id=>sites.has(id))&&a.historyIds.every(id=>ids.has(id)),'unknown driver capability binding '+v.id);}
 }
-test('O1 WIP: direct writer-order and inherited driver obligations map to exact planned orders',()=>{
+test('O1 frozen: direct writer-order and inherited driver obligations map to exact planned orders',()=>{
   checkOrderAllocations();
   assert.throws(()=>checkOrderAllocations(writerOrders.slice(1)),/missing writer-order clause/);
   assert.throws(()=>checkOrderAllocations(writerOrders,variantDrivers,census.plannedExecutions.filter(x=>!x.id.endsWith('#tied-deliveries-report-first'))),/writer-order clause without execution|missing distinct writer order/);
   assert.throws(()=>checkOrderAllocations(writerOrders,variantDrivers.map(x=>x.id==='V8/stage-release-per-life'?{id:x.id,kind:x.kind,owner:x.owner}:x)),/unassigned driver capability/);
+});
+
+// The designer's split is by planned fixture prefix, not by a judgement about a scenario's title.
+test('frozen G4 split preserves exact planned ownership and counts',()=>{
+  const a=(id:string)=>/^(P8-L(?:1|2|5|8|9|10|11)(?:\/|$)|V[12](?:\/|$)|S157:|S176M\/|B0\/|P8-47\/)/.test(id);
+  const ea=census.plannedExecutions.filter(x=>x.owner==='M1.24G4a');
+  const eb=census.plannedExecutions.filter(x=>x.owner==='M1.24G4b');
+  assert.equal(ea.length,70);assert.equal(eb.length,65);
+  assert(ea.every(x=>a(x.fixture)));assert(eb.every(x=>!a(x.fixture)));
+  assert.equal(census.plannedExecutions.length,281);
+  assert.equal(census.physicalHistoryCount,274);
 });

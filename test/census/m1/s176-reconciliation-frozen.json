@@ -1,5 +1,5 @@
 {
-  "status": "WIP: row-by-row proposed S176 disposition and direct mechanism refinements; not O1 approval or coverage. This file supersedes provisional per-row scope, not the preserved source data or the old gap tests. All actual history bindings are assignments, not evidence of execution.",
+  "status": "Frozen row-by-row S176 disposition; actual history bindings are assignments, not execution or coverage evidence.",
   "source": {
     "map": "source-s176.csv",
     "sourceBlob": "4310ef9afe7198b8bbc22932e689bcef3e5544ef",
@@ -23,7 +23,7 @@
     {
       "id": "S176M/bond-fixed-fields",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 1 §§13–14; Part 6 §4",
       "api": "BookWriter; buildRecordsView; recordForReader; reopen store",
       "fixture": "Two distinct valid prepared bonds, each with independently chosen id, amount, coin, fixed day, parties and known_to; both committed before reopening.",
@@ -56,7 +56,7 @@
     {
       "id": "S176M/prepared-dispatch-atomic",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 1 §§3,14; Part 6 §§4–6",
       "api": "BookWriter/checkBatch/checkPrepared; store",
       "fixture": "Distinct valid earlier entry followed in one attempted batch by (a) prepared dated entry missing required option weights, (b) structurally invalid prepared presence record, each with a valid comparator.",
@@ -67,7 +67,7 @@
     {
       "id": "S176F/duplicate-record-key",
       "kind": "focused",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "authority": "Part 1 §14",
       "api": "buildRecordsView",
       "fixture": "Two prepared records with the same registry handle versus distinct handles.",
@@ -111,7 +111,7 @@
     {
       "id": "S176M/thing-owner-pledge-record",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 1 §14; The Sheet Zero §3",
       "api": "BookWriter; buildRecordsView; computeBondSecurityPledge",
       "fixture": "Prepared thing with explicit owners/location and separately prepared valid bond with its pledge and lawful typed security events.",
@@ -144,7 +144,7 @@
     {
       "id": "S176M/two-keyed-findings",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 8 §§6–7,8",
       "api": "actual RequestDesk/Waits/Occasions/WriterLoop; two independent keys",
       "fixture": "Two live waits/owed findings on distinct explicitly fixed keys, actual admitted finding delivery for just one; then separately settle the other.",
@@ -177,7 +177,7 @@
     {
       "id": "S176M/stored-draw-reopen",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 1 §§3,11,13; Part 4 §7",
       "api": "BookWriter; actual durable store; reopen; actual draw/salt primitive",
       "fixture": "Two independent valid typed committed draw/unknown histories with independently fixed keys and expected input bytes, including distinct actual typed entries; reopen actual committed store.",
@@ -188,7 +188,7 @@
     {
       "id": "S176M/next-disconnect-orders",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 8 §§5,8–9; Part 4 §4",
       "api": "actual RequestDesk; NextStages; WriterLoop; transport",
       "fixture": "Synthetic begun next with committed earlier stage, disconnect (a) no resend, (b) reconnect/resend; hold unrelated message until work completes; independently set stage plan.",
@@ -199,7 +199,7 @@
     {
       "id": "S176M/fresh-stale-finding",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "authority": "Part 8 §§5,7",
       "api": "actual request desk/occasion submission, writer",
       "fixture": "Actual scripted finding commits; a fresh ordinal/token from ended run then attempts replacement; separately original token replay.",

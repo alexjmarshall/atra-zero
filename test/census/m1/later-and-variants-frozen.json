@@ -1,5 +1,5 @@
 {
-  "status": "WIP proposed bindings only; no coverage credit",
+  "status": "Frozen supporting later-member and variant allocations; final variant binding file governs concrete assignments.",
   "laterFamilyMembers": [
     {
       "id": "P8-M/B2",
@@ -24,7 +24,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual open/admitted step-shaped state and atomic stage commit only; fight reducer and actual step command later.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -54,7 +54,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual begun synthetic next admission and durable start, holding later requests.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -69,7 +69,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual staged synthetic next durable prefix, ordered stage commits, recovery exactly once.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -84,7 +84,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual atomic multi-entry append and failure recovery only; seasonal turn logic is not M1.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -99,7 +99,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual synthetic next ending, durable receipt and release of held traffic.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -114,7 +114,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual staged commit and recovery around synthetic owed step if implemented; no fight effect or tap reducer.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -129,7 +129,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4b",
           "predicate": "Actual finding-shaped wait, deadline, settlement and receipt; no actual search/preparer interface.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -144,7 +144,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual atomic append/receipt recovery; no confession/sitting state machine.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -159,7 +159,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual registration-shaped multi-entry append, no partial prefix on failed write, corrected retry; no real registration.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -174,7 +174,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual opening and atomic turn-shaped append only; first real opening turn later.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -189,7 +189,10 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": [
+            "M1.24G4b",
+            "M1.24G4a"
+          ],
           "predicate": "Actual owed finding submission, settlement and durable receipt, late/duplicate rejection; not finding semantics.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -204,7 +207,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4b",
           "predicate": "Actual answer/pass/ruling-shaped submission, dependency, phase-2 recovery and receipt; not real content validation.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -234,7 +237,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual reopening committed state and held work; no recovery seed generator mutant until M2.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -250,7 +253,7 @@
       ],
       "m1Mechanism": [
         {
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual atomic committed prefix and recovery of admitted synthetic step; no fight or recovery seed mutation until M3.",
           "binding": "candidate; confirm actual API and link exact fixture"
         }
@@ -443,12 +446,12 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L6/search-a34-three-batch",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4b",
           "predicate": "Actual writer/ledger with synthetic three-batch waiting/finding/settlement and real wait timing, atomic receipt/close and one answer; not full search procedure."
         },
         {
           "fixture": "P8-L6/search-a34-two-batch",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4b",
           "predicate": "Distinct synthetic two-batch waiting/finding/settlement mechanism, actual wait timing and atomic close/receipt; not full search procedure."
         }
       ],
@@ -463,7 +466,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/offline-opening",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual sealed/open entry and stored audience/warrant projection; no actual reader release claimed."
         }
       ],
@@ -493,7 +496,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/two-shown-parts-one-batch",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual multi-part batch sequence and audience projection, two parts retained, no event stream claim."
         }
       ],
@@ -538,7 +541,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/same-book-two-release-histories",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Distinct durable released/withheld ledger intervals with same book, actual fold reconstructs different disclosure states; no stream replay."
         }
       ],
@@ -553,7 +556,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/kill-before-release-record",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual B20 released record absent and correction present, fold has no prior release; no real stream claim."
         }
       ],
@@ -568,7 +571,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/kill-after-release-record",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual released record durable then correction, fold retains interval; no real stream claim."
         }
       ],
@@ -616,7 +619,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/correction-between-pages",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual two durable release intervals separated by correction; fold checks contiguous intervals and withheld subset, keeps first."
         }
       ],
@@ -647,7 +650,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/tap-handoff-between-batches",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual admitted B1 without receipt then synthetic step/receipt, saved state and no early final ack; no hand-off generator claim."
         }
       ],
@@ -720,7 +723,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/correction-released-before-narrowing-stays",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual ledger fold with supplied correction release before narrowing retains frontier/disclosure."
         }
       ],
@@ -784,7 +787,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/killed-before-post-corrections-and-narrowing-due",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual synthetic post writer dependency and held arrivals: all corrections retain submitted order/targets, never remap to earlier different entry; no real post tool."
         }
       ],
@@ -801,7 +804,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual synthetic held writer sequence, opening targets true sealed entry, correction citations unchanged; no actual narrator post/reader release."
         }
       ],
@@ -816,27 +819,27 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L9/registration-invalid-last-item",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e2a-round1:30, e3c-transaction:65: actual multi-record writer atomicity and corrected retry, no partial records; do not claim registration validation or selector effects."
         },
         {
           "fixture": "P8-L9/registration-invalid-restart",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e2a-round1:61: actual persisted book reopened after failed write, retry corrected, no partial prefix."
         },
         {
           "fixture": "P8-L9/registration-failure-staged-items",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e3c-transaction:118: actual staged multi-entry commit fails as whole, prior book unchanged and retried write once; no registration computation claim."
         },
         {
           "fixture": "P8-L9/registration-failure-draw-boundary",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e3c-transaction:153: same externally visible single write; distinguish from later kit addition, keep draw assertions for M3."
         },
         {
           "fixture": "P8-L9/later-kit-registration-failure",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e3c-transaction:179: existing committed prefix then failed append of synthetic later kit, prefix and retry preserved."
         }
       ],
@@ -851,7 +854,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L9/finding-write-failed",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e3c-transaction:243: actual writer close, wait settlement and receipt atomic, retry no partial finding or second result."
         }
       ],
@@ -866,7 +869,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L9/next-stage-write-failed",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e4a-crash:113: actual synthetic begun next after prior stages, later write failed, old prefix retained, finish once."
         }
       ],
@@ -881,7 +884,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L9/registration-and-next-kills",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "S176 e4a-crash:31: actual atomic writer and synthetic begun multi-stage passage, replay and exact prefix; matrix covers every recorded boundary."
         }
       ],
@@ -897,7 +900,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L10/sealed-return-restart",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual sealed return and durable receipt remain across reopen and replay; no seed or choice semantics claimed."
         }
       ],
@@ -914,7 +917,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L10/fight-stop-restart",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual durable entries and receipt/open admission restored; no real stop handling or seed."
         }
       ],
@@ -945,7 +948,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L10/open-next-restart",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual synthetic begun next resumed before later work; no seed delivery or real scheduler claim."
         }
       ],
@@ -961,7 +964,7 @@
       "m1Mechanism": [
         {
           "fixture": "P8-L10/owed-tap-step-restart",
-          "owner": "M1.24G4",
+          "owner": "M1.24G4a",
           "predicate": "Actual B1 admission without receipt and synthetic owed step with same token, once, receipt both batches; no real fight or seed."
         }
       ],
@@ -989,7 +992,7 @@
       "text": "A dependent run's release with its first opening already due",
       "source": "C25",
       "classification": "missing base shape",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "requiredShape": "Dependent run release with first opening already due; exact order/phase and notice/receipt durability, distinct from later due.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -998,7 +1001,7 @@
       "text": "Distinct notice kinds and their raising and resend",
       "source": "C34",
       "classification": "missing base shape",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "requiredShape": "Enumerate distinct notice kinds, raising, resend/ack/late notice and both pending/unavailable modes; separate fixture per semantic kind.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1007,7 +1010,7 @@
       "text": "Non-search and transitive dependencies",
       "source": "C24",
       "classification": "missing base shape",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "requiredShape": "Exercise answer/pass/ruling and non-search dependencies, including transitive chain and unrelated held traffic.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1016,7 +1019,7 @@
       "text": "The opposite notice and wait position order",
       "source": "M1.24ozj-r0-N1",
       "classification": "missing base shape",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "requiredShape": "Opposite notice/wait position order as separate clean schedule with same timestamp, not a fault coordinate.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1025,7 +1028,7 @@
       "text": "The owner's automatic recovery after a failed write (`engine-fault`)",
       "source": "M1.24ozo-r0-N1",
       "classification": "missing driver capability",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "requiredShape": "Driver must exercise actual owner automatic opening/recovery after engine-fault, before caller retry, not manually emulate it.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1052,7 +1055,7 @@
       "text": "Stage release expected per life",
       "source": "M1.24ozi-r0-N1",
       "classification": "missing driver capability",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "requiredShape": "Observe stage release per life, not merely aggregate at end.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1061,7 +1064,7 @@
       "text": "Several dependencies prepared by key",
       "source": "M1.24ozc-r0-N1",
       "classification": "missing base shape",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "requiredShape": "Several dependencies prepared by key, distinct key and submission orders; no conflation.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },
@@ -1070,7 +1073,7 @@
       "text": "A begun `next`, owed occasions and the other release phases",
       "source": "M1.24ox-r0-N2",
       "classification": "missing base shape",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "requiredShape": "Begun next with owed occasions and distinct release phases; preserve old release until begun work ends.",
       "status": "draft; read original finding and verify concrete fixture IDs/order before freeze"
     },

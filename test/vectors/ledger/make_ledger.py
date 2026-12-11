@@ -3,7 +3,7 @@
 Install rfc8785==0.1.4 and jsonschema==4.25.1. From atra-zero, run:
     python -B test/vectors/ledger/make_ledger.py ../atra-rpg
 
-Written from Part 8 (sections 4, 5, 7, 9, 10, 28, 30, 31 and 46; section 5's malformed message, ruling #29) and Part 4, section 4, at the revision
+Written from Part 8 (sections 4, 5, 7, 9, 10, 28, 30, 31, 46 and 47; section 5's malformed message, ruling #29) and Part 4, section 4, at the revision
 pinned below, without the engine. Every log is a campaign's store from its first opening: real book
 envelopes, chained, and ledger records with the digests, tokens and positions Part 8 gives them.
 
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "book"))
 from make_book import NONE, ROOT, canonical, draft, present, sha, shown, validator_at  # noqa: E402
 
 
-REVISION = "be723ba6a41d1ba384fd677bfc1652a210d27024"
+REVISION = "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e"
 CR = ROOT + "crash:"
 CAMPAIGN = "p05"
 RELEASE = "ab" * 32
@@ -116,6 +116,10 @@ RULES = {
     "notice-unraised": ("a notice acknowledged that was never raised", "8 §9"),
     "opening-runs": ("an opening leaving an earlier life's run running", "8 §9"),
     "opening-tails": ("an opening recording a dropped tail without its notice", "8 §9"),
+    "opening-notices": ("an opening's notices not one for each of its tails", "8 §9, §47"),
+    "opening-order": ("an opening's records out of order", "8 §9, §47"),
+    "notice-cause": ("a notice raised whose cause isn't its own record's position", "8 §9"),
+    "tail-twice": ("a dropped tail recorded twice", "8 §4, §9"),
     "opening-generation": ("an opening in another generation than the store's", "8 §9"),
     "opening-life": ("an opening not beginning a new life", "8 §9"),
     "generation-order": ("a generation not greater than the one before", "8 §9"),
@@ -125,7 +129,7 @@ RULES = {
     "copy-session-batch": ("a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry", "8 §46"),
     "copy-position": ("a copy naming another session than its receipt's batch", "8 §46"),
 }
-BEYOND = {"admission-digest", "submission-generation", "notice-kind", "release-nothing", "opening-runs", "opening-tails"}
+BEYOND = {"admission-digest", "submission-generation", "notice-kind", "release-nothing", "opening-runs", "opening-tails", "tail-twice"}
 
 
 def clock(seconds):
@@ -1275,9 +1279,132 @@ def _(l):
     l.message(); tails(l)
 
 
-@unlawful("an opening recording two dropped tails with one notice", "opening-tails")
+@unlawful("an opening recording two dropped tails with one notice", "opening-notices")
 def _(l):
     l.message(); tails(l); l.commits[-1]["records"].pop()
+
+
+# Section 47 (ruling #97, M1.AN13): an opening's records are the opening, then one notice for each tail its `tails`
+# lists, in that order, then its interrupted runs in the order their occasions each first had a run started (the
+# position of the occasion's first *run started*, whatever its number or life). Every case here names the order the
+# adopted text gives; the occasions' and tails' own identities sort against it, so no other order passes by chance.
+# Cases named "§47:" are new rules the production fold doesn't enforce until M1.AN13b.
+Z, A, X = "tail-zzzz", "tail-aaaa", "tail-xxxx"
+
+
+def turns(l, k):
+    """k passes, each its own occasion, keyed by its turn's entry: [(key, turn)], oldest first."""
+    out = []
+    for _ in range(k):
+        n = l.turn(); out.append((l.passing, n))
+    return out
+
+
+def go(l, occasion, n=1):
+    key, turn = occasion
+    r = l.run(key, n)
+    l.take([], l.started(r, as_of=turn))
+    return r
+
+
+def told(l, report, tag=None, kind="tail-dropped", size=10):
+    raised = l.notice(kind, tag or f"{report}@{len(l.commits)}")
+    if kind == "tail-dropped":
+        raised["notice"].pop("concerns"); raised["notice"].update({"report": report, "bytes": size})
+    else:
+        raised["notice"]["concerns"] = {"entry": 0}
+    return raised
+
+
+def opening(l, reports=(), runs=(), notices=None, swap=None, sizes=None):
+    """The opening commit. `notices` replaces the told tails; `swap` exchanges two of the commit's records; `sizes`
+    gives the tails' byte counts (10 each by default)."""
+    l.life += 1
+    sizes = sizes or [10] * len(reports)
+    o = rec("opening", generation=l.generation, life=l.life, release=RELEASE,
+            **({"tails": [{"report": t, "bytes": b} for t, b in zip(reports, sizes)]} if reports else {}))
+    rs = [o, *(told(l, t) for t in reports)] if notices is None else [o, *notices]
+    rs += [rec("run ended", run=r, outcome="interrupted") for r in runs]
+    if swap:
+        i, j = swap; rs[i], rs[j] = rs[j], rs[i]
+    l.take([], *rs)
+
+
+def two_tails(l, swap=None):
+    l.message(); opening(l, (Z, A), swap=swap)
+
+
+def tail_and_run(l, swap=None):
+    (x,) = turns(l, 1); r = go(l, x); opening(l, (Z,), (r,), swap=swap)
+
+
+def two_runs_one_number(l, swap=None):
+    x, y = turns(l, 2)
+    ry = go(l, y); rx = go(l, x)               # y's turn is younger and its key sorts after x's, but it ran first
+    opening(l, (), (ry, rx), swap=swap)
+
+
+def run_two_first(l, swap=None):
+    x, y = turns(l, 2)
+    ry1 = go(l, y); l.take([], l.failed(ry1))  # y ran first, and failed
+    rx = go(l, x); ry2 = go(l, y, 2)           # x's run 1 starts before y's run 2
+    opening(l, (), (ry2, rx), swap=swap)
+
+
+def earlier_life(l, swap=None):
+    x, y, z = turns(l, 3)
+    rz = go(l, z); opening(l, (), (rz,))       # z's first run was in life 1, interrupted by the next opening
+    rx = go(l, x); ry = go(l, y); rz2 = go(l, z)   # in life 2, z runs again under its number, after x and y
+    opening(l, (), (rz2, rx, ry), swap=swap)
+
+
+for name, make, size in (
+    ("two tails, told in their opening's order though the second's report sorts first", two_tails, 3),
+    ("a tail, then an open run", tail_and_run, 3),
+    ("two open runs of one number, ended in the order their occasions first ran", two_runs_one_number, 3),
+    ("an open run 2 whose occasion first ran before the other's open run 1", run_two_first, 3),
+    ("three open runs, one occasion's first run in an earlier life, which keeps its place", earlier_life, 4),
+):
+    lawful(f"§47: an opening's records in order: {name}")(make)
+    for i in range(size):
+        for j in range(i + 1, size):
+            unlawful(f"§47: an opening's records out of order: {name}, records {i} and {j} exchanged",
+                     "opening-order")(lambda l, make=make, s=(i, j): make(l, s))
+
+
+# Sol's M1.AN13-r0-F1: the notices are exactly the listed tails', each told once and no notice of another kind.
+# Every record's position and every notice's cause is its own.
+for name, reports, notices in (
+    ("an unlisted tail's notice before the listed ones", (Z, A), lambda l: [told(l, X), told(l, Z), told(l, A)]),
+    ("an unlisted tail's notice after the listed ones", (Z, A), lambda l: [told(l, Z), told(l, A), told(l, X)]),
+    ("the first tail's notice missing", (Z, A), lambda l: [told(l, A)]),
+    ("the last tail's notice missing", (Z, A), lambda l: [told(l, Z)]),
+    ("every notice missing", (Z, A), lambda l: []),
+    ("an unlisted tail's notice in a listed one's place", (Z, A), lambda l: [told(l, X), told(l, A)]),
+    ("a tail's notice where no tail is listed", (), lambda l: [told(l, X)]),
+    ("one tail told twice", (Z,), lambda l: [told(l, Z, "twice-1"), told(l, Z, "twice-2")]),
+    ("a notice of another kind where no tail is listed", (), lambda l: [told(l, None, "copy@open", "copy-failed")]),
+    ("a notice of another kind before a tail's", (Z,), lambda l: [told(l, None, "copy@open", "copy-failed"), told(l, Z)]),
+):
+    def make(l, reports=reports, notices=notices):
+        l.message(); opening(l, reports, notices=notices(l))
+    unlawful(f"§47: an opening's notices not its tails': {name}", "opening-notices")(make)
+
+
+# Sol's M1.AN13o-r0-F1: a report names one tear (sections 4 and 9, step 1), so an opening lists each once. Two tails
+# of one report with different byte counts are distinct objects to the schema's `uniqueItems`, and each matches its
+# own notice; the checker's fold doesn't refuse it (checker: false), and the engine does, by the rule's own name.
+@unlawful("an opening listing one tail report twice, with different byte counts, each with its notice", "tail-twice")
+def _(l):
+    l.message(); opening(l, (Z, Z), notices=[told(l, Z, "first"), told(l, Z, "again", size=11)], sizes=[10, 11])
+
+
+@unlawful("an opening's tail notice whose cause is its interrupted run's position", "notice-cause")
+def _(l):
+    (x,) = turns(l, 1); r = go(l, x)
+    opening(l, (Z,), (r,))
+    rs = l.commits[-1]["records"]
+    rs[2]["#"] = "cut"; rs[1]["notice"]["cause"] = Ref("cut")
 
 
 @unlawful("an opening leaving an earlier life's run running", "opening-runs")

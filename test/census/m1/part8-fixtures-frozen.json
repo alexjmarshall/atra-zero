@@ -1,5 +1,5 @@
 {
-  "status": "WIP draft decomposition; all bindings proposed, no actual gated history or coverage credited; refine order variants, scope and S176 mappings before O1 acceptance",
+  "status": "Frozen named fixture and order decomposition; no execution or coverage credit.",
   "source": "Part 8 §16 pinned blob 6f91fd660e9252422b891f52c7e6dc25c0d5b2d1; section 13 and proportionality ruling ops@423914600b777be65ea3ec8344a206a5fac9eb6a",
   "note": "Each id is a planned fixture/order, not a test result. Matrix-only variations are attached to the clean shape, not authored as bespoke histories. Where a member requires later tool/stream/procedure/kit, its M1 portion is mechanism-only. Later-only rows have an owner for census reconciliation, not M1 execution. Some mixed cases have later prerequisites without deferring the actual clean M1 subset; refine exact scope before freeze.",
   "rows": [
@@ -8,7 +8,7 @@
       "sourceCase": "P8-L1",
       "sourceAnchor": "cuts the close's write at every byte",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L1"
       ],
@@ -22,7 +22,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a byte changed mid-book",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-mid-book-byte"
       ],
@@ -34,7 +34,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "an entry removed",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-entry-removed"
       ],
@@ -46,7 +46,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a batch missing an entry",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-batch-missing-entry"
       ],
@@ -58,7 +58,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a gap",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-gap"
       ],
@@ -70,7 +70,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "the genesis record changed",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-genesis-changed"
       ],
@@ -82,7 +82,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a receipt naming a batch that doesn't carry its token",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-receipt-names-batch-without-token"
       ],
@@ -94,7 +94,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a batch carrying a token its receipt doesn't name",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-batch-token-missing-from-receipt"
       ],
@@ -106,7 +106,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a run ended with no start",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-run-ended-without-start"
       ],
@@ -118,7 +118,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a release used twice",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-release-used-twice"
       ],
@@ -130,7 +130,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a fifth refusal whose run's failure is in a later commit",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-fifth-refusal-split"
       ],
@@ -142,7 +142,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a glance settled by its deadline",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-glance-deadline-receipt-missing"
       ],
@@ -154,7 +154,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "each with its receipt missing or in a later commit",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-glance-deadline-receipt-later-commit"
       ],
@@ -166,7 +166,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "and one by its finding",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-glance-finding-receipt-missing"
       ],
@@ -178,7 +178,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "each with its receipt missing or in a later commit",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-glance-finding-receipt-later-commit"
       ],
@@ -190,7 +190,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a *waiting* receipt naming another step",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-waiting-receipt-wrong-step"
       ],
@@ -202,7 +202,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "a generation not greater than the one before",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/damage-generation-not-increasing"
       ],
@@ -323,7 +323,7 @@
       "sourceCase": "P8-L2",
       "sourceAnchor": "opened twice on that bundle",
       "route": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L2/release-missing"
       ],
@@ -854,7 +854,7 @@
       "sourceCase": "P8-L5",
       "sourceAnchor": "The engine killed at a run batch",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L5"
       ],
@@ -868,7 +868,7 @@
       "sourceCase": "P8-L5",
       "sourceAnchor": "the same book opened twice with nothing outstanding",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L5"
       ],
@@ -881,7 +881,7 @@
       "sourceCase": "P8-L5",
       "sourceAnchor": "twice with the pass's run still running",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L5"
       ],
@@ -894,7 +894,7 @@
       "sourceCase": "P8-L5",
       "sourceAnchor": "the `next` in progress and a run it depends on started",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L5"
       ],
@@ -907,7 +907,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "run 1 fails, run 2 fails, run 3 would succeed",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/pass-fail-crash-fail"
       ],
@@ -919,7 +919,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "The same with run 2 succeeding",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/pass-fail-crash-succeed"
       ],
@@ -931,7 +931,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "its preparer's death confirmed in run 1",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/pass-death-confirmed-run-1"
       ],
@@ -943,7 +943,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "An answer to `starts` (F1) killed in its first run, twice",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/answer-interrupted-twice"
       ],
@@ -955,7 +955,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "with both runs failed, then reopened",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/finding-exhausted-release-and-rerun"
       ],
@@ -967,7 +967,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "A finding owed while unrelated play advances",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/finding-cutoff-preserved"
       ],
@@ -979,7 +979,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "Five submissions refused",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/five-refusals-atomic-failure"
       ],
@@ -991,7 +991,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "A submission accepted, its reply lost",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/accepted-submission-reply-lost"
       ],
@@ -1003,7 +1003,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "A late submission from an interrupted run",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/late-submission-from-interrupted-run"
       ],
@@ -1015,7 +1015,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "The preparer's process exiting mid-run",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/preparer-exit-mid-run"
       ],
@@ -1027,7 +1027,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "connection lost and restored within its deadline",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/preparer-connection-lost-and-restored"
       ],
@@ -1039,7 +1039,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "its request lost and sent again",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/preparer-request-sent-again"
       ],
@@ -1051,7 +1051,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "lost to the deadline",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/preparer-lost-to-deadline"
       ],
@@ -1063,7 +1063,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "the second failure with the empty pass",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/second-failure-empty-pass-atomic"
       ],
@@ -1075,7 +1075,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "Part 7's three-batch and two-batch fixtures",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/search-a34-boundaries"
       ],
@@ -1088,7 +1088,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "Part 7's three-batch and two-batch fixtures",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L6/search-a34-boundaries"
       ],
@@ -1101,7 +1101,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "whose current release is new and changes a view",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [],
       "fixtureAndOrder": "finding-across-changed-release",
       "whatMustHold": "Run 3 interrupted with two failures/grant and outstanding notice, no begun work holding release; new release opens, B15 first phase3 commit before rerun, same key/number/cutoff/failures/grant and packet built new release."
@@ -1111,7 +1111,7 @@
       "sourceCase": "P8-L6",
       "sourceAnchor": "the same opened on an unchanged bundle",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [],
       "fixtureAndOrder": "finding-across-unchanged-release",
       "whatMustHold": "Distinct unchanged bundle, same run identity except life, same packet bytes from fixed cutoff, no release correction, outstanding notice persists."
@@ -1121,7 +1121,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "killed ten seconds into the ninety",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1135,7 +1135,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "a fresh `ask` of the still-waiting occasion",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1148,7 +1148,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "the finding committed, the engine killed before the glance's reply",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1161,7 +1161,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "a finding offered just before the deadline and committed after the timer's settlement",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1174,7 +1174,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "two waits due at one instant",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1187,7 +1187,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "handed to the store at 89 seconds and reported at 94",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1200,7 +1200,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "delivered at 89 behind a slow commit and not begun until 92",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1213,7 +1213,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "a finding delivered at 91",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1226,7 +1226,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "its finding arriving after it opens but before the `next` ends",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1239,7 +1239,7 @@
       "sourceCase": "P8-L7",
       "sourceAnchor": "`written` on the *waiting* batch made to differ",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L7"
       ],
@@ -1252,7 +1252,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "A choice sealed in one scene opening at the next",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/offline-opening"
       ],
@@ -1278,7 +1278,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "two shown parts to Lienhart in one batch",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/two-shown-parts-one-batch"
       ],
@@ -1317,7 +1317,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "the same final book two ways",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/same-book-two-release-histories"
       ],
@@ -1330,7 +1330,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "killed just before and just after a release record",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/kill-before-release-record"
       ],
@@ -1343,7 +1343,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "killed just before and just after a release record",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/kill-after-release-record"
       ],
@@ -1395,7 +1395,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "a correction committed between two pages",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/correction-between-pages"
       ],
@@ -1421,7 +1421,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "a tap's hand-off asked for between the said entry's batch and the step's",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/tap-handoff-between-batches"
       ],
@@ -1486,7 +1486,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "the correction itself released to her before it",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/correction-released-before-narrowing-stays"
       ],
@@ -1538,7 +1538,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "both corrections and the narrowing fall due before the post is written again",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/killed-before-post-corrections-and-narrowing-due"
       ],
@@ -1551,7 +1551,7 @@
       "sourceCase": "P8-L8",
       "sourceAnchor": "with a sealed passage, its opening and a correction",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L8/killed-before-post-sealed-opening-and-citing-correction"
       ],
@@ -1564,7 +1564,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "Registration's write failed",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/registration-write-failed"
       ],
@@ -1577,7 +1577,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "or restarted and retried",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/registration-write-failed"
       ],
@@ -1590,7 +1590,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "the old tests failed it at each item and each draw",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/registration-write-failed"
       ],
@@ -1603,7 +1603,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "from outside, each is the one write failing",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/registration-write-failed"
       ],
@@ -1616,7 +1616,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "e3c-transaction:65",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/registration-write-failed"
       ],
@@ -1629,7 +1629,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "a finding's write failed",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/finding-write-failed"
       ],
@@ -1642,7 +1642,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "a `next`'s stage's write failed",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/next-stage-write-failed"
       ],
@@ -1655,7 +1655,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "killed at each registration and long-`next` commit boundary",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/registration-and-next-kills"
       ],
@@ -1706,7 +1706,7 @@
       "sourceCase": "P8-L9",
       "sourceAnchor": "a committed book reopened",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L9/committed-book-reopened"
       ],
@@ -1718,7 +1718,7 @@
       "sourceCase": "P8-L10",
       "sourceAnchor": "after Kirchner's *demand* is written",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L10/after-sealed-return"
       ],
@@ -1731,7 +1731,7 @@
       "sourceCase": "P8-L10",
       "sourceAnchor": "in the Steltz fight with Lienhart's stop posted",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L10/fight-with-stop-posted"
       ],
@@ -1757,7 +1757,7 @@
       "sourceCase": "P8-L10",
       "sourceAnchor": "with its `next` still open",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L10/open-next"
       ],
@@ -1770,7 +1770,7 @@
       "sourceCase": "P8-L10",
       "sourceAnchor": "Lienhart's tap's step still to be written",
       "route": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L10/owed-tap-step"
       ],
@@ -1868,7 +1868,7 @@
       "sourceCase": "P8-L11",
       "sourceAnchor": "A preparer's submission refused with two faults",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L11/preparer-refusal-reply-lost"
       ],
@@ -1880,7 +1880,7 @@
       "sourceCase": "P8-L11",
       "sourceAnchor": "A `next` whose later stage's write fails",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "manifestIds": [
         "P8-L11/next-stage-write-failed-recovered"
       ],
@@ -1894,7 +1894,7 @@
       "sourceCase": "P8-L12",
       "sourceAnchor": "at dawn with an answer to `starts` owed",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L12/phase2-answer-submission"
       ],
@@ -1906,7 +1906,7 @@
       "sourceCase": "P8-L12",
       "sourceAnchor": "at the horizon with the pass's run going",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L12/phase2-pass-submission"
       ],
@@ -1918,7 +1918,7 @@
       "sourceCase": "P8-L12",
       "sourceAnchor": "at a search's end waiting on a finding",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L12/phase2-finding-submission"
       ],
@@ -1930,7 +1930,7 @@
       "sourceCase": "P8-L12",
       "sourceAnchor": "before a day that reads a logged divergence",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L12/phase2-ruling-submission"
       ],
@@ -1942,7 +1942,7 @@
       "sourceCase": "P8-L12",
       "sourceAnchor": "Lienhart's new message arriving during phase 2",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L12/phase2-player-message-held"
       ],
@@ -1954,7 +1954,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "with the pass's unrelated submission arriving during the wait",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/unrelated-submission-held-during-next"
       ],
@@ -1966,7 +1966,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "whose pass logs a divergence the `next` will reach",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/dependent-ruling-during-next"
       ],
@@ -1978,7 +1978,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "Lienhart's two messages submitted during a long `next`",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/queued-player-messages-during-next"
       ],
@@ -1990,7 +1990,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "Lienhart's and Barbara's messages arriving together",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/concurrent-players-each-order"
       ],
@@ -2002,7 +2002,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "in each order the schedule names",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/concurrent-players-each-order"
       ],
@@ -2014,7 +2014,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "with the unrelated submission held at the transport",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/killed-with-unrelated-submission-held"
       ],
@@ -2026,7 +2026,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "while another finding's wait has expired and an unrelated pass is owed",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/opening-priority-order"
       ],
@@ -2038,7 +2038,7 @@
       "sourceCase": "P8-L13",
       "sourceAnchor": "**The writer's order,**",
       "route": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "manifestIds": [
         "P8-L13/writer-order-ties-and-late-confirmation"
       ],

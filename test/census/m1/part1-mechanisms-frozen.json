@@ -1,5 +1,5 @@
 {
-  "status": "draft; proposed mechanisms only, not approved or gated; exact test bindings and full-case prerequisites require final verification",
+  "status": "Frozen mechanism allocations; not gated execution or full-case credit.",
   "source": {
     "repo": "alexjmarshall/atra-rpg",
     "commit": "22cd9303658523f1272f4f2ab501f1074e11e983",

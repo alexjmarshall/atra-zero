@@ -1,4 +1,4 @@
-// M1.24G1 WIP source integrity only. This does not certify any scenario.
+// M1.24G1 frozen source integrity only. This does not certify any scenario.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -80,9 +80,9 @@ test('M1 census source intake detects removed and duplicate source identities', 
 type Fixture = { id: string; sourceCase: string; sourceAnchor: string; route: string; owner: string; manifestIds: string[]; fixtureAndOrder: string };
 type Mapping = { id: string; sourceOrdinal: number; zero: string; home: string; proves: string; authority: string; assertion: string; refusals: string; p05: string; note: string; m1Mechanisms: { fixtureCandidates: string[] }[] };
 type Part1 = { id: string; sourceCase: string; sourcePredicate: string; route: string; owner: string; fixture: string; predicate: string; api: string; completeCasePrerequisite: string; completeCaseMilestone: string };
-const fixtures = (JSON.parse(read('part8-fixtures-draft.json')) as {rows: Fixture[]}).rows;
-const mappings = (JSON.parse(read('s176-mapping-draft.json')) as {rows: Mapping[]}).rows;
-const p1 = (JSON.parse(read('part1-mechanisms-draft.json')) as {rows: Part1[]}).rows;
+const fixtures = (JSON.parse(read('part8-fixtures-frozen.json')) as {rows: Fixture[]}).rows;
+const mappings = (JSON.parse(read('s176-mapping-frozen.json')) as {rows: Mapping[]}).rows;
+const p1 = (JSON.parse(read('part1-mechanisms-frozen.json')) as {rows: Part1[]}).rows;
 const p1text = read('source-part1-cases.md');
 const part1cases = [...p1text.matchAll(/^\| B(\d+) \| (.*?) \| (.*?) \|$/gm)];
 function checkPart1(data: Part1[]) {
@@ -127,12 +127,12 @@ function checkMappingLinks(data: Mapping[], fixtureData: Fixture[]) {
     for (const m of x.m1Mechanisms) for (const id of m.fixtureCandidates) assert(ids.has(id), 'unknown fixture candidate: ' + id);
   }
 }
-test('WIP crosslinks preserve Part 1, Part 8 manifest links and all S176 own source rows', () => {
+test('frozen crosslinks preserve Part 1, Part 8 manifest links and all S176 own source rows', () => {
   checkPart1(p1);
   checkFixtureLinks(fixtures);
   checkMappingLinks(mappings, fixtures);
 });
-test('WIP crosslinks reject omissions, duplicates, wrong special route and changed source rows', () => {
+test('frozen crosslinks reject omissions, duplicates, wrong special route and changed source rows', () => {
   assert.throws(() => checkPart1(p1.slice(1)));
   assert.throws(() => checkPart1([...p1,p1[0]!]), /duplicate/);
   assert.throws(() => checkFixtureLinks(fixtures.filter(x => x.fixtureAndOrder !== 'concurrent-barbara-then-lienhart')), /missing concurrent order/);

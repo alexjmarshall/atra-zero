@@ -1,13 +1,13 @@
-// WIP S176 disposition: checks exact source identities and honest classification; not whole O1 acceptance.
+// frozen S176 disposition: checks exact source identities and honest classification; not whole O1 acceptance.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 const read = (name:string) => readFileSync(new URL('../census/m1/'+name,import.meta.url),'utf8');
 type Fixture = {id:string;kind?:string;route?:string;owner:string;authority?:string;api?:string;fixture?:string;predicate?:string;limitation?:string;credit?:string};
 type Resolution = {id:string;sourceOrdinal:number;completeCase:{milestone:string;prerequisite:string;assertion:string;priorProposedMilestone:string};m1:{kind:string;links:string[];why:string};credit:string};
-const doc=JSON.parse(read('s176-reconciliation-draft.json')) as {rows:Resolution[];mechanisms:Fixture[]};
+const doc=JSON.parse(read('s176-reconciliation-frozen.json')) as {rows:Resolution[];mechanisms:Fixture[]};
 const getRows=(name:string,key='rows'):Fixture[]=>JSON.parse(read(name))[key] as Fixture[];
-const external=[...getRows('part1-mechanisms-draft.json'),...getRows('part8-fixtures-draft.json'),...getRows('variant-bindings-draft.json'),...getRows('s176-gap-bindings-draft.json','mechanisms')];
+const external=[...getRows('part1-mechanisms-frozen.json'),...getRows('part8-fixtures-frozen.json'),...getRows('variant-bindings-frozen.json'),...getRows('s176-gap-bindings-frozen.json','mechanisms')];
 const own=read('source-s176.csv').trimEnd().split('\n').slice(1).map(l=>[...l.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g)].map(m=>m[1]!.replace(/""/g,'"'))).filter(c=>c[2]==='own');
 const isMechanism=(x:Fixture)=>x.kind==='mechanism'||['mechanism','base','special'].includes(x.route??'');
 function check(rows:Resolution[], supplemental:Fixture[]){
@@ -26,7 +26,7 @@ function check(rows:Resolution[], supplemental:Fixture[]){
     const links=x.m1.links.map(id=>{const f=known.get(id);assert(f,'unknown candidate '+id);used.add(id);return f;});
     if(x.m1.kind==='mechanism'){
       assert(links.some(isMechanism),'reference/focused-only substitution');
-      for(const f of links.filter(isMechanism))assert(/^M1\.24G[345]$/.test(f.owner),'missing live mechanism owner');
+      for(const f of links.filter(isMechanism))assert(/^M1\.24G(?:3|4a|4b|5)$/.test(f.owner),'missing live mechanism owner');
     }else if(x.m1.kind==='focused') assert(links.length>0&&links.every(f=>f.kind==='focused'),'wrong focused classification');
     else {assert.equal(x.m1.kind,'later-only');assert.equal(links.length,0,'later-only row claims a mechanism');}
     if(x.completeCase.milestone==='M1')assert.equal(x.m1.kind,'mechanism','M1 actual case lacks mechanism owner');
@@ -42,8 +42,8 @@ function check(rows:Resolution[], supplemental:Fixture[]){
   assert.equal(byOrdinal(205).completeCase.milestone,'M1');
   assert.equal(byOrdinal(139).completeCase.milestone,'M3','registration draw failure not a store write');
 }
-test('WIP S176 disposition covers all source assertions and proposed live mechanisms',()=>check(doc.rows,doc.mechanisms));
-test('WIP S176 reconciliation rejects omission, duplicated source, altered assertion and focused substitute',()=>{
+test('frozen S176 disposition covers all source assertions and proposed live mechanisms',()=>check(doc.rows,doc.mechanisms));
+test('frozen S176 reconciliation rejects omission, duplicated source, altered assertion and focused substitute',()=>{
   assert.throws(()=>check(doc.rows.slice(1),doc.mechanisms),/missing or duplicate/);
   assert.throws(()=>check([...doc.rows,doc.rows[0]!],doc.mechanisms),/missing or duplicate/);
   assert.throws(()=>check(doc.rows.map((x,i)=>i===0?{...x,completeCase:{...x.completeCase,assertion:'changed'}}:x),doc.mechanisms),/changed source/);

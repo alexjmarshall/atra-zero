@@ -1,4 +1,4 @@
-// WIP S176 reconciliation, not final O1 or conformance evidence.
+// frozen S176 reconciliation, not conformance evidence.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -6,10 +6,10 @@ const read = (name: string) => JSON.parse(readFileSync(new URL('../census/m1/' +
 type Fixture = { id: string; owner: string; kind: string; authority: string; api: string; fixture: string; predicate: string; limitation: string; credit: string };
 type Binding = { sourceId: string; mechanismIndex: number; authority: string; assertion: string; priorPredicate: string; disposition: string; mechanismIds: string[]; m1Portion: string; completePrerequisite: string; credit: string };
 type Mapping = { id: string; authority: string; assertion: string; m1Mechanisms: { fixtureCandidates: string[]; predicate: string; gapReconciliation?: { sourceId: string; mechanismIndex: number; disposition: string } }[] };
-const mapping = read('s176-mapping-draft.json').rows as Mapping[];
-const fixtures = read('s176-gap-bindings-draft.json').mechanisms as Fixture[];
-const bindings = read('s176-gap-bindings-draft.json').bindings as Binding[];
-const other = new Set([...read('part1-mechanisms-draft.json').rows, ...read('part8-fixtures-draft.json').rows].map((r:{id:string})=>r.id));
+const mapping = read('s176-mapping-frozen.json').rows as Mapping[];
+const fixtures = read('s176-gap-bindings-frozen.json').mechanisms as Fixture[];
+const bindings = read('s176-gap-bindings-frozen.json').bindings as Binding[];
+const other = new Set([...read('part1-mechanisms-frozen.json').rows, ...read('part8-fixtures-frozen.json').rows].map((r:{id:string})=>r.id));
 function key(id:string, index:number) { return id+'#'+index; }
 function check(bs:Binding[], fs:Fixture[]) {
   const gapRows = mapping.flatMap(r=>r.m1Mechanisms.map((m,i)=>({r,m,i})).filter(x=>x.m.fixtureCandidates.length===0));
@@ -22,7 +22,7 @@ function check(bs:Binding[], fs:Fixture[]) {
     assert(f.authority && f.api && f.fixture && f.predicate && f.limitation);
     assert.equal(f.credit,'none');
     assert(['mechanism','focused'].includes(f.kind));
-    if(f.kind==='mechanism') assert(/^M1\.24G[345]$/.test(f.owner),'missing live owner');
+    if(f.kind==='mechanism') assert(/^M1\.24G(?:3|4a|4b|5)$/.test(f.owner),'missing live owner');
     else assert(['M0','M1.24G3'].includes(f.owner));
   }
   for(const b of bs) {
@@ -39,8 +39,8 @@ function check(bs:Binding[], fs:Fixture[]) {
   }
   assert.deepEqual([...new Set(bs.flatMap(b=>b.mechanismIds).filter(id=>lookup.has(id)))].sort(),[...lookup.keys()].sort(),'orphan supplemental fixture');
 }
-test('WIP S176 individually reconciles each unbound draft mechanism without claiming execution',()=>check(bindings,fixtures));
-test('WIP S176 rejects omitted binding, false focused substitute, changed assertion and orphan fixture',()=>{
+test('frozen S176 individually reconciles each formerly unbound mechanism without claiming execution',()=>check(bindings,fixtures));
+test('frozen S176 rejects omitted binding, false focused substitute, changed assertion and orphan fixture',()=>{
   assert.throws(()=>check(bindings.slice(1),fixtures),/missing or duplicate/);
   assert.throws(()=>check([...bindings,bindings[0]!],fixtures),/missing or duplicate/);
   assert.throws(()=>check(bindings.map((b,i)=>i===0?{...b,mechanismIds:['S176F/warrant-predicate']}:b),fixtures),/focused-only/);

@@ -141,6 +141,9 @@ export type Rule =
   | "an opening leaving an earlier life's run running"
   | 'a dropped tail recorded twice'
   | 'an opening recording a dropped tail without its notice'
+  // The order of an opening's records (Part 8, section 47; ruling #97).
+  | "an opening's notices not one for each of its tails"
+  | "an opening's records out of order"
   | 'a generation not alone in its commit'
   | 'a generation not greater than the one before'
   | 'a generation greater than its counter'
@@ -270,6 +273,8 @@ export class LedgerFold {
   readonly #heads = new Set<string>();
   /** The first entry of every batch. */
   readonly #batches = new Set<number>();
+  /** Each occasion's place among those that have had a run, by its first *run started* in the store (section 47). */
+  readonly #firstRun = new Map<string, number>();
   /**
    * Each session's opening answered *wrote*, by its receipt's whole position: the receipt's generation, and its
    * session entry when its commit is one whole B12 (its admission, its receipt and its one session entry), which a
@@ -671,6 +676,18 @@ export class LedgerFold {
         if (running !== undefined && endHere(key, 'interrupted') === undefined) bad("an opening leaving an earlier life's run running", key);
       }
     }
+    // Section 47: the opening, one notice for each tail it lists and no other notice, in its `tails`' order, then
+    // its interrupted runs in the order their occasions each first had a run started.
+    for (const o of openings) {
+      const listed = (o.tails ?? []).map((t) => t.report);
+      const told = raised.map(({ notice }) => (notice.kind === 'tail-dropped' ? notice.report : undefined));
+      const bag = (xs: readonly (string | undefined)[]): string => JSON.stringify(xs.map((x) => x ?? null).sort());
+      const rising = (xs: readonly number[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! <= x);
+      const ranks = records.map((r) => ['opening', 'notice raised', 'run ended'].indexOf(r.kind));
+      const firsts = ends.flatMap((e) => this.#firstRun.get(e.run.key) ?? []);
+      if (told.includes(undefined) || bag(told) !== bag(listed)) bad("an opening's notices not one for each of its tails", commit);
+      else if (!rising(ranks) || told.some((r, i) => r !== listed[i]) || !rising(firsts)) bad("an opening's records out of order", commit);
+    }
     for (const t of repeats(tails, (x) => x.report)) bad('a dropped tail recorded twice', t.report);
     for (const t of tails) {
       if (this.#tails.has(t.report)) bad('a dropped tail recorded twice', t.report);
@@ -764,6 +781,7 @@ export class LedgerFold {
           request(r.token, { wait: { opened: this.#requests.get(r.token)!.wait!.opened, settled: r } });
           break;
         case 'run started': {
+          if (!this.#firstRun.has(r.run.key)) this.#firstRun.set(r.run.key, this.#firstRun.size);
           const was = this.#occasions.get(r.run.key) ?? { kind: r.occasion_kind, asOf: r.as_of, failures: 0 };
           this.#occasions.set(r.run.key, {
             ...was,

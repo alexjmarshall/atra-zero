@@ -641,7 +641,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       reconnected: (): void => {
         loop.remove(isNoticeTimer);
         const now = options.clock.now();
-        loop.add(...notices.unacknowledged().map((r) => noticeTimer(r.position, now)));
+        loop.add(...notices.reconnected().map((r) => noticeTimer(r.position, now)));
       },
     };
     const owed = owing(checked.fold.state, checked, options.owed);

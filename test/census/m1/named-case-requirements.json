@@ -1,5 +1,5 @@
 {
-  "status": "WIP: source-derived planned identities and distinct subhistories; no execution or coverage claim",
+  "status": "Frozen source-derived planned identities and distinct subhistories; no execution or coverage claim.",
   "source": "§16 source rows; manifest supplements mixed-operation orders and B22; §8 writer order. The independent source-clause pass matched all 173 existing fixture IDs; anchors for those IDs preserved from fixture data.",
   "caseRequirements": [
     {

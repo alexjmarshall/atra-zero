@@ -1,4 +1,4 @@
-// WIP: source identity and distinct history-order controls; not execution coverage.
+// frozen: source identity and distinct history-order controls; not execution coverage.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -6,7 +6,7 @@ const read=(name:string)=>readFileSync(new URL('../census/m1/'+name,import.meta.
 type Slot={fixture:string;orders:string[]};
 type Row={id:string;sourceCase:string;sourceAnchor:string;route:string;owner:string;fixtureAndOrder:string;whatMustHold:string;completeCasePrerequisite?:string};
 const plan=JSON.parse(read('named-case-requirements.json')) as {caseRequirements:{case:string;fixtureIds:string[]}[];distinctHistorySlots:Slot[];matrixCoordinates:{fixture:string;coordinates:string}[]};
-const rows=(JSON.parse(read('part8-fixtures-draft.json')) as {rows:Row[]}).rows;
+const rows=(JSON.parse(read('part8-fixtures-frozen.json')) as {rows:Row[]}).rows;
 const source=read('source-part8-excerpt.md');
 const sorted=(v:string[])=>[...v].sort();
 function check(actual:Row[],slots:Slot[]=plan.distinctHistorySlots){
@@ -52,9 +52,9 @@ type Disposition='fixture'|'outcome-predicate'|'later'|'context'|'writer-order'|
 type SourceClause={key:string;text:string;disposition:Disposition;laterMilestone?:'M3';fixtures?:string[];writer?:string[];opening?:string[];note:string};
 type SourceContract={clauses:SourceClause[];writerClauses:SourceClause[];openingClauses:SourceClause[];distinctHistorySlots:Slot[];matrixCoordinates:typeof plan.matrixCoordinates;writerExpected:{id:string;plannedExecutionIds:string[]}[];openingPositive:string[];openingNegative:string[]};
 const authority=JSON.parse(read('part8-source-contract.json')) as SourceContract;
-const domain=JSON.parse(read('domain-census-draft.json')) as {plannedExecutions:{id:string;fixture:string}[];physicalHistoryCount:number};
-const writer=JSON.parse(read('writer-order-draft.json')) as {rows:{id:string;plannedExecutionIds:string[]}[]};
-const opening=JSON.parse(read('opening-order-draft.json')) as {positive:{id:string}[];negative:{id:string}[]};
+const domain=JSON.parse(read('domain-census-frozen.json')) as {plannedExecutions:{id:string;fixture:string}[];physicalHistoryCount:number};
+const writer=JSON.parse(read('writer-order-frozen.json')) as {rows:{id:string;plannedExecutionIds:string[]}[]};
+const opening=JSON.parse(read('opening-order-frozen.json')) as {positive:{id:string}[];negative:{id:string}[]};
 function sourceSplit(s:string):string[]{
   let depth=0,start=0;const a:string[]=[];
   for(let i=0;i<s.length;i++){if(s[i]==='(')depth++;if(s[i]===')')depth--;if(s[i]===';'&&depth===0){a.push(s.slice(start,i).trim());start=i+1;}}
@@ -84,6 +84,59 @@ function expectedDisposition(key:string):Disposition {
   assert(key.startsWith('P8-47/'),'unknown source clause section');
   return [1,2,3,10,11,12,13,14].some(i=>key==='P8-47/clause/'+i)?'context':'opening-vector';
 }
+// Designer-frozen multiplicities from the independently approved 063774b contract.
+// A required single binding defaults to one; every reviewed multi-binding has its exact count.
+const expectedMultiBindingCounts:Record<string,number>={
+  "P8-L2/scenario/6/fixtures": 2,
+  "P8-L2/scenario/10/fixtures": 4,
+  "P8-L2/scenario/12/fixtures": 2,
+  "P8-L2/scenario/15/fixtures": 3,
+  "P8-L2/scenario/16/fixtures": 2,
+  "P8-L2/scenario/17/fixtures": 2,
+  "P8-L3/scenario/11/fixtures": 4,
+  "P8-L3/scenario/12/fixtures": 2,
+  "P8-L4/scenario/5/fixtures": 4,
+  "P8-L4/scenario/10/fixtures": 2,
+  "P8-L4/scenario/11/fixtures": 2,
+  "P8-L4/scenario/14/fixtures": 3,
+  "P8-L4/scenario/16/fixtures": 2,
+  "P8-L4/scenario/17/fixtures": 2,
+  "P8-L4/scenario/18/fixtures": 2,
+  "P8-L4/scenario/19/fixtures": 2,
+  "P8-L4/scenario/20/fixtures": 2,
+  "P8-L4/scenario/21/fixtures": 2,
+  "P8-L4/scenario/24/fixtures": 2,
+  "P8-L5/scenario/3/fixtures": 2,
+  "P8-L5/scenario/4/fixtures": 2,
+  "P8-L6/scenario/2/fixtures": 5,
+  "P8-L6/scenario/3/fixtures": 6,
+  "P8-L6/scenario/6/fixtures": 5,
+  "P8-L8/scenario/7/fixtures": 2,
+  "P8-L8/scenario/9/fixtures": 2,
+  "P8-L9/scenario/1/fixtures": 5,
+  "P8-L9/scenario/5/fixtures": 3,
+  "P8-L11/scenario/2/fixtures": 6,
+  "P8-L11/scenario/3/fixtures": 4,
+  "P8-L11/scenario/4/fixtures": 11,
+  "P8-L12/scenario/5/fixtures": 4,
+  "P8-L13/scenario/4/fixtures": 2,
+  "P8-8/clause/2/writer": 2,
+  "P8-8/clause/3/writer": 2,
+  "P8-8/clause/4/writer": 2,
+  "P8-8/clause/5/writer": 2,
+  "P8-8/clause/7/writer": 6,
+  "P8-47/clause/4/opening": 5,
+  "P8-47/clause/5/opening": 5,
+  "P8-47/clause/6/opening": 2,
+  "P8-47/clause/7/opening": 4,
+  "P8-47/clause/8/opening": 9,
+  "P8-47/clause/9/opening": 3,
+  "P8-47/clause/15/opening": 14,
+  "P8-47/clause/21/opening": 2,
+  "P8-47/clause/22/opening": 2,
+  "P8-47/clause/23/opening": 3,
+  "P8-47/clause/26/opening": 14
+};
 function checkDisposition(x:SourceClause){
   const kind=expectedDisposition(x.key);
   assert.equal(x.disposition,kind,'source clause disposition: '+x.key);
@@ -96,6 +149,7 @@ function checkDisposition(x:SourceClause){
     assert(Array.isArray(links)&&links.every(v=>typeof v==='string'&&v.length>0),'source clause binding type: '+x.key);
     assert.equal(links.length>0,required[field],'source clause binding: '+x.key+' '+field);
     assert.equal(new Set(links).size,links.length,'source clause duplicate binding: '+x.key+' '+field);
+    assert.equal(links.length,expectedMultiBindingCounts[x.key+'/'+field]??(required[field]?1:0),'source clause binding count: '+x.key+' '+field);
   }
 }
 function checkSource(p=plan,actual=rows,d=domain,w=writer,o=opening,c=authority){
@@ -122,7 +176,7 @@ function checkSource(p=plan,actual=rows,d=domain,w=writer,o=opening,c=authority)
   assert.deepEqual(o.positive.map(x=>x.id),c.openingPositive,'source opening positive omission');
   assert.deepEqual(o.negative.map(x=>x.id),c.openingNegative,'source opening refusal omission');
 }
-test('source-side Part 8 clause reconciliation survives coordinated draft changes',()=>{
+test('source-side Part 8 clause reconciliation survives coordinated census changes',()=>{
   checkSource();
   for(const id of ['P8-L3/wrong-character-before-quotation','P8-L4/session-refused-between-valid']){
     const p={...plan,caseRequirements:plan.caseRequirements.map(x=>({...x,fixtureIds:x.fixtureIds.filter(v=>v!==id)}))};
@@ -163,4 +217,17 @@ test('source clause dispositions prevent coordinated omission from the contract 
     }
   }
   assert.throws(()=>checkSource(plan,rows,domain,writer,opening,change('clauses','P8-L3/scenario/13',{laterMilestone:undefined})),/source clause milestone/);
+});
+
+// N4: delete one fixture while retaining another and adjust every downstream census count.
+test('frozen multi-fixture binding counts reject the coordinated L3 tap omission',()=>{
+  const key='P8-L3/scenario/12', id='P8-L3/tap-alone-waits-other';
+  const c={...authority,clauses:authority.clauses.map(x=>x.key===key?{...x,fixtures:x.fixtures!.filter(v=>v!==id)}:x)};
+  const p={...plan,caseRequirements:plan.caseRequirements.map(x=>({...x,fixtureIds:x.fixtureIds.filter(v=>v!==id)}))};
+  const d={...domain,plannedExecutions:domain.plannedExecutions.filter(x=>x.fixture!==id),physicalHistoryCount:domain.physicalHistoryCount-1};
+  assert.throws(()=>checkSource(p,rows.filter(x=>x.id!==id),d,writer,opening,c),/source clause binding count: P8-L3\/scenario\/12 fixtures/);
+  for(const x of [...authority.clauses,...authority.writerClauses,...authority.openingClauses])for(const field of ['fixtures','writer','opening'] as const){
+    const links=x[field]??[];
+    if(links.length>1)for(const v of links)assert.throws(()=>checkDisposition({...x,[field]:links.filter(y=>y!==v)}),/source clause binding count/);
+  }
 });

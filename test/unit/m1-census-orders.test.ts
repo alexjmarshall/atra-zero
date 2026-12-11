@@ -1,13 +1,13 @@
-// WIP source and order decomposition. No engine execution or O1 credit.
+// frozen source and order decomposition. No engine execution or O1 credit.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 const read = (name: string) => readFileSync(new URL('../census/m1/' + name, import.meta.url), 'utf8');
-const opening = JSON.parse(read('opening-order-draft.json')) as {positive: {id:string;anchor:string;tails:string[];starts:string[];open:string[];expected:string[];causes:number[]}[];negative:{id:string;anchor:string;predicate:string}[]};
+const opening = JSON.parse(read('opening-order-frozen.json')) as {positive: {id:string;anchor:string;tails:string[];starts:string[];open:string[];expected:string[];causes:number[]}[];negative:{id:string;anchor:string;predicate:string}[]};
 const source47=read('source-part8-opening-order.md');
 const source8=read('source-part8-writer-order.md');
-const writer=(JSON.parse(read('writer-order-draft.json')) as {rows:{id:string;anchor:string;owner:string;predicate:string}[]}).rows;
-const part8=(JSON.parse(read('part8-fixtures-draft.json')) as {rows:{id:string;route:string;whatMustHold:string;completeCasePrerequisite?:string}[]}).rows;
+const writer=(JSON.parse(read('writer-order-frozen.json')) as {rows:{id:string;anchor:string;owner:string;predicate:string}[]}).rows;
+const part8=(JSON.parse(read('part8-fixtures-frozen.json')) as {rows:{id:string;route:string;whatMustHold:string;completeCasePrerequisite?:string}[]}).rows;
 function checkOpening(positives:typeof opening.positive, negatives:typeof opening.negative) {
   const ids=['two-tails-reverse-lexical','tail-open-run','two-same-number','first-occasion-run-two','three-open-earlier-life'].map(s=>'P8-47/'+s).sort();
   assert.deepEqual(positives.map(x=>x.id).sort(),ids,'missing §47 positive shape');
@@ -31,14 +31,14 @@ function checkDesk(data:typeof part8) {
   }
   for(const id of ['P8-L5/opening-idle-twice','P8-L5/opening-pass-running-twice'])assert(data.find(x=>x.id===id)?.route==='base','executable named opening shape omitted');
 }
-test('WIP adopted opening order: named §47 fixtures and controls, not independent actual execution',()=>checkOpening(opening.positive,opening.negative));
-test('WIP named desk orders and writer-order clauses remain distinct',()=>{
+test('frozen adopted opening order: named §47 fixtures and controls, not independent actual execution',()=>checkOpening(opening.positive,opening.negative));
+test('frozen named desk orders and writer-order clauses remain distinct',()=>{
   assert(read('source-part8-excerpt.md').includes('open or answered, before or after the restart'));
   checkDesk(part8);
   assert.equal(new Set(writer.map(x=>x.id)).size,writer.length);
-  for(const x of writer)assert(source8.includes(x.anchor)&&x.owner==='M1.24G4'&&x.predicate);
+  for(const x of writer)assert(source8.includes(x.anchor)&&x.owner==='M1.24G4b'&&x.predicate);
 });
-test('WIP opening order and desk controls reject omissions, changed order, wrong cause and false base',()=>{
+test('frozen opening order and desk controls reject omissions, changed order, wrong cause and false base',()=>{
   assert.throws(()=>checkOpening(opening.positive.slice(1),opening.negative),/missing §47 positive/);
   assert.throws(()=>checkOpening(opening.positive,opening.negative.slice(1)),/missing §47 negative/);
   assert.throws(()=>checkOpening(opening.positive.map((x,i)=>i===0?{...x,expected:['opening',...x.tails.slice().reverse()]}:x),opening.negative),/records violate/);

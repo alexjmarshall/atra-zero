@@ -1,4 +1,14 @@
-# M1.24G1 — source intake (WIP, not the frozen census)
+# M1.24G1 — frozen census of the M1 domain
+
+The designer froze the reviewed census at exact `063774bbb113a1acb19b62231b59c8b82a776c84`, subject to condition 1 (ops `reviews/M1.24G1-designer-freeze.md`). This revision implements that condition, not a new census judgement. Current milestone parent: `711e8af3ba4e8cf571c3e2d213b13413536d7dd4` (AN13 fold and vectors integrated); adopted specification `3d4a7c4af09a0e81a708036a26cc5b10f17cad1e`. Source-intake pins and raw source files remain historical and unchanged. The exact corrected commit is recorded in the round 3 response and independent review, not a self-referential hash here.
+
+**Frozen scope:** 127 manifest projection rows, 66 later family members, 208 S176 own assertions, all 13 Part 8 cases and 11 inherited variants; 281 logical planned executions, 274 physical histories. G4a owns 70; G4b owns 65. No execution, coverage or task approval is credited by these assignments. The final domain and reconciliation files govern; older intake and provisional mappings are retained as supporting provenance, not competing final dispositions.
+
+**Correction:** freeze the per-clause binding multiplicities, including single-fixture removal from the multi-fixture L3 scenario. All other source/fixture/order predicates and seven compatible sharings are unchanged. Split planned G4 owners by the designer's exact prefix rule; aggregate later-member B18 retains both owners (L7 and L9). Driver catalogue labels follow their opening/damage/release/recovery or occasion/wait/writer family; explicit §8 candidate sites go to G4b, and opening-labelled sites in the mixed release/occasion driver go to G4a unless named by §8. G2 still verifies whole-predicate runtime reuse, never infers it from these assignments. V5/V8 driver-only allocations are opening/recovery and stage-release bindings, respectively. No driver registration or engine source has changed in this task. Exact current-base CI and independent review are required before merge.
+
+## Historical authoring checkpoints (before the freeze)
+
+The following is provenance, not an active WIP status. Paths and pins are as recorded at each checkpoint.
 
 Pins: `m1-book@c9675ef5c13da833c90515128ae47ad26ed3d5cd`, `atra-rpg@ca2b441f31804c1a0e7df5ef89e8ad6ddde4798e`, inventory `ops@c20904f`. Current adopted RPG head `9a18508f4df7d50ac9d8d29669c80903da8b35ab` has identical blob IDs for all three RPG inputs. Raw manifest, typed index and S176 map copied without editing. Part 8 excerpt is lines 1199–1206 and 1321–1342 (the blank separator is editorial); whole source blob 6f91fd660e9252422b891f52c7e6dc25c0d5b2d1. No fixture, run, later prerequisite, exclusion or coverage is certified by this intake.
 

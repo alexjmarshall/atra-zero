@@ -1,12 +1,12 @@
 {
-  "status": "WIP: consolidated source binding index; source identity and live planned owner, no claim of execution or approval",
+  "status": "Frozen designer-approved census (condition 1 correction); planned ownership and source identity, no execution or coverage credit.",
   "pins": {
     "sourceManifest": "c9675ef5c13da833c90515128ae47ad26ed3d5cd",
-    "engineInspected": "a1fedb3c0475580d40fc737dce1235a42f214f61",
+    "engineInspected": "711e8af3ba4e8cf571c3e2d213b13413536d7dd4",
     "adopted": "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e",
     "inventory": "c20904f",
-    "currentEngineChecked": "c3daed5544195d65b1f059b6cd5d4d50b837c769",
-    "engineDelta": "AN13o only: ledger fold oracle, invariant oracle helper, ledger vector JSON and generator; no driver registration file or manifest changed. Section 47 order requirements are separately allocated. Existing census branch retains a1fedb3 base, merge check must include AN13 changes."
+    "currentEngineChecked": "711e8af3ba4e8cf571c3e2d213b13413536d7dd4",
+    "engineDelta": "AN13o/b/ob integrated: compared a1fedb3c0475580d40fc737dce1235a42f214f61 to 711e8af3ba4e8cf571c3e2d213b13413536d7dd4; six changed paths (ledger fold, ledger fold/unit tests, invariant helper, ledger vectors and generator); no catalogue registration source, manifest or test file inventory changed. §47 order requirements remain separately allocated; current milestone is a parent of the freeze correction."
   },
   "manifestRows": [
     {
@@ -387,7 +387,7 @@
       "id": "P8-L1",
       "sourceScope": "M1 projection",
       "approvedClass": "M1 mechanism, full case M4",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L1/torn-multi-entry-close-mechanism"
@@ -435,7 +435,7 @@
       "id": "P8-L11/next-stage-write-failed-recovered",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L11/next-stage-write-failure-owner-recovery"
@@ -451,7 +451,7 @@
       "id": "P8-L11/preparer-refusal-reply-lost",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L11/preparer-two-refusals"
@@ -505,7 +505,7 @@
       "id": "P8-L12/phase2-answer-submission",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L12/phase2-answer-submission"
@@ -521,7 +521,7 @@
       "id": "P8-L12/phase2-finding-submission",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L12/phase2-finding-submission"
@@ -537,7 +537,7 @@
       "id": "P8-L12/phase2-pass-submission",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L12/phase2-pass-submission"
@@ -553,7 +553,7 @@
       "id": "P8-L12/phase2-player-message-held",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L12/phase2-player-message-held"
@@ -569,7 +569,7 @@
       "id": "P8-L12/phase2-ruling-submission",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L12/phase2-ruling-submission"
@@ -585,7 +585,7 @@
       "id": "P8-L13/concurrent-players-each-order",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/concurrent-lienhart-then-barbara",
@@ -602,7 +602,7 @@
       "id": "P8-L13/dependent-ruling-during-next",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/dependent-ruling-after-pass"
@@ -618,7 +618,7 @@
       "id": "P8-L13/killed-with-unrelated-submission-held",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/held-unrelated-transport-recovery"
@@ -634,7 +634,7 @@
       "id": "P8-L13/opening-priority-order",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/opening-priority-expired-wait-and-pass"
@@ -650,7 +650,7 @@
       "id": "P8-L13/queued-player-messages-during-next",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/two-queued-player-messages"
@@ -666,7 +666,7 @@
       "id": "P8-L13/unrelated-submission-held-during-next",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/unrelated-pass-during-answer"
@@ -682,7 +682,7 @@
       "id": "P8-L13/writer-order-ties-and-late-confirmation",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L13/writer-order-ties-late-confirmation"
@@ -730,7 +730,7 @@
       "id": "P8-L2/damage-batch-missing-entry",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-batch-missing-entry"
@@ -746,7 +746,7 @@
       "id": "P8-L2/damage-batch-token-missing-from-receipt",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-batch-token-missing-from-receipt"
@@ -762,7 +762,7 @@
       "id": "P8-L2/damage-entry-removed",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-entry-removed"
@@ -778,7 +778,7 @@
       "id": "P8-L2/damage-fifth-refusal-split",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-fifth-refusal-split"
@@ -794,7 +794,7 @@
       "id": "P8-L2/damage-gap",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-gap"
@@ -810,7 +810,7 @@
       "id": "P8-L2/damage-generation-not-increasing",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-generation-not-increasing"
@@ -826,7 +826,7 @@
       "id": "P8-L2/damage-genesis-changed",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-genesis-changed"
@@ -842,7 +842,7 @@
       "id": "P8-L2/damage-glance-deadline-receipt-later-commit",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-glance-deadline-receipt-later-commit"
@@ -858,7 +858,7 @@
       "id": "P8-L2/damage-glance-deadline-receipt-missing",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-glance-deadline-receipt-missing"
@@ -874,7 +874,7 @@
       "id": "P8-L2/damage-glance-finding-receipt-later-commit",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-glance-finding-receipt-later-commit"
@@ -890,7 +890,7 @@
       "id": "P8-L2/damage-glance-finding-receipt-missing",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-glance-finding-receipt-missing"
@@ -906,7 +906,7 @@
       "id": "P8-L2/damage-mid-book-byte",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-mid-book-byte"
@@ -922,7 +922,7 @@
       "id": "P8-L2/damage-receipt-names-batch-without-token",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-receipt-names-batch-without-token"
@@ -938,7 +938,7 @@
       "id": "P8-L2/damage-release-used-twice",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-release-used-twice"
@@ -954,7 +954,7 @@
       "id": "P8-L2/damage-run-ended-without-start",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-run-ended-without-start"
@@ -970,7 +970,7 @@
       "id": "P8-L2/damage-waiting-receipt-wrong-step",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/damage-waiting-receipt-wrong-step"
@@ -986,7 +986,7 @@
       "id": "P8-L2/release-missing",
       "sourceScope": "M1 projection",
       "approvedClass": "special oracle (damage, missing release)",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L2/release-missing"
@@ -1325,7 +1325,7 @@
       "id": "P8-L5",
       "sourceScope": "M1 projection",
       "approvedClass": "M1 mechanism, full case M4",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L5/opening-interrupted-long-next",
@@ -1344,7 +1344,7 @@
       "id": "P8-L6/accepted-submission-reply-lost",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/accepted-submission-reply-lost"
@@ -1360,7 +1360,7 @@
       "id": "P8-L6/answer-interrupted-twice",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/answer-interrupted-twice"
@@ -1376,7 +1376,7 @@
       "id": "P8-L6/finding-cutoff-preserved",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/finding-cutoff-preserved"
@@ -1392,7 +1392,7 @@
       "id": "P8-L6/finding-exhausted-release-and-rerun",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/finding-exhausted-release-and-rerun"
@@ -1408,7 +1408,7 @@
       "id": "P8-L6/five-refusals-atomic-failure",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/five-refusals-atomic-failure"
@@ -1424,7 +1424,7 @@
       "id": "P8-L6/late-submission-from-interrupted-run",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/late-submission-from-interrupted-run"
@@ -1440,7 +1440,7 @@
       "id": "P8-L6/pass-death-confirmed-run-1",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/pass-death-confirmed-run-1"
@@ -1456,7 +1456,7 @@
       "id": "P8-L6/pass-fail-crash-fail",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/pass-fail-crash-fail"
@@ -1472,7 +1472,7 @@
       "id": "P8-L6/pass-fail-crash-succeed",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/pass-fail-crash-succeed"
@@ -1488,7 +1488,7 @@
       "id": "P8-L6/preparer-connection-lost-and-restored",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/preparer-connection-lost-and-restored"
@@ -1504,7 +1504,7 @@
       "id": "P8-L6/preparer-exit-mid-run",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/preparer-exit-mid-run"
@@ -1520,7 +1520,7 @@
       "id": "P8-L6/preparer-lost-to-deadline",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/preparer-lost-to-deadline"
@@ -1536,7 +1536,7 @@
       "id": "P8-L6/preparer-request-sent-again",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/preparer-request-sent-again"
@@ -1552,7 +1552,7 @@
       "id": "P8-L6/second-failure-empty-pass-atomic",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L6/second-failure-empty-pass-atomic"
@@ -1568,7 +1568,7 @@
       "id": "P8-L7",
       "sourceScope": "M1 projection",
       "approvedClass": "M1 mechanism, full case M4",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "route": "owned-history",
       "fixtures": [
         "P8-L7/glance-wait-deadline",
@@ -1611,7 +1611,7 @@
       "id": "P8-L9/committed-book-reopened",
       "sourceScope": "M1 projection",
       "approvedClass": "base scenario",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "route": "owned-history",
       "fixtures": [
         "P8-L9/committed-book-reopened"
@@ -2015,7 +2015,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2035,7 +2035,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2055,7 +2055,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2075,7 +2075,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2095,7 +2095,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2115,7 +2115,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2135,7 +2135,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2155,7 +2155,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4b"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2176,7 +2176,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2196,7 +2196,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2219,7 +2219,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2240,7 +2240,8 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4b",
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2261,7 +2262,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4b"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2303,7 +2304,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4",
+        "M1.24G4a",
         "M1.24G3"
       ],
       "route": "owned-mechanism-and-later-complete",
@@ -2325,7 +2326,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2346,7 +2347,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2593,7 +2594,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4b"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2615,7 +2616,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2655,7 +2656,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2715,7 +2716,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2735,7 +2736,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2755,7 +2756,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2823,7 +2824,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2863,7 +2864,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -2960,7 +2961,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3044,7 +3045,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3066,7 +3067,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3088,7 +3089,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3116,7 +3117,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3136,7 +3137,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3156,7 +3157,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3176,7 +3177,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3197,7 +3198,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3239,7 +3240,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3260,7 +3261,7 @@
       "sourceScope": "later member of M1-mechanism family",
       "approvedClass": "later complete member",
       "owner": [
-        "M1.24G4"
+        "M1.24G4a"
       ],
       "route": "owned-mechanism-and-later-complete",
       "fixtures": [
@@ -3301,7 +3302,7 @@
     {
       "id": "B0/setup-memory",
       "kind": "B0 setup",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "fixture": "Actual MemoryStore genesis and first opening, validated registry and campaign secrets; no forced content escapes.",
       "predicate": "No work before genesis/admission barriers; validated genesis remains immutable; opening records life1/generation and correct release; separate refused invalid genesis control.",
       "credit": "none"
@@ -3320,7 +3321,7 @@
       "id": "S157:test/e2a-files.test.ts:11",
       "kind": "clean base",
       "fixture": "Own test/e2a-files.test.ts:11 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "assertion": "a committed book reopened; restart; same committed state and saved replies, never a second act",
       "relatedMechanismIds": [
         "P8-L9/committed-book-reopened",
@@ -3355,7 +3356,7 @@
       "id": "S157:test/store.test.ts:216",
       "kind": "clean base",
       "fixture": "Own test/store.test.ts:216 fixture, each order named by source; independent expected assertion, not an alias for a weaker shared mechanism.",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "assertion": "a committed book reopened after restart; reconstruct exactly committed state and stored responses; do not treat corrupted/incomplete data as successful clean recovery",
       "relatedMechanismIds": [
         "P8-L9/committed-book-reopened",
@@ -3386,13 +3387,13 @@
       }
     }
   ],
-  "namedCaseFixtures": "part8-fixtures-draft.json + named-case-requirements.json",
-  "ownAssertions": "s176-reconciliation-draft.json",
-  "inheritedVariants": "variant-bindings-draft.json",
-  "actualDriverCatalogue": "actual-driver-catalogue-draft.json",
+  "namedCaseFixtures": "part8-fixtures-frozen.json + named-case-requirements.json",
+  "ownAssertions": "s176-reconciliation-frozen.json",
+  "inheritedVariants": "variant-bindings-frozen.json",
+  "actualDriverCatalogue": "actual-driver-catalogue-frozen.json",
   "orderRequirements": [
-    "opening-order-draft.json",
-    "writer-order-draft.json"
+    "opening-order-frozen.json",
+    "writer-order-frozen.json"
   ],
   "laterOnlyFortnight": {
     "id": "P05/fortnight-unforced",
@@ -3407,7 +3408,7 @@
       "fixture": "P8-L1/torn-multi-entry-close-mechanism",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L1/torn-multi-entry-close-mechanism#own"
@@ -3417,7 +3418,7 @@
       "fixture": "P8-L2/damage-mid-book-byte",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-mid-book-byte#own"
@@ -3427,7 +3428,7 @@
       "fixture": "P8-L2/damage-entry-removed",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-entry-removed#own"
@@ -3437,7 +3438,7 @@
       "fixture": "P8-L2/damage-batch-missing-entry",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-batch-missing-entry#own"
@@ -3447,7 +3448,7 @@
       "fixture": "P8-L2/damage-gap",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-gap#own"
@@ -3457,7 +3458,7 @@
       "fixture": "P8-L2/damage-genesis-changed",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-genesis-changed#own"
@@ -3467,7 +3468,7 @@
       "fixture": "P8-L2/damage-receipt-names-batch-without-token",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-receipt-names-batch-without-token#own"
@@ -3477,7 +3478,7 @@
       "fixture": "P8-L2/damage-batch-token-missing-from-receipt",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-batch-token-missing-from-receipt#own"
@@ -3487,7 +3488,7 @@
       "fixture": "P8-L2/damage-run-ended-without-start",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-run-ended-without-start#own"
@@ -3497,7 +3498,7 @@
       "fixture": "P8-L2/damage-release-used-twice",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-release-used-twice#own"
@@ -3507,7 +3508,7 @@
       "fixture": "P8-L2/damage-fifth-refusal-split",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-fifth-refusal-split#own"
@@ -3517,7 +3518,7 @@
       "fixture": "P8-L2/damage-glance-deadline-receipt-missing",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-glance-deadline-receipt-missing#own"
@@ -3527,7 +3528,7 @@
       "fixture": "P8-L2/damage-glance-deadline-receipt-later-commit",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-glance-deadline-receipt-later-commit#own"
@@ -3537,7 +3538,7 @@
       "fixture": "P8-L2/damage-glance-finding-receipt-missing",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-glance-finding-receipt-missing#own"
@@ -3547,7 +3548,7 @@
       "fixture": "P8-L2/damage-glance-finding-receipt-later-commit",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-glance-finding-receipt-later-commit#own"
@@ -3557,7 +3558,7 @@
       "fixture": "P8-L2/damage-waiting-receipt-wrong-step",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-waiting-receipt-wrong-step#own"
@@ -3567,7 +3568,7 @@
       "fixture": "P8-L2/damage-generation-not-increasing",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/damage-generation-not-increasing#own"
@@ -3667,7 +3668,7 @@
       "fixture": "P8-L2/release-missing",
       "order": "own",
       "kind": "special",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L2/release-missing#own"
@@ -4167,7 +4168,7 @@
       "fixture": "P8-L5/opening-interrupted-long-next",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L5/opening-interrupted-long-next#own"
@@ -4177,7 +4178,7 @@
       "fixture": "P8-L5/opening-idle-twice",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L5/opening-idle-twice#own"
@@ -4187,7 +4188,7 @@
       "fixture": "P8-L5/opening-pass-running-twice",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L5/opening-pass-running-twice#own"
@@ -4197,7 +4198,7 @@
       "fixture": "P8-L5/opening-dependent-release-change",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L5/opening-dependent-release-change#own"
@@ -4207,7 +4208,7 @@
       "fixture": "P8-L6/pass-fail-crash-fail",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/pass-fail-crash-fail#own"
@@ -4217,7 +4218,7 @@
       "fixture": "P8-L6/pass-fail-crash-succeed",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/pass-fail-crash-succeed#own"
@@ -4227,7 +4228,7 @@
       "fixture": "P8-L6/pass-death-confirmed-run-1",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/pass-death-confirmed-run-1#own"
@@ -4237,7 +4238,7 @@
       "fixture": "P8-L6/answer-interrupted-twice",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/answer-interrupted-twice#own"
@@ -4247,7 +4248,7 @@
       "fixture": "P8-L6/finding-exhausted-release-and-rerun",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/finding-exhausted-release-and-rerun#own"
@@ -4257,7 +4258,7 @@
       "fixture": "P8-L6/finding-cutoff-preserved",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/finding-cutoff-preserved#own"
@@ -4267,7 +4268,7 @@
       "fixture": "P8-L6/five-refusals-atomic-failure",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/five-refusals-atomic-failure#own"
@@ -4277,7 +4278,7 @@
       "fixture": "P8-L6/accepted-submission-reply-lost",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/accepted-submission-reply-lost#own"
@@ -4287,7 +4288,7 @@
       "fixture": "P8-L6/late-submission-from-interrupted-run",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/late-submission-from-interrupted-run#own"
@@ -4297,7 +4298,7 @@
       "fixture": "P8-L6/preparer-exit-mid-run",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/preparer-exit-mid-run#own"
@@ -4307,7 +4308,7 @@
       "fixture": "P8-L6/preparer-connection-lost-and-restored",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/preparer-connection-lost-and-restored#own"
@@ -4317,7 +4318,7 @@
       "fixture": "P8-L6/preparer-request-sent-again",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/preparer-request-sent-again#own"
@@ -4327,7 +4328,7 @@
       "fixture": "P8-L6/preparer-lost-to-deadline",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/preparer-lost-to-deadline#own"
@@ -4337,7 +4338,7 @@
       "fixture": "P8-L6/second-failure-empty-pass-atomic",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/second-failure-empty-pass-atomic#own"
@@ -4347,7 +4348,7 @@
       "fixture": "P8-L6/search-a34-three-batch",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/search-a34-three-batch#own"
@@ -4357,7 +4358,7 @@
       "fixture": "P8-L6/search-a34-two-batch",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/search-a34-two-batch#own"
@@ -4367,7 +4368,7 @@
       "fixture": "P8-L6/finding-across-changed-release",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/finding-across-changed-release#own"
@@ -4377,7 +4378,7 @@
       "fixture": "P8-L6/finding-across-unchanged-release",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L6/finding-across-unchanged-release#own"
@@ -4387,7 +4388,7 @@
       "fixture": "P8-L7/glance-wait-deadline",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/glance-wait-deadline#own"
@@ -4397,7 +4398,7 @@
       "fixture": "P8-L7/fresh-ask-still-waiting",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/fresh-ask-still-waiting#own"
@@ -4407,7 +4408,7 @@
       "fixture": "P8-L7/finding-committed-before-reply",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/finding-committed-before-reply#own"
@@ -4417,7 +4418,7 @@
       "fixture": "P8-L7/offered-but-late-finding",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/offered-but-late-finding#own"
@@ -4427,7 +4428,7 @@
       "fixture": "P8-L7/two-waits-tied",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/two-waits-tied#own"
@@ -4437,7 +4438,7 @@
       "fixture": "P8-L7/finding-handed-in-89-reported-94",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/finding-handed-in-89-reported-94#own"
@@ -4447,7 +4448,7 @@
       "fixture": "P8-L7/finding-delivered-89-begun-92",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/finding-delivered-89-begun-92#own"
@@ -4457,7 +4458,7 @@
       "fixture": "P8-L7/finding-delivered-91",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/finding-delivered-91#own"
@@ -4467,7 +4468,7 @@
       "fixture": "P8-L7/next-wait-late-finding",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/next-wait-late-finding#own"
@@ -4477,7 +4478,7 @@
       "fixture": "P8-L7/waiting-written-not-hand-in",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L7/waiting-written-not-hand-in#own"
@@ -4487,7 +4488,7 @@
       "fixture": "P8-L8/offline-opening",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/offline-opening#own"
@@ -4507,7 +4508,7 @@
       "fixture": "P8-L8/two-shown-parts-one-batch",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/two-shown-parts-one-batch#own"
@@ -4537,7 +4538,7 @@
       "fixture": "P8-L8/same-book-two-release-histories",
       "order": "released-before-correction",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/same-book-two-release-histories#released-before-correction"
@@ -4547,7 +4548,7 @@
       "fixture": "P8-L8/same-book-two-release-histories",
       "order": "withheld-after-correction",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/same-book-two-release-histories#withheld-after-correction"
@@ -4557,7 +4558,7 @@
       "fixture": "P8-L8/kill-before-release-record",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/kill-before-release-record#own"
@@ -4567,7 +4568,7 @@
       "fixture": "P8-L8/kill-after-release-record",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/kill-after-release-record#own"
@@ -4577,7 +4578,7 @@
       "fixture": "P8-L8/correction-between-pages",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/correction-between-pages#own"
@@ -4597,7 +4598,7 @@
       "fixture": "P8-L8/tap-handoff-between-batches",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/tap-handoff-between-batches#own"
@@ -4627,7 +4628,7 @@
       "fixture": "P8-L8/correction-released-before-narrowing-stays",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/correction-released-before-narrowing-stays#own"
@@ -4657,7 +4658,7 @@
       "fixture": "P8-L8/killed-before-post-corrections-and-narrowing-due",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/killed-before-post-corrections-and-narrowing-due#own"
@@ -4667,7 +4668,7 @@
       "fixture": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L8/killed-before-post-sealed-opening-and-citing-correction#own"
@@ -4677,7 +4678,7 @@
       "fixture": "P8-L9/registration-invalid-last-item",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/registration-invalid-last-item#own"
@@ -4687,7 +4688,7 @@
       "fixture": "P8-L9/registration-invalid-restart",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/registration-invalid-restart#own"
@@ -4697,7 +4698,7 @@
       "fixture": "P8-L9/registration-failure-staged-items",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/registration-failure-staged-items#own"
@@ -4707,7 +4708,7 @@
       "fixture": "P8-L9/registration-failure-draw-boundary",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/registration-failure-draw-boundary#own"
@@ -4717,7 +4718,7 @@
       "fixture": "P8-L9/later-kit-registration-failure",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/later-kit-registration-failure#own"
@@ -4727,7 +4728,7 @@
       "fixture": "P8-L9/finding-write-failed",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/finding-write-failed#own"
@@ -4737,7 +4738,7 @@
       "fixture": "P8-L9/next-stage-write-failed",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/next-stage-write-failed#own"
@@ -4747,7 +4748,7 @@
       "fixture": "P8-L9/registration-and-next-kills",
       "order": "registration-shaped-batch",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/registration-and-next-kills#registration-shaped-batch"
@@ -4757,7 +4758,7 @@
       "fixture": "P8-L9/registration-and-next-kills",
       "order": "begun-next-stages",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/registration-and-next-kills#begun-next-stages"
@@ -4797,7 +4798,7 @@
       "fixture": "P8-L9/committed-book-reopened",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/committed-book-reopened#own"
@@ -4807,7 +4808,7 @@
       "fixture": "P8-L10/sealed-return-restart",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L10/sealed-return-restart#own"
@@ -4817,7 +4818,7 @@
       "fixture": "P8-L10/fight-stop-restart",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L10/fight-stop-restart#own"
@@ -4837,7 +4838,7 @@
       "fixture": "P8-L10/open-next-restart",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L10/open-next-restart#own"
@@ -4847,7 +4848,7 @@
       "fixture": "P8-L10/owed-tap-step-restart",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L10/owed-tap-step-restart#own"
@@ -4927,7 +4928,7 @@
       "fixture": "P8-L11/preparer-two-refusals",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L11/preparer-two-refusals#own"
@@ -4937,7 +4938,7 @@
       "fixture": "P8-L11/next-stage-write-failure-owner-recovery",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L11/next-stage-write-failure-owner-recovery#own"
@@ -4947,7 +4948,7 @@
       "fixture": "P8-L12/phase2-answer-submission",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L12/phase2-answer-submission#own"
@@ -4957,7 +4958,7 @@
       "fixture": "P8-L12/phase2-pass-submission",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L12/phase2-pass-submission#own"
@@ -4967,7 +4968,7 @@
       "fixture": "P8-L12/phase2-finding-submission",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L12/phase2-finding-submission#own"
@@ -4977,7 +4978,7 @@
       "fixture": "P8-L12/phase2-ruling-submission",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L12/phase2-ruling-submission#own"
@@ -4987,7 +4988,7 @@
       "fixture": "P8-L12/phase2-player-message-held",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L12/phase2-player-message-held#own"
@@ -4997,7 +4998,7 @@
       "fixture": "P8-L13/unrelated-pass-during-answer",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/unrelated-pass-during-answer#own"
@@ -5007,7 +5008,7 @@
       "fixture": "P8-L13/dependent-ruling-after-pass",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/dependent-ruling-after-pass#own"
@@ -5017,7 +5018,7 @@
       "fixture": "P8-L13/two-queued-player-messages",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/two-queued-player-messages#own"
@@ -5027,7 +5028,7 @@
       "fixture": "P8-L13/concurrent-lienhart-then-barbara",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/concurrent-lienhart-then-barbara#own"
@@ -5037,7 +5038,7 @@
       "fixture": "P8-L13/concurrent-barbara-then-lienhart",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/concurrent-barbara-then-lienhart#own"
@@ -5047,7 +5048,7 @@
       "fixture": "P8-L13/held-unrelated-transport-recovery",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/held-unrelated-transport-recovery#own"
@@ -5057,7 +5058,7 @@
       "fixture": "P8-L13/opening-priority-expired-wait-and-pass",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/opening-priority-expired-wait-and-pass#own"
@@ -5067,7 +5068,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "delivery-before-deadline",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline"
@@ -5077,7 +5078,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "delivery-at-deadline",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#delivery-at-deadline"
@@ -5087,7 +5088,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "tied-timers-position",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position"
@@ -5097,7 +5098,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "tied-deliveries-handoff",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff"
@@ -5107,7 +5108,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "confirmed-death-after-deadline",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline"
@@ -5287,7 +5288,7 @@
       "fixture": "V1/first-opening-equal",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V1/first-opening-equal#own"
@@ -5297,7 +5298,7 @@
       "fixture": "V1/first-opening-overdue",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V1/first-opening-overdue#own"
@@ -5307,7 +5308,7 @@
       "fixture": "V2/tail-dropped",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V2/tail-dropped#own"
@@ -5317,7 +5318,7 @@
       "fixture": "V2/preparer-exhausted",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V2/preparer-exhausted#own"
@@ -5327,7 +5328,7 @@
       "fixture": "V2/committed-empty-answer",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V2/committed-empty-answer#own"
@@ -5337,7 +5338,7 @@
       "fixture": "V2/committed-empty-pass",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V2/committed-empty-pass#own"
@@ -5347,7 +5348,7 @@
       "fixture": "V2/committed-empty-ruling",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V2/committed-empty-ruling#own"
@@ -5367,7 +5368,7 @@
       "fixture": "V3/answer",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V3/answer#own"
@@ -5377,7 +5378,7 @@
       "fixture": "V3/pass",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V3/pass#own"
@@ -5387,7 +5388,7 @@
       "fixture": "V3/ruling",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V3/ruling#own"
@@ -5397,7 +5398,7 @@
       "fixture": "V3/pass-to-ruling",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V3/pass-to-ruling#own"
@@ -5407,7 +5408,7 @@
       "fixture": "V4/wait-before-notice-tie",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V4/wait-before-notice-tie#own"
@@ -5617,7 +5618,7 @@
       "fixture": "V9/a-closed-b-outstanding",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V9/a-closed-b-outstanding#own"
@@ -5627,7 +5628,7 @@
       "fixture": "V9/b-closed-a-outstanding",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V9/b-closed-a-outstanding#own"
@@ -5637,7 +5638,7 @@
       "fixture": "V10/begun-next",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/begun-next#own"
@@ -5647,7 +5648,7 @@
       "fixture": "V10/owed-correction",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/owed-correction#own"
@@ -5657,7 +5658,7 @@
       "fixture": "V10/independent-owed-finding",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/independent-owed-finding#own"
@@ -5667,7 +5668,7 @@
       "fixture": "V10/independent-owed-answer",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/independent-owed-answer#own"
@@ -5677,7 +5678,7 @@
       "fixture": "V10/independent-owed-pass",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/independent-owed-pass#own"
@@ -5687,7 +5688,7 @@
       "fixture": "V10/independent-owed-ruling",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/independent-owed-ruling#own"
@@ -5697,7 +5698,7 @@
       "fixture": "V10/independent-owed-notice",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "V10/independent-owed-notice#own"
@@ -5897,7 +5898,7 @@
       "fixture": "S176M/account-reopen",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/account-reopen#own"
@@ -5907,7 +5908,7 @@
       "fixture": "S176M/body-write-atomic",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/body-write-atomic#own"
@@ -5917,7 +5918,7 @@
       "fixture": "S176M/weather-schema-refusal",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/weather-schema-refusal#own"
@@ -5937,7 +5938,7 @@
       "fixture": "S176M/bond-fixed-fields",
       "order": "two-distinct-bonds",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/bond-fixed-fields#two-distinct-bonds"
@@ -5957,7 +5958,7 @@
       "fixture": "S176M/prepared-dispatch-atomic",
       "order": "dated-missing-option-weights",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/prepared-dispatch-atomic#dated-missing-option-weights"
@@ -5967,7 +5968,7 @@
       "fixture": "S176M/prepared-dispatch-atomic",
       "order": "invalid-presence",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/prepared-dispatch-atomic#invalid-presence"
@@ -6007,7 +6008,7 @@
       "fixture": "S176M/thing-owner-pledge-record",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/thing-owner-pledge-record#own"
@@ -6037,7 +6038,7 @@
       "fixture": "S176M/two-keyed-findings",
       "order": "one-then-other",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/two-keyed-findings#one-then-other"
@@ -6067,7 +6068,7 @@
       "fixture": "S176M/stored-draw-reopen",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/stored-draw-reopen#own"
@@ -6077,7 +6078,7 @@
       "fixture": "S176M/next-disconnect-orders",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/next-disconnect-orders#own"
@@ -6087,7 +6088,7 @@
       "fixture": "S176M/fresh-stale-finding",
       "order": "own",
       "kind": "mechanism",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S176M/fresh-stale-finding#own"
@@ -6097,7 +6098,7 @@
       "fixture": "B0/setup-memory",
       "order": "own",
       "kind": "B0 setup",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "B0/setup-memory#own"
@@ -6117,7 +6118,7 @@
       "fixture": "S157:test/e2a-files.test.ts:11",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L9/committed-book-reopened#own"
@@ -6147,7 +6148,7 @@
       "fixture": "S157:test/store.test.ts:216",
       "order": "own",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4a",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "S157:test/store.test.ts:216#own"
@@ -6157,7 +6158,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "owed-timer-delivery",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery"
@@ -6167,7 +6168,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "owed-source-entry-order",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order"
@@ -6177,7 +6178,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "tied-deliveries-report-first",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first"
@@ -6187,7 +6188,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "late-confirmation-ended-run",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run"
@@ -6197,7 +6198,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "clock-back-before-commit",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit"
@@ -6207,7 +6208,7 @@
       "fixture": "P8-L13/writer-order-ties-late-confirmation",
       "order": "hold-administrative-resend",
       "kind": "base",
-      "owner": "M1.24G4",
+      "owner": "M1.24G4b",
       "disposition": "live planned execution",
       "credit": "none",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend"
@@ -6599,7 +6600,7 @@
   ],
   "physicalHistoryCount": 274,
   "baselineTestFileAudit": {
-    "pin": "a1fedb3c0475580d40fc737dce1235a42f214f61",
+    "pin": "711e8af3ba4e8cf571c3e2d213b13413536d7dd4",
     "paths": [
       "test/oracles/blind-correction.test.ts",
       "test/oracles/book-invariant-harness.test.ts",

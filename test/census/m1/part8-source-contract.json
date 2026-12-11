@@ -1,5 +1,5 @@
 {
-  "status": "Independent source-side interpretation for designer freeze; not execution evidence",
+  "status": "Frozen reviewed source-side interpretation; multiplicity pinned independently by test; not execution evidence.",
   "clauses": [
     {
       "key": "P8-L1/scenario/1",
