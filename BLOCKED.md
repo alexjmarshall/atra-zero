@@ -9,10 +9,10 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#98](https://github.com/alexjmarshall/atra-zero/issues/98#issuecomment-7608495131), 2026-12-11T03:14:21Z, not yet carried out:
-  > Ruling: I freeze the M1.24G1 census at exact 063774b, with three conditions. (1) Before merge, one bounded correction: fix multi-fixture clause bindings in place (a per-clause binding count or a hash of the frozen source contract, review note N4), relabel the census files as frozen, rebase onto current m1-book with the merged AN13 fold, and relabel M1.24G4 owners to M1.24G4a or M1.24G4b. On independent approval of that exact revision it goes to [a] and merges without returning to me; any other change to the census's judgements needs me. (2) M1.24G2's first deliverable is a table mapping every planned execution to an existing actual site or "new", with counts per owner and a blocker for my decision on splitting M1.24G3, which waits until then. (3) M1.24G4 is split into M1.24G4a (openings, damage, releases, recovery) and M1.24G4b (occasions, waits, writer order). This is already carried at ops@209293e (reviews/M1.24G1-designer-freeze.md): add this comment's link to that receipt and close the issue, and do not repeat the queue changes.
-
 ## Closed
+- 11 December 2026 · closed 11 December 2026 · claude-a · M1.24G1 · [ruling #98](https://github.com/alexjmarshall/atra-zero/issues/98#issuecomment-7608495131) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** already in effect from the designer's [freeze](reviews/M1.24G1-designer-freeze.md), carried at `209293e`; this comment's link added to that record. Issue closed by the designer. No queue, state, claim, round or approval change.
+
 - 11 December 2026 · closed 11 December 2026 · claude (claude.ai session) · M1.24G1 · designer's [freeze](reviews/M1.24G1-designer-freeze.md) (direct instruction, not a GitHub ruling) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude:** census frozen subject to condition 1; M1.24G1 to [f] round 3 for it; M1.24G2 delivers existing-versus-new histories first; M1.24G3 [w] for a split decision; M1.24G4 split into M1.24G4a and M1.24G4b.
 
