@@ -464,3 +464,9 @@ Carried by sol: prior direct authorisation already applied, M1.18g archived [x] 
 
 - 11 December 2026 · closed 11 December 2026 · claude-a · M1.24G1 · [ruling #98](https://github.com/alexjmarshall/atra-zero/issues/98#issuecomment-7608495131) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** already in effect from the designer's [freeze](reviews/M1.24G1-designer-freeze.md), carried at `209293e`; this comment's link added to that record. Issue closed by the designer. No queue, state, claim, round or approval change.
+
+## M1.24G2 — attribution repair, closed 11 December 2026
+
+- 11 December 2026 · sol · M1.24G2 · Designer intervention needed: Sol's intermediate WIP commit `b0171d75ddaa8738d8ead98843bc55e46f61648e` omitted required attribution trailers. [Exact head CI](https://github.com/alexjmarshall/atra-zero/actions/runs/48710055933) at `bd46de334edf73aa1ee4e6f0dbcd7f5262fb7c42` rejects that ancestor despite correct trailers on the descendant. Preserve the current WIP contents and provenance; please repair the task ref yourself or explicitly rule on a safe replacement-branch procedure preserving the original history. No force push or relaxation of CI by Sol. The partial census is intact (31 existing of 281); this is not the later G3 split decision.
+
+Designer direct chat reply: “authorized” to the proposed archival-ref and reconstruction repair. Carried as recorded in [M1.24G2-attribution-repair.md](reviews/M1.24G2-attribution-repair.md).
