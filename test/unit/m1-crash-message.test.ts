@@ -20,7 +20,7 @@ import { RequestDesk } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, EngineFault } from '../../src/core/writer.ts';
-import { boundaries, continuation, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
+import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { canonical } from '../oracles/written-ack-vectors.ts';
 import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
 import { outbox } from '../support/harness-parties.ts';
@@ -254,24 +254,19 @@ for (const kind of ['message', 'refusal', 'correction', 'session'] as const) {
   test('M1.25o: ' + label + ' clean, single and second recovery faults', async t => {
     const clean = await run(kind, []);
     let singles = 0, doubles = 0;
-    const coverage = new Map<string, number>();
-    const count = (f: Fault) => {
-      const key = canonical({ class: f.boundary.class, moment: f.boundary.moment,
-        message: f.boundary.message ?? null, party: f.boundary.party ?? null, verdict: f.verdict });
-      coverage.set(key, (coverage.get(key) ?? 0) + 1);
-    };
+    const report = coverageTable(label.split(' ')[0]!, label, line => t.diagnostic(line));
     for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
       const once = await run(kind, [first]);
       singles++;
-      count(first);
+      report.count(once.recorded);
       for (const second of continuation(once.events, first, false)) {
-        await run(kind, [first, second]);
+        const twice = await run(kind, [first, second]);
         doubles++;
-        count(second);
+        report.count(twice.recorded);
       }
     }
     ok(singles > 0 && doubles > 0);
-    for (const [boundary, passed] of coverage) t.diagnostic(label + ' | ' + boundary + ' | ' + passed + ' passed');
+    report.finish();
     t.diagnostic(label + ': ' + singles + ' single, ' + doubles + ' second faults');
   });
 }
@@ -358,7 +353,7 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
     } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
-    return { events: harness.events, store: await commits(store), image, alive: harness.alive };
+    return { events: harness.events, recorded: harness.recorded, store: await commits(store), image, alive: harness.alive };
   }
   async function judged(faults: readonly Fault[]) {
     const expected = await execute(faults, true);
@@ -374,13 +369,15 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
   }
   const clean = await judged([]);
   deepStrictEqual(boundaries(clean.events).filter(e => e.boundary.class === 'copy').map(e => e.boundary.moment), ['begun', 'written', 'verified']);
+  const report = coverageTable("B21", "owed verified copy", line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
-    const once = await judged([first]); singles++;
+    const once = await judged([first]); singles++; report.count(once.recorded);
     for (const second of continuation(once.events, first, false)) {
-      await judged([first, second]); doubles++;
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
     }
   }
   ok(singles > 0 && doubles > 0);
+  report.finish();
   t.diagnostic('B21 | owed verified copy | ' + singles + ' single, ' + doubles + ' second faults');
 });

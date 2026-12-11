@@ -63,7 +63,7 @@ import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/s
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { canonical } from '../oracles/written-ack-vectors.ts';
-import { boundaries, continuation, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
+import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { EngineFault } from '../../src/core/writer.ts';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
@@ -1396,7 +1396,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
     const harness = new Harness({ store, schedule, engine });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
-    return { events: harness.events, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
+    return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
   }
   async function judged(faults: readonly Fault[]) {
     const want = await execute(faults, true);
@@ -1415,14 +1415,16 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
   const clean = await judged([]);
   const cuts = boundaries(clean.events);
   ok(cuts.some(e => e.boundary.class === 'time'), 'the clean run reaches a real deadline');
+  const report = coverageTable("B20", "admitted glance timer", line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of cuts.flatMap(e => faultsAt(e.boundary, true))) {
-    const once = await judged([first]); singles++;
+    const once = await judged([first]); singles++; report.count(once.recorded);
     for (const second of continuation(once.events, first, true)) {
-      await judged([first, second]); doubles++;
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
     }
   }
   ok(singles > 0 && doubles > 0);
+  report.finish();
   t.diagnostic('B20 | admitted glance clock matrix | ' + singles + ' single, ' + doubles + ' second faults');
 });
 
@@ -1543,7 +1545,7 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
     const harness = new Harness({ store, schedule, engine });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
-    return { events: harness.events, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
+    return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
   }
   async function judged(faults: readonly Fault[]) {
     const want = await execute(faults, true);
@@ -1562,13 +1564,15 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
   const clean = await judged([]);
   const cuts = boundaries(clean.events);
   deepStrictEqual(cuts.filter(e => e.boundary.class === 'supervisor').map(e => e.boundary.moment), ['disconnected', 'exited']);
+  const report = coverageTable("B20", "pass supervisor", line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of cuts.flatMap(e => faultsAt(e.boundary, false))) {
-    const once = await judged([first]); singles++;
+    const once = await judged([first]); singles++; report.count(once.recorded);
     for (const second of continuation(once.events, first, false)) {
-      await judged([first, second]); doubles++;
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
     }
   }
   ok(singles > 0 && doubles > 0);
+  report.finish();
   t.diagnostic('B20 | pass supervisor reports | ' + singles + ' single, ' + doubles + ' second faults');
 });

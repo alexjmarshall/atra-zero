@@ -39,7 +39,7 @@ import type { WakeUps } from '../../src/core/ports/clock.ts';
 import { WriteFailed, type CommitPlan, type Head, type StoredCommit, type TailReport } from '../../src/core/ports/store.ts';
 import { EngineFault } from '../../src/core/writer.ts';
 import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
-import { boundaries, continuation, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
+import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { commitRow } from '../../src/core/row.ts';
 import type { BegunStages } from '../../src/core/recovery.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
@@ -720,7 +720,7 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     const head = await store.head();
-    return { events: harness.events, store: await store.commits(1, head.commit), alive: harness.alive };
+    return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, head.commit), alive: harness.alive };
   }
 
   async function judged(faults: readonly Fault[]) {
@@ -739,15 +739,15 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
   }
 
   const clean = await judged([]);
+  const report = coverageTable("B15", "quiescent release correction", line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
-    const once = await judged([first]);
-    singles++;
+    const once = await judged([first]); singles++; report.count(once.recorded);
     for (const second of continuation(once.events, first, false)) {
-      await judged([first, second]);
-      doubles++;
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
     }
   }
   ok(singles > 0 && doubles > 0);
+  report.finish();
   t.diagnostic('B15 | quiescent release correction | ' + singles + ' singles, ' + doubles + ' second faults passed');
 });

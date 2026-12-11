@@ -29,7 +29,7 @@ import { WriteFailed, type StoredCommit, type Store } from '../../src/core/ports
 import type { Fault, Ports, Schedule } from '../support/harness.ts';
 import { outbox } from '../support/harness-parties.ts';
 import { play } from '../support/harness-runs.ts';
-import { boundaries, continuation, faultsAt, reached } from './m1-crash-matrix.ts';
+import { boundaries, continuation, coverageTable, faultsAt, reached } from './m1-crash-matrix.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
@@ -450,13 +450,15 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
     return got;
   }
   const clean = await judged([]);
+  const report = coverageTable("B20", c.record, line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
-    const once = await judged([first]); singles++;
+    const once = await judged([first]); singles++; report.count(once.recorded);
     for (const second of continuation(once.events, first, false)) {
-      await judged([first, second]); doubles++;
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
     }
   }
   ok(singles > 0 && doubles > 0);
+  report.finish();
   t.diagnostic('B20 | ' + c.record + ' | ' + singles + ' single, ' + doubles + ' second faults');
 });

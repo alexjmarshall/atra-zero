@@ -56,3 +56,28 @@ export function continuation(events: readonly Observed[], first: Fault, timed: b
   return trace.filter(e => e.boundary.ordinal > first.boundary.ordinal)
     .flatMap(e => faultsAt(e.boundary, timed, typeof first.verdict !== 'object' || e.engine > at.engine));
 }
+
+
+/** One simple table, counted from the last actually reached fault in a
+ * successful single or double run. No planned/failed run is credited. */
+export function coverageTable(kind: string, scenario: string, diagnostic: (line: string) => void) {
+  const rows = new Map<string, number>();
+  return {
+    count(recorded: string) {
+      const { faults } = JSON.parse(recorded) as Schedule;
+      const f = faults.at(-1);
+      ok(f !== undefined && (faults.length === 1 || faults.length === 2));
+      const { class: cls, moment, message, party } = f.boundary;
+      const identity = [cls, moment, message, party].filter(x => x !== undefined).join(':');
+      const fault = typeof f.verdict === 'object'
+        ? 'kill ' + (f.verdict.present ? 'present' : 'absent') + ' down=' + f.verdict.down + ' step=' + f.verdict.step
+        : f.verdict;
+      const key = [kind, identity, fault, scenario, faults.length === 1 ? 'single' : 'second'].join(' | ');
+      rows.set(key, (rows.get(key) ?? 0) + 1);
+    },
+    finish() {
+      diagnostic('commit kind | boundary | fault | scenario | position | result');
+      for (const [key, n] of [...rows].sort(([a], [b]) => a.localeCompare(b))) diagnostic(key + ' | ' + n + ' passed');
+    },
+  };
+}
