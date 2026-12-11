@@ -1,64 +1,41 @@
-# Copies the designer's rulings on blockers into BLOCKED.md on ops (ops RUN.md,
-# *Rulings and amendments*). A ruling is a comment from the designer's account,
-# on an issue titled "Blocker: …", whose first line begins "Ruling:" (bold or not).
-# Closing an issue without one settles nothing, so nothing is copied.
-# Runs never comment on issues (RUN.md), since Sol and Gemini push as the designer.
+# Reconcile all authorised ruling comments, not just the event that woke this run.
+# GitHub may replace pending concurrency-group runs; the next scan recovers them.
 name: rulings
 on:
   issue_comment:
     types: [created, edited]
   issues:
     types: [closed, reopened]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
 permissions:
   contents: write
   issues: read
 concurrency:
-  group: ops
+  group: rulings-reconcile
   cancel-in-progress: false
 jobs:
   copy:
-    if: ${{ !github.event.issue.pull_request && startsWith(github.event.issue.title, 'Blocker:') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (!github.event.issue.pull_request && github.event.issue.user.login == 'github-actions[bot]' && startsWith(github.event.issue.title, 'Blocker:') && (github.event_name == 'issues' || github.event.comment.user.login == 'alexjmarshall')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       DESIGNER: alexjmarshall
-      ISSUE: ${{ github.event.issue.number }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
       - uses: actions/checkout@v4
         with:
           ref: ops
           path: ops
-      - name: Copy new rulings into BLOCKED.md
-        run: |
-          gh api "repos/$REPO/issues/$ISSUE/comments" --paginate \
-            --jq '.[] | select(.user.login == env.DESIGNER) | select(.body | split("\n")[0] | test("^[*_ ]*Ruling:"; "i")) | @base64' > rulings.txt
-          [ -s rulings.txt ] || { echo "No ruling from the designer on #$ISSUE."; exit 0; }
-          for attempt in 1 2 3 4 5; do
-            git -C ops fetch --quiet origin ops && git -C ops reset --quiet --hard origin/ops
-            added=0
-            while IFS= read -r b64; do
-              c=$(echo "$b64" | base64 -d)
-              url=$(echo "$c" | jq -r .html_url); when=$(echo "$c" | jq -r .created_at)
-              grep -qF "$url" ops/BLOCKED.md && continue
-              entry=$(printf -- '- Ruling on [#%s](%s), %s, not yet carried out:\n' "$ISSUE" "$url" "$when"; echo "$c" | jq -r .body | sed 's/^/  > /')
-              python3 - "$entry" <<'PY'
-          import sys
-          p = "ops/BLOCKED.md"; s = open(p).read(); entry = sys.argv[1].rstrip("\n") + "\n"
-          if "## Ruled" not in s:
-              s = s.replace("## Closed", "## Ruled\n\n## Closed", 1)
-          head, rest = s.split("## Ruled", 1)
-          body, closed = rest.split("## Closed", 1)
-          open(p, "w").write(head + "## Ruled" + body.rstrip("\n") + "\n\n" + entry + "\n## Closed" + closed)
-          PY
-              added=1
-            done < rulings.txt
-            [ "$added" = 1 ] || { echo "Every ruling on #$ISSUE is already copied."; exit 0; }
-            git -C ops add BLOCKED.md
-            git -C ops -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit --quiet -m "Ruled: copy the designer's ruling on #$ISSUE into BLOCKED.md" -m "The next run carries it out first (RUN.md, step 2a)."
-            if git -C ops push --quiet origin HEAD:ops; then exit 0; fi
-            sleep 5
-          done
-          echo "Could not push to ops after five attempts." >&2; exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Test ruling reconciliation
+        run: node --test code/.github/rulings/rulings.test.mjs
+      - name: Reconcile authorised rulings into BLOCKED.md
+        run: node code/.github/rulings/reconcile.mjs ops

@@ -1,11 +1,18 @@
 # The review gate on pull requests into main (ops RUN.md, step 6). Posts the
 # "review-gate" status on the pull request's head commit. The same check runs
-# from the ops branch whenever an approval is pushed there.
+# from the ops branch whenever an approval is pushed there (ops.yml).
+#
+# Main only: a pull_request workflow runs from the PR's merge ref, and ops's
+# disconnected history holds neither this file nor the gate, so an ops PR could
+# never run it. Ops candidates are judged by ops.yml on each push to ops, with
+# main's gate.mjs and --include-all-targets, into "review-gate/ops".
+# `edited` re-runs the gate when a PR's base changes; routing never follows the
+# base (approvals are bound to their destination), so the result can only fall.
 name: review-gate
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 permissions:
   contents: read
   statuses: write
@@ -25,13 +32,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: Judge the head commit and post review-gate
+      - name: Judge the head commit for main and post review-gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
           git -C code fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
-          result=$(node code/.github/gate/gate.mjs --repo code --ops ops --sha "$SHA")
+          result=$(node code/.github/gate/gate.mjs --repo code --ops ops --sha "$SHA" --target main)
           echo "$result"
           state=$(echo "$result" | jq -r .state); desc=$(echo "$result" | jq -r .description)
-          gh api "repos/${{ github.repository }}/statuses/$SHA" -f state="$state" -f context=review-gate -f description="$desc" >/dev/null
+          ctx=$(echo "$result" | jq -r '.context // empty')
+          if [ "$ctx" != review-gate ]; then echo "unexpected context '$ctx' for main" >&2; exit 1; fi
+          gh api "repos/${{ github.repository }}/statuses/$SHA" -f state="$state" -f context="$ctx" -f description="$desc" >/dev/null

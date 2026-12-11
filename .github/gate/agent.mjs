@@ -8,3 +8,18 @@ export function agentFromMessage(body) {
   const name = named.at(-1) ?? "";
   return AGENTS.has(name) ? name : "unknown";
 }
+
+// A recovery commit must name its actual Agent and every
+// original contributing runner. Recovered provenance adds authors; it
+// cannot replace the actual committer's attribution or make it valid.
+export function authorsFromMessage(body) {
+  const authors = new Set([agentFromMessage(body)]);
+  for (const line of body.split(/\r?\n/)) {
+    if (!/^\s*recovered[\s_-]*from/i.test(line)) continue;
+    const match = line.match(/^Recovered-From-Runner:[ \t]*(claude-a|claude-b|claude-c|sol|gemini)[ \t]*$/i);
+    if (!match) { authors.add("unknown"); continue; }
+    const name = match[1].toLowerCase();
+    authors.add(name === "claude-a" || name === "claude-b" || name === "claude-c" ? "claude" : name);
+  }
+  return authors;
+}
