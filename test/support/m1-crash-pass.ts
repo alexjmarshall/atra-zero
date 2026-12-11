@@ -221,8 +221,9 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') 
         async receive(message, body) {
           strictEqual(message, 'preparer request');
           const run = (JSON.parse(body) as { run: Run }).run;
-          deepStrictEqual(run, desk.run);
-          if (run.n !== 1) return;
+          // Like the existing conformance preparer, a worker ignores a
+          // request for another life, even if the old process is still present.
+          if (canonical(run) !== canonical(desk.run) || run.n !== 1) return;
           await desk.reached('request received');
           await desk.send(sub(1, run), 'submission sent');
         },
