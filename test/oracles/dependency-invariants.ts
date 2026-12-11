@@ -43,6 +43,36 @@ const admin=(r:RecordView):boolean=>['opening','generation','released','copy'].i
   (r.kind==='run ended'&&r.outcome==='interrupted')||
   (r.kind==='notice raised'&&r.notice?.kind==='tail-dropped');
 const knownRun=(r:RecordView,admissions:Map<string,string>):string|undefined=>r.run?.key??r.request?.from?.run.key??(r.token?admissions.get(r.token):undefined);
+/** Check the timer part of P8-I6 on observed hand-ins. A seed/checkpoint
+ * provides earlier durable deadlines, not the earlier operational clock. */
+export function checkDependencyTimes(commits: readonly LedgerCommit[], moments: readonly CommitMoment[]): void {
+  const times = new Map<number, CommitMoment>();
+  for (const m of moments) {
+    demand(commits.some(c => c.commit === m.commit) && !times.has(m.commit) &&
+      Number.isFinite(m.handed) && Number.isFinite(m.durable), 'commit timing identity');
+    times.set(m.commit, m);
+  }
+  const waits = new Map<string, number>(), runs = new Map<string, number>();
+  const runId = (r: Run): string => JSON.stringify([r.generation,r.life,r.key,r.n]);
+  for (const c of commits) {
+    const t = times.get(c.commit);
+    for (const r of records(c)) {
+      if (r.kind === 'wait opened') {
+        demand(r.token && r.deadline && (!t || Date.parse(r.deadline) === t.handed + 90_000), 'wait deadline not hand-in plus ninety seconds');
+        waits.set(r.token!, Date.parse(r.deadline!));
+      }
+      if (r.kind === 'run started') {
+        demand(r.run && r.deadline && (!t || Date.parse(r.deadline) === t.handed + 300_000), 'run deadline not hand-in plus five minutes');
+        runs.set(runId(r.run!), Date.parse(r.deadline!));
+      }
+      if (t && r.kind === 'wait settled' && r.settled === 'waiting')
+        demand(r.token && waits.has(r.token) && t.handed >= waits.get(r.token)!, 'wait timer committed before deadline');
+      if (t && r.kind === 'run ended' && r.outcome === 'failed' && r.failure === 'timed out')
+        demand(r.run && runs.has(runId(r.run)) && t.handed >= runs.get(runId(r.run))!, 'run timer committed before deadline');
+    }
+  }
+}
+
 /** A commit belongs to a next's dependency only if each of its records does.
  * The exception is a stage-owned admission/receipt, or a co-committed admin record.
  * In particular a finding after the wait ended and an unrelated submission may
@@ -56,6 +86,7 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
     // the script's independently authored bounds account for that.
     times.set(m.commit,m);
   }
+  checkDependencyTimes(commits, moments);
   const nexts=new Map(obligations.map(o=>[o.token,o]));
   demand(nexts.size===obligations.length,'duplicate next obligation');
   const foundHeads=commits.filter(head);
@@ -63,8 +94,6 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
   const active=new Map<string,{o:NextObligation;closed:Set<number>;created:Set<number>;seenStages:number[]}>();
   const submissionKeys=new Map<string,string>();
   const waitRecords=new Map<string,{deadline:number;occasion:string;open:boolean}>();
-  const runRecords=new Map<string,{deadline:number;key:string}>();
-  const runId=(r:Run):string=>JSON.stringify([r.generation,r.life,r.key,r.n]);
   for(const c of commits){
     const time=times.get(c.commit)!;
     const rs=records(c);
@@ -115,16 +144,10 @@ export function checkDependencies(commits:readonly LedgerCommit[], moments:reado
     }
     for(const r of rs){
       if(r.kind==='wait opened'){
-        demand(r.token&&r.occasion&&r.deadline&&Date.parse(r.deadline)===time.handed+90_000,'wait deadline not hand-in plus ninety seconds');
+        demand(r.token&&r.occasion&&r.deadline,'missing wait identity');
         waitRecords.set(r.token!,{deadline:Date.parse(r.deadline!),occasion:r.occasion!,open:true});
       }
-      if(r.kind==='run started'){
-        demand(r.run&&r.deadline&&Date.parse(r.deadline)===time.handed+300_000,'run deadline not hand-in plus five minutes');
-        runRecords.set(runId(r.run!),{deadline:Date.parse(r.deadline!),key:r.run!.key});
-      }
-      if(r.kind==='wait settled'&&r.settled==='waiting')demand(r.token&&waitRecords.has(r.token)&&time.handed>=waitRecords.get(r.token)!.deadline,'wait timer committed before deadline');
       if(r.kind==='wait settled'&&r.token&&waitRecords.has(r.token))waitRecords.get(r.token)!.open=false;
-      if(r.kind==='run ended'&&r.outcome==='failed'&&r.failure==='timed out')demand(r.run&&runRecords.has(runId(r.run))&&time.handed>=runRecords.get(runId(r.run))!.deadline,'run timer committed before deadline');
     }
     // The edges are independently scripted; verify the creating and removing
     // transitions on the actual store. A pass may create a ruling dependency

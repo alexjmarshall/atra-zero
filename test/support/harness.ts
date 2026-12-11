@@ -46,6 +46,8 @@ import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkTrafficRelations } from '../oracles/durability-invariants.ts';
+import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
+import { decodeLedger } from '../oracles/ledger-invariants.ts';
 import { deepStrictEqual } from 'node:assert/strict';
 import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
@@ -199,7 +201,7 @@ interface Life {
   report: ((report: SupervisorReport) => void) | null;
   /** Supervisor reports held during this live life before `onReport` registers. */
   readonly heldReports: SupervisorReport[];
-  readonly writes: { readonly due: number; readonly finish: () => Promise<void>; readonly plan: StoredCommit }[];
+  readonly writes: { readonly due: number; readonly finish: () => Promise<void>; readonly plan: StoredCommit; readonly handed: number }[];
 }
 
 const soonest = (a: number | undefined, b: number | undefined): number | undefined => (a === undefined ? b : b === undefined ? a : Math.min(a, b));
@@ -213,6 +215,7 @@ export class Harness {
   readonly #store: Store;
   readonly #shim: boolean;
   #hookStart: DurablePoint | undefined;
+  readonly #hookMoments: CommitMoment[] = [];
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
@@ -405,6 +408,7 @@ export class Harness {
       deepStrictEqual([point.genesis, point.commits], [start.genesis, [...start.commits, ...appended]]);
     } catch { throw new InvariantFailure('P8-I1', 'physical prefix changed without an observed append'); }
     checkTrafficRelations(events, start.commits);
+    checkDependencyTimes(decodeLedger(point.commits), this.#hookMoments);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
@@ -499,12 +503,12 @@ export class Harness {
     // A preparer's process exits when its supervisor's engine does.
     for (const working of [...this.#working]) if (working.run !== null) this.#end(working);
     // Whole commits, in order (S2, S3). Selected durable writes finish before another engine opens.
-    const plans = killed.present ? life.writes.map((w) => w.plan) : [];
+    const plans = killed.present ? [...life.writes] : [];
     life.writes.length = 0;
     if (plans.length > 0) {
       const work = this.#flushing.then(async () => {
-        for (const plan of plans) {
-          const head = await this.#write(plan, engine, at);
+        for (const { plan, handed } of plans) {
+          const head = await this.#write(plan, engine, at, handed);
           if (head instanceof WriteFailed) {
             throw new Error(`inconclusive: the store refused commit ${plan.commit} required for a present kill`, { cause: head });
           }
@@ -517,7 +521,7 @@ export class Harness {
   }
 
   /** Commits to the store beneath, or gives its refusal, which wrote nothing. */
-  async #write(plan: StoredCommit, engine = this.#lives, at = this.now): Promise<Head | WriteFailed> {
+  async #write(plan: StoredCommit, engine: number, at: number, handed: number): Promise<Head | WriteFailed> {
     let head: Head;
     try {
       head = await this.#store.commit(plan);
@@ -525,6 +529,7 @@ export class Harness {
       if (error instanceof WriteFailed) return error;
       throw new Error(`inconclusive: the store didn't say whether commit ${plan.commit} is durable`, { cause: error });
     }
+    this.#hookMoments.push({ commit: plan.commit, handed, durable: at });
     this.#observe({ kind: 'commit', commit: plan }, engine, at);
     if (this.#durableAudit !== undefined) await this.#observeDurable('durable', engine, at, head);
     return head;
@@ -830,15 +835,17 @@ export class Harness {
     } catch (error) {
       return Promise.reject(error as Error);
     }
+    const handed = this.now;
     this.boundary({ class: 'store', moment: 'before call' });
     if (!life.alive) return never();
     return new Promise<Head>((resolve, reject) => {
       const write = {
         plan: stored,
+        handed,
         due: (this.#lastDue = Math.max(this.#lastDue, this.#elapsed + (this.#schedule.latency[this.#commits++] ?? 0))),
         finish: async (): Promise<void> => {
           life.writes.shift();
-          const head = await this.#write(stored, life.number);
+          const head = await this.#write(stored, life.number, this.now, handed);
           if (head instanceof WriteFailed) return reject(head);
           this.boundary({ class: 'store', moment: 'reported' });
           if (life.alive) resolve(head);
