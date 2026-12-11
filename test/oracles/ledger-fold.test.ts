@@ -24,23 +24,15 @@ const vectors = read('../vectors/ledger/ledger.json') as {
 };
 const schemas = new SchemaSet(read('../../schemas/spec.json') as SchemaBundle);
 
-// Section 47's unlawful vectors (ruling #97), named "§47:", run against the independent fold until M1.AN13b makes
-// the production fold refuse an opening's records out of order, or notices not exactly its tails'. Its lawful
-// openings run here now: the engine already writes that order. `opening-order` is used by no other vector.
-const AN13_ORACLE_RULES = new Set(['opening-order']);
-const an13 = (c: Case): boolean => c.refused !== undefined && c.name.startsWith('§47:');
-
 /**
  * Each vector rule, by its id, and the fold's rules that name it. Where the vector's text is the fold's own
- * name, the map says so; five differ:
+ * name, the map says so; four differ:
  * - `commit-order` (Part 8, section 9: *commit numbers increasing*): the fold names a commit numbered
  *   other than the next, of which a repeated number is one.
  * - `release-nothing` (section 28): the fold names a release reaching an event whose batch the book doesn't
  *   hold durably, which is how a candidate that doesn't exist shows to it.
  * - `notice-cause` (section 9: a notice's `cause` is its own record's position): the fold names a notice not
  *   naming the record that raised it.
- * - `opening-notices` (section 47: one notice for each listed tail, and no other): the one log outside
- *   section 47's reserved vectors lacks a listed tail's notice, which the fold names so.
  * - `run-again` (section 7) has no name of its own in the fold. No log refuses for it alone: each that
  *   names it (in `also`) names beside it the run's number, a run still running, or a closed occasion, which
  *   the fold names.
@@ -115,7 +107,8 @@ const MAP: Readonly<Record<string, readonly Rule[]>> = {
   'release-nothing': ["a release of an event whose batch isn't durable"],
   'notice-unraised': ['a notice acknowledged that was never raised'],
   'opening-runs': ["an opening leaving an earlier life's run running"],
-  'opening-notices': ['an opening recording a dropped tail without its notice'],
+  'opening-notices': ["an opening's notices not one for each of its tails"],
+  'opening-order': ["an opening's records out of order"],
   'notice-cause': ['a notice not naming the record that raised it'],
   'tail-twice': ['a dropped tail recorded twice'],
   'opening-life': ['an opening not beginning a new life'],
@@ -137,16 +130,15 @@ const stored = (c: Commit): StoredCommit => ({
 });
 
 test('the map names every rule the vectors use, and only fold rules', () => {
-  deepStrictEqual(Object.keys(MAP).sort(), Object.keys(vectors.rules).filter((rule) => !AN13_ORACLE_RULES.has(rule)).sort());
+  deepStrictEqual(Object.keys(MAP).sort(), Object.keys(vectors.rules).sort());
   // Where the map isn't the vector's own text, the header above says why.
   const differ = Object.entries(MAP).filter(([id, rules]) => !rules.includes(vectors.rules[id]!.rule as Rule)).map(([id]) => id);
-  deepStrictEqual(differ.sort(), ['commit-order', 'notice-cause', 'opening-notices', 'release-nothing', 'run-again']);
+  deepStrictEqual(differ.sort(), ['commit-order', 'notice-cause', 'release-nothing', 'run-again']);
 });
 
 test('the fold takes every lawful log whole, and refuses each unlawful one at its commit for its rule', () => {
   ok(vectors.cases.some((c) => !c.refused) && vectors.cases.some((c) => c.refused));
   for (const c of vectors.cases) {
-    if (an13(c)) continue;
     const fold = new LedgerFold(schemas);
     const take = c.refused ? c.refused.commit - 1 : c.commits.length;
     for (const commit of c.commits.slice(0, take)) {
