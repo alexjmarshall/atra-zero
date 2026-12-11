@@ -20,9 +20,16 @@ import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './i
 import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
 import { checkStewardTargetOutbox } from './steward-target-outbox-history.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
-import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
+import { createHash } from 'node:crypto';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { WriteFailed, type StoredCommit, type Store } from '../../src/core/ports/store.ts';
+import type { Fault, Ports, Schedule } from '../support/harness.ts';
+import { outbox } from '../support/harness-parties.ts';
+import { play } from '../support/harness-runs.ts';
+import { boundaries, continuation, faultsAt, reached } from './m1-crash-matrix.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
@@ -318,3 +325,138 @@ test('M1.24ozo actual steward schema refusal requires repair and fresh item with
      }
    }
  });
+
+
+/** M1.25o B20: the existing exhausted-finding fixture, including each
+ * steward operation. This is the request/ledger binding of M1.16 and
+ * M1.24oo (not a run of the occasion after its grant). The opening here
+ * is the fixture's ordinary fresh writer and fold, with an opening record. */
+for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recovery cuts', async t => {
+  const initial = (await (await fixture()).snapshot()).commits;
+  const read = async (store: Store) => store.commits(1, (await store.head()).commit);
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const rows = (prefix: readonly StoredCommit[]) => prefix.flatMap(cm => cm.records.map(r => JSON.parse(r.text) as Record<string, unknown>));
+  const recordCommit = (commit: number, drafts: readonly Record<string, unknown>[]): StoredCommit => {
+    const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: 0, n } }) }));
+    return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => hash(r.text)) }) } };
+  };
+  const item = { token: first, operation: c.operation, payload: c.payload as import('../../src/core/canonical.ts').Json };
+  const reply: Answer = { kind: 'reply', body: canonical({ token: first, generation: 1, answer: 'operational', done: c.done }) };
+  async function actual(ports: Ports) {
+    let writer: BookWriter;
+    let desk: RequestDesk;
+    async function open() {
+      for (;;) {
+        const prefix = await read(ports.store);
+        const life = rows(prefix).filter(r => r.kind === 'opening').length + 1;
+        writer = await BookWriter.open({ store: ports.store, schemas, secrets: playSecrets(genesis), clock: ports.clock });
+        const fold = new LedgerFold(schemas);
+        for (const cm of prefix) deepStrictEqual(fold.take(cm), []);
+        const occasions = Occasions.from(prefix), notices = Notices.from(prefix);
+        const watched = { write: async (order: WriteOrder) => {
+          const result = await writer.write(order);
+          const [stored] = await ports.store.commits(result.commit, result.commit);
+          deepStrictEqual(fold.take(stored!), []);
+          occasions.observe(result);
+          notices.observe(result);
+          return result;
+        } };
+        try {
+          await watched.write({ records: [{ kind: 'opening', generation: 1, life, release: 'ab'.repeat(32) }], written });
+        } catch (error) {
+          if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
+          continue;
+        }
+        desk = new RequestDesk({ writer: watched, generation: () => 1,
+          operations: stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }) });
+        desk.seed(fold.state);
+        return;
+      }
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (writer.state === 'reopen') await open();
+      if (a.kind === 'request') return desk.request(a);
+      if (a.kind === 'status') return desk.status(a);
+      throw Error('outside steward outbox fixture');
+    } });
+  }
+  async function reference(ports: Ports) {
+    let failed = false, settled = false;
+    async function open() {
+      for (;;) {
+        const prefix = await read(ports.store);
+        const prior = rows(prefix);
+        const life = prior.filter(r => r.kind === 'opening').length + 1;
+        settled = prior.some(r => r.kind === 'receipt' && r.token === first);
+        try {
+          await ports.store.commit(recordCommit(prefix.length + 1, [{ kind: 'opening', generation: 1, life, release: 'ab'.repeat(32) }]));
+          failed = false;
+          return;
+        } catch (error) {
+          if (!(error instanceof WriteFailed)) throw error;
+        }
+      }
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (failed) await open();
+      if (a.kind === 'catch-up') throw Error('outside steward outbox reference');
+      deepStrictEqual(a.sender, steward); strictEqual(a.token, first); strictEqual(a.generation, 1);
+      if (a.kind === 'status') return settled ? reply : { kind: 'token', state: 'unknown' };
+      strictEqual(a.operation, c.operation); strictEqual(a.payload, canonical(c.payload));
+      if (settled) return reply;
+      const commit = (await ports.store.head()).commit + 1;
+      const effect = c.operation === 'release' ? { occasion: finding } : { raised: cause };
+      try {
+        await ports.store.commit(recordCommit(commit, [
+          { kind: 'admission', token: first, sender: steward, generation: 1, operation: c.operation,
+            digest: hash(canonical({ operation: c.operation, payload: c.payload })), request: c.payload },
+          { kind: c.record, token: first, ...effect },
+          { kind: 'receipt', token: first, generation: 1, as_of: 0, answer: 'operational',
+            records: [{ commit, at: 0, n: 1 }], reply: { done: c.done } },
+        ]));
+        settled = true;
+        return reply;
+      } catch (error) {
+        if (!(error instanceof WriteFailed)) throw error;
+        failed = true;
+        return { kind: 'status', status: 'engine-fault' };
+      }
+    } });
+  }
+  async function judged(faults: readonly Fault[]) {
+    const expectedStore = new MemoryStore(genesis), actualStore = new MemoryStore(genesis);
+    for (const cm of initial) { await expectedStore.commit(cm); await actualStore.commit(cm); }
+    const schedule: Schedule = {
+      start: Date.parse(written) + 1_000_000, until: 1000, seed: '1',
+      latency: Array.from({ length: 20 }, () => 1), ties: ['store', 'time', 'input'],
+      inputs: [
+        { at: 100, kind: 'party', party: 'steward', act: { do: 'submit', ...item } },
+        ...[200, 300, 400, 500].map(at => ({ at, kind: 'party' as const, party: 'steward', act: { do: 'connect' } })),
+      ], faults,
+    };
+    const config = { schedule, parties: { steward: outbox('steward', steward) } };
+    const want = await play({ ...config, store: () => expectedStore, engine: reference });
+    const got = await play({ ...config, store: () => actualStore, engine: actual });
+    reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
+    deepStrictEqual(got, want);
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, initial.length), initial);
+    for (const kind of ['admission', c.record, 'receipt']) strictEqual(rows(got.store).filter(r => r.kind === kind && r.token === first).length, 1);
+    strictEqual(got.store.flatMap(cm => cm.entries).length, 0);
+    ok(reply.kind === 'reply');
+    deepStrictEqual(got.devices.steward, [{ ...item, state: 'taken', reply: reply.body }]);
+    return got;
+  }
+  const clean = await judged([]);
+  let singles = 0, doubles = 0;
+  for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++;
+    for (const second of continuation(once.events, first, false)) {
+      await judged([first, second]); doubles++;
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  t.diagnostic('B20 | ' + c.record + ' | ' + singles + ' single, ' + doubles + ' second faults');
+});
