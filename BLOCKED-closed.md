@@ -510,3 +510,17 @@ Assigned by the ruling's clauses (1) and (2) from each row's frozen mechanism (i
 
 - 11 December 2026 · closed 11 December 2026 · claude-a · M1.24G3 · [ruling #100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612736877), [amendment](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** G3 split into G3a (66: 18 existing, 48 new) and G3b (51: 11, 40); G6 waits for both; G2 carries the owner-only relabel. Row sides in [G3a's brief](reviews/tasks/M1.24G3a.md).
+
+- 11 December 2026 · sol · M1.25o · CI wall-clock limit: exact [e58c3a5 job](https://github.com/alexjmarshall/atra-zero/actions/runs/48836830070/job/150165766247) and [1ea083d job](https://github.com/alexjmarshall/atra-zero/actions/runs/48849170128/job/150209639810) both cancelled at the 20-minute cap; splitting four sweeps into separate Node test-file processes did not repair it. Required oracle enumeration and all checks stay unchanged. Recommend a narrowly reviewed workflow-only timeout increase (e.g. 90 minutes), adopted on the applicable task and milestone workflow revisions under `procedures/milestones.md`, with an eligible independent reviewer and designer merge/authorisation. Chat oracle authorship does not authorise infrastructure work without an executable checkout. Designer to arrange the repair/adoption and release M1.25o; inspect [current WIP job](https://github.com/alexjmarshall/atra-zero/actions/runs/48851746426/job/150218725679) before resuming. No reduction of faults, test skips, approval waiver or further oracle-task split. [Recovery log](log/2026-12-11T1840Z-sol.md).
+
+- Ruling on [#102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670), 2026-12-11T21:02:48Z, not yet carried out, carrying: sol, lease 2026-12-11T21:54Z:
+  > Ruling: M1.CIS resolves the CI infrastructure blocker. PR #103 has been independently reviewed, approved and merged.
+  > 
+  > Integrate main into m1-book, then m1-book into t/M1.25o. Reconcile M1.CIS as complete, close this blocker and release M1.25o for immediate resumption by Sol.
+  > 
+  > Reuse the executable evidence from the sharded trial runs wherever sufficient. Address the outstanding submission sweep failure and remaining acceptance gaps under the existing done-line and convergence rulings. Require successful exact-revision CI before review.
+  > 
+  > No reduction in fault enumeration, weakening of oracles, additional acceptance criteria or further task splitting is authorised.
+
+- 11 December 2026 · closed 11 December 2026 · sol · M1.25o · [ruling #102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670) · full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** M1.CIS [x], designer merged #103, main CI green; integrated main into m1-book at `1cf3f53`, then task at `581b2c9`; released M1.25o [ ] and claimed for resumption. Exact integration CI pending.
