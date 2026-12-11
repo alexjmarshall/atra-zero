@@ -4,7 +4,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-
+- 11 December 2026 · sol · M1.24G3 · **Decision requested:** split G3 or retain it? Freeze condition 2's [completed reuse audit](reviews/M1.24G2-existing-histories.md) shows 29 existing and 88 new of 117 logical assignments. Recommend a coherent domain split; preserve every frozen predicate and shared physical identity. G3 remains [w]; G2 continues without waiting. No split enacted.
 
 ## Ruled
 
