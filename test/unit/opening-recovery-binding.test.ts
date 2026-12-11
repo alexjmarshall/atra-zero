@@ -1357,18 +1357,23 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
               if (!(error instanceof WriteFailed)) throw error;
               continue;
             }
+            // This standalone glance is not a next dependency: section 9
+            // step 7 puts its timer in phase 3. A known failed timer write
+            // stops the life; the next transport input reopens it, not an
+            // eager retry inside phase 2.
             ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
-            if (!settled) await settle();
-            // An overdue timer is phase-2 work. A known failed write here
-            // requires another phase-1 opening before any replay is served.
-            if (!failed) return;
+            if (!settled) pending = settle().catch(error => { fault = error; });
+            return;
           }
         }
         await open();
         ports.transport.serve({ connected() {}, async arrive(a) {
           if (fault !== undefined) throw fault;
           if (pending !== undefined) await pending;
-          if (failed) await open();
+          if (failed) {
+            await open();
+            if (pending !== undefined) await pending;
+          }
           deepStrictEqual(a, resend);
           ok(settled, 'replay is scheduled after the deadline');
           return reply;
@@ -1567,7 +1572,7 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
     ok(counted.length <= 1);
     for (const r of counted) deepStrictEqual([r.run, r.failure], [reported, 'preparer died']);
     const last = rows.filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
-    strictEqual(last?.kind, 'run started');
+    strictEqual(last?.kind, 'run started', canonical({ faults, last, events: got.events.slice(-20) }));
     return got;
   }
   const clean = await judged([]);
