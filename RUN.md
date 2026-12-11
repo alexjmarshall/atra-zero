@@ -27,7 +27,7 @@ On `ops` live the build's shared state: this protocol, the [queue](QUEUE.md), ru
 - [procedures/task-work.md](procedures/task-work.md): all task-level build, oracle, review or findings work, including `amend` and gated-PR tasks; their specialised procedures also apply.
 - [procedures/merging.md](procedures/merging.md): ordinary approved-task merges (including immediate reviewer merges) or non-milestone approved review/process reconciliation.
 - [procedures/chat-review.md](procedures/chat-review.md): task-level split-execution chat review, Sol's chat oracle authorship or manual Gemini relay.
-- [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task or inspecting recovery snapshots.
+- [procedures/recovery.md](procedures/recovery.md): resuming an interrupted task or inspecting local recovery snapshots.
 - [procedures/local-dispatch.md](procedures/local-dispatch.md): every local dispatched run (registration and recovery notes).
 - For rulings and milestones see their sections below.
 
@@ -61,7 +61,7 @@ If nothing is open, log idle (step 9) and end. Never invent work.
 
 **Resuming an interrupted task.** A lease that has run out is an ordinary interruption, not a failed run or a review round. Obtain a fresh claim and follow [procedures/recovery.md](procedures/recovery.md); never weaken a test or criterion because of interruption.
 
-**Checkpoints.** Push your task branch at coherent points, and by 40 minutes at the latest, finished or not (`WIP:` commit; its tests may fail). Recovery snapshots do not replace this rule. **Local dispatched runs:** follow [procedures/local-dispatch.md](procedures/local-dispatch.md) after claiming, including worktree registration and recovery notes.
+**Checkpoints.** Push your task branch at coherent points, and by 40 minutes at the latest, finished or not (`WIP:` commit; its tests may fail). Local recovery snapshots do not replace this rule. **Local dispatched runs:** follow [procedures/local-dispatch.md](procedures/local-dispatch.md) after claiming, including worktree registration and recovery notes.
 
 **5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. During M1, read and follow the binding [done-line](reviews/M1-done-line-designer-ruling.md) and [convergence](reviews/M1-convergence-designer-ruling.md) rulings before work: M1's narrowed scope, checkpoint/resume, no split without approval, minimum machinery, reuse, progress logs, escalation. They override conflicting procedures. After M1, follow the adopted next-milestone process.
 
