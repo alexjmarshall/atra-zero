@@ -1,7 +1,7 @@
 """Best-effort recovery snapshots. No working tree, index, task ref or lease writes.
 
 Recovery commits are synthetic, containing only manifest.json and payload/ files.
-They live in a separate bare spool and are published only to the private design repo.
+They live only in a separate local bare spool; no remote publication.
 Never merge or cherry-pick one into implementation history.
 """
 from __future__ import annotations
@@ -20,7 +20,6 @@ from pathlib import Path, PurePosixPath
 
 from process_job import IS_WINDOWS, Job
 
-TARGET = "https://github.com/alexjmarshall/atra-rpg.git"
 TASK = re.compile(r"M\d+\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*\Z")
 RUNNER = re.compile(r"(?:claude-a|claude-b|claude-c|sol|gemini)\Z")
 TOKEN = re.compile(r"[0-9a-f]{12}\Z")
@@ -339,40 +338,6 @@ def save_snapshot(state, runner, task, token, path, kind, branch, milestone, con
     finally:
         Path(idx).unlink(missing_ok=True)
         Path(idx + ".lock").unlink(missing_ok=True)
-
-
-def publish(folder, deadline):
-    """Append-only push to the fixed private destination; no fallback to public.
-    Check visibility on every attempt. A visibility race is still possible."""
-    bare = folder / "objects.git"
-    meta = load_json(folder / "meta.json", {}) or {}
-    # The local ref is authoritative even if a crash occurred between its
-    # update and writing metadata. Reconstruct the identity from the spool.
-    ref = f"refs/heads/recovery/{folder.parent.parent.name}/{folder.parent.parent.parent.name}/{folder.parent.name}/{folder.name}"
-    sha = text(git(bare, deadline, "rev-parse", "--verify", ref, optional=True))
-    if not sha:
-        raise RecoveryError("no durable local snapshot")
-    if meta.get("sha") != sha or meta.get("ref") != ref:
-        atomic_json(folder / "meta.json", {"ref": ref, "sha": sha})
-    if not isinstance(ref, str) or not re.fullmatch(r"refs/heads/recovery/M\d+\.[A-Za-z0-9.]+/(?:claude-a|claude-b|claude-c|sol|gemini)/[0-9a-f]{12}/(?:atra-zero|atra-rpg)-[0-9a-f]{20}", ref):
-        raise RecoveryError("invalid local recovery ref")
-    if not SHA.fullmatch(sha or "") or text(git(bare, deadline, "rev-parse", "--verify", ref)) != sha:
-        raise RecoveryError("local recovery metadata disagrees with ref")
-    if load_json(folder / "published.json", {}) == {"sha": sha}:
-        return False
-    visibility = text(command(["gh", "repo", "view", "github.com/alexjmarshall/atra-rpg", "--json", "visibility", "--jq", ".visibility"], deadline))
-    if visibility != "PRIVATE":
-        raise RecoveryError("recovery destination is not verified private")
-    # Reject URL rewriting in either direction; do not accept a configured pushurl.
-    urls = text(git(bare, deadline, "ls-remote", "--get-url", TARGET))
-    if urls != TARGET:
-        raise RecoveryError("recovery destination URL was rewritten")
-    # A pushInsteadOf rule can differ from insteadOf. Fail closed if configured.
-    if git(bare, deadline, "config", "--get-regexp", r"^url\..*\.pushinsteadof$", optional=True):
-        raise RecoveryError("push URL rewriting configured")
-    git(bare, deadline, "push", "--no-verify", TARGET, f"{sha}:{ref}")
-    atomic_json(folder / "published.json", {"sha": sha})
-    return True
 
 
 def pending(state, runner):
