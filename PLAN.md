@@ -9,7 +9,7 @@ Each milestone is built on its own branch (`m0-foundation` to `m5-acceptance`), 
 | | What it builds | Done when |
 |---|---|---|
 | **M0** | The toolchain (Node 26, strict TypeScript, ES modules); the engine's five ports (store, clock, supervisor, transport, randomness); RFC 8785 canonical JSON, SHA-256 and HMAC, the strict JSON reader; schemas generated from the specification's JSON blocks, pinned to its commit, with a validator that compiles nothing at run time; the local SQLite store (commit plans, `synchronous=FULL`, the log inspector, generation directories, the restore journal); the campaign format (Part 11, G4) | The store's tests, with Part 11's local probes (P1, P1b, P3, P3b, P5) rerun against this code; Part 4's draw vectors; the checker's samples validating identically |
-| **M1** | The book and its writer (Part 1): envelope, entries, classes, audiences, the warrant rule, corrections, records as views. The request ledger, request life, receipts, outboxes' contract, the writer's order and opening in three phases (Part 8). The conformance harness: scripted parties, a fake clock, staged concurrency, the observer, fault injection at the store and transport | Parts 1 and 8's mechanism tests; the invariants over what M1 builds; the crash matrix over M1's commit kinds; every case that can run (*Mechanisms and cases*, below) |
+| **M1** | The book and its writer (Part 1): envelope, entries, classes, audiences, the warrant rule, corrections, records as views. The request ledger, request life, receipts, outboxes' contract, the writer's order and opening in three phases (Part 8). The conformance harness: scripted parties, a fake clock, staged concurrency, the observer, fault injection at the store and transport | Parts 1 and 8's mechanism tests; the invariants over what M1 builds, checked on every book the tests write; the crash matrix over M1's commit kinds; the broken engines M1 can show. Case members without an existing actual execution are due in M2 (*M1's done line*, below) |
 | **M2** | The narrator's tools (Part 2) as an MCP server, with its returns, refusals and the return contract; the narrator harness's inference interface, built from its actual requirements (below); the relay; the knowledge service (Part 5): reach, pages, the packet, openings, the player's book, streams and releases | Parts 2 and 5's mechanism tests; every case that can run; **P7-I13's packaged-artifact check** on the built MCP server: no forcing implementation in its module graph or bundle, no raw store or forcing APIs in its exports |
 | **M3** | Draws and the scheduler (Part 4); episodes: the fight, care, the confession, the sitting (Part 3); the preparer's interface (Part 6); the cross-module seams (Part 10); the ninety defects' answers (Part 9) | Parts 3, 4, 6, 9 and 10's mechanism tests; every case that can run; the packaged-artifact check re-run on each play surface built |
 | **M4** | P05's content: the Strasbourg kit registered through the preparer's interface; the rule modules' data the slice reaches | The fortnight runs end to end with scripted inputs |
@@ -21,6 +21,14 @@ Each milestone is built on its own branch (`m0-foundation` to `m5-acceptance`), 
 
 - **Mechanism tests.** Each rule the milestone builds is tested on a small made-up campaign. The expected results come from the specification, independently of the engine. The campaign may simplify what leads up to a test, never what the test requires.
 - **Complete cases.** A case runs whole at the earliest milestone where everything it needs exists, not left for M5. So does each member of a family (one case repeated over a list), even if the others must wait. **Passing a mechanism test never counts as passing the case.**
+
+**M1's done line** *(the designer's [ruling](https://github.com/alexjmarshall/atra-zero/blob/ops/reviews/M1-done-line-designer-ruling.md), 11 December 2026)*. For M1 only, the complete-cases rule above is narrowed:
+
+- The invariants are checked by a hook in the shared harness, which runs all fourteen checkers on every book a test writes.
+- A case member passes in M1 only if an existing actual execution of its clean scenario runs under the hook and the crash matrix faults it.
+- Every other member, and refusal conformance, is recorded as due in M2. Members are written after M2's readiness phase settles the play-first cuts, and never for an obligation a cut retires.
+
+M2 to M5 are unchanged.
 
 **A coverage manifest keeps count.** It is a machine-readable file with a row for every check in Part 7's typed index, whatever its kind. Each row records the check's mechanism tests, what it still needs, the milestone that will run it, and whether it has passed.
 
