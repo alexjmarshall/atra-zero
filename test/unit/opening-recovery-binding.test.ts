@@ -1425,3 +1425,150 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
   ok(singles > 0 && doubles > 0);
   t.diagnostic('B20 | admitted glance clock matrix | ' + singles + ' single, ' + doubles + ' second faults');
 });
+
+
+/** M1.25o B20: M1.18i's already-owed pass, with the actual supervisor
+ * delivery path. A disconnect proves nothing; only the exact live run's
+ * exit counts. A second engine kill must not turn interruption into failure.
+ * The input script supplies at most one confirmed death, so this is not
+ * the pass's second-failure/empty-batch case. */
+test('M1.25o B20: pass restart and supervisor report matrix', async t => {
+  const seeded = await seed('pass');
+  const initial = await seeded.commits(1, (await seeded.head()).commit);
+  const at = Date.parse('2026-12-08T07:00:00Z');
+  const reported: Run = { generation: 1, key: PASS, life: 2, n: 1 };
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const recordCommit = (commit: number, drafts: readonly Record<string, unknown>[]): StoredCommit => {
+    const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: 1, n } }) }));
+    return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => hash(r.text)) }) } };
+  };
+  const status = { kind: 'status', sender: NARRATOR, token: 'matrix-pass-status-1', generation: 1 } as const;
+  async function execute(faults: readonly Fault[], model: boolean) {
+    const store = new MemoryStore(GENESIS);
+    for (const c of initial) await store.commit(c);
+    const schedule: Schedule = {
+      start: at, until: 2000, seed: '1', latency: Array.from({length: 100}, () => 1), ties: ['store', 'time', 'input'],
+      inputs: [
+        { at: 100, kind: 'report', report: { kind: 'disconnected', run: reported } },
+        { at: 200, kind: 'report', report: { kind: 'exited', run: reported } },
+        ...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
+      ], faults,
+    };
+    const engine = async (ports: Ports) => {
+      const publish = (run: Run) => {
+        ports.supervisor.start(run);
+        ports.transport.send(PREPARER, canonical({ run }));
+      };
+      if (model) {
+        let active: Run | undefined;
+        let life = 0, failures = 0;
+        let failed = false;
+        let pending: Promise<void> | undefined, fault: unknown;
+        const append = async (drafts: readonly Record<string, unknown>[]) => {
+          const head = await ports.store.head();
+          await ports.store.commit(recordCommit(head.commit + 1, drafts));
+        };
+        const start = async () => {
+          const run = { generation: 1, key: PASS, life, n: failures + 1 };
+          const deadline = new Date(ports.clock.now() + 5 * 60_000).toISOString();
+          await append([{ kind: 'run started', run, occasion_kind: 'the pass', as_of: 1, deadline }]);
+          active = run;
+          publish(run);
+        };
+        async function open() {
+          for (;;) {
+            const head = await ports.store.head();
+            const rows = (await ports.store.commits(1, head.commit)).flatMap(c => parse(c));
+            life = rows.filter(r => r.kind === 'opening').length + 1;
+            failures = rows.filter(r => r.kind === 'run ended' && r.outcome === 'failed').length;
+            const last = rows.filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
+            const before = last?.kind === 'run started' ? last.run as Run : undefined;
+            try {
+              await append([{ kind: 'opening', generation: 1, life, release: RELEASE },
+                ...(before === undefined ? [] : [{ kind: 'run ended', run: before, outcome: 'interrupted' }])]);
+              active = undefined; failed = false;
+              break;
+            } catch (error) {
+              if (!(error instanceof WriteFailed)) throw error;
+            }
+          }
+          try { await start(); }
+          catch (error) { if (!(error instanceof WriteFailed)) throw error; failed = true; }
+        }
+        const report = async (r: import('../../src/core/ports/supervisor.ts').SupervisorReport) => {
+          if (failed || r.kind !== 'exited' || active === undefined || canonical(r.run) !== canonical(active)) return;
+          try {
+            await append([{ kind: 'run ended', run: active, outcome: 'failed', failure: 'preparer died' }]);
+            active = undefined; failures++;
+            await start();
+          } catch (error) {
+            if (!(error instanceof WriteFailed)) throw error;
+            failed = true;
+          }
+        };
+        await open();
+        ports.supervisor.onReport(r => { pending = report(r).catch(error => { fault = error; }); });
+        ports.transport.serve({ connected() {}, async arrive(a) {
+          if (pending !== undefined) await pending;
+          if (fault !== undefined) throw fault;
+          if (failed) await open();
+          deepStrictEqual(a, status);
+          return { kind: 'token', state: 'unknown' };
+        } });
+        return;
+      }
+      let life: Life<Item> | undefined;
+      let desk: RequestDesk;
+      async function open() {
+        for (;;) {
+          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1, operations: new Map() });
+          try {
+            life = await openEngine(options(ports.store, ports.clock, ports.clock, {
+              requests: desk, onRunStarted: publish,
+            }));
+            return;
+          } catch (error) {
+            if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
+          }
+        }
+      }
+      await open();
+      ports.supervisor.onReport(r => { if (!life!.loop.stopped) life!.report(r); });
+      ports.transport.serve({ connected() {}, async arrive(a) {
+        if (life!.loop.stopped) await open();
+        ok(a.kind === 'status');
+        return desk.status(a);
+      } });
+    };
+    const harness = new Harness({ store, schedule, engine });
+    await harness.run();
+    reached(harness.events, harness.recorded, faults);
+    return { events: harness.events, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
+  }
+  async function judged(faults: readonly Fault[]) {
+    const want = await execute(faults, true);
+    const got = await execute(faults, false);
+    deepStrictEqual(got, want, canonical(faults));
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, initial.length), initial);
+    const rows = got.store.flatMap(c => parse(c));
+    const counted = rows.filter(r => r.kind === 'run ended' && r.outcome === 'failed');
+    ok(counted.length <= 1);
+    for (const r of counted) deepStrictEqual([r.run, r.failure], [reported, 'preparer died']);
+    const last = rows.filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
+    strictEqual(last?.kind, 'run started');
+    return got;
+  }
+  const clean = await judged([]);
+  const cuts = boundaries(clean.events);
+  deepStrictEqual(cuts.filter(e => e.boundary.class === 'supervisor').map(e => e.boundary.moment), ['disconnected', 'exited']);
+  let singles = 0, doubles = 0;
+  for (const first of cuts.flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++;
+    for (const second of continuation(once.events, first, false)) {
+      await judged([first, second]); doubles++;
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  t.diagnostic('B20 | pass supervisor reports | ' + singles + ' single, ' + doubles + ' second faults');
+});
