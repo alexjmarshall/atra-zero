@@ -226,13 +226,46 @@ const expectedDriverPaths= [
   'test/unit/log-inspector.test.ts',
   'test/unit/node-supervisor.test.ts'
 ];
-const observed=new Map(expectedDriverPaths.map(p=>[p,scan(source(p))]));
+// The frozen catalogue remains immutable. Reconcile live bindings separately:
+// an edited driver must retain every frozen registration, with unchanged identity
+// and anchor, and name every additional control. Neither shifts nor new tests
+// may grant coverage or erase a baseline judgment.
+type DriverDelta = {path:string;frozenBlob:string;liveBlob:string;sites:{id:string;line:number}[];added:{line:number;anchor:string;kind:string;owner:string;disposition:string}[]};
+const driverDeltas=json<{files:DriverDelta[]}>('driver-binding-delta.json').files;
+function reconcileDriver(f:Driver, src:string, delta?:DriverDelta){
+  const current=scan(src);
+  if(!delta){assert.equal(gitBlob(src),f.blob,'driver source changed; reconcile actual history catalogue');return current;}
+  assert.equal(delta.path,f.path);
+  assert.equal(delta.frozenBlob,f.blob,'changed frozen source binding');
+  assert.equal(gitBlob(src),delta.liveBlob,'changed live source binding');
+  assert.deepEqual(delta.sites.map(s=>s.id),f.sites.map(s=>s.id),'missing or reordered frozen registration');
+  const expected = f.sites.map((s,i)=>({line:delta.sites[i]!.line,anchor:s.anchor}));
+  for(const a of delta.added)assert(a.kind==='actual-control-with-baseline'&&a.owner==='M1.24G2'&&a.disposition,'unclassified added control');
+  const all=[...expected,...delta.added.map(({line,anchor})=>({line,anchor}))].sort((a,b)=>a.line-b.line);
+  assert.equal(new Set(all.map(s=>s.line)).size,all.length,'duplicate live registration binding');
+  assert.deepEqual(current,all,'actual registration site unclassified '+f.path);
+  assert.deepEqual([...expected].sort((a,b)=>a.line-b.line),expected,'reordered frozen registration');
+  return f.sites.map(({line,anchor})=>({line,anchor}));
+}
+function observeDrivers(deltas=driverDeltas){
+  assert.equal(new Set(deltas.map(d=>d.path)).size,deltas.length,'duplicate driver binding delta');
+  assert(deltas.every(d=>expectedDriverPaths.includes(d.path)),'unknown driver binding delta');
+  return new Map(expectedDriverPaths.map(p=>[p,reconcileDriver(drivers.files.find(f=>f.path===p)!,source(p),deltas.find(d=>d.path===p))]));
+}
+const observed=observeDrivers();
+test('G2 live driver binding retains all frozen registrations and refuses unclassified additions or source drift',()=>{
+  const d=driverDeltas[0]!,f=drivers.files.find(f=>f.path===d.path)!,src=source(d.path);
+  assert.throws(()=>reconcileDriver(f,src,{...d,sites:d.sites.slice(1)}),/missing or reordered frozen registration/);
+  assert.throws(()=>reconcileDriver(f,src,{...d,added:[]}),/actual registration site unclassified/);
+  assert.throws(()=>reconcileDriver(f,src,{...d,frozenBlob:'wrong'}),/changed frozen source binding/);
+  assert.throws(()=>reconcileDriver(f,src+'\\n',d),/changed live source binding/);
+});
 test('O1 frozen: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
   checkBindings(census.manifestRows,s176.rows);checkCompleteCases();checkExecutions(census.plannedExecutions);
 });
 test('O1 frozen: existing driver source registration sites are all classified at the pinned engine revision',()=>{
   checkDrivers(drivers.files,observed);
-  for(const f of drivers.files)assert.equal(gitBlob(source(f.path)),f.blob,'driver source changed; reconcile actual history catalogue');
+  // observeDrivers already checked the exact frozen or explicitly bound live blob of every driver.
   // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
   const files=['oracles','unit'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).filter(n=>n.endsWith('.test.ts')).map(n=>'test/'+dir+'/'+n));
   const excluded=new Set(census.sourceControlExclusions.map(x=>x.path));
