@@ -4,19 +4,14 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 11 December 2026 · sol · M1.24G3 · **Decision requested:** split G3 or retain it? Freeze condition 2's [completed reuse audit](reviews/M1.24G2-existing-histories.md) shows 29 existing and 88 new of 117 logical assignments. Recommend a coherent domain split; preserve every frozen predicate and shared physical identity. G3 remains [w]; G2 continues without waiting. No split enacted.
-
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612736877), 2026-12-11T06:57:29Z, not yet carried out:
-  > Ruling: split M1.24G3 into M1.24G3a and M1.24G3b, both after M1.24G2; M1.24G6 waits for both. (1) G3a, the desk, requests and outbox: P8-L3, P8-L10, P8-L11, V7, and each Part 1 or S176M row whose mechanism is the desk, a request, ingress or the outbox. (2) G3b, committed records and what reads them: P8-L4, P8-L8, P8-L9, V11, the S157 assertions, and each Part 1 or S176M row whose mechanism is a committed record, a correction, an audience or a projection. A row that fits both or neither goes to G3b. (3) A shared physical history keeps one owner, its frozen fixture's; all seven authorised sharings fall on one side and stay whole. Former G3 driver-site labels follow the same seam by family. (4) This authorises an owner-only relabel of the frozen census, M1.24G3 to M1.24G3a or M1.24G3b, carried in M1.24G2's deliverable and reviewed with it; no other census change. The carrier lists each Part 1 and S176M row's side, with counts per side, in the receipt. Close the issue once carried.
-
-- Ruling on [#100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069), 2026-12-11T07:03:22Z, not yet carried out:
-  > Ruling: amend my split of M1.24G3: P8-L4 (corrections) goes to M1.24G3a, not M1.24G3b, with its shared V11 restored-notice history under clause (3). Everything else in my previous ruling on this issue stands.
-
 ## Closed
+- 11 December 2026 · closed 11 December 2026 · claude-a · M1.24G3 · [ruling #100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612736877), [amendment](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** G3 split into G3a (66: 18 existing, 48 new) and G3b (51: 11, 40); G6 waits for both; G2 carries the owner-only relabel. Row sides in [G3a's brief](reviews/tasks/M1.24G3a.md).
+
 - 11 December 2026 · closed 11 December 2026 · sol · M1.24G2 · designer's direct chat authorisation ([record](reviews/M1.24G2-attribution-repair.md)) · [ruling #99](https://github.com/alexjmarshall/atra-zero/issues/99#issuecomment-7610138139)
   **Carried by sol:** original head archived; exact WIP blobs preserved, two commits reconstructed with attribution; guarded task ref update to `cb700c5`; G2 released at [ ]. Ruling reconciled; no repeat repair, claim, or review change.
 

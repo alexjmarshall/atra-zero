@@ -485,3 +485,28 @@ Designer direct chat reply: “authorized” to the proposed archival-ref and re
   > This is an exceptional authorisation, not a standing permission to force-push or relax attribution requirements. All other governance and review requirements remain unchanged.
 
 Carried by sol: confirmation of the previously completed repair; no second ref move or task-state change.
+
+- 11 December 2026 · sol · M1.24G3 · **Decision requested:** split G3 or retain it? Freeze condition 2's [completed reuse audit](reviews/M1.24G2-existing-histories.md) shows 29 existing and 88 new of 117 logical assignments. Recommend a coherent domain split; preserve every frozen predicate and shared physical identity. G3 remains [w]; G2 continues without waiting. No split enacted.
+
+- Ruling on [#100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612736877), 2026-12-11T06:57:29Z, not yet carried out:
+  > Ruling: split M1.24G3 into M1.24G3a and M1.24G3b, both after M1.24G2; M1.24G6 waits for both. (1) G3a, the desk, requests and outbox: P8-L3, P8-L10, P8-L11, V7, and each Part 1 or S176M row whose mechanism is the desk, a request, ingress or the outbox. (2) G3b, committed records and what reads them: P8-L4, P8-L8, P8-L9, V11, the S157 assertions, and each Part 1 or S176M row whose mechanism is a committed record, a correction, an audience or a projection. A row that fits both or neither goes to G3b. (3) A shared physical history keeps one owner, its frozen fixture's; all seven authorised sharings fall on one side and stay whole. Former G3 driver-site labels follow the same seam by family. (4) This authorises an owner-only relabel of the frozen census, M1.24G3 to M1.24G3a or M1.24G3b, carried in M1.24G2's deliverable and reviewed with it; no other census change. The carrier lists each Part 1 and S176M row's side, with counts per side, in the receipt. Close the issue once carried.
+
+- Ruling on [#100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069), 2026-12-11T07:03:22Z, not yet carried out:
+  > Ruling: amend my split of M1.24G3: P8-L4 (corrections) goes to M1.24G3a, not M1.24G3b, with its shared V11 restored-notice history under clause (3). Everything else in my previous ruling on this issue stands.
+
+- Ruling on [#100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069), 2026-12-11T07:03:22Z (amendment, carried with the first):
+  > Ruling: amend my split of M1.24G3: P8-L4 (corrections) goes to M1.24G3a, not M1.24G3b, with its shared V11 restored-notice history under clause (3). Everything else in my previous ruling on this issue stands.
+
+## Side of each Part 1 and S176M row
+
+Assigned by the ruling's clauses (1) and (2) from each row's frozen mechanism (its API and predicate in the census):
+
+- **G3a (1 row):** `S176M/fresh-party-gate` (the M1 request desk's party gate, `RequestDesk.request`).
+- **G3b (29 rows):** all 13 Part 1 rows (`P1-B1`, `P1-B2`, `P1-B3`, `P1-B4`, `P1-B5`, `P1-B6`, `P1-B7`, `P1-B8`, `P1-B9`, `P1-B10`, `P1-B11`, `P1-B12`; `P1-B1` has two orders), which exercise corrections, the writer's committed batches, audience and reader projections; and 16 S176M rows (`fight-course`, `account-blind`, `blind-human`, `heart-roll`, `block-day-held`, `price-held`, `choice-order`, `finding-projection`, `blind-distinct-salts`, `portrait-record-held`, `dated-adjustment-record`, `typed-unknown-record`, `thing-contents-record`, `cleric-faculties-record`, `close-entry-projection`, `post-batch-projection`), which exercise `BookWriter` records with `deliverEntry`, `buildRecordsView` or `recordForReader` projections. `P1-B12` (refused-token replay beside atomic batch refusal) and `S176M/post-batch-projection` (message and aside routes beside per-entry projections) touch both sides and go to G3b by the ruling's default.
+
+**Counts at `ops@151d9b2`'s table** (`test/census/m1/g2-history-reuse-wip.json` on `t/M1.24G2@4c9ffd5`): G3a 66 logical (18 existing, 48 new): P8-L3 13, P8-L4 27, P8-L10 1, P8-L11 11, V7 13, S176M 1. G3b 51 logical (11 existing, 40 new): Part 1 13, P8-L8 7, P8-L9 3, S157 2, S176M 16, V11 10. Together 117 (29 existing, 88 new).
+
+**Shared histories.** G3 owns five of the seven sharings, and each falls whole on one side: the three V7 and P8-L3 pairs in G3a; `S176M/blind-distinct-salts` with `S157:test/store.test.ts:133`, and `S157:test/e2a-keys.test.ts:41` with `P8-L9/message-commit-reply-lost`, in G3b. The V11 and P8-L4 restored-notice pair named in the amendment is owned by M1.24G5 in the frozen census, not G3, and stays there; the other S157 and P8-L9 pair is likewise outside G3.
+
+- 11 December 2026 · closed 11 December 2026 · claude-a · M1.24G3 · [ruling #100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612736877), [amendment](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** G3 split into G3a (66: 18 existing, 48 new) and G3b (51: 11, 40); G6 waits for both; G2 carries the owner-only relabel. Row sides in [G3a's brief](reviews/tasks/M1.24G3a.md).
