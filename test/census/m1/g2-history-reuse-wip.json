@@ -12,9 +12,9 @@
       "unassessed": 53
     },
     "M1.24G5": {
-      "existing": 0,
+      "existing": 4,
       "new": 0,
-      "unassessed": 29
+      "unassessed": 25
     },
     "M1.24G3": {
       "existing": 21,
@@ -22,9 +22,9 @@
       "unassessed": 96
     },
     "M1.24G4b": {
-      "existing": 0,
+      "existing": 3,
       "new": 0,
-      "unassessed": 65
+      "unassessed": 62
     }
   },
   "rows": [
@@ -455,7 +455,24 @@
       "id": "P8-L2/restore-same-copy-twice#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-same-copy-twice#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/session-copy-node.test.ts",
+        "blob": "b1bc46c553b8b7d7bf331a13f1e9d68b686feb41",
+        "line": 405,
+        "title": "M1.19c, node: two restores of one copy give two intents, two reservations and two generations; neither earlier one opens",
+        "instance": {
+          "generations": [
+            2,
+            3
+          ],
+          "sourceGeneration": 1,
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Two installs of same copy have different monotonically increasing generation and intent; durable journal and valid reopening.",
+      "reason": "Real Node restore of original session copy twice with independent active opens; generations 2 then 3, journal distinct intents both name original verified copy; older generations rejected. openActive checks installed witnessed prefix. No OS kill claimed."
     },
     {
       "id": "P8-L2/restore-old-generation-submission#own",
@@ -479,19 +496,72 @@
       "id": "P8-L2/restore-installation-b22#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-installation-b22#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/session-copy-node.test.ts",
+        "blob": "b1bc46c553b8b7d7bf331a13f1e9d68b686feb41",
+        "line": 855,
+        "title": "actual session restore process kill: after-rename",
+        "instance": [
+          {
+            "cut": "before-rename",
+            "ordinal": 1
+          },
+          {
+            "cut": "after-rename",
+            "ordinal": 1
+          }
+        ],
+        "support": [
+          {
+            "path": "test/oracles/session-restore-boundaries.ts",
+            "blob": "ba91892f455f3b9751a008ef4d78107668020e18",
+            "line": 98
+          }
+        ]
+      },
+      "predicate": "B22 atomic absent/present install; old opens when absent, new when present, witness outside copy before publication.",
+      "reason": "Two independent named process-kill instances in the same registration. The independent sessionRestorePlan reconstructs each exact prefix, copy bytes/digest, staged versus installed generation record, journal intent/witness and anchors, opening and replies; before-rename opens old, after-rename reconciles witness and opens new. Neither partial image is published."
     },
     {
       "id": "P8-L2/copy-unrecorded#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/copy-unrecorded#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/session-copy-node.test.ts",
+        "blob": "b1bc46c553b8b7d7bf331a13f1e9d68b686feb41",
+        "line": 217,
+        "title": "M1.19b, node: a fault after the copy is catalogued, before its copy record is durable, writes nothing; the next opening keeps the catalogued copy and records it once (M1.19b-r0-N1)",
+        "instance": {
+          "token": "session-copy-00000001",
+          "cut": "after catalogue before record",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Verified unrecorded copy retaken at original receipt position and recorded once with same verified identity.",
+      "reason": "Actual engine and Node copy port returns verified identity, throws before record; reopening retakes through real copy port, one copy record holding original receipt position, original journal identity and commit, same kept file, no duplicate publication."
     },
     {
       "id": "P8-L2/copy-interrupted#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/copy-interrupted#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/session-copy-node.test.ts",
+        "blob": "b1bc46c553b8b7d7bf331a13f1e9d68b686feb41",
+        "line": 176,
+        "title": "M1.19b, node: a fault in the copy writes nothing and stops the life; the next opening takes it again and records it once",
+        "instance": {
+          "token": "session-copy-00000001",
+          "cut": "copy publication",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Interrupted copy retaken at original receipt position, verified copy, recorded once with no early success record.",
+      "reason": "Actual Node copyPort fails at publication onStep; life stops at session receipt commit. Next opening invokes real checked-copy port again, journal records verified identity through original commit, copy holds receipt position; further opening confirms one record. Not a physical power-loss test."
     },
     {
       "id": "P8-L2/release-missing#own",
@@ -1211,7 +1281,21 @@
       "id": "P8-L7/finding-committed-before-reply#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/finding-committed-before-reply#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 1297,
+        "title": "M1.18g, ruling #27: a glance settled found by its finding answers its waiting caller, every resend and a status question with the reply its receipt gives, the same bytes after a reopening",
+        "instance": {
+          "occasion": "PASS",
+          "token": "RESENT",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Finding closes and settles open glance found, receipt in same commit, exact replay.",
+      "reason": "Actual openEngine/desk wait with scripted finding; caller, resend and status remain unsettled before commitFinding, all receive same found receipt answer, reopening replays same bytes and exactly one settlement/receipt. Matrix kill before reply remains separate."
     },
     {
       "id": "P8-L7/offered-but-late-finding#own",
@@ -1235,13 +1319,41 @@
       "id": "P8-L7/finding-delivered-89-begun-92#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/finding-delivered-89-begun-92#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 1545,
+        "title": "M1.18g-r0-F1, P8-L7: a finding delivered at 89 seconds behind a slow commit, and not begun until 92, was eligible first: the glance is answered found",
+        "instance": {
+          "delivered": 89000,
+          "slow": 88000,
+          "begun": 92000,
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Actual eligible delivery at 89 behind slow hand-in, taken before deadline timer despite later start, found.",
+      "reason": "Actual liveGlance and slow gated delivery, clock at 88 then 89 then 92; release gate and actual writer takes finding after slow. Found and exactly one wait settlement/receipt; firing timer again writes nothing."
     },
     {
       "id": "P8-L7/finding-delivered-91#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L7/finding-delivered-91#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 1532,
+        "title": "M1.18g-r0-F1, P8-L7: a finding delivered at 91 seconds, before the deadline's timer is taken, is behind it: the glance is answered waiting",
+        "instance": {
+          "delivered": 91000,
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Earlier deadline timer wins over delivery at 91; waiting survives later finding.",
+      "reason": "Actual liveGlance then arrival at 91; timer taken before finding, original waiting reply and one waiting settlement/receipt despite finding committed afterwards."
     },
     {
       "id": "P8-L7/next-wait-late-finding#own",
