@@ -17,9 +17,9 @@
       "unassessed": 29
     },
     "M1.24G3": {
-      "existing": 9,
+      "existing": 14,
       "new": 0,
-      "unassessed": 108
+      "unassessed": 103
     },
     "M1.24G4b": {
       "existing": 0,
@@ -699,19 +699,84 @@
       "id": "P8-L4/missing-concerns-ab#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/missing-concerns-ab#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/corrections.test.ts",
+        "blob": "812809aece242a21750a1058891817f8948d5e21",
+        "line": 112,
+        "title": "refused in the ledger alone, in order (M1.AMCo): absent entries and void record",
+        "instance": {
+          "name": "absent entries and void record",
+          "concerns": [
+            9001,
+            9000
+          ],
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/oracles/correction-request-vectors.ts",
+            "line": 28,
+            "role": "independent expected refusal vector"
+          }
+        ]
+      },
+      "predicate": "Missing concerns A,B and missing voided record: not-in-book at each concerns index then voids record, no amendment, replay.",
+      "reason": "Actual correction operation through desk, real writer/store/fold: vector independently specifies the ordered three not-in-book paths; refusal commit contains no entries, two ledger records; identical resend and unchanged head."
     },
     {
       "id": "P8-L4/missing-concerns-ba#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/missing-concerns-ba#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/corrections.test.ts",
+        "blob": "812809aece242a21750a1058891817f8948d5e21",
+        "line": 112,
+        "title": "refused in the ledger alone, in order (M1.AMCo): absent entries in reverse order",
+        "instance": {
+          "name": "absent entries in reverse order",
+          "concerns": [
+            9000,
+            9001
+          ],
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/oracles/correction-request-vectors.ts",
+            "line": 29,
+            "role": "independent expected refusal vector"
+          }
+        ]
+      },
+      "predicate": "Reverse concerns B,A, same index-ordered independent faults then voids path, no amendment, replay.",
+      "reason": "Separate fresh actual fixture reverses concern identity order; vector specifies the same index-ordered three not-in-book paths, no entries and two ledger records; identical resend and unchanged head."
     },
     {
       "id": "P8-L4/amend-second-third-refuse#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/amend-second-third-refuse#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/corrections.test.ts",
+        "blob": "812809aece242a21750a1058891817f8948d5e21",
+        "line": 112,
+        "title": "refused in the ledger alone, in order (M1.AMCo): unbuilt fact refuses whole correction; later fact unjudged",
+        "instance": {
+          "name": "unbuilt fact refuses whole correction; later fact unjudged",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/oracles/correction-request-vectors.ts",
+            "line": 36,
+            "role": "independent expected refusal vector"
+          }
+        ]
+      },
+      "predicate": "Actual M1 correction operation refuses otherwise valid writes at /writes/0 as not-built, ledger-only, no partial correction, exact replay. Existing injected enter-order oracle remains a focused reference control; never claim actual /writes/1 evaluation in M1.",
+      "reason": "Actual M1 operation refuses at /writes/0 not-built; no book entries, two ledger records and exact resend with unchanged head. No M2 enter-handler or second/third fact evaluation credit."
     },
     {
       "id": "P8-L4/unknown-release-occasion#own",
@@ -790,7 +855,31 @@
       "id": "P8-L4/correction-still-blind-then-opened#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-still-blind-then-opened#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/corrections.test.ts",
+        "blob": "812809aece242a21750a1058891817f8948d5e21",
+        "line": 466,
+        "title": "the acknowledgement stands as its commit fixed it, through a change and a restart (M1.13b-r1-F3): a blind entry, then it and the correction open",
+        "instance": {
+          "name": "a blind entry, then it and the correction open",
+          "ordinal": 1,
+          "openedInitially": [],
+          "openedLater": [
+            1,
+            2
+          ]
+        },
+        "support": [
+          {
+            "path": "test/unit/corrections.test.ts",
+            "line": 376,
+            "role": "actual historical desk, writer, store and fold setup"
+          }
+        ]
+      },
+      "predicate": "Actual blind correction commits with receipt owning batch; historical acknowledgement names no batch and remains the same on replay/status after independent read context changes. The caller-supplied historical opening context tests the acknowledgement predicate, not an actual reader opening.",
+      "reason": "Actual correction receipt owns batch; independent historical acknowledgement oracle names none; supplied later opening context would change current answer, but actual reopened desk status and resend preserve bytes with no write. Not actual reader opening."
     },
     {
       "id": "P8-L4/correction-patent-readable#own",
@@ -814,7 +903,27 @@
       "id": "P8-L4/correction-own-close#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/correction-own-close#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/corrections.test.ts",
+        "blob": "812809aece242a21750a1058891817f8948d5e21",
+        "line": 466,
+        "title": "the acknowledgement stands as its commit fixed it, through a change and a restart (M1.13b-r1-F3): his own close entry, then he is registered as no player",
+        "instance": {
+          "name": "his own close entry, then he is registered as no player",
+          "ordinal": 1,
+          "closePlayer": "alex"
+        },
+        "support": [
+          {
+            "path": "test/unit/corrections.test.ts",
+            "line": 376,
+            "role": "actual historical desk, writer, store and fold setup"
+          }
+        ]
+      },
+      "predicate": "Actual own-close correction receipt and acknowledgement name its batch; own-close criterion in §16. The client pending/application behavior is separately exercised with supplied event indications and gains real stream coverage only in M2.",
+      "reason": "Actual own-close correction writes receipt; independent historical acknowledgement names batch and remains byte-identical after changed registry context and desk restart. No client stream credit."
     },
     {
       "id": "P8-L4/correction-other-close#own",
