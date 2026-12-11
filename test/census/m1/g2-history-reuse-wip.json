@@ -13,8 +13,8 @@
     },
     "M1.24G5": {
       "existing": 5,
-      "new": 22,
-      "unassessed": 2
+      "new": 24,
+      "unassessed": 0
     },
     "M1.24G3": {
       "existing": 21,
@@ -1411,7 +1411,8 @@
       "id": "P8-L8/two-openings-table-killed#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L8/two-openings-table-killed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "session-anchor-node.test.ts:82 and session-anchor.test.ts:111 prove the singleton session and anchor, not a B12 containing the two distinct openings with both held by the actual fold; no M2 reader-apply claim required."
     },
     {
       "id": "P8-L8/two-shown-parts-one-batch#own",
@@ -2627,7 +2628,8 @@
       "id": "B0/setup-node#own",
       "owner": "M1.24G5",
       "actualHistoryId": "B0/setup-node#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "genesis.test.ts:97 checks creation/readback and openActive; play-genesis.test.ts:48 checks persistence; ledger-invariants.test.ts:61 checks the journal; session-restore-boundaries.ts:99-166 checks first opening then a displaced/restore history. Missing a single clean first-open/restart comparison with independently checked initial witness and genesis."
     },
     {
       "id": "S157:test/e2a-files.test.ts:11#own",
