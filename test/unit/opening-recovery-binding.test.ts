@@ -1451,7 +1451,7 @@ test('M1.25o B20: pass restart and supervisor report matrix', async t => {
     const schedule: Schedule = {
       start: at, until: 2000, seed: '1', latency: Array.from({length: 100}, () => 1), ties: ['store', 'time', 'input'],
       inputs: [
-        { at: 100, kind: 'report', report: { kind: 'disconnected', run: reported } },
+        { at: 100, kind: 'report', report: { kind: 'lost', run: reported } },
         { at: 200, kind: 'report', report: { kind: 'exited', run: reported } },
         ...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
       ], faults,
