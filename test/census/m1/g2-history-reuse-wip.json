@@ -1,5 +1,5 @@
 {
-  "status": "WIP: incomplete binding aid, no coverage or gate credit. Unassessed rows are neither existing nor new. Do not publish final owner counts or request G3 split until every row has been substantively assessed.",
+  "status": "Condition-2 classification complete; candidate reuse assignments only, not gated execution, coverage or review credit.",
   "milestone": "308958137bf58c519e63412b979d91b7ea62d4f7",
   "census": "d51ec0398d47af385cd54a608497e59a8df72800",
   "specification": "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e",
@@ -17,9 +17,9 @@
       "unassessed": 0
     },
     "M1.24G3": {
-      "existing": 27,
-      "new": 59,
-      "unassessed": 31
+      "existing": 29,
+      "new": 88,
+      "unassessed": 0
     },
     "M1.24G4b": {
       "existing": 22,
@@ -2252,79 +2252,103 @@
       "id": "P1-B1#typed-write-refusal",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B1#typed-write-refusal",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-correction-forcing.test.ts",
+        "blob": "5bea94c1649960cbe94a691b03e3d037be33b901",
+        "line": 340,
+        "instance": {
+          "shape": "a bond",
+          "control": "valid typed fact",
+          "ordinal": 1
+        }
+      },
+      "predicate": "Otherwise-valid typed bond write refused at /writes/0 not-built; durable refusal, no book mutation.",
+      "reason": "The a bond iteration supplies a valid typed fact to the actual correction desk. observe checks independent durable refusal, exact replay/status and unchanged book/physical prefixes. This is distinct from the unbuilt-fact vector in corrections.test.ts."
     },
     {
       "id": "P1-B1#existing-record-void-correction",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B1#existing-record-void-correction",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts:862 builds a bond view without the actual writer/store; corrections.test.ts:190 void vector seeds a shown entry and supplies bond-1 as an existing handle, not a persisted bond; m1-record-rebuild.test.ts:217 withdraws death, not bond. Need real stored typed bond and as-of projection across correction."
     },
     {
       "id": "P1-B2#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B2#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer-checks-binding.test.ts:166 covers individual bad entry class fixtures and :205 correction class, not the two independently malformed whisper batches plus the lawful comparator with all durable effects checked together."
     },
     {
       "id": "P1-B3#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B3#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:132–150 exercises real said/declares; audience.test.ts exercises supplied envelopes. Need committed said followed by synthetic speech and actual before/after preparer projection excluding declaration."
     },
     {
       "id": "P1-B4#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B4#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts provides reader fixtures but not actual committed quarrel containing both marks and permitted projection from storage."
     },
     {
       "id": "P1-B5#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B5#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts tests crowd semantics on supplied entries; views.test.ts tests records from built books. Need durable crowd passage followed by named drinker with rebuilt audience excluding retroactive membership."
     },
     {
       "id": "P1-B6#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B6#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts tests blind/reader boundaries on supplied envelopes; need four independently committed truth histories with matched human/public fields and complete compared projections."
     },
     {
       "id": "P1-B7#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B7#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts tests dated-entry/recordForReader on built books; writer-checks-binding.test.ts has real writer controls but not stored future-plan reconstruction with closed/open held projection and reader exclusions."
     },
     {
       "id": "P1-B8#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B8#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer-checks-binding.test.ts tests dispatched fields at actual writer; no paired stored price ruling with fixed typed fields and contrasting prose plus malformed field rejection."
     },
     {
       "id": "P1-B9#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B9#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts tests speech and warrant on supplied envelopes; need committed speech with permitted preparer view and Gerbott excluded by actual stored audience."
     },
     {
       "id": "P1-B10#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B10#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:190 tests durable blind and sealed vectors but sealed vector cites shown/sealed sources, not two players' close entries; need cross-player correction and before/after blind model projection from actual store."
     },
     {
       "id": "P1-B11#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B11#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:132 provides actual quoted said; audience.test.ts tests supplied speech. Need paired persisted said and synthetic speech with actual before/after projections and Veit excluded."
     },
     {
       "id": "P1-B12#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P1-B12#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:131 exercises fresh amended request; writer-checks-binding.test.ts:327 exercises gift-whisper atomic checks separately. No single planned fixture combines independently identified durable immutable refusal/retry and gift-whisper comparators."
     },
     {
       "id": "V1/first-opening-equal#own",
@@ -2962,49 +2986,67 @@
       "id": "S176M/fight-course#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/fight-course#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts reader matrix uses supplied envelopes; no actual paired committed fight-step and distinct blind wound-course histories with full independent projections."
     },
     {
       "id": "S176M/account-blind#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/account-blind#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "book.test.ts and draw.test.ts give builder/salt controls; need two independently committed blind-account campaigns, independent confessional salts and equal permitted outward views."
     },
     {
       "id": "S176M/blind-human#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/blind-human#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts checks hidden fields on supplied entries; writer-checks-binding.test.ts checks classes on real writer. Need actual paired unknown/human/varied blind presence with all roles and wrong-class comparator."
     },
     {
       "id": "S176M/heart-roll#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/heart-roll#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts has supplied return projections; need paired actual committed heart/roll results with varied blind input and exact permitted fields/role comparator."
     },
     {
       "id": "S176M/block-day-held#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/block-day-held#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer-checks-binding.test.ts:270 builds actual synthetic block; views.test.ts tests dated-entry projection separately. Need actual paired blocks and held weather/date/weight fields with role projections and lawful variation."
     },
     {
       "id": "S176M/price-held#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/price-held#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts tests held fields on supplied records; need paired durable ask:price returns with varied dw, fixed price/coins and independent narrator/preparer projection comparator."
     },
     {
       "id": "S176M/choice-order#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/choice-order#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/writer-checks-binding.test.ts",
+        "blob": "cef349789bcaabada04337081f5884254e0b89d1",
+        "line": 288,
+        "instance": {
+          "fixture": "withScene",
+          "ordinal": 1
+        }
+      },
+      "predicate": "Actual writer rejects ahead after message, future or non-message reference and stale response after post; valid response and new ahead commit.",
+      "reason": "Actual registered writer/store fixture, independent synthetic scene, actual said and post, refuseOrder asserts full durable snapshot unchanged, writeOrder asserts durable entries and fold; all prescribed choice orders in one history."
     },
     {
       "id": "S176M/finding-projection#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/finding-projection#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "finding/opening tests cover durable protocol; audience.test.ts tests supplied projection. Need actual paired held finding/typed response and varied blind presence with lawful comparator."
     },
     {
       "id": "S176M/account-reopen#own",
@@ -3031,7 +3073,8 @@
       "id": "S176M/blind-distinct-salts#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S157:test/store.test.ts:133#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "book.test.ts:62 tests salt at construction, blind-correction.test.ts reference validates vectors, audience.test.ts tests supplied envelopes; no paired actual writer/store history with equal hidden content, distinct keys, independent salts and equal permitted views."
     },
     {
       "id": "S176M/bond-fixed-fields#two-distinct-bonds",
@@ -3044,7 +3087,8 @@
       "id": "S176M/portrait-record-held#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/portrait-record-held#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts rebuilds supplied person records; audience.test.ts supplies reader envelopes. Need actual pair committed persons differing only in sealed portrait, owner-close comparator and complete permitted projections."
     },
     {
       "id": "S176M/prepared-dispatch-atomic#dated-missing-option-weights",
@@ -3064,19 +3108,22 @@
       "id": "S176M/dated-adjustment-record#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/dated-adjustment-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts record projections use constructed books; need actual stored typed date record with signed adjustment, zero and positive weights, rebuilt and checked against hidden narrator output."
     },
     {
       "id": "S176M/typed-unknown-record#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/typed-unknown-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts uses built record inputs, audience.test.ts supplied hidden fields; need paired durable distinct typed unknowns with prior references, held options and varied blind presence."
     },
     {
       "id": "S176M/thing-contents-record#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/thing-contents-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts uses built thing records; need actual committed absent/empty/nonempty contents triple, rebuilt and projected independently for permitted roles."
     },
     {
       "id": "S176M/thing-owner-pledge-record#own",
@@ -3089,13 +3136,15 @@
       "id": "S176M/cleric-faculties-record#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/cleric-faculties-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "views.test.ts supplied person record fixtures are not real stored clerics with both explicit empty/named faculties and orders compared against rebuilt typed records."
     },
     {
       "id": "S176M/fresh-party-gate#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/fresh-party-gate#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:255 and corrections.test.ts:314 prove no durable admission and lawful same-token owner comparator, but neither independently observes worker invocation or full durable prefix; need instrumented fresh-token party gate and unchanged prefix plus valid comparator."
     },
     {
       "id": "S176M/two-keyed-findings#one-then-other",
@@ -3108,13 +3157,15 @@
       "id": "S176M/close-entry-projection#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/close-entry-projection#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "messages.test.ts:132 stores actual said entry; audience.test.ts supplies projected entries. Need two actual independent histories varying only close payload and exact owner/nonowner projections with metadata exclusion."
     },
     {
       "id": "S176M/post-batch-projection#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S176M/post-batch-projection#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer-checks-binding.test.ts covers actual writer invalid batches; messages.test.ts:160 actual aside; audience.test.ts supplied projections. Need synthetic committed narration/speech/close batch, actual aside and atomic malformed comparator with independent projection."
     },
     {
       "id": "S176M/stored-draw-reopen#own",
@@ -3184,7 +3235,8 @@
       "id": "S157:test/store.test.ts:133#own",
       "owner": "M1.24G3",
       "actualHistoryId": "S157:test/store.test.ts:133#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Shared physical identity with S176M/blind-distinct-salts: builder and projection tests are separate; need real writer/store pair with same hidden content, distinct keys, independent salts and identical allowed projections."
     },
     {
       "id": "S157:test/store.test.ts:216#own",
