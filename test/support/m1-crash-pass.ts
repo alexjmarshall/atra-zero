@@ -72,12 +72,19 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
         let pending: Promise<void> | undefined, starting: Promise<void> | undefined, fault: unknown;
         const append = async (drafts: readonly Record<string, unknown>[]) => {
           const head = await ports.store.head();
-          await ports.store.commit(recordCommit(head.commit + 1, drafts));
+          const committed = head.commit + 1;
+          await ports.store.commit(recordCommit(committed, drafts));
+          return committed;
         };
-        const start = async () => {
+        const start = async (after?: number) => {
           const run = { generation: 1, key: PASS, life, n: failures + 1 };
           const deadline = new Date(ports.clock.now() + 5 * 60_000).toISOString();
-          await append([{ kind: 'run started', run, occasion_kind: 'the pass', as_of: 1, deadline }]);
+          const drafts = [{ kind: 'run started', run, occasion_kind: 'the pass', as_of: 1, deadline }];
+          // The failure's durable commit fixes the next position. An owed
+          // start is eligible at that durability boundary (§8), not after
+          // a redundant asynchronous head read and the submission reply.
+          if (after === undefined) await append(drafts);
+          else await ports.store.commit(recordCommit(after + 1, drafts));
           active = run;
           publish(run);
         };
@@ -142,14 +149,14 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission') { return t
           distinct.add(payload.from.ordinal);
           const fifth = distinct.size === 5;
           try {
-            await append([
+            const committed = await append([
               { kind: 'admission', token: a.token, sender: PREPARER, generation: 1, operation: 'submission', digest: hash(canonical({ operation: 'submission', payload })), request: payload },
               ...(fifth ? [{ kind: 'run ended', run: active, outcome: 'failed', failure: 'submissions refused' }] : []),
               { kind: 'receipt', token: a.token, generation: 1, as_of: 1, answer: 'refused', reply: refused },
             ]);
             if (fifth) {
               active = undefined; failures++;
-              starting = start().catch(cause => {
+              starting = start(committed).catch(cause => {
                 if (!(cause instanceof WriteFailed)) { fault = cause; return; }
                 failed = true;
               });
