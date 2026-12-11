@@ -7,7 +7,8 @@ import { deepStrictEqual, equal, ok } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import type { BookEntry, Reader } from '../../src/core/audience.ts';
+import { extractNarrowings, type BookEntry, type Reader } from '../../src/core/audience.ts';
+import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
 import { openEngine, type Life } from '../../src/core/engine-opening.ts';
 import { admitGenesis, playSecrets } from '../../src/core/genesis.ts';
 import { messageOperations, type MessageBook } from '../../src/core/messages.ts';
@@ -18,7 +19,7 @@ import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { EngineFault } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault } from '../../src/core/writer.ts';
 import { boundaries, continuation, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { canonical } from '../oracles/written-ack-vectors.ts';
 import type { Fault, Ports, Schedule } from '../support/harness.ts';
@@ -33,22 +34,35 @@ const SENDER = { party: 'relay', campaign: 'p05', player: 'lienhart' } as const 
 const TOKEN = 'matrix-message-0001';
 const FICTION = { day: '1495-09-16', minute: 600 };
 const TEXT = 'I pay "Kirchner".';
-const characterOf = (p: string) => p === SENDER.player ? 'hans' : undefined;
+const STEWARD = { party: 'steward', campaign: 'p05' } as const satisfies Sender;
+const stewardReader = { role: 'steward', player: 'alex', character: 'lienhart' } as const;
+const characterOf = (p: string) => p === SENDER.player ? 'hans' : p === 'alex' ? 'lienhart' : undefined;
 const reader: Reader = { role: 'player', player: SENDER.player, character: 'hans' };
-const release = buildRelease(SCHEMAS, { characterOf, readerOf: () => reader, readOptions: () => ({}) });
+const release = buildRelease(SCHEMAS, { characterOf, readerOf: sender => sender.party === 'steward' ? stewardReader : reader, readOptions: () => ({}) });
 const bundle: Bundle = { current: RELEASE, release: id => id === RELEASE ? release : undefined };
 
-const fixture = (refused: boolean) => ({
-  token: TOKEN, operation: 'message', payload: { character: refused ? 'greta' : 'hans', text: TEXT },
-});
+type Case = 'message' | 'refusal' | 'correction' | 'session';
+const day = { day: FICTION.day };
+const source = { kind: 'shown', writer: 'narrator', class: 'patent',
+  audience: { present: [{ who: 'lienhart' }, { who: 'barbara' }] },
+  fiction: day, scene: null, payload: { text: 'A sack.' } } as const;
+const seedWritten = '2026-12-07T20:54:00Z';
+const fixture = (kind: Case) => ({ token: TOKEN, ...(kind === 'correction' ? {
+  operation: 'correction', payload: { concerns: [1], speaks_of: day, text: 'The forcing of the door was heard.', does: 'clarify' },
+} : kind === 'session' ? { operation: 'session', payload: { players: ['lienhart'] } } : {
+  operation: 'message', payload: { character: kind === 'refusal' ? 'greta' : 'hans', text: TEXT },
+}) });
+const isSteward = (kind: Case) => kind === 'correction' || kind === 'session';
+const senderOf = (kind: Case) => isSteward(kind) ? STEWARD : SENDER;
+const partyOf = (kind: Case) => isSteward(kind) ? 'steward' as const : 'table' as const;
 
-function schedule(refused: boolean, faults: readonly Fault[]): Schedule {
+function schedule(kind: Case, faults: readonly Fault[]): Schedule {
   return {
     start: Date.parse('2026-12-11T00:00:00Z'), until: 1000,
     seed: '1', latency: Array.from({ length: 20 }, () => 1), ties: ['store', 'time', 'input'],
     inputs: [
-      { at: 100, kind: 'party', party: 'table', act: { do: 'submit', ...fixture(refused) } },
-      ...[200, 300, 400, 500].map(at => ({ at, kind: 'party' as const, party: 'table', act: { do: 'connect' } })),
+      { at: 100, kind: 'party', party: partyOf(kind), act: { do: 'submit', ...fixture(kind) } },
+      ...[200, 300, 400, 500].map(at => ({ at, kind: 'party' as const, party: partyOf(kind), act: { do: 'connect' } })),
     ], faults,
   };
 }
@@ -62,7 +76,7 @@ async function commits(store: Store): Promise<StoredCommit[]> {
  * silent retry on the failed writer (A72). The schedule's platform opens
  * again on the next incoming call; a failed administrative write is retried
  * before listening. A killed port never reports a failed write. */
-async function actual(ports: Ports): Promise<void> {
+async function actual(ports: Ports, kind: Case): Promise<void> {
   const written = () => new Date(ports.clock.now()).toISOString();
   let life: Life<Item> | undefined;
   let desk: RequestDesk;
@@ -73,8 +87,13 @@ async function actual(ports: Ports): Promise<void> {
         playerOf: c => c === 'hans' ? SENDER.player : undefined,
         hasCharacter: p => characterOf(p) !== undefined,
         pendingStop: () => undefined, now: () => ({ fiction: FICTION, scene: null }),
-        sessions: () => 0, entry: seq => held.find(e => e.seq === seq),
-        asAt: () => ({ reader, options: {} }),
+        sessions: () => held.filter(e => e.kind === 'world' && (e.payload as {what?: string}).what === 'session').length, entry: seq => held.find(e => e.seq === seq),
+        asAt: () => ({ reader: isSteward(kind) ? stewardReader : reader, options: {} }),
+      };
+      const corrections: CorrectionBook = {
+        entry: book.entry, hasRecord: () => false, narrowings: () => extractNarrowings(held),
+        scene: () => null, asAt: () => ({ steward: stewardReader,
+          options: { narrowings: extractNarrowings(held), lookupEntry: book.entry } }),
       };
       desk = new RequestDesk({
         writer: { write: async ({ written: _written, ...order }) => {
@@ -82,7 +101,8 @@ async function actual(ports: Ports): Promise<void> {
           held.push(...w.entries.map(e => JSON.parse(e.text) as BookEntry));
           return w;
         } },
-        generation: () => 1, operations: messageOperations({ schemas: SCHEMAS, book, written }),
+        generation: () => 1, operations: new Map([...messageOperations({ schemas: SCHEMAS, book, written }),
+          ['correction', correctionOperation({ schemas: SCHEMAS, book: corrections, written })]]),
       });
       try {
         life = await openEngine<Item>({
@@ -117,10 +137,10 @@ async function actual(ports: Ports): Promise<void> {
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 type Fields = Record<string, unknown>;
 const refusal = { code: 'unregistered', path: '/character', stands_if: 'a player character registered with the sender named, as a new item' };
-const reply = (refused: boolean): Answer => ({
+const reply = (kind: Case): Answer => ({
   kind: 'reply',
-  body: canonical({ token: TOKEN, generation: 1, ...(refused
-    ? { answer: 'refused', refused: [refusal] } : { answer: 'wrote', batches: [1] }) }),
+  body: canonical({ token: TOKEN, generation: 1, ...(kind === 'refusal'
+    ? { answer: 'refused', refused: [refusal] } : { answer: 'wrote', batches: kind === 'session' ? [] : [kind === 'correction' ? 2 : 1] }) }),
 });
 function plan(commit: number, priorSeq: number, entries: StoredCommit['entries'], drafts: readonly Fields[]): StoredCommit {
   const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: priorSeq + entries.length, n } }) }));
@@ -129,7 +149,8 @@ function plan(commit: number, priorSeq: number, entries: StoredCommit['entries']
   }) } };
 }
 
-async function reference(ports: Ports, refused: boolean): Promise<void> {
+async function reference(ports: Ports, kind: Case): Promise<void> {
+  const refused = kind === 'refusal';
   let failed = false;
   let settled = false;
   async function open(): Promise<void> {
@@ -154,30 +175,38 @@ async function reference(ports: Ports, refused: boolean): Promise<void> {
     async arrive(a): Promise<Answer> {
       if (failed) await open();
       if (a.kind === 'catch-up') throw Error('outside M1 message reference');
-      deepStrictEqual(a.sender, SENDER);
+      deepStrictEqual(a.sender, senderOf(kind));
       equal(a.token, TOKEN);
       equal(a.generation, 1);
-      if (a.kind === 'status') return settled ? reply(refused) : { kind: 'token', state: 'unknown' };
-      const { operation, payload } = fixture(refused);
+      if (a.kind === 'status') return settled ? reply(kind) : { kind: 'token', state: 'unknown' };
+      const { operation, payload } = fixture(kind);
       equal(a.operation, operation);
       equal(a.payload, canonical(payload));
-      if (settled) return reply(refused);
+      if (settled) return reply(kind);
       const head = await ports.store.head();
-      equal(head.seq, 0, 'no previous play');
-      const entries = refused ? [] : [{ seq: 1, text: canonical({
-        seq: 1, batch: 1, prev: hash(GENESIS), kind: 'said', writer: 'relay',
-        class: { close: SENDER.player }, audience: { present: [{ who: 'hans' }] },
-        fiction: FICTION, scene: null, written: new Date(ports.clock.now()).toISOString(),
-        payload: { player: SENDER.player, character: 'hans', text: TEXT }, request: TOKEN,
+      const first = kind === 'correction' ? 2 : 1;
+      equal(head.seq, first - 1, 'only the stipulated source precedes this item');
+      const envelope = kind === 'correction' ? {
+        kind: 'correction', writer: 'steward', class: 'patent', audience: source.audience, fiction: day, payload,
+      } : kind === 'session' ? {
+        kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, fiction: FICTION,
+        payload: { what: 'session', fields: { session: 1, players: ['lienhart'] } },
+      } : {
+        kind: 'said', writer: 'relay', class: { close: SENDER.player }, audience: { present: [{ who: 'hans' }] },
+        fiction: FICTION, payload: { player: SENDER.player, character: 'hans', text: TEXT },
+      };
+      const entries = refused ? [] : [{ seq: first, text: canonical({
+        seq: first, batch: first, prev: hash(kind === 'correction' ? sourceText : GENESIS), ...envelope,
+        scene: null, written: new Date(ports.clock.now()).toISOString(), request: TOKEN,
       }) }];
-      const admission = { kind: 'admission', token: TOKEN, sender: SENDER, generation: 1,
+      const admission = { kind: 'admission', token: TOKEN, sender: senderOf(kind), generation: 1,
         operation, digest: hash(canonical({ operation, payload })), request: payload };
-      const receipt = { kind: 'receipt', token: TOKEN, generation: 1, as_of: entries.length,
-        ...(refused ? { answer: 'refused', reply: { refused: [refusal] } } : { answer: 'wrote', batches: [1] }) };
+      const receipt = { kind: 'receipt', token: TOKEN, generation: 1, as_of: head.seq + entries.length,
+        ...(refused ? { answer: 'refused', reply: { refused: [refusal] } } : { answer: 'wrote', batches: [first] }) };
       try {
         await ports.store.commit(plan(head.commit + 1, head.seq, entries, [admission, receipt]));
         settled = true;
-        return reply(refused);
+        return reply(kind);
       } catch (error) {
         if (!(error instanceof WriteFailed)) throw error;
         failed = true;
@@ -187,13 +216,21 @@ async function reference(ports: Ports, refused: boolean): Promise<void> {
   });
 }
 
-async function run(refused: boolean, faults: readonly Fault[]): Promise<Outcome> {
+const sourceText = canonical({ ...source, seq: 1, batch: 1, prev: hash(GENESIS), written: seedWritten });
+async function run(kind: Case, faults: readonly Fault[]): Promise<Outcome> {
+  const refused = kind === 'refusal';
+  const expectedStore = new MemoryStore(GENESIS), actualStore = new MemoryStore(GENESIS);
+  if (kind === 'correction') {
+    const writer = await BookWriter.open({ store: actualStore, schemas: SCHEMAS, secrets: playSecrets(GENESIS) });
+    await writer.write({ written: seedWritten, entries: [source] });
+    await expectedStore.commit(plan(1, 0, [{ seq: 1, text: sourceText }], []));
+    deepStrictEqual(await commits(actualStore), await commits(expectedStore), 'existing clarification source');
+  }
   const config = {
-    schedule: schedule(refused, faults), parties: { table: outbox('table', SENDER) },
-    store: () => new MemoryStore(GENESIS),
+    schedule: schedule(kind, faults), parties: { [partyOf(kind)]: outbox(partyOf(kind), senderOf(kind)) },
   };
-  const expected = await play({ ...config, engine: ports => reference(ports, refused) });
-  const got = await play({ ...config, engine: actual });
+  const expected = await play({ ...config, store: () => expectedStore, engine: ports => reference(ports, kind) });
+  const got = await play({ ...config, store: () => actualStore, engine: ports => actual(ports, kind) });
   // R: bytes, delivery order, actual losses, positions, and devices, including
   // written/prev and every administrative commit. Both executions use the hook.
   reached(expected.events, expected.recorded, faults);
@@ -205,17 +242,17 @@ async function run(refused: boolean, faults: readonly Fault[]): Promise<Outcome>
   const records = got.store.flatMap(c => c.records.map(r => JSON.parse(r.text) as Fields));
   equal(records.filter(r => r.kind === 'admission' && r.token === TOKEN).length, 1);
   equal(records.filter(r => r.kind === 'receipt' && r.token === TOKEN).length, 1);
-  equal(got.store.flatMap(c => c.entries).length, refused ? 0 : 1);
-  const answer = reply(refused);
+  equal(got.store.flatMap(c => c.entries).length, refused ? 0 : kind === 'correction' ? 2 : 1);
+  const answer = reply(kind);
   ok(answer.kind === 'reply');
-  deepStrictEqual(got.devices.table, [{ ...fixture(refused), state: refused ? 'refused' : 'taken', reply: answer.body }]);
+  deepStrictEqual(got.devices[partyOf(kind)], [{ ...fixture(kind), state: refused ? 'refused' : 'taken', reply: answer.body }]);
   return got;
 }
 
-for (const refused of [false, true]) {
-  const kind = refused ? 'B20 refusal' : 'B1 message';
-  test('M1.25o: ' + kind + ' clean, single and second recovery faults', async t => {
-    const clean = await run(refused, []);
+for (const kind of ['message', 'refusal', 'correction', 'session'] as const) {
+  const label = { message: 'B1 message', refusal: 'B20 refusal', correction: 'B13 clarification', session: 'B12 session (book port)' }[kind];
+  test('M1.25o: ' + label + ' clean, single and second recovery faults', async t => {
+    const clean = await run(kind, []);
     let singles = 0, doubles = 0;
     const coverage = new Map<string, number>();
     const count = (f: Fault) => {
@@ -224,17 +261,17 @@ for (const refused of [false, true]) {
       coverage.set(key, (coverage.get(key) ?? 0) + 1);
     };
     for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
-      const once = await run(refused, [first]);
+      const once = await run(kind, [first]);
       singles++;
       count(first);
       for (const second of continuation(once.events, first, false)) {
-        await run(refused, [first, second]);
+        await run(kind, [first, second]);
         doubles++;
         count(second);
       }
     }
     ok(singles > 0 && doubles > 0);
-    for (const [boundary, passed] of coverage) t.diagnostic(kind + ' | ' + boundary + ' | ' + passed + ' passed');
-    t.diagnostic(kind + ': ' + singles + ' single, ' + doubles + ' second faults');
+    for (const [boundary, passed] of coverage) t.diagnostic(label + ' | ' + boundary + ' | ' + passed + ' passed');
+    t.diagnostic(label + ': ' + singles + ' single, ' + doubles + ' second faults');
   });
 }
