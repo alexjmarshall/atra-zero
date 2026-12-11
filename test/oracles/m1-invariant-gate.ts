@@ -28,14 +28,11 @@ export interface PhysicalStatePrefix {
 // run on every real backing prefix. Existing state/traffic observers remain
 // responsible for their stronger expectations when those inputs are available.
 let sharedSchemas: SchemaInvariant | undefined;
-export function checkM1PhysicalPrefix(prefix: PhysicalStatePrefix, shim = false): void {
+export function checkM1PhysicalPrefix(prefix: PhysicalStatePrefix): void {
   checkBookChain(prefix.genesis, prefix.commits);
   demand(prefix.commits.length === prefix.head.commit &&
     prefix.commits.reduce((n,c) => n + c.entries.length, 0) === prefix.head.seq,
     'P7-I1', 'physical head differs from book');
-  // Harness self-tests use deliberately artificial records, not a campaign's
-  // request ledger. Their chain still runs, as do their own scripted oracles.
-  if (shim) return;
   const schema = sharedSchemas ??= new SchemaInvariant();
   checkStoredSchemas(schema, prefix.commits, 'shared hook');
   foldLedger(decodeLedger(prefix.commits), {

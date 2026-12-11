@@ -292,7 +292,7 @@ test('the scripted parties play a schedule, one item at a time, and it replays f
   deepStrictEqual(states(clean), settled);
   deepStrictEqual(audit(clean), []);
   strictEqual(clean.recorded, canonicalJson(schedule as unknown as Json));
-  deepStrictEqual(await play({ shim: true, ...scenario, schedule: JSON.parse(clean.recorded) as Schedule }), clean);
+  deepStrictEqual(await play({ ...scenario, schedule: JSON.parse(clean.recorded) as Schedule }), clean);
   const run = { key, n: 1, generation: 1, life: 1 };
   deepStrictEqual(tokens(clean).slice(-2), [submissionToken(run, 1), submissionToken(run, 2)]);
   deepStrictEqual([...new Set(trace(clean).flatMap((b) => b.party ?? []))].sort(), ['narrator', 'preparer', 'relay', 'steward', 'table']);
@@ -303,7 +303,7 @@ test('a barrier lets requests reach the engine together, in each order', async (
   strictEqual(each.length, 2);
   const first = [];
   for (const one of each) {
-    const outcome = await play({ shim: true, ...scenario, schedule: one });
+    const outcome = await play({ ...scenario, schedule: one });
     deepStrictEqual(states(outcome), settled);
     const arrived = outcome.events.filter((e) => e.kind === 'arrival' && e.arrival.kind === 'request').slice(0, 2);
     const commit = outcome.events.findIndex((e) => e.kind === 'commit');
@@ -313,12 +313,12 @@ test('a barrier lets requests reach the engine together, in each order', async (
   deepStrictEqual(first, ['token-pay-000000', 'token-look-000000']);
   // An engine that takes requests as they come writes over itself, and only the barrier shows it.
   const clashes = async (inputs: readonly Input[]): Promise<number> => {
-    const { events } = await play({ shim: true, ...scenario, engine: engine('no queue'), schedule: { ...schedule, latency: [], inputs } });
+    const { events } = await play({ ...scenario, engine: engine('no queue'), schedule: { ...schedule, latency: [], inputs } });
     return events.filter((e) => e.kind === 'delivery' && canonicalJson(e.body as Json).includes('engine-fault')).length;
   };
   ok((await clashes(schedule.inputs)) > 0);
   strictEqual(await clashes(schedule.inputs.slice(1)), 0);
-  await rejects(play({ shim: true, ...scenario, schedule: { ...schedule, inputs: schedule.inputs.slice(0, 3) } }), /not reached by every sender/);
+  await rejects(play({ ...scenario, schedule: { ...schedule, inputs: schedule.inputs.slice(0, 3) } }), /not reached by every sender/);
 });
 
 test('after any fault at any boundary every queue drains, and nothing is written twice', async () => {
@@ -385,7 +385,7 @@ test("the audit rejects a lost durable receipt and another token's status answer
   const events = outcome.events.toSpliced(outcome.events.indexOf(pay) + 1, 0, pay, answered);
   ok(audit({ ...outcome, events }).some((p) => p.includes('status answer to token-pay-000000')));
   // And end to end: engines that reply without writing, or answer a status question with another token's receipt.
-  const unwritten = await play({ shim: true, ...scenario, engine: engine('replies without writing') });
+  const unwritten = await play({ ...scenario, engine: engine('replies without writing') });
   ok(drained(unwritten));
   deepStrictEqual(audit(unwritten), ['token-pay-000000 has no durable receipt', `alex's token-pay-000000 holds ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its durable receipt`, `the delivered reply to token-pay-000000 is ${(unwritten.devices.alex as unknown as Item[])[0]!.reply}, not its own receipt durable at that send`]);
   let caught = 0;
@@ -429,7 +429,7 @@ test('a reply, delivered or lost, must be its own receipt already durable when i
   const wrong = outcome.events.map((e, i) => (i === reply ? { ...e, kind: 'lost', body: { kind: 'reply', body: canonicalJson(look as unknown as Json) } } : e)) as Outcome['events'];
   deepStrictEqual(audit({ ...outcome, events: wrong }), [`the lost reply to token-pay-000000 is ${canonicalJson(look as unknown as Json)}, not its own receipt durable at that send`]);
   // And end to end: an engine that sends a receipt before it is durable, with the same eventual store.
-  const early = await play({ shim: true, ...scenario, engine: engine('replies before writing') });
+  const early = await play({ ...scenario, engine: engine('replies before writing') });
   ok(drained(early));
   deepStrictEqual(audit(early).filter((p) => p.startsWith('the delivered reply to token-pay-000000')).length, 1, canonicalJson(audit(early)));
 });

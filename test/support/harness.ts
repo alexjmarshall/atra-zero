@@ -45,6 +45,8 @@ import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
+import { checkTrafficRelations } from '../oracles/durability-invariants.ts';
+import { deepStrictEqual } from 'node:assert/strict';
 import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
 /** An input from outside the engine, `at` milliseconds after the run begins. */
@@ -210,6 +212,7 @@ export class Harness {
   readonly #schedule: Schedule;
   readonly #store: Store;
   readonly #shim: boolean;
+  #hookStart: DurablePoint | undefined;
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
@@ -345,6 +348,11 @@ export class Harness {
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
     this.#life = life;
     if (this.#durableAudit !== undefined) await this.#observeDurable(resumed === null ? 'acquire' : 'resume', life.number, this.now);
+    if (!this.#shim && this.#hookStart === undefined) {
+      this.#hookStart = this.#durablePoints.at(-1) ?? await readDurablePoint(this.#store, {
+        kind: resumed === null ? 'acquire' : 'resume', engine: life.number, at: this.now, events: this.events.length,
+      });
+    }
     this.#watch(life, (async () => this.#engine(this.#ports(life)))());
     await this.#settle();
     if (resumed !== null || life.number > 1) await this.#checkBookPrefix();
@@ -384,8 +392,19 @@ export class Harness {
   /** Shared end/restart hook. The physical invariants need only the backing prefix;
    * run-specific observers still judge their independent expectations. */
   async #checkBookPrefix(): Promise<void> {
+    // Reference machines with strings/illustrative records are not books;
+    // their existing independent controls still run without alteration.
+    if (this.#shim) return;
     const point = await readDurablePoint(this.#store, { kind: 'end', engine: this.#lives, at: this.now, events: this.events.length });
-    checkM1PhysicalPrefix(point, this.#shim);
+    checkM1PhysicalPrefix(point);
+    const start = this.#hookStart;
+    if (start === undefined) throw new InvariantFailure('P8-I1', 'missing backing acquisition');
+    const events = this.events.slice(start.events);
+    const appended = events.flatMap(e => e.kind === 'commit' ? [e.commit] : []);
+    try {
+      deepStrictEqual([point.genesis, point.commits], [start.genesis, [...start.commits, ...appended]]);
+    } catch { throw new InvariantFailure('P8-I1', 'physical prefix changed without an observed append'); }
+    checkTrafficRelations(events, start.commits);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
