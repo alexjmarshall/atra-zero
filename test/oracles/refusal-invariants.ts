@@ -61,8 +61,11 @@ function lawfulLedgerRefusal(value: unknown): boolean {
 }
 function records(c: StoredCommit): Fields[] { return c.records.map(r => JSON.parse(r.text) as Fields); }
 
-export function checkRefusal(observed: RefusalObservation, expected: RefusalObligation): void {
-  const { before, after, reply, afterReplay, replay } = observed;
+/** Check one actual refusal's held state and durable effect. A replay may be
+ * separated by other valid requests, so only an immediate observed replay
+ * belongs to the complete checkRefusal below. */
+export function checkRefusalEffect(observed: Pick<RefusalObservation,'before'|'after'|'reply'>, expected: RefusalObligation): void {
+  const { before, after, reply } = observed;
   const id = 'P7-I12';
   equal(after.commits.slice(0, before.commits.length), before.commits, id, 'refusal rewrites durable prefix');
   demand(after.commits.length === before.commits.length + 1, id, 'refusal is not one commit');
@@ -109,8 +112,13 @@ export function checkRefusal(observed: RefusalObservation, expected: RefusalObli
     equal(receipt.batches, [first], id, 'receipt names wrong refusal batch');
   }
   equal(ledger.filter(x => x.kind !== 'admission' && x.kind !== 'receipt'), expected.administrative ?? [], id, 'unexpected ledger effect');
-  equal(replay, wire, id, 'same token changes refusal');
-  equal(afterReplay, after, id, 'same token writes or changes state again');
+}
+
+export function checkRefusal(observed: RefusalObservation, expected: RefusalObligation): void {
+  checkRefusalEffect(observed, expected);
+  const id = 'P7-I12';
+  equal(observed.replay, observed.reply, id, 'same token changes refusal');
+  equal(observed.afterReplay, observed.after, id, 'same token writes or changes state again');
 }
 
 export interface IngressObservation {

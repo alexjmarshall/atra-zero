@@ -300,10 +300,38 @@ export interface OpeningObservation {
   readonly attemptedBeforeCheck: readonly StoredCommit[];
   readonly damageNotice?: unknown;
 }
+function checkOpeningBeforeCheck(actual: Pick<OpeningObservation, 'before'|'beforeCheck'|'attemptedBeforeCheck'>): void {
+  equal(actual.beforeCheck, actual.before, 'P8-I2', 'phase 1 changed store before check');
+  demand(actual.attemptedBeforeCheck.length === 0, 'P8-I2', 'phase 1 attempted a write before check');
+}
+
+/** Run on opening boundary markers that the actual driver already emits.
+ * No invented phase markers or independently owed work. The backing prefix
+ * must also have been reconciled to these durable events by the caller. */
+export function checkOpeningRelations(events: readonly Observed[], acquired: readonly StoredCommit[]): void {
+  let prefix = [...acquired];
+  const opening = new Map<number, { before: readonly StoredCommit[]; checked: boolean }>();
+  for (const e of events) {
+    if (e.kind === 'boundary' && e.boundary.class === 'opening' && e.boundary.moment === 'acquired') {
+      demand(!opening.has(e.engine), 'P8-I2', 'repeated opening acquisition in one engine life');
+      opening.set(e.engine, { before: [...prefix], checked: false });
+    }
+    const phase = opening.get(e.engine);
+    if (phase !== undefined && !phase.checked) {
+      if (e.kind === 'boundary' && e.boundary.class === 'opening' && e.boundary.moment === 'checked') {
+        checkOpeningBeforeCheck({ before: phase.before, beforeCheck: prefix, attemptedBeforeCheck: [] });
+        phase.checked = true;
+      }
+      if ((e.kind === 'boundary' && e.boundary.class === 'store' && e.boundary.moment === 'before call') || e.kind === 'commit')
+        throw new InvariantFailure('P8-I2', 'phase 1 attempted a write before check');
+    }
+    if (e.kind === 'commit') prefix.push(e.commit);
+  }
+}
+
 export function checkOpening(actual: OpeningObservation, expected: OpeningObligation): void {
   const id = 'P8-I2';
-  equal(actual.beforeCheck, actual.before, id, 'phase 1 changed store before check');
-  demand(actual.attemptedBeforeCheck.length === 0, id, 'phase 1 attempted a write before check');
+  checkOpeningBeforeCheck(actual);
   if (!expected.whole) {
     equal(actual.phase1, actual.before, id, 'damaged book was written');
     equal(actual.phase2, actual.before, id, 'damaged book entered phase 2');
@@ -391,8 +419,7 @@ export function checkOpeningPrefix(actual: OpeningObservation, expected: Interru
     id, 'invalid independent interrupted opening obligation');
   demand(expected.administrative !== undefined, id, 'missing administrative obligation');
   if (expected.phase2Complete) return checkOpening(actual, expected);
-  equal(actual.beforeCheck, actual.before, id, 'phase 1 changed store before check');
-  demand(actual.attemptedBeforeCheck.length === 0, id, 'phase 1 attempted a write before check');
+  checkOpeningBeforeCheck(actual);
   const admin = expected.administrative;
   demand(admin.commit === actual.before.length + 1 && admin.entries.length === 0, id, 'bad administrative obligation');
   const rs = records(admin);

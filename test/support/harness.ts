@@ -45,7 +45,7 @@ import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkTrafficRelations } from '../oracles/durability-invariants.ts';
+import { checkTrafficRelations, checkOpeningRelations } from '../oracles/durability-invariants.ts';
 import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
 import { decodeLedger } from '../oracles/ledger-invariants.ts';
 import { deepStrictEqual } from 'node:assert/strict';
@@ -408,6 +408,7 @@ export class Harness {
       deepStrictEqual([point.genesis, point.commits], [start.genesis, [...start.commits, ...appended]]);
     } catch { throw new InvariantFailure('P8-I1', 'physical prefix changed without an observed append'); }
     checkTrafficRelations(events, start.commits);
+    checkOpeningRelations(events, start.commits);
     checkDependencyTimes(decodeLedger(point.commits), this.#hookMoments);
   }
 

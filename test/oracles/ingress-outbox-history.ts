@@ -8,7 +8,7 @@ import type { OutboxChange, OutboxItem, OutboxOperation } from '../../src/core/o
 import type { StoredCommit } from '../../src/core/ports/store.ts';
 import type { PhysicalStatePrefix } from './m1-invariant-gate.ts';
 import type { RefusalObligation, RefusalSnapshot } from './refusal-invariants.ts';
-import { checkRequestInvalidRemedy, checkStewardTargetRemedy } from './refusal-invariants.ts';
+import { checkRefusalEffect, checkRequestInvalidRemedy, checkStewardTargetRemedy } from './refusal-invariants.ts';
 import { expectedB20 } from './ingress-refusal-history.ts';
 import { InvariantFailure } from './book-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
@@ -106,6 +106,10 @@ export function checkIngressOutbox(s:IngressOutboxSpec,plan:OutboxSchedule,o:Out
   const obligation:RefusalObligation={token:TOKENS[0],generation:1,sender:{...s.sender},operation:s.operation,
     payload:s.bad,reply:{refused:refused.refused}};
   const refusal=expectedB20(n+1,seq,obligation);
+  const firstRefusal = o.traffic.find(t => t.kind === 'send' && t.item.seq === 1 && t.answer?.kind === 'reply');
+  if (firstRefusal?.answer?.kind !== 'reply') throw new InvariantFailure('P7-I12','missing actual refusal');
+  checkRefusalEffect({ before: firstRefusal.before, after: firstRefusal.after,
+    reply: JSON.parse(firstRefusal.answer.body) }, obligation);
   const base=o.prefix.commits;
   eq(o.prefix.head,s.seed,'P8-I1','wrong fixture head');
   eq(o.before.commits,base,'P8-I1','fixture physical prefix not held');
