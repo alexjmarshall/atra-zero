@@ -63,7 +63,7 @@ If nothing is open, log idle (step 9) and end. Never invent work.
 
 **Checkpoints.** Push your task branch at coherent points, and by 40 minutes at the latest, finished or not (`WIP:` commit; its tests may fail). Recovery snapshots do not replace this rule. **Local dispatched runs:** follow [procedures/local-dispatch.md](procedures/local-dispatch.md) after claiming, including worktree registration and recovery notes.
 
-**5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. During M1, read and follow the binding [convergence ruling](reviews/M1-convergence-designer-ruling.md) before work: checkpoint/resume, no split without designer approval, minimum adequate machinery, reuse, progress logs and mandatory escalation. It overrides conflicting procedures. After M1, follow the adopted next-milestone process.
+**5. Do the work.** Stop working at 45 minutes from the start, whatever state you're in, and finish by 50. During M1, read and follow the binding [done-line](reviews/M1-done-line-designer-ruling.md) and [convergence](reviews/M1-convergence-designer-ruling.md) rulings before work: M1's narrowed scope, checkpoint/resume, no split without approval, minimum machinery, reuse, progress logs, escalation. They override conflicting procedures. After M1, follow the adopted next-milestone process.
 
 Follow step 2's procedures for task work, merging and reconciliation, chat-mode review, oracle authorship and manual Gemini relay, rulings, amendments and milestones.
 
