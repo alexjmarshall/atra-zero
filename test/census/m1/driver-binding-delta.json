@@ -167,6 +167,78 @@
         }
       ],
       "added": []
+    },
+    {
+      "path": "test/unit/opening-recovery-binding.test.ts",
+      "frozenBlob": "eecbb1a6c509b3d70bf71b570529a2b1932a1f10",
+      "liveBlob": "1b411bbc82659c92b9f1e3c05b0b16d195616fe6",
+      "sites": [
+        {
+          "id": "opening-recovery/001",
+          "line": 852
+        },
+        {
+          "id": "opening-recovery/002",
+          "line": 878
+        },
+        {
+          "id": "opening-recovery/003",
+          "line": 891
+        },
+        {
+          "id": "opening-recovery/004",
+          "line": 922
+        },
+        {
+          "id": "opening-recovery/005",
+          "line": 944
+        },
+        {
+          "id": "opening-recovery/006",
+          "line": 997
+        },
+        {
+          "id": "opening-recovery/007",
+          "line": 1008
+        },
+        {
+          "id": "opening-recovery/008",
+          "line": 1043
+        },
+        {
+          "id": "opening-recovery/009",
+          "line": 1051
+        },
+        {
+          "id": "opening-recovery/010",
+          "line": 1078
+        },
+        {
+          "id": "opening-recovery/011",
+          "line": 1101
+        },
+        {
+          "id": "opening-recovery/012",
+          "line": 1116
+        },
+        {
+          "id": "opening-recovery/013",
+          "line": 1137
+        },
+        {
+          "id": "opening-recovery/014",
+          "line": 1166
+        },
+        {
+          "id": "opening-recovery/015",
+          "line": 1210
+        },
+        {
+          "id": "opening-recovery/016",
+          "line": 1255
+        }
+      ],
+      "added": []
     }
   ]
 }
