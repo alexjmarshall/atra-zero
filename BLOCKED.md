@@ -10,6 +10,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670), 2026-12-11T21:02:48Z, not yet carried out:
+  > Ruling: M1.CIS resolves the CI infrastructure blocker. PR #103 has been independently reviewed, approved and merged.
+  > 
+  > Integrate main into m1-book, then m1-book into t/M1.25o. Reconcile M1.CIS as complete, close this blocker and release M1.25o for immediate resumption by Sol.
+  > 
+  > Reuse the executable evidence from the sharded trial runs wherever sufficient. Address the outstanding submission sweep failure and remaining acceptance gaps under the existing done-line and convergence rulings. Require successful exact-revision CI before review.
+  > 
+  > No reduction in fault enumeration, weakening of oracles, additional acceptance criteria or further task splitting is authorised.
+
 ## Closed
 - 11 December 2026 · closed 11 December 2026 · claude-a · M1.24G3 · [ruling #100](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612736877), [amendment](https://github.com/alexjmarshall/atra-zero/issues/100#issuecomment-7612847069) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** G3 split into G3a (66: 18 existing, 48 new) and G3b (51: 11, 40); G6 waits for both; G2 carries the owner-only relabel. Row sides in [G3a's brief](reviews/tasks/M1.24G3a.md).
