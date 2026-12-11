@@ -17,9 +17,9 @@
       "unassessed": 29
     },
     "M1.24G3": {
-      "existing": 14,
+      "existing": 21,
       "new": 0,
-      "unassessed": 103
+      "unassessed": 96
     },
     "M1.24G4b": {
       "existing": 0,
@@ -663,7 +663,23 @@
       "id": "P8-L4/notice-acknowledged-twice#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/notice-acknowledged-twice#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/releases-notices.test.ts",
+        "blob": "8c4e2dd5511cffd17a58b059a53b5ffe528671c6",
+        "line": 315,
+        "title": "M1.16: acknowledgements by distinct tokens each commit their own record and receipt; the exact resend after a restart replays; another target with the token is token-mismatch",
+        "instance": {
+          "tokens": [
+            "ack-1-steward-token-xxxx",
+            "ack-2-steward-token-xxxx"
+          ],
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Two distinct valid tokens acknowledge one notice, each with a receipt and record; same token replays after restart without writes; no new notice or run.",
+      "reason": "Actual notice raised for exhausted finding, two durable admissions/acknowledgement records/receipts, original token replay after opening, exact answer and no writes. Two acknowledgement records; due notices empty and finding still exhausted."
     },
     {
       "id": "P8-L4/session-opening-fresh-item#own",
@@ -819,13 +835,69 @@
       "id": "P8-L4/notice-unknown-position#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/notice-unknown-position#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target commit then acknowledgement: clean",
+        "instance": {
+          "target": "commit",
+          "next": "acknowledgement",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Notice-unknown at /notice, no change to sends or run, durable refusal replay; wrong target cannot acknowledge real notice.",
+      "reason": "Actual fresh production desk, store, notices, occasions and outbox; commit 8 instead of the raised position at commit 5. Independent oracle checks exact refusal and physical/held census before distinct lawful acknowledgement item, actual ask/send and unchanged final replay. No actual stream delivery claim. Distinct next-operation instance from V11."
     },
     {
       "id": "P8-L4/notice-wrong-generation#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L4/notice-wrong-generation#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-steward-forcing.test.ts",
+        "blob": "f71f94f4d0794c25e33f7f3d5d80594ee07cf8cb",
+        "line": 297,
+        "title": "M1.24ozp target generation then acknowledgement: clean",
+        "instance": {
+          "target": "generation",
+          "next": "acknowledgement",
+          "schedule": "clean",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/support/ingress-outbox.ts",
+            "line": 17
+          },
+          {
+            "path": "test/oracles/steward-target-outbox-history.ts",
+            "line": 37
+          },
+          {
+            "path": "test/oracles/ingress-outbox-history.ts",
+            "line": 102
+          }
+        ]
+      },
+      "predicate": "Notice-unknown at /notice, no change to sends or run, durable refusal replay; wrong target cannot acknowledge real notice.",
+      "reason": "Actual fresh production desk, store, notices, occasions and outbox; generation 2 instead of 1 at the real position. Independent oracle checks exact refusal and physical/held census before distinct lawful acknowledgement item, actual ask/send and unchanged final replay. No actual stream delivery claim. Distinct next-operation instance from V11."
     },
     {
       "id": "P8-L4/notice-report-not-ledger#own",
@@ -1391,7 +1463,20 @@
       "id": "P8-L10/unanswered-message-restart#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L10/unanswered-message-restart#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/requests.test.ts",
+        "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+        "line": 246,
+        "title": "M1.10-r0-F2: one worker serves a resumed claim, however often it is resumed or resent",
+        "instance": {
+          "token": "mmmmmmmmmmmmmmmm",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Admitted open message survives restart; same-token retry joins recovery, one worker settles and replies consistently.",
+      "reason": "leftOpen writes first said entry, faults worker, opens a real new writer, folds same store, seeds new desk. Three resumes and actual same-token request await same reply, one worker call, two total commits. Scripted operation; no OS kill."
     },
     {
       "id": "P8-L10/open-next-restart#own",
@@ -1427,13 +1512,41 @@
       "id": "P8-L11/foreign-answered#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/foreign-answered#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/requests.test.ts",
+        "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+        "line": 83,
+        "title": "a claimed token from another sender is token-foreign; with another digest, token-mismatch; neither writes",
+        "instance": {
+          "token": "cccccccccccccccc",
+          "sender": "bea",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "An answered token used by a foreign sender refuses token-foreign without disclosure or a new write.",
+      "reason": "Actual scripted message desk and store first commit; Bea uses Alex's answered token with original words; exact status-only refusal and store head remains one. No reply disclosed."
     },
     {
       "id": "P8-L11/mismatch-open#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/mismatch-open#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/requests.test.ts",
+        "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+        "line": 286,
+        "title": "M1.10-r0-F4: an exact resend of an open submission meets its gate after the identity checks; a receipt outranks it",
+        "instance": {
+          "token": "oooooooooooooooo",
+          "changedText": "other",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "Changed words under an open token refuse token-mismatch without disclosing original data or changing original outcome.",
+      "reason": "Held actual request desk worker; different digest returns exact token-mismatch even when gate closed. Release worker; original reply replays exactly and one commit total."
     },
     {
       "id": "P8-L11/mismatch-answered#own",
@@ -1583,7 +1696,21 @@
       "id": "P8-L11/mismatch-answered-after-restart#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/mismatch-answered-after-restart#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/requests.test.ts",
+        "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+        "line": 173,
+        "title": "a desk seeded from the fold answers a resend from the stored receipt, and resumes an open request",
+        "instance": {
+          "token": "kkkkkkkkkkkkkkkk",
+          "changedText": "other",
+          "ordinal": 1
+        },
+        "support": []
+      },
+      "predicate": "After restart, different digest on answered token refuses token-mismatch without changing original result.",
+      "reason": "First worker faults after admission; reopen writer/fold, resume to wrote [1,2]; second fresh fold and desk seeded from stored receipt; exact original reply then changed words get exact status, head unchanged. Scripted B1 mechanism."
     },
     {
       "id": "P1-B1#typed-write-refusal",
