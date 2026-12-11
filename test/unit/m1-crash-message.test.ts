@@ -23,7 +23,7 @@ import { BookWriter, EngineFault } from '../../src/core/writer.ts';
 import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { canonical } from '../oracles/written-ack-vectors.ts';
 import { Harness, type Fault, type Party, type Ports, type Schedule } from '../support/harness.ts';
-import { outbox, type Item } from '../support/harness-parties.ts';
+import { outbox, type Item as OutboxItem } from '../support/harness-parties.ts';
 import { play, type Outcome } from '../support/harness-runs.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 
@@ -394,7 +394,7 @@ function brokenTable(fault: 'drop' | 'fresh-token'): Party {
     return good.start({ ...desk, saved() {
       const saved = desk.saved();
       if (saved === null) return saved;
-      const items = saved as unknown as Item[];
+      const items = saved as unknown as OutboxItem[];
       return (fault === 'drop'
         ? items.filter(item => item.state !== 'pending')
         : items.map(item => item.state === 'pending' ? { ...item, token: 'matrix-message-9999' } : item)) as unknown as typeof saved;
