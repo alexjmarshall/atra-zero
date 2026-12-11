@@ -131,35 +131,15 @@ class RecoveryStorage(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", latest + "^", cwd=folder / "objects.git"), first)
         self.assertIn("base = 4", self.git("show", first + ":payload/src/base.ts", cwd=folder / "objects.git"))
 
-    def test_publication_requires_private_visibility_and_can_retry_local_snapshot(self):
+    def test_recovery_has_no_remote_publication(self):
         self.dirty()
         folder, _ = self.snapshot()
-        remote = self.root / "private.git"
-        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
-        command = r.command
-        def fake_visibility(args, deadline, **kwargs):
-            if args[0] == "gh":
-                return b"PUBLIC\n"
-            return command(args, deadline, **kwargs)
-        with patch.object(r, "TARGET", str(remote)), patch.object(r, "command", side_effect=fake_visibility):
-            with self.assertRaises(r.RecoveryError):
-                r.publish(folder, time.monotonic() + 30)
-        self.assertFalse((folder / "published.json").exists())
-        self.assertEqual(self.git("for-each-ref", cwd=remote), "")
-        def private(args, deadline, **kwargs):
-            if args[0] == "gh":
-                return b"PRIVATE\n"
-            return command(args, deadline, **kwargs)
-        # Simulate a wrapper crash after writing the durable local Git ref.
-        (folder / "meta.json").unlink()
-        self.assertIn(folder, r.pending(self.state, "claude-b"))
-        with patch.object(r, "TARGET", str(remote)), patch.object(r, "command", side_effect=private):
-            self.assertTrue(r.publish(folder, time.monotonic() + 30))
-            self.assertFalse(r.publish(folder, time.monotonic() + 30))
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-        self.assertEqual(self.git("rev-parse", meta["ref"], cwd=remote), meta["sha"])
+        self.assertEqual(self.git("rev-parse", meta["ref"], cwd=folder / "objects.git"), meta["sha"])
+        self.assertFalse((folder / "published.json").exists())
+        self.assertFalse(hasattr(r, "publish"))
 
-    def test_third_claude_snapshot_and_private_publication(self):
+    def test_third_claude_snapshot_is_local(self):
         self.dirty()
         folder, _ = r.save_snapshot(self.state, "claude-c", "M1.28", self.token, self.src,
                                     "atra-zero", "t/M1.28", "m1-book", "conversation-c",
@@ -169,16 +149,7 @@ class RecoveryStorage(unittest.TestCase):
         self.assertEqual(json.loads(self.read(folder, "manifest.json"))["runner"], "claude-c")
         self.assertIn(folder, r.pending(self.state, "claude-c"))
         self.assertNotIn(folder, r.pending(self.state, "claude-b"))
-        remote = self.root / "private-c.git"
-        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
-        command = r.command
-        def private(args, deadline, **kwargs):
-            if args[0] == "gh":
-                return b"PRIVATE\n"
-            return command(args, deadline, **kwargs)
-        with patch.object(r, "TARGET", str(remote)), patch.object(r, "command", side_effect=private):
-            self.assertTrue(r.publish(folder, time.monotonic() + 30))
-        self.assertEqual(self.git("rev-parse", meta["ref"], cwd=remote), meta["sha"])
+        self.assertFalse((folder / "published.json").exists())
 
     def test_worktree_scope_and_file_exclusions(self):
         deadline = time.monotonic() + 15
