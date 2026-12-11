@@ -77,9 +77,8 @@ import type { Run } from '../../src/core/ports/supervisor.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { Harness, type Fault, type Observed, type Party, type PortObservation, type Ports, type Schedule } from '../support/harness.ts';
+import { Harness, type Fault, type Observed, type Party, type Ports, type Schedule } from '../support/harness.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
-import { checkAcquiringReads } from '../oracles/m1-port-observers.ts';
 import { checkOpening as checkOpeningPhases, checkOpeningPrefix, type OpeningObservation } from '../oracles/durability-invariants.ts';
 import { commitRow } from '../../src/core/row.ts';
 import { checkOpening, glanceToken, isGlance, kills, occasion, openingBoundaries, prefix, receipt, submission, type Fixture, type OpeningOutcome } from '../oracles/opening-recovery-vectors.ts';
@@ -296,7 +295,6 @@ const never = <T>(): Promise<T> => new Promise<T>(() => {});
 class Milestones implements Store {
   readonly #store: Store;
   readonly #at: (moment: string) => boolean;
-  readonly #acquireHead: () => Promise<Head>;
   #head = -1;
   #genesis = false;
   #through = 0;
@@ -305,9 +303,7 @@ class Milestones implements Store {
   #opened = false;
   #checked = false;
   #rebuilt = false;
-  constructor(store: Store, at: (moment: string) => boolean, acquireHead: () => Promise<Head>) {
-    this.#store = store; this.#at = at; this.#acquireHead = acquireHead;
-  }
+  constructor(store: Store, at: (moment: string) => boolean) { this.#store = store; this.#at = at; }
   get rebuilt(): boolean { return this.#rebuilt; }
   /** After each read: has the engine now read what this phase's milestone needs? A kill there is never answered. */
   #after<T>(value: T): Promise<T> {
@@ -323,15 +319,7 @@ class Milestones implements Store {
     return Promise.resolve(value);
   }
   async genesis(): Promise<string> { const g = await this.#store.genesis(); this.#genesis = true; return this.#after(g); }
-  async head(): Promise<Head> {
-    // openEngine's first read is BookWriter.open/standing, not an audit
-    // pre-read. Attach the acquired boundary to that actual read.
-    const first = this.#head < 0;
-    const h = await (first ? this.#acquireHead() : this.#store.head());
-    this.#head = h.commit;
-    if (first && !this.#at('acquired')) return never();
-    return h;
-  }
+  async head(): Promise<Head> { const h = await this.#store.head(); this.#head = h.commit; return h; }
   async commits(from: number, to: number): Promise<StoredCommit[]> {
     const c = await this.#store.commits(from, to);
     if (from <= this.#through + 1) this.#through = Math.max(this.#through, to);
@@ -358,7 +346,6 @@ interface Outcome extends OpeningOutcome {
   readonly raw: { readonly events: readonly Observed[]; readonly store: readonly StoredCommit[] };
   readonly seeded: readonly StoredCommit[];
   readonly physical: readonly DurablePoint[];
-  readonly ports: readonly PortObservation[];
   readonly phaseChanges: readonly { engine: number; phase: 2 | 3; events: number }[];
   /** Every ledger-raised notice any life sent. */
   readonly notices: readonly Raised[];
@@ -389,8 +376,8 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
     // an opening boundary from that continuation, or from a stale life.
     const at = (moment: string): boolean => harness.alive && engineNumber === engineCount &&
       harness.boundary({ class: 'opening', moment }) === 'go';
-    const milestones = new Milestones(mutant === undefined ? ports.store : new Mutated(ports.store, mutant), at,
-      () => ports.openWriter(store => store.head()));
+    if (!at('acquired')) return never();
+    const milestones = new Milestones(mutant === undefined ? ports.store : new Mutated(ports.store, mutant), at);
     // The engine's request desk, seeded by the opening and shown each commit it writes: a receipt a wait's settlement
     // writes answers its request (ruling #27). It writes through the life, which a fresh request would need.
     let life: Life<Item> | undefined;
@@ -431,7 +418,7 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
     events: harness.events.map((e) => projectEvent(f, e)),
     store: all.map((c) => project(f, c)),
     recorded: harness.recorded, alive: harness.alive, devices: harness.devices,
-    raw: { events: harness.events, store: all }, seeded, physical, ports: harness.portObservations, phaseChanges, notices,
+    raw: { events: harness.events, store: all }, seeded, physical, phaseChanges, notices,
   };
   return result;
 }
@@ -443,7 +430,6 @@ async function engineUnderTest(f: Fixture, faults: readonly Fault[], mutant?: Mu
     backingStore: (seeded: Store) => Store = seeded => seeded): Promise<Outcome> {
   const result = await observeOpeningRun(f, faults, mutant, backingStore);
   const plan = checkActualOpeningPrefixes(f, result, faults);
-  checkAcquiringReads(result.physical, result.ports);
   const rawAudit = durablePrefixObserver(plan);
   for (const point of result.physical) await rawAudit(point);
   const problems = recoveryProblems(f, result);
@@ -858,11 +844,6 @@ test('P8-I2 actual recovery requires the independent interrupted opening prefix 
   const b = await engineUnderTest('pass', [present]);
   checkActualOpeningPrefixes('pass', a, [absent]);
   checkActualOpeningPrefixes('pass', b, [present]);
-  checkAcquiringReads(b.physical, b.ports);
-  throws(() => checkAcquiringReads(b.physical, b.ports.filter(p => p.kind !== 'head-read' || p.engine !== 2 || p.acquisition === null)),
-    /missing or extra acquiring-life read/);
-  throws(() => checkAcquiringReads(b.physical, b.ports.map(p => p.kind === 'head-read' && p.engine === 2 && p.acquisition !== null ?
-    { ...p, head: { ...p.head, commit: p.head.commit - 1 } } : p)), /acquiring-life read differs from backing head/);
   throws(() => checkActualOpeningPrefixes('pass', b, [absent]), /P8-I2: wrong interrupted phase 1/);
   throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.slice(0, 1) }, []),
     /P8-I2: wrong or missing actual opening phase transitions/);

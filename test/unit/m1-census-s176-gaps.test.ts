@@ -22,8 +22,8 @@ function check(bs:Binding[], fs:Fixture[]) {
     assert(f.authority && f.api && f.fixture && f.predicate && f.limitation);
     assert.equal(f.credit,'none');
     assert(['mechanism','focused'].includes(f.kind));
-    if(f.kind==='mechanism') assert(/^M1\.24G(?:3a|3b|4a|4b|5)$/.test(f.owner),'missing live owner');
-    else assert(['M0','M1.24G3b'].includes(f.owner));
+    if(f.kind==='mechanism') assert(/^M1\.24G(?:3|4a|4b|5)$/.test(f.owner),'missing live owner');
+    else assert(['M0','M1.24G3'].includes(f.owner));
   }
   for(const b of bs) {
     const x=gapRows.find(x=>x.r.id===b.sourceId && x.i===b.mechanismIndex)!;

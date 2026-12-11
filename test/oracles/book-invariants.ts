@@ -78,6 +78,34 @@ function notFuture(value: unknown, moment: Moment, seq: unknown): void {
   if (t.until !== undefined) notFuture(t.until, moment, seq);
 }
 
+/** The intrinsic part of the book invariant, available even when a harness
+ * mechanism has no independently scripted batch census or fictional clock.
+ * Check the backing bytes, not a batch expectation copied from those bytes.
+ * The full checkBook below still requires the independent shape and moment.
+ */
+export function checkBookChain(genesis: string, commits: readonly StoredCommit[]): void {
+  parseCanonical(genesis, 'genesis');
+  let prev = sha(genesis), next = 1;
+  for (const [i, commit] of commits.entries()) {
+    demand(commit.commit === i + 1, 'P7-I1', `commit order at ${i + 1}`);
+    if (commit.entries.length === 0) {
+      demand(commit.records.length > 0, 'P7-I1', `empty commit ${commit.commit}`);
+      continue;
+    }
+    const first = next;
+    for (const stored of commit.entries) {
+      const e = parseCanonical(stored.text, `entry ${next}`);
+      demand(stored.seq === next && e.seq === next, 'P7-I1', `sequence gap or mismatch at ${next}`);
+      demand(e.batch === first, 'P7-I1', `entry ${next} does not name batch ${first}`);
+      demand(e.prev === prev, 'P7-I1', `wrong predecessor at ${next}`);
+      signature(e);
+      time(e.fiction);
+      prev = sha(stored.text);
+      next++;
+    }
+  }
+}
+
 /**
  * Run on the complete durable prefix, including a resumed checkpoint's prefix.
  * The obligations must be authored from the schedule/act and governing batch rules,

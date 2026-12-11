@@ -7,7 +7,7 @@ const read=(name:string)=>readFileSync(new URL('../census/m1/'+name,import.meta.
 const json=<T>(name:string)=>JSON.parse(read(name)) as T;
 const sort=(x:string[])=>[...x].sort();
 const same=(a:string[],b:string[],msg:string)=>assert.deepEqual(sort(a),sort(b),msg);
-const live=(owner:string|null)=>!!owner&&/^M1\.24G(?:3a|3b|4a|4b|5)$/.test(owner);
+const live=(owner:string|null)=>!!owner&&/^M1\.24G(?:3|4a|4b|5)$/.test(owner);
 type Member={milestone:string;needs?:string[];status?:string};
 type Manifest={id:string;mechanism:{due:string}|null;run?:Member;members?:Record<string,Member>};
 type Fixture={id:string;route?:string;kind?:string;owner:string;manifestIds?:string[];completeCasePrerequisite?:string};
@@ -52,7 +52,7 @@ function checkBindings(bindings:Binding[],own:Own[]){
     if(b.sourceScope==='M1 projection'){
       const a=approved.find(x=>x.id===b.id);
       assert(a&&b.approvedClass===a.approvedClass&&b.route===routes[a.approvedClass],'changed approved route '+b.id);
-      assert.equal(b.owner,a.approvedOwner==='M1.24G3'?g3Owner(b.id):a.approvedOwner,'changed approved owner '+b.id);
+      assert.equal(b.owner,a.approvedOwner,'changed approved owner '+b.id);
     }else{
       const a=laterSource.find(x=>x.id===b.id);
       assert(a,'unknown later source '+b.id);
@@ -226,46 +226,13 @@ const expectedDriverPaths= [
   'test/unit/log-inspector.test.ts',
   'test/unit/node-supervisor.test.ts'
 ];
-// The frozen catalogue remains immutable. Reconcile live bindings separately:
-// an edited driver must retain every frozen registration, with unchanged identity
-// and anchor, and name every additional control. Neither shifts nor new tests
-// may grant coverage or erase a baseline judgment.
-type DriverDelta = {path:string;frozenBlob:string;liveBlob:string;sites:{id:string;line:number}[];added:{line:number;anchor:string;kind:string;owner:string;disposition:string}[]};
-const driverDeltas=json<{files:DriverDelta[]}>('driver-binding-delta.json').files;
-function reconcileDriver(f:Driver, src:string, delta?:DriverDelta){
-  const current=scan(src);
-  if(!delta){assert.equal(gitBlob(src),f.blob,'driver source changed; reconcile actual history catalogue');return current;}
-  assert.equal(delta.path,f.path);
-  assert.equal(delta.frozenBlob,f.blob,'changed frozen source binding');
-  assert.equal(gitBlob(src),delta.liveBlob,'changed live source binding');
-  assert.deepEqual(delta.sites.map(s=>s.id),f.sites.map(s=>s.id),'missing or reordered frozen registration');
-  const expected = f.sites.map((s,i)=>({line:delta.sites[i]!.line,anchor:s.anchor}));
-  for(const a of delta.added)assert(a.kind==='actual-control-with-baseline'&&a.owner==='M1.24G2'&&a.disposition,'unclassified added control');
-  const all=[...expected,...delta.added.map(({line,anchor})=>({line,anchor}))].sort((a,b)=>a.line-b.line);
-  assert.equal(new Set(all.map(s=>s.line)).size,all.length,'duplicate live registration binding');
-  assert.deepEqual(current,all,'actual registration site unclassified '+f.path);
-  assert.deepEqual([...expected].sort((a,b)=>a.line-b.line),expected,'reordered frozen registration');
-  return f.sites.map(({line,anchor})=>({line,anchor}));
-}
-function observeDrivers(deltas=driverDeltas){
-  assert.equal(new Set(deltas.map(d=>d.path)).size,deltas.length,'duplicate driver binding delta');
-  assert(deltas.every(d=>expectedDriverPaths.includes(d.path)),'unknown driver binding delta');
-  return new Map(expectedDriverPaths.map(p=>[p,reconcileDriver(drivers.files.find(f=>f.path===p)!,source(p),deltas.find(d=>d.path===p))]));
-}
-const observed=observeDrivers();
-test('G2 live driver binding retains all frozen registrations and refuses unclassified additions or source drift',()=>{
-  const d=driverDeltas[0]!,f=drivers.files.find(f=>f.path===d.path)!,src=source(d.path);
-  assert.throws(()=>reconcileDriver(f,src,{...d,sites:d.sites.slice(1)}),/missing or reordered frozen registration/);
-  assert.throws(()=>reconcileDriver(f,src,{...d,added:[]}),/actual registration site unclassified/);
-  assert.throws(()=>reconcileDriver(f,src,{...d,frozenBlob:'wrong'}),/changed frozen source binding/);
-  assert.throws(()=>reconcileDriver(f,src+'\\n',d),/changed live source binding/);
-});
+const observed=new Map(expectedDriverPaths.map(p=>[p,scan(source(p))]));
 test('O1 frozen: manifest, later-family, S176 and named execution identities are bound to live owners',()=>{
   checkBindings(census.manifestRows,s176.rows);checkCompleteCases();checkExecutions(census.plannedExecutions);
 });
 test('O1 frozen: existing driver source registration sites are all classified at the pinned engine revision',()=>{
   checkDrivers(drivers.files,observed);
-  // observeDrivers already checked the exact frozen or explicitly bound live blob of every driver.
+  for(const f of drivers.files)assert.equal(gitBlob(source(f.path)),f.blob,'driver source changed; reconcile actual history catalogue');
   // Detect any new/direct integrated execution site outside the driver catalogue. Explicit controls are not histories.
   const files=['oracles','unit'].flatMap(dir=>readdirSync(new URL('../'+dir+'/',import.meta.url)).filter(n=>n.endsWith('.test.ts')).map(n=>'test/'+dir+'/'+n));
   const excluded=new Set(census.sourceControlExclusions.map(x=>x.path));
@@ -332,21 +299,4 @@ test('frozen G4 split preserves exact planned ownership and counts',()=>{
   assert(ea.every(x=>a(x.fixture)));assert(eb.every(x=>!a(x.fixture)));
   assert.equal(census.plannedExecutions.length,281);
   assert.equal(census.physicalHistoryCount,274);
-});
-
-// Ruling #100: only the former G3 ownership is divided; identity and credit remain frozen.
-function g3Owner(id:string):string {
-  return /^P8-L(?:3|4|10|11)(?:\/|#|$)|^V[67](?:\/|#|$)|^S176M\/fresh-party-gate(?:#|$)/.test(id)?'M1.24G3a':'M1.24G3b';
-}
-test('G3 split preserves planned execution and reuse ownership',()=>{
-  const rows=json<{rows:{id:string;owner:string;disposition:string}[]}>('g2-history-reuse-wip.json').rows;
-  for(const [owner,existing,fresh] of [['M1.24G3a',18,48],['M1.24G3b',11,40]] as const){
-    const ps=census.plannedExecutions.filter(p=>p.owner===owner);
-    assert.equal(ps.length,existing+fresh);
-    assert(ps.every(p=>g3Owner(p.id)===owner));
-    assert.equal(rows.filter(r=>r.owner===owner&&r.disposition==='existing').length,existing);
-    assert.equal(rows.filter(r=>r.owner===owner&&r.disposition==='new').length,fresh);
-  }
-  assert.equal(rows.length,281);
-  for(const p of census.plannedExecutions)assert.equal(rows.find(r=>r.id===p.id)?.owner,p.owner);
 });

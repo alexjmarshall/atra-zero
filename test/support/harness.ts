@@ -43,7 +43,7 @@ import type { Run, Supervisor, SupervisorReport } from '../../src/core/ports/sup
 import { checkSender, sameSender, senderKey, type Answer, type Arrival, type Sender, type Stream, type Transport, type TransportHandler } from '../../src/core/ports/transport.ts';
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
-import { InvariantFailure } from '../oracles/book-invariants.ts';
+import { checkBookChain, InvariantFailure } from '../oracles/book-invariants.ts';
 import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
 /** An input from outside the engine, `at` milliseconds after the run begins. */
@@ -108,7 +108,7 @@ export interface Fault {
 }
 
 export type Observed = { /** Operational time. */ readonly at: number; /** Which engine, from 1. */ readonly engine: number } & (
-  | { readonly kind: 'boundary'; readonly boundary: Boundary; readonly reported?: Head }
+  | { readonly kind: 'boundary'; readonly boundary: Boundary }
   /** What reached the engine from outside. */
   | { readonly kind: 'arrival'; readonly arrival: Arrival }
   | { readonly kind: 'connection'; readonly sender: Sender }
@@ -120,19 +120,9 @@ export type Observed = { /** Operational time. */ readonly at: number; /** Which
   | { readonly kind: 'run'; readonly run: Run; readonly change: 'start' | 'stop' }
 );
 
-/** Actual engine-facing read and clock observations, separate from fault coordinates. */
-export type PortObservation = { readonly engine: number; readonly at: number; readonly events: number } & (
-  | { readonly kind: 'head-read'; readonly acquisition: 'acquire' | 'resume' | null; readonly head: Head }
-  | { readonly kind: 'arm' | 'fire'; readonly deadline: number }
-  | { readonly kind: 'disarm' }
-);
-
 /** The ports an engine is given. */
 export interface Ports {
   readonly store: Store;
-  /** The actual writer-open call, using a separately tagged read facade.
-   * Reads made for audit or for later work never stand in for acquisition. */
-  readonly openWriter: <T>(open: (store: Store) => Promise<T>) => Promise<T>;
   readonly clock: Clock & WakeUps;
   readonly transport: Transport;
   readonly supervisor: Supervisor;
@@ -195,8 +185,6 @@ export interface Checkpoint {
   readonly store: readonly StoredCommit[];
   /** Detached physical history of the checkpoint prefix, when audited. Not reconstructed from events. */
   readonly durablePoints?: readonly DurablePoint[];
-  /** Actual read/clock observations across the entire checkpoint prefix. */
-  readonly portObservations?: readonly PortObservation[];
 }
 
 /** One engine process: what it has registered, and what the store hasn't yet reported to it. */
@@ -223,8 +211,6 @@ export class Harness {
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
-  readonly #portObservations: PortObservation[] = [];
-  readonly #priorPorts: readonly PortObservation[];
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -298,7 +284,6 @@ export class Harness {
     this.#until = until;
     this.#parties = of.parties ?? {};
     this.#resumed = of.from === undefined ? null : structuredClone(of.from);
-    this.#priorPorts = this.#resumed?.portObservations ?? [];
     if (this.#resumed !== null) {
       const { boundaries, elapsed, stepped, input, commits, lives, random, devices, events } = this.#resumed;
       [this.#boundaries, this.#elapsed, this.#stepped, this.#input, this.#commits, this.#lives] = [boundaries, elapsed, stepped, input, commits, lives];
@@ -336,11 +321,6 @@ export class Harness {
     return this.#schedule.start + this.#elapsed + this.#stepped;
   }
 
-  /** Detached observations for this invocation, excluding the checkpoint prefix. */
-  get portObservations(): readonly PortObservation[] {
-    return structuredClone(this.#portObservations);
-  }
-
   get alive(): boolean {
     return this.#life !== null;
   }
@@ -360,8 +340,9 @@ export class Harness {
     const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
     this.#life = life;
     if (this.#durableAudit !== undefined) await this.#observeDurable(resumed === null ? 'acquire' : 'resume', life.number, this.now);
-    this.#watch(life, (async () => this.#engine(this.#ports(life, resumed === null ? 'acquire' : 'resume')))());
+    this.#watch(life, (async () => this.#engine(this.#ports(life)))());
     await this.#settle();
+    if (resumed !== null || life.number > 1) await this.#checkBookPrefix();
   }
 
   /**
@@ -391,6 +372,15 @@ export class Harness {
       await between?.();
     }
     if (this.#durableAudit !== undefined) await this.#observeDurable('end', this.#lives, this.now);
+    await this.#settle();
+    await this.#checkBookPrefix();
+  }
+
+  /** Shared end/restart hook. The intrinsic chain needs only the physical prefix;
+   * run-specific observers still judge their independent expectations. */
+  async #checkBookPrefix(): Promise<void> {
+    const point = await readDurablePoint(this.#store, { kind: 'end', engine: this.#lives, at: this.now, events: this.events.length });
+    checkBookChain(point.genesis, point.commits);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */
@@ -428,7 +418,6 @@ export class Harness {
       random: this.#random,
       devices: [...this.#devices],
       events: this.events,
-      portObservations: [...this.#priorPorts, ...this.#portObservations],
       store: commit === 0 ? [] : await this.#store.commits(1, commit),
       ...(this.#durableAudit === undefined ? {} : { durablePoints: this.#durablePoints }),
     });
@@ -436,14 +425,8 @@ export class Harness {
 
   /** Records a boundary a party, a copy or an opening reaches, and gives what happens there. */
   boundary(at: Omit<Boundary, 'ordinal'>): Verdict {
-    return this.#reachBoundary(at);
-  }
-
-  // Report identity is observer evidence, not part of the fault coordinate.
-  // Only the store shim can attach the head returned by the actual write.
-  #reachBoundary(at: Omit<Boundary, 'ordinal'>, reported?: Head): Verdict {
     const boundary: Boundary = { class: at.class, ordinal: ++this.#boundaries, moment: at.moment, ...(at.message === undefined ? {} : { message: at.message }), ...(at.party === undefined ? {} : { party: at.party }) };
-    this.#observe({ kind: 'boundary', boundary, ...(reported === undefined ? {} : { reported: structuredClone(reported) }) });
+    this.#observe({ kind: 'boundary', boundary });
     const fault = this.#schedule.faults.find((f) => f.boundary.ordinal === boundary.ordinal);
     if (fault !== undefined && canonicalJson(fault.boundary) !== canonicalJson(boundary)) this.#refuse(`boundary ${boundary.ordinal} isn't the one the schedule faults`);
     const verdict = fault?.verdict ?? this.#decide(boundary);
@@ -593,8 +576,6 @@ export class Harness {
       else this.#later.shift()!.happen();
     }
     else {
-      this.#portObservations.push({ kind: 'fire', engine: life.number, at: this.now,
-        events: this.events.length, deadline: life.wakeAt! });
       life.wakeAt = null;
       this.boundary({ class: 'time', moment: 'deadline' });
       if (life.alive) life.wake();
@@ -770,49 +751,22 @@ export class Harness {
     return this.#randomness.bytes(n);
   }
 
-  #ports(life: Life, acquisition: 'acquire' | 'resume'): Ports {
+  #ports(life: Life): Ports {
     const living = <T>(work: () => Promise<T>): Promise<T> => (life.alive ? work().then((value) => (life.alive ? value : never<T>())) : never<T>());
     const store = this.#store;
-    const readFacade = (opening: () => boolean): Store => ({
-      genesis: () => living(() => store.genesis()),
-      head: () => living(async () => {
-        const head = await store.head();
-        if (life.alive) {
-          this.#portObservations.push({ kind: 'head-read', engine: life.number, at: this.now,
-            events: this.events.length, acquisition: opening() ? acquisition : null,
-            head: structuredClone(head) });
-        }
-        return head;
-      }),
-      commits: (from, to) => living(() => store.commits(from, to)),
-      tails: () => living(() => store.tails()),
-      commit: (plan) => this.#commit(life, plan),
-    });
     return {
       randomness: { bytes: (n) => (life.alive ? this.#bytes(n) : new Uint8Array(n)) },
-      store: readFacade(() => false),
-      openWriter: async open => {
-        let opening = true;
-        try {
-          return await open(readFacade(() => opening));
-        } finally {
-          // BookWriter retains its Store. Later reads through that very
-          // facade are ordinary reads, not new acquisitions.
-          opening = false;
-        }
+      store: {
+        genesis: () => living(() => store.genesis()),
+        head: () => living(() => store.head()),
+        commits: (from, to) => living(() => store.commits(from, to)),
+        tails: () => living(() => store.tails()),
+        commit: (plan) => this.#commit(life, plan),
       },
       clock: {
         now: () => this.now,
-        arm: (at) => living(async () => {
-          this.#portObservations.push({ kind: 'arm', engine: life.number, at: this.now,
-            events: this.events.length, deadline: at });
-          life.wakeAt = at;
-        }),
-        disarm: () => living(async () => {
-          this.#portObservations.push({ kind: 'disarm', engine: life.number, at: this.now,
-            events: this.events.length });
-          life.wakeAt = null;
-        }),
+        arm: (at) => living(async () => void (life.wakeAt = at)),
+        disarm: () => living(async () => void (life.wakeAt = null)),
         onWake: (listener) => void (life.wake = listener),
       },
       supervisor: {
@@ -862,7 +816,7 @@ export class Harness {
           life.writes.shift();
           const head = await this.#write(stored, life.number);
           if (head instanceof WriteFailed) return reject(head);
-          this.#reachBoundary({ class: 'store', moment: 'reported' }, head);
+          this.boundary({ class: 'store', moment: 'reported' });
           if (life.alive) resolve(head);
         },
       };

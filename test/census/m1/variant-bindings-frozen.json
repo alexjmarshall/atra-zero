@@ -260,7 +260,7 @@
     {
       "id": "V6/held-admission-traffic",
       "kind": "driver",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§7–8,16 P8-L13",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Actual unrelated request arrives during synthetic begun next.",
@@ -297,7 +297,7 @@
     {
       "id": "V7/table-message-then-message",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same table outbox has message in flight and a distinct queued message; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -309,7 +309,7 @@
     {
       "id": "V7/table-message-then-aside",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same table outbox has message in flight and a distinct queued aside; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -321,7 +321,7 @@
     {
       "id": "V7/table-aside-then-message",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same table outbox has aside in flight and a distinct queued message; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -333,7 +333,7 @@
     {
       "id": "V7/table-aside-then-aside",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same table outbox has aside in flight and a distinct queued aside; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -345,7 +345,7 @@
     {
       "id": "V7/steward-correction-then-correction",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has correction in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -369,7 +369,7 @@
     {
       "id": "V7/steward-correction-then-release",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has correction in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -381,7 +381,7 @@
     {
       "id": "V7/steward-correction-then-acknowledgement",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has correction in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -441,7 +441,7 @@
     {
       "id": "V7/steward-release-then-correction",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has release in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -465,7 +465,7 @@
     {
       "id": "V7/steward-release-then-release",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has release in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -477,7 +477,7 @@
     {
       "id": "V7/steward-release-then-acknowledgement",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has release in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -489,7 +489,7 @@
     {
       "id": "V7/steward-acknowledgement-then-correction",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -513,7 +513,7 @@
     {
       "id": "V7/steward-acknowledgement-then-release",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -525,7 +525,7 @@
     {
       "id": "V7/steward-acknowledgement-then-acknowledgement",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
       "api": "real request desk / writer / transport / outbox",
       "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
@@ -724,7 +724,7 @@
     {
       "id": "V11/release-owed",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §7; inventory C39",
       "api": "Occasions / stewardOperations / actual outbox",
       "fixture": "Known finding in owed state; request release followed by distinct lawful queued item.",
@@ -736,7 +736,7 @@
     {
       "id": "V11/release-running",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §7; inventory C39",
       "api": "Occasions / stewardOperations / actual outbox",
       "fixture": "Known finding in running state; request release followed by distinct lawful queued item.",
@@ -748,7 +748,7 @@
     {
       "id": "V11/release-closed",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §7; inventory C39",
       "api": "Occasions / stewardOperations / actual outbox",
       "fixture": "Known finding in closed state; request release followed by distinct lawful queued item.",
@@ -760,7 +760,7 @@
     {
       "id": "V11/release-authorised",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §7; inventory C39",
       "api": "Occasions / stewardOperations / actual outbox",
       "fixture": "Known finding in authorised state; request release followed by distinct lawful queued item.",
@@ -772,7 +772,7 @@
     {
       "id": "V11/notice-wrong-campaign",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,9; inventory C39",
       "api": "Notices / stewardOperations / actual outbox",
       "fixture": "Acknowledgement names wrong-campaign, then valid queued operation.",
@@ -786,7 +786,7 @@
     {
       "id": "V11/notice-wrong-generation",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,9; inventory C39",
       "api": "Notices / stewardOperations / actual outbox",
       "fixture": "Acknowledgement names wrong-generation, then valid queued operation.",
@@ -800,7 +800,7 @@
     {
       "id": "V11/notice-wrong-commit",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,9; inventory C39",
       "api": "Notices / stewardOperations / actual outbox",
       "fixture": "Acknowledgement names wrong-commit, then valid queued operation.",
@@ -814,7 +814,7 @@
     {
       "id": "V11/notice-wrong-at",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,9; inventory C39",
       "api": "Notices / stewardOperations / actual outbox",
       "fixture": "Acknowledgement names wrong-at, then valid queued operation.",
@@ -828,7 +828,7 @@
     {
       "id": "V11/notice-wrong-n",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,9; inventory C39",
       "api": "Notices / stewardOperations / actual outbox",
       "fixture": "Acknowledgement names wrong-n, then valid queued operation.",
@@ -842,7 +842,7 @@
     {
       "id": "V11/notice-missing-position",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,9; inventory C39",
       "api": "Notices / stewardOperations / actual outbox",
       "fixture": "Acknowledgement names missing-position, then valid queued operation.",
@@ -870,7 +870,7 @@
     {
       "id": "V11/foreign-recipient",
       "kind": "driver",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 8 §§5,7,9",
       "api": "request desk / actual transport",
       "fixture": "Foreign role or recipient versus owning sender; capture actual transport target.",

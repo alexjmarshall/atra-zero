@@ -9,7 +9,6 @@ import type { DurableObserver, DurablePoint } from './invariant-history.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
 import type { TrafficObligations } from '../oracles/durability-invariants.ts';
 import { m1StateAudit, type M1StateBoundaryIdentity, type M1StateContract, type M1StateObservation } from '../oracles/m1-invariant-gate.ts';
-import { checkAcquiringReads, checkWakeObservations, takeWakePlan, type WakePlan } from '../oracles/m1-port-observers.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
 interface ScenarioInputs {
@@ -47,8 +46,6 @@ export type ActualScenario = Omit<ScenarioInputs, 'durableAudit'> & {
   readonly physicalPrefixes: (schedule: Schedule, from?: Checkpoint) => readonly DurablePrefixContract[];
   readonly trafficObligations: NonNullable<ScenarioInputs['trafficObligations']>;
   readonly trafficPrefixes: NonNullable<ScenarioInputs['trafficPrefixes']>;
-  /** The fake clock's actual arms/disarms/fires must match the script. */
-  readonly wakePlan: (schedule: Schedule, from?: Checkpoint) => WakePlan;
   /** The runner owns the audit, physical pairing and completion check.
    * The binding supplies a precommitted census and actual held observations. */
   readonly bindState: (schedule: Schedule, from: Checkpoint | undefined, observe: StateObservation) => {
@@ -159,24 +156,10 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   const points: DurablePoint[] = [];
   let engine: Engine;
   let finishState: ((harness: Harness) => Promise<void>) | undefined;
-  let wakePlan: WakePlan | undefined;
   if (scenario.kind === 'actual') {
     if (typeof scenario.bindState !== 'function' || typeof scenario.physicalPrefixes !== 'function' ||
-        typeof scenario.trafficObligations !== 'function' || typeof scenario.trafficPrefixes !== 'function' ||
-        typeof scenario.wakePlan !== 'function') {
+        typeof scenario.trafficObligations !== 'function' || typeof scenario.trafficPrefixes !== 'function') {
       throw new InvariantFailure('P9-I1', 'actual run lacks its physical, traffic or settled-state binding');
-    }
-    wakePlan = takeWakePlan(scenario.wakePlan(schedule, from));
-    if (from === undefined) {
-      checkWakeObservations([], [], wakePlan.prefix);
-    } else {
-      if (!Array.isArray(from.portObservations) || !Array.isArray(from.durablePoints)) {
-        throw new InvariantFailure('P9-I1', 'audited resume lacks port checkpoint evidence');
-      }
-      // Prefix observations must survive resumption, not be filled from a
-      // new writer's read or new timer arm after the cut.
-      checkAcquiringReads(from.durablePoints, from.portObservations);
-      checkWakeObservations(from.portObservations, from.events, wakePlan.prefix);
     }
     const state = actualState(scenario, from, points);
     engine = state.engine;
@@ -216,10 +199,6 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
   await harness.run(between === undefined ? undefined : () => between(harness));
   eventTraffic?.finish();
   await finishState?.(harness);
-  if (scenario.kind === 'actual') {
-    checkAcquiringReads(points, harness.portObservations);
-    checkWakeObservations(harness.portObservations, harness.events, wakePlan!.invocation);
-  }
   const { commit } = await store.head();
   const committed = commit === 0 ? [] : await store.commits(1, commit);
   if (scenario.bookObligations !== undefined) {

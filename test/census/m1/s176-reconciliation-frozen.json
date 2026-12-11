@@ -45,7 +45,7 @@
     {
       "id": "S176M/portrait-record-held",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §§6,13–14; Part 6 §4",
       "api": "BookWriter; buildRecordsView; recordForReader",
       "fixture": "Two schema-valid independently prepared person records with the same public fields but different sealed portraits, and a separately valid owner-close sheet/entry control.",
@@ -78,7 +78,7 @@
     {
       "id": "S176M/dated-adjustment-record",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §§6,13–14; Part 6 §5",
       "api": "BookWriter; buildRecordsView; recordForReader",
       "fixture": "Valid prepared dated-entry with a legal negative adjustment, printed zero and positive weights, plus contrasting held values.",
@@ -89,7 +89,7 @@
     {
       "id": "S176M/typed-unknown-record",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §§6,11,14; Part 6 §§4–5",
       "api": "BookWriter; buildRecordsView; recordForReader; deliverEntry",
       "fixture": "Two distinct schema-valid human prepared unknowns with explicit backward reference and held options, separately varied blind presence entries; independent expected record ids.",
@@ -100,7 +100,7 @@
     {
       "id": "S176M/thing-contents-record",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §§6,13–14; Part 6 §§4,7",
       "api": "BookWriter; buildRecordsView; recordForReader",
       "fixture": "Three valid prepared things: explicit empty fact, absent contents, and nonempty fact; same public features where compatible and distinct handles/held locations.",
@@ -122,7 +122,7 @@
     {
       "id": "S176M/cleric-faculties-record",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §14; Part 6 §§4,6",
       "api": "BookWriter; buildRecordsView; recordForReader",
       "fixture": "Prepared cleric records with an explicit empty faculties array and a named faculty, contrasting orders without a named faculty.",
@@ -133,7 +133,7 @@
     {
       "id": "S176M/fresh-party-gate",
       "kind": "mechanism",
-      "owner": "M1.24G3a",
+      "owner": "M1.24G3",
       "authority": "Part 8 §5; Part 1 §6",
       "api": "RequestDesk.request; actual configured OperationHandler.parties (including steward operations)",
       "fixture": "Fresh unique token sent by an unserved party to a served operation; valid owner request comparator; never reuse another party's token. Separately use actual submission handler boundary where present.",
@@ -155,7 +155,7 @@
     {
       "id": "S176M/close-entry-projection",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §§6–7",
       "api": "BookWriter; deliverEntry with actual stored close entry",
       "fixture": "Two independent histories with same visible records but different player A close payload; two readers, A and B; include lawful positive A read.",
@@ -166,7 +166,7 @@
     {
       "id": "S176M/post-batch-projection",
       "kind": "mechanism",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "authority": "Part 1 §§3–7; Part 8 §5",
       "api": "BookWriter; deliverEntry; actual message/aside routes where present",
       "fixture": "Independently specified synthetic committed narration/speech/owner-close entries with valid classes and a separate actual aside request; invalid class batch comparator.",

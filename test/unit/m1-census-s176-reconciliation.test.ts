@@ -26,7 +26,7 @@ function check(rows:Resolution[], supplemental:Fixture[]){
     const links=x.m1.links.map(id=>{const f=known.get(id);assert(f,'unknown candidate '+id);used.add(id);return f;});
     if(x.m1.kind==='mechanism'){
       assert(links.some(isMechanism),'reference/focused-only substitution');
-      for(const f of links.filter(isMechanism))assert(/^M1\.24G(?:3a|3b|4a|4b|5)$/.test(f.owner),'missing live mechanism owner');
+      for(const f of links.filter(isMechanism))assert(/^M1\.24G(?:3|4a|4b|5)$/.test(f.owner),'missing live mechanism owner');
     }else if(x.m1.kind==='focused') assert(links.length>0&&links.every(f=>f.kind==='focused'),'wrong focused classification');
     else {assert.equal(x.m1.kind,'later-only');assert.equal(links.length,0,'later-only row claims a mechanism');}
     if(x.completeCase.milestone==='M1')assert.equal(x.m1.kind,'mechanism','M1 actual case lacks mechanism owner');

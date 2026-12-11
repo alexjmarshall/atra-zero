@@ -5,7 +5,7 @@
   "mechanisms": [
     {
       "id": "S176M/fight-course",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§4,6,11; Part 3 §9",
       "api": "BookWriter, deliverEntry",
@@ -17,7 +17,7 @@
     },
     {
       "id": "S176M/account-blind",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§6,11,14; Part 4 §7",
       "api": "BookWriter/buildBatch, deliverEntry",
@@ -32,7 +32,7 @@
     },
     {
       "id": "S176M/blind-human",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§5–7,11; Part 6 §4",
       "api": "BookWriter, deliverEntry",
@@ -48,7 +48,7 @@
     },
     {
       "id": "S176M/heart-roll",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§4,6,11; Part 2 §§3,5,8",
       "api": "BookWriter, deliverEntry",
@@ -60,7 +60,7 @@
     },
     {
       "id": "S176M/block-day-held",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§6,11,14; Part 2 §10; Part 4 §11",
       "api": "BookWriter, deliverEntry",
@@ -72,7 +72,7 @@
     },
     {
       "id": "S176M/price-held",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§6,11; Part 2 §3 ask:price",
       "api": "BookWriter, deliverEntry",
@@ -84,7 +84,7 @@
     },
     {
       "id": "S176M/choice-order",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §8; Part 2 §7",
       "api": "BookWriter/checkBatch",
@@ -98,7 +98,7 @@
     },
     {
       "id": "S176M/finding-projection",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§6,11; Part 2 §3; Part 6 §§3,7",
       "api": "BookWriter, deliverEntry",
@@ -146,7 +146,7 @@
     },
     {
       "id": "S176M/blind-distinct-salts",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "mechanism",
       "authority": "Part 1 §§4,6,11; Part 4 §7",
       "api": "BookWriter/buildBatch, deliverEntry",
@@ -161,7 +161,7 @@
     },
     {
       "id": "S176F/warrant-predicate",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "focused",
       "authority": "Part 1 §9",
       "api": "warrantRefusal over durable BookWriter output",
@@ -204,7 +204,7 @@
     },
     {
       "id": "S176F/held-opening",
-      "owner": "M1.24G3b",
+      "owner": "M1.24G3",
       "kind": "focused",
       "authority": "Part 1 §§6,11; Part 4 §7; Part 5 §13",
       "api": "deliverEntry/filterBySchema with explicitly supplied opening context",
