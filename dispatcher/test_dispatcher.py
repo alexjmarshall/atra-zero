@@ -853,13 +853,17 @@ class CheckpointClaims(Base):
         (self.w.work / "test").mkdir(exist_ok=True)
         (self.w.work / "test" / "part.ts").write_text("export const partial = true;\n", encoding="utf-8")
         runner = d.Runner("sol", "sol", {"workdir": str(self.w.work), "add_dirs": []})
-        with patch.object(d, "recovery_snapshot", side_effect=d.recovery.RecoveryError("offline")), \
-                patch.object(d.recovery, "publish") as publish:
+        with patch.object(d, "recovery_snapshot", side_effect=d.recovery.RecoveryError("offline")):
             d.checkpoint_pass(cfg, runner, job, NOW, "chat-id", final=True, budget=30)
-            publish.assert_not_called()
         folders = d.recovery.pending(Path(cfg["state_dir"]), "sol")
         self.assertEqual(len(folders), 1)
         self.assertEqual(folders[0].parent.parent.name, "M1.1")
+        self.assertFalse((folders[0] / "published.json").exists())
+        # Even a legacy opt-in setting must not publish an online checkpoint.
+        with patch.object(d, "recovery_snapshot", return_value=snap):
+            d.checkpoint_pass(cfg, runner, job, NOW, "chat-id", final=True, budget=30)
+        self.assertFalse((folders[0] / "published.json").exists())
+        self.assertFalse(hasattr(d, "retry_recovery"))
         self.assertIn("test/part.ts", self.w.git("status", "--porcelain", "--untracked-files=all"))
 
     def test_sequential_registrations_for_same_ops_worktree_are_order_independent(self):
