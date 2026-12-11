@@ -10,7 +10,7 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670), 2026-12-11T21:02:48Z, not yet carried out:
+- Ruling on [#102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670), 2026-12-11T21:02:48Z, not yet carried out, carrying: sol, lease 2026-12-11T21:54Z:
   > Ruling: M1.CIS resolves the CI infrastructure blocker. PR #103 has been independently reviewed, approved and merged.
   > 
   > Integrate main into m1-book, then m1-book into t/M1.25o. Reconcile M1.CIS as complete, close this blocker and release M1.25o for immediate resumption by Sol.
