@@ -470,3 +470,18 @@ Carried by sol: prior direct authorisation already applied, M1.18g archived [x] 
 - 11 December 2026 · sol · M1.24G2 · Designer intervention needed: Sol's intermediate WIP commit `b0171d75ddaa8738d8ead98843bc55e46f61648e` omitted required attribution trailers. [Exact head CI](https://github.com/alexjmarshall/atra-zero/actions/runs/48710055933) at `bd46de334edf73aa1ee4e6f0dbcd7f5262fb7c42` rejects that ancestor despite correct trailers on the descendant. Preserve the current WIP contents and provenance; please repair the task ref yourself or explicitly rule on a safe replacement-branch procedure preserving the original history. No force push or relaxation of CI by Sol. The partial census is intact (31 existing of 281); this is not the later G3 split decision.
 
 Designer direct chat reply: “authorized” to the proposed archival-ref and reconstruction repair. Carried as recorded in [M1.24G2-attribution-repair.md](reviews/M1.24G2-attribution-repair.md).
+
+
+- 11 December 2026 · closed 11 December 2026 · sol · M1.24G2 · designer's direct chat authorisation ([record](reviews/M1.24G2-attribution-repair.md))
+  **Carried by sol:** original head archived; exact WIP blobs preserved, two commits reconstructed with attribution; guarded task ref update to `cb700c5`; G2 released at [ ]. CI in_progress; no review or coverage credit.
+
+- Ruling on [#99](https://github.com/alexjmarshall/atra-zero/issues/99#issuecomment-7610138139), 2026-12-11T04:45:03Z, not yet carried out:
+  > Ruling: I confirm my authorisation, already given in Chat, of the one-off attribution repair to M1.24G2.
+  > 
+  > I accept the completed repair at `cb700c5b327736a461a1e1c1318284716e6b46ca`, with the original history preserved at `archive/M1.24G2-before-attribution-repair-bd46de3`.
+  > 
+  > Resume M1.24G2 under its existing brief and acceptance criteria. No further branch repair is required. Reconcile this ruling with the existing closed blocker record without duplicating the repair or disturbing any active claim.
+  > 
+  > This is an exceptional authorisation, not a standing permission to force-push or relax attribution requirements. All other governance and review requirements remain unchanged.
+
+Carried by sol: confirmation of the previously completed repair; no second ref move or task-state change.
