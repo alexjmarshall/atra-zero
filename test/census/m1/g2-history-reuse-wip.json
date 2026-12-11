@@ -4,7 +4,7 @@
   "census": "d51ec0398d47af385cd54a608497e59a8df72800",
   "specification": "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e",
   "ci": "https://github.com/alexjmarshall/atra-zero/actions/runs/48706667193/job/149719460647",
-  "evidence": "Exact milestone CI log names both passing registrations. Source inspection matches runtime loop instances and independent predicates; not a new execution by Sol. Existing is reuse eligibility, not completed invariant coverage.",
+  "evidence": "Exact milestone CI log identifies passing runtime registrations; source inspection matches distinct loop instances and independent predicates. No new execution by Sol. Existing is reuse eligibility, not completed invariant coverage. Partial audit retains unassessed rows; component-only or partial matches are not counted.",
   "counts": {
     "M1.24G4a": {
       "existing": 17,
