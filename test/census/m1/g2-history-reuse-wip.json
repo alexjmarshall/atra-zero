@@ -22,9 +22,9 @@
       "unassessed": 96
     },
     "M1.24G4b": {
-      "existing": 20,
-      "new": 27,
-      "unassessed": 18
+      "existing": 22,
+      "new": 39,
+      "unassessed": 4
     }
   },
   "rows": [
@@ -1223,7 +1223,8 @@
       "id": "P8-L6/finding-exhausted-release-and-rerun#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/finding-exhausted-release-and-rerun#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:177 covers same grant across restart and fresh grant n4, but lacks actual next refusal while exhausted and verifies no complete notice census in that instance; :213 covers notices separately. Integrated fixture must include all predicates."
     },
     {
       "id": "P8-L6/finding-cutoff-preserved#own",
@@ -1304,7 +1305,20 @@
       "id": "P8-L6/preparer-lost-to-deadline#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/preparer-lost-to-deadline#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 1427,
+        "instance": {
+          "cause": "timer",
+          "cut": "clean",
+          "downtimeMs": 0,
+          "clockStepMs": 0
+        }
+      },
+      "predicate": "No submission or exit confirmation before deadline; one actual timed-out failure.",
+      "reason": "playNoticeRaise drives real clock/alarms without report or submission until 300000; independent noticeRaiseScript and checkNoticeRaise compare attempted/durable failure and notice, packets and observed clock; exact CI passes timer clean 0/0."
     },
     {
       "id": "P8-L6/second-failure-empty-pass-atomic#own",
@@ -1906,43 +1920,50 @@
       "id": "P8-L13/unrelated-pass-during-answer#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/unrelated-pass-during-answer#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:493 holds a pass timeout behind another occasion but does not commit an unrelated pass submission after an actual answer-dependent synthetic next ends."
     },
     {
       "id": "P8-L13/dependent-ruling-after-pass#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/dependent-ruling-after-pass#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 serves generic exam labels without durable pass/divergence/ruling writes; transitive reference cases do not bind the actual writer and ledger for those submissions."
     },
     {
       "id": "P8-L13/two-queued-player-messages#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/two-queued-player-messages#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:161 has two queued items but fake Engine; engine-opening.test.ts:911 has a synthetic next but no actual outbox or two real player messages."
     },
     {
       "id": "P8-L13/concurrent-lienhart-then-barbara#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/concurrent-lienhart-then-barbara#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Generic arrival order in engine-opening.test.ts:911 and loop.test.ts:250 does not commit two actual same-clock player messages with Lienhart's arrival first and independent reference."
     },
     {
       "id": "P8-L13/concurrent-barbara-then-lienhart#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/concurrent-barbara-then-lienhart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Generic arrival order in engine-opening.test.ts:911 and loop.test.ts:250 does not commit the distinct reverse same-clock player-message schedule with Barbara first and independent reference."
     },
     {
       "id": "P8-L13/held-unrelated-transport-recovery#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/held-unrelated-transport-recovery#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:955 exercises generic arrivals after a known failed write, not retained real transport submission with actual dependent next end followed by its once-only admission/commit."
     },
     {
       "id": "P8-L13/opening-priority-expired-wait-and-pass#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/opening-priority-expired-wait-and-pass#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:212 observes opening, correction, due glance, pass, but no begun next/answer phase 2 before the unrelated expired wait and pass; :911 lacks those actual writes."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#delivery-before-deadline",
@@ -1960,7 +1981,19 @@
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 1071,
+        "instance": {
+          "first": 30000,
+          "second": 210000,
+          "fixture": "grantedDependency"
+        }
+      },
+      "predicate": "Notice position precedes wait and both due together; notice resend precedes settlement.",
+      "reason": "Actual release-occasion deadline schedule; the notice send oracle compares precise pre-settlement send and report trace with independently prescribed positions; exact milestone CI passes 30000/210000. Distinct from V4 reverse tie and P8-L7 two waits."
     },
     {
       "id": "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
@@ -1973,7 +2006,8 @@
       "id": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#confirmed-death-after-deadline",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:716 only before and equal-deadline report timings; occasions.test.ts:233 selects using components but does not drive full durable late-after-deadline life schedule."
     },
     {
       "id": "P8-L11/foreign-open-after-restart#own",
@@ -2334,7 +2368,8 @@
       "id": "V10/begun-next#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/begun-next#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "release-occasion-binding.test.ts:558 case5 has dependent finding, not distinct unrelated owed occasion in addition; release-opening-binding.test.ts:569 pin3 scenario lacks unrelated occasion, mixed-work scenario is a fight step, not next."
     },
     {
       "id": "V10/owed-correction#own",
@@ -2413,13 +2448,15 @@
       "id": "V10/independent-owed-ruling#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/independent-owed-ruling#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "release-opening-binding.test.ts:569 nonblocking ruling scenario compares summary and correction ordering, but does not assert exact rerun identity/cutoff/failure count across release; no whole-predicate mapping."
     },
     {
       "id": "V10/independent-owed-notice#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/independent-owed-notice#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "release-opening-binding.test.ts:569 nonblocking notice scenario compares raised/acknowledged counts and release/correction but does not observe actual outstanding notice resend after correction."
     },
     {
       "id": "V11/release-owed#own",
