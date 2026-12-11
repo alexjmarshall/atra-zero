@@ -92,6 +92,15 @@ function sourceActor(source: Fields, locator: ActorLocator, entries: ReadonlyMap
  * obligations. The script identifies which acts need warrants; prose meaning is
  * not adjudicated. Full case coverage is the integration slice's responsibility.
  */
+/** The raw warrant-citation part available without an independent actor contract. */
+export function checkWarrantCitations(commits: readonly StoredCommit[]): void {
+  const id = 'P7-I3';
+  const entries = index(commits, id);
+  for (const [seq, e] of entries) {
+    for (const n of references(e.cites ?? [], id, 'invalid citations at ' + seq)) earlier(entries, n, seq, id);
+  }
+}
+
 export function checkWarrants(commits: readonly StoredCommit[], expected: WarrantObligations): void {
   const id = 'P7-I3';
   const entries = index(commits, id);
@@ -226,12 +235,24 @@ interface Narrowing { readonly seq: number; readonly entry: number; readonly kee
  */
 export function checkAudiences(commits: readonly StoredCommit[], expected: AudienceObligations,
   observations: readonly AudienceObservation[]): void {
+  checkAudienceHistory(commits, expected, observations);
+}
+
+/** Intrinsic narrowing and correction relations of a real written book.
+ * Does not invent a reader roster or a delivery history. */
+export function checkWrittenAudiences(commits: readonly StoredCommit[]): void {
+  checkAudienceHistory(commits);
+}
+
+function checkAudienceHistory(commits: readonly StoredCommit[], expected?: AudienceObligations,
+  observations: readonly AudienceObservation[] = []): void {
   const entries = index(commits, I8);
   const written = new Map<number, Audience>();
   const narrowings: Narrowing[] = [];
   const citations = new Map<number, readonly number[]>();
-  const contract = new Map(expected.written.map(e => [e.seq, e.audience]));
-  requireThat(contract.size === expected.written.length && contract.size === entries.size, I8, 'missing or duplicate written audience obligation');
+  const contract = expected === undefined ? undefined : new Map(expected.written.map(e => [e.seq, e.audience]));
+  if (expected !== undefined && contract !== undefined)
+    requireThat(contract.size === expected.written.length && contract.size === entries.size, I8, 'missing or duplicate written audience obligation');
   function effective(seq: number, cut: number): Audience {
     const original = written.get(seq);
     requireThat(original !== undefined && seq <= cut, I8, 'entry not written at reading position ' + seq);
@@ -241,8 +262,10 @@ export function checkAudiences(commits: readonly StoredCommit[], expected: Audie
   }
   for (const [seq, e] of entries) {
     const a = audience(e.audience);
-    const scripted = contract.get(seq);
-    requireThat(scripted !== undefined && equalAudience(a, scripted), I8, 'written audience differs at ' + seq);
+    if (contract !== undefined) {
+      const scripted = contract.get(seq);
+      requireThat(scripted !== undefined && equalAudience(a, scripted), I8, 'written audience differs at ' + seq);
+    }
     const p = fields(e.payload, I8, 'missing payload');
     if (e.kind === 'correction') {
       const concerns = references(p.concerns, I8, 'missing correction concerns');
@@ -270,6 +293,7 @@ export function checkAudiences(commits: readonly StoredCommit[], expected: Audie
     }
     written.set(seq, a);
   }
+  if (expected === undefined) return;
   // Class decides who may receive ordinary entries; audience and narrowings
   // further constrain their direct reads. Close asides have no fiction audience.
   function directEligible(seq: number, reader: string, character: string, cut: number): boolean {

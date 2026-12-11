@@ -6,7 +6,7 @@
 // by the gate itself. This is not yet the full M1 run/restore gate.
 import { deepStrictEqual } from 'node:assert/strict';
 import { checkBook, checkBookChain, InvariantFailure } from './book-invariants.ts';
-import { checkWarrants, checkAudiences, type AudienceObservation } from './warrant-audience-invariants.ts';
+import { checkWarrants, checkAudiences, checkWarrantCitations, checkWrittenAudiences, type AudienceObservation } from './warrant-audience-invariants.ts';
 import { decodeLedger, foldLedger } from './ledger-invariants.ts';
 import { checkRebuild, type HeldRebuild, type RebuildObligations, type RebuildProbe } from './rebuild-invariants.ts';
 import { SchemaInvariant, checkSchemaBoundary, checkStoredSchemas } from './schema-invariants.ts';
@@ -35,6 +35,8 @@ export function checkM1PhysicalPrefix(prefix: PhysicalStatePrefix): void {
     'P7-I1', 'physical head differs from book');
   const schema = sharedSchemas ??= new SchemaInvariant();
   checkStoredSchemas(schema, prefix.commits, 'shared hook');
+  checkWarrantCitations(prefix.commits);
+  checkWrittenAudiences(prefix.commits);
   foldLedger(decodeLedger(prefix.commits), {
     validRecord: r => schema.validate('urn:atra:zero:crash:record', r).valid,
   });
