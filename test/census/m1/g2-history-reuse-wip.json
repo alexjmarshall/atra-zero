@@ -17,9 +17,9 @@
       "unassessed": 0
     },
     "M1.24G3": {
-      "existing": 23,
-      "new": 30,
-      "unassessed": 64
+      "existing": 27,
+      "new": 59,
+      "unassessed": 31
     },
     "M1.24G4b": {
       "existing": 22,
@@ -1666,13 +1666,15 @@
       "id": "P8-L8/offline-narrowing-withheld#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/offline-narrowing-withheld#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "correction-readers.test.ts:86 supplies release records and reads constructed envelopes, not an actual post and correction receipt; messages.test.ts:339 commits a said entry and narrows it, not the prescribed post. Need actual post/narrowing plus as-of audience."
     },
     {
       "id": "P8-L8/online-narrowing-kept#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/online-narrowing-kept#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "correction-readers.test.ts:86 and correction-notice.test.ts:38 use supplied records and constructed envelopes; no actual committed post, release ledger record, later narrowing and reconstructed fold together."
     },
     {
       "id": "P8-L8/same-book-two-release-histories#released-before-correction",
@@ -1713,7 +1715,8 @@
       "id": "P8-L8/whisper-narrowed#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/whisper-narrowed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "correction-readers.test.ts:109 checks a constructed close book; messages.test.ts:339 narrows a said entry rather than a whisper. Need actual whisper and narrowing receipt."
     },
     {
       "id": "P8-L8/tap-handoff-between-batches#own",
@@ -1726,13 +1729,15 @@
       "id": "P8-L8/correction-citing-post-offline-until-narrowed#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/correction-citing-post-offline-until-narrowed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:516 commits a shown entry, correction and narrowing but checks acknowledgement replay, not the actual reader's first as-of exclusion after narrowing; correction-readers.test.ts:86 constructs envelopes. Need combined actual citation and withheld-read history."
     },
     {
       "id": "P8-L8/correction-citing-post-released-before-narrowing#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/correction-citing-post-released-before-narrowing#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:516 has no durable prior release record; correction-notice.test.ts:38 models release without committing the actual correction. Need both in the actual fold."
     },
     {
       "id": "P8-L8/correction-released-before-narrowing-stays#own",
@@ -1745,13 +1750,15 @@
       "id": "P8-L8/correction-citing-withheld-correction#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/correction-citing-withheld-correction#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:291 is already bound to P8-L4/nested-citation-narrowed; :516 verifies historical receipts, not an actual first withheld correction read before the second citation. Need distinct actual nested withheld history."
     },
     {
       "id": "P8-L8/citations-readable-one-by-opening#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L8/citations-readable-one-by-opening#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "correction-notice.test.ts:53 is a reference release control; corrections.test.ts:466 varies supplied opening context after a single citation. Need actual multiple-citation correction plus committed opening and reader projection."
     },
     {
       "id": "P8-L8/killed-before-post-corrections-and-narrowing-due#own",
@@ -1843,19 +1850,52 @@
       "id": "P8-L9/message-commit-reply-lost#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L9/message-commit-reply-lost#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-boundary-invariants.test.ts",
+        "blob": "e534a84aaf3d1eebd6b0b781e8c2aeb1b5087d99",
+        "line": 1106,
+        "title": "actual B1 complete focused traffic and state prefix census: none / lost 6",
+        "instance": {
+          "mechanism": "B1",
+          "cut": "none",
+          "lost": [
+            6
+          ],
+          "ordinal": 1
+        }
+      },
+      "predicate": "Actual message commit, lost reply, same stored ack; one committed entry and two ledger records; exact original acknowledgement from recovery status, independent physical/traffic census. Matrix kill remains later.",
+      "reason": "Actual message commit, lost reply, same stored ack; one committed entry and two ledger records; exact original acknowledgement from recovery status, independent physical/traffic census. Matrix kill remains later."
     },
     {
       "id": "P8-L9/generic-call-receipt-mechanism#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L9/generic-call-receipt-mechanism#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "request-reference.test.ts:68 uses the reference model; requests.test.ts:173 scripted message worker is not a call worker. Need actual generic call admission and receipt with interrupted reply or resume."
     },
     {
       "id": "P8-L9/engine-kill-token-variant#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L9/engine-kill-token-variant#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-boundary-invariants.test.ts",
+        "blob": "e534a84aaf3d1eebd6b0b781e8c2aeb1b5087d99",
+        "line": 1106,
+        "title": "actual B1 complete focused traffic and state prefix census: present / lost 6",
+        "instance": {
+          "mechanism": "B1",
+          "cut": "present",
+          "lost": [
+            6
+          ],
+          "ordinal": 1
+        }
+      },
+      "predicate": "Actual B1 physically present unreported write and engine reacquisition; recovered status delivery loss, final same exact reply, one durable commit with one entry and two ledger records; independently checked traffic and settled prefix. No OS kill credit.",
+      "reason": "Actual B1 physically present unreported write and engine reacquisition; recovered status delivery loss, final same exact reply, one durable commit with one entry and two ledger records; independently checked traffic and settled prefix. No OS kill credit."
     },
     {
       "id": "P8-L9/committed-book-reopened#own",
@@ -1925,19 +1965,35 @@
       "id": "P8-L11/glance-waiting-reply-lost#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/glance-waiting-reply-lost#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "waits.test.ts:364 runs actual wait vectors but no distinct lost waiting reply followed one second later by a finding, immutable token replay and fresh found ask together."
     },
     {
       "id": "P8-L11/choose-reply-lost-scene-change#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/choose-reply-lost-scene-change#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer-checks-binding.test.ts:288 writes scripted choose call/return and changes scene order, but no actual desk lost receipt and unchanged replay after an intervening scene write."
     },
     {
       "id": "P8-L11/foreign-open#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/foreign-open#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/requests.test.ts",
+        "blob": "884af245b8bca52c59232c7928c9016140704c1b",
+        "line": 209,
+        "title": "M1.10-r0-F1: a known token gets its status in order, whatever unserved operation or payload a resend carries",
+        "instance": {
+          "token": "llllllllllllllll",
+          "phase": "open",
+          "sender": "bea",
+          "ordinal": 1
+        }
+      },
+      "predicate": "Held actual desk worker, foreign sender even with invalid operation or payload gets status-only token-foreign; original reply then exact replay; one store commit. Distinct from the answered and mismatch histories assigned elsewhere.",
+      "reason": "Held actual desk worker, foreign sender even with invalid operation or payload gets status-only token-foreign; original reply then exact replay; one store commit. Distinct from the answered and mismatch histories assigned elsewhere."
     },
     {
       "id": "P8-L11/foreign-answered#own",
@@ -1983,13 +2039,15 @@
       "id": "P8-L11/mismatch-answered#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/mismatch-answered#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:83 includes mismatch in the same physical history already assigned foreign-answered; :209 checks changed operation or malformed payload, not a distinct answered token with different words. Need distinct fixture."
     },
     {
       "id": "P8-L11/early-resend#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/early-resend#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:70 is already assigned racing-resends, and holds the worker before a write, not the first store call in flight. Need distinct delayed-store delivery order."
     },
     {
       "id": "P8-L11/preparer-two-refusals#own",
@@ -2153,19 +2211,22 @@
       "id": "P8-L11/foreign-open-after-restart#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/foreign-open-after-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:246 reseeds and holds a resumed worker but sends only exact resends; :209 foreign checks are before restart. Need foreign attempt during the durable open recovery."
     },
     {
       "id": "P8-L11/foreign-answered-after-restart#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/foreign-answered-after-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:173 reseeds answered receipt and checks changed text from owner only; :83 foreign sender is before restart. Need distinct foreign attempt after restart."
     },
     {
       "id": "P8-L11/mismatch-open-after-restart#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L11/mismatch-open-after-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:246 reseeds and holds resumed worker but sends exact resends; :173 changed words only after receipt. Need mismatch during durable open recovery."
     },
     {
       "id": "P8-L11/mismatch-answered-after-restart#own",
@@ -2417,13 +2478,15 @@
       "id": "V7/table-aside-then-aside#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/table-aside-then-aside#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "outbox.test.ts:138/416 use fake engine; messages.test.ts:368 includes one actual aside, not two queued distinct asides through actual desk with independent durable receipts."
     },
     {
       "id": "V7/steward-correction-then-correction#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-correction-then-correction#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:217 sends two corrections concurrently without actual device outbox; m1-correction-forcing.test.ts:464 queues a schema refusal repair rather than two separately targeted ordered correction items."
     },
     {
       "id": "V7/steward-correction-then-session#own",
@@ -2436,13 +2499,15 @@
       "id": "V7/steward-correction-then-release#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-correction-then-release#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "steward-outbox.test.ts:56 is reference; m1-correction-forcing.test.ts:464 actual repair is same operation. Need actual correction and separately queued release with durable target states."
     },
     {
       "id": "V7/steward-correction-then-acknowledgement#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-correction-then-acknowledgement#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "steward-outbox.test.ts:56 is reference; m1-correction-forcing.test.ts:464 actual repair is same operation. Need actual correction and separately queued notice acknowledgement."
     },
     {
       "id": "V7/steward-session-then-correction#own",
@@ -2476,7 +2541,8 @@
       "id": "V7/steward-release-then-correction#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-release-then-correction#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "steward-outbox.test.ts:56 reference schedules; m1-steward-forcing.test.ts:307 targets notice/release faults followed by release or acknowledgement, not correction. Need actual ordered release then correction."
     },
     {
       "id": "V7/steward-release-then-session#own",
@@ -2489,19 +2555,22 @@
       "id": "V7/steward-release-then-release#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-release-then-release#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:157 tests release and pending refusal directly, not the ordered actual outbox; target-remedy history starts with an unknown occasion, already assigned P8-L4. Need independent two-release queue."
     },
     {
       "id": "V7/steward-release-then-acknowledgement#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-release-then-acknowledgement#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "steward-outbox.test.ts:56 is reference; releases-notices.test.ts:157 tests release directly; m1-steward-forcing.test.ts:307 has target refusal schedules, not a distinct lawful release followed by acknowledgement."
     },
     {
       "id": "V7/steward-acknowledgement-then-correction#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-acknowledgement-then-correction#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "steward-outbox.test.ts:56 is reference; releases-notices.test.ts:315 checks actual acknowledgement receipts but no queued correction."
     },
     {
       "id": "V7/steward-acknowledgement-then-session#own",
@@ -2514,13 +2583,15 @@
       "id": "V7/steward-acknowledgement-then-release#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-acknowledgement-then-release#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "m1-steward-forcing.test.ts:307 actual wrong-target then release cases are already assigned V11, not a distinct ordered lawful acknowledgement then release; reference steward-outbox.test.ts:56 alone insufficient."
     },
     {
       "id": "V7/steward-acknowledgement-then-acknowledgement#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V7/steward-acknowledgement-then-acknowledgement#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:315 actual two tokens acknowledge one notice, already assigned P8-L4/notice-acknowledged-twice, no actual outbox queue or separate target states."
     },
     {
       "id": "V9/a-closed-b-outstanding#own",
@@ -2634,25 +2705,29 @@
       "id": "V11/release-owed#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/release-owed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:143 verifies actual owed release refusal, but no queued second lawful item or outbox finality; steward-outbox.test.ts:125 is reference."
     },
     {
       "id": "V11/release-running#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/release-running#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:143 verifies actual running release refusal, but no queued second lawful item or outbox finality."
     },
     {
       "id": "V11/release-closed#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/release-closed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:143 covers pass/unknown/owed/running, not a closed finding refusal plus distinct queued lawful item. Need actual closed fixture."
     },
     {
       "id": "V11/release-authorised#own",
       "owner": "M1.24G3",
       "actualHistoryId": "V11/release-authorised#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "releases-notices.test.ts:157 verifies actual second release refused while number authorised, but no actual queued second lawful item with device settlement."
     },
     {
       "id": "V11/notice-wrong-campaign#own",
@@ -3087,7 +3162,23 @@
       "id": "S157:test/e2a-keys.test.ts:41#own",
       "owner": "M1.24G3",
       "actualHistoryId": "P8-L9/message-commit-reply-lost#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/oracles/m1-boundary-invariants.test.ts",
+        "blob": "e534a84aaf3d1eebd6b0b781e8c2aeb1b5087d99",
+        "line": 1106,
+        "title": "actual B1 complete focused traffic and state prefix census: none / lost 6",
+        "instance": {
+          "mechanism": "B1",
+          "cut": "none",
+          "lost": [
+            6
+          ],
+          "ordinal": 1
+        }
+      },
+      "predicate": "Actual message commit, lost reply, same stored ack; one committed entry and two ledger records; exact original acknowledgement from recovery status, independent physical/traffic census. Matrix kill remains later.",
+      "reason": "Approved shared physical identity P8-L9/message-commit-reply-lost#own: Actual message commit, lost reply, same stored ack; one committed entry and two ledger records; exact original acknowledgement from recovery status, independent physical/traffic census. Matrix kill remains later."
     },
     {
       "id": "S157:test/store.test.ts:133#own",
