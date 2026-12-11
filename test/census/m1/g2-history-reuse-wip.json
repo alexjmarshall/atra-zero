@@ -12,9 +12,9 @@
       "unassessed": 53
     },
     "M1.24G5": {
-      "existing": 4,
-      "new": 0,
-      "unassessed": 25
+      "existing": 5,
+      "new": 11,
+      "unassessed": 13
     },
     "M1.24G3": {
       "existing": 21,
@@ -443,7 +443,8 @@
       "id": "P8-L2/restore-table-outbox-mechanism#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L2/restore-table-outbox-mechanism#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing integrated fixture: outbox.test.ts:353 uses a fake Engine receipt map rather than an actual restored store/desk; restored-messages.test.ts models the device with a reference."
     },
     {
       "id": "P8-L2/restore-open-wait#own",
@@ -715,7 +716,8 @@
       "id": "P8-L4/session-opening-outbox#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/session-opening-outbox#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Existing m1-relay-forcing.test.ts:380 session ingress outbox uses a direct desk/writer with no durable session anchor or B21; session-copy-node.test.ts:128 has actual anchor/copy but not an outbox."
     },
     {
       "id": "P8-L4/release-outbox#own",
@@ -755,7 +757,28 @@
       "id": "P8-L4/session-opening-fresh-item#own",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/session-opening-fresh-item#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/session-copy-node.test.ts",
+        "blob": "b1bc46c553b8b7d7bf331a13f1e9d68b686feb41",
+        "line": 850,
+        "title": "actual restore boundary script: refused",
+        "instance": {
+          "cut": "refused",
+          "mode": "live",
+          "first": "session-copy-00000001",
+          "ordinal": 1
+        },
+        "support": [
+          {
+            "path": "test/oracles/session-restore-boundaries.ts",
+            "blob": "ba91892f455f3b9751a008ef4d78107668020e18",
+            "line": 98
+          }
+        ]
+      },
+      "predicate": "First session final, distinct second token, consecutive session numbers and verified copy identity and holds.",
+      "reason": "Actual Node direct desk receives first reply and waits for idle/copy before distinct second request. Independent restore-plan script checks exact two B12 session entries/receipts with consecutive numbers, anchor digests and B21 copy records/identity/holds; refused restore instance is distinct from B22 process-kill instances. Does not claim queued outbox."
     },
     {
       "id": "P8-L4/session-refused-between-valid#own",
@@ -1113,13 +1136,15 @@
       "id": "P8-L4/withheld-correction-restored-catchup#interrupted",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/withheld-correction-restored-catchup#interrupted",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing actual correction plus restored store/desk and steward outbox fixture; outbox.test.ts:666,703 tests synthetic message projection and fake engine reconciliation, not interrupted correction catch-up."
     },
     {
       "id": "P8-L4/withheld-correction-restored-catchup#completed",
       "owner": "M1.24G5",
       "actualHistoryId": "P8-L4/withheld-correction-restored-catchup#completed",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing actual correction plus restored store/desk and steward outbox fixture for completed restored-generation catch-up; outbox.test.ts:666,703 uses fake engine and message projection."
     },
     {
       "id": "P8-L4/wrong-token-ack#own",
@@ -2014,7 +2039,8 @@
       "id": "V7/steward-correction-then-session#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-correction-then-session#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-correction-then-session; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-correction-then-release#own",
@@ -2032,25 +2058,29 @@
       "id": "V7/steward-session-then-correction#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-session-then-correction#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-session-then-correction; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-session-then-session#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-session-then-session#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-session-then-session; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-session-then-release#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-session-then-release#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-session-then-release; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-session-then-acknowledgement#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-session-then-acknowledgement#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-session-then-acknowledgement; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-release-then-correction#own",
@@ -2062,7 +2092,8 @@
       "id": "V7/steward-release-then-session#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-release-then-session#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-release-then-session; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-release-then-release#own",
@@ -2086,7 +2117,8 @@
       "id": "V7/steward-acknowledgement-then-session#own",
       "owner": "M1.24G5",
       "actualHistoryId": "V7/steward-acknowledgement-then-session#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Missing distinct anchored ordered pairing: steward-acknowledgement-then-session; m1-relay-forcing.test.ts:380 only exercises refused/valid same-operation ingress with no anchor; session-copy-node.test.ts uses direct desk, not queued steward outbox."
     },
     {
       "id": "V7/steward-acknowledgement-then-release#own",
