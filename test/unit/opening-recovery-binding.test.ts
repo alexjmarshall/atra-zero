@@ -61,6 +61,10 @@
 // operations (a submission's acceptance, a glance's reply).
 import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { canonical } from '../oracles/written-ack-vectors.ts';
+import { boundaries, continuation, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
+import { EngineFault } from '../../src/core/writer.ts';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
@@ -69,7 +73,7 @@ import { openEngine, type EngineOpening, type Life } from '../../src/core/engine
 import type { Raised } from '../../src/core/notices.ts';
 import type { Item } from '../../src/core/order.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
-import type { Head, Store, StoredCommit, TailReport } from '../../src/core/ports/store.ts';
+import { WriteFailed, type Head, type Store, type StoredCommit, type TailReport } from '../../src/core/ports/store.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { requestDigest, type RecordDraft } from '../../src/core/ledger.ts';
 import { RequestDesk, type OperationHandler } from '../../src/core/requests.ts';
@@ -1287,4 +1291,137 @@ test("M1.18k: each of the raw observer's finding checks refuses its own control"
   ok(by.engine === 2, 'the next life accepts it');
   const misattributed: Outcome = { ...lost, raw: { ...lost.raw, events: lost.raw.events.map((e) => (e === by ? { ...e, engine: 1 } : e)) } };
   ok(recoveryProblems('glance-finding', misattributed).some((p) => /the finding of life 3 by engine 1, not 2/.test(p)), JSON.stringify(recoveryProblems('glance-finding', misattributed)));
+});
+
+
+/** M1.25o: reuse the admitted glance from M1.18j, opening 30 seconds
+ * before its 90-second deadline instead of already overdue. A restart
+ * can therefore cross the deadline, or step back behind it. The independent
+ * R slice has only opening, timer, and replay transitions; it neither
+ * invokes the engine's writer nor uses its timing/receipt decision. */
+test('M1.25o B20: admitted glance, operational time and recovery faults', async t => {
+  const seeded = await seed('glance-timer');
+  const initial = await seeded.commits(1, (await seeded.head()).commit);
+  const deadline = Date.parse('2026-12-08T06:01:30Z');
+  const wait = initial.flatMap(c => parse(c)).find(r => r.kind === 'wait opened');
+  ok(wait);
+  strictEqual(Date.parse(String(wait.deadline)), deadline, 'the independent 90 second deadline');
+  const digest = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const recordCommit = (commit: number, drafts: readonly Record<string, unknown>[]): StoredCommit => {
+    const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: 1, n } }) }));
+    return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => digest(r.text)) }) } };
+  };
+  const reply: Answer = { kind: 'reply', body: canonical({ answer: 'waiting', batches: [1], refers: [1] }) };
+  const resend = { kind: 'request', sender: NARRATOR, generation: 1, token: glanceToken, operation: GLANCE_OPERATION, payload: '{}' } as const;
+  async function execute(faults: readonly Fault[], model: boolean) {
+    const store = new MemoryStore(GENESIS);
+    for (const c of initial) await store.commit(c);
+    const schedule: Schedule = {
+      start: deadline - 30_000, until: 950_000, seed: '1', latency: Array.from({length: 100}, () => 1),
+      ties: ['store', 'time', 'input'],
+      inputs: [300_000, 600_000, 900_000].map(at => ({ at, kind: 'arrival' as const, arrival: resend })),
+      faults,
+    };
+    const engine = async (ports: Ports) => {
+      if (model) {
+        let failed = false;
+        let settled = false;
+        let pending: Promise<void> | undefined;
+        let fault: unknown;
+        const settle = async () => {
+          if (settled) return;
+          if (ports.clock.now() < deadline) { await ports.clock.arm(deadline); return; }
+          try {
+            const head = await ports.store.head();
+            await ports.store.commit(recordCommit(head.commit + 1, [
+              { kind: 'wait settled', token: glanceToken, settled: 'waiting' },
+              { kind: 'receipt', token: glanceToken, generation: 1, as_of: 1, answer: 'waiting', batches: [1], refers: [1] },
+            ]));
+            settled = true;
+            await ports.clock.disarm();
+          } catch (error) {
+            if (!(error instanceof WriteFailed)) throw error;
+            failed = true;
+          }
+        };
+        async function open() {
+          for (;;) {
+            const head = await ports.store.head();
+            const rows = (await ports.store.commits(1, head.commit)).flatMap(c => parse(c));
+            const life = rows.filter(r => r.kind === 'opening').length + 1;
+            settled = rows.some(r => r.kind === 'receipt' && r.token === glanceToken);
+            try {
+              await ports.store.commit(recordCommit(head.commit + 1, [{ kind: 'opening', generation: 1, life, release: RELEASE }]));
+              failed = false;
+              break;
+            } catch (error) {
+              if (!(error instanceof WriteFailed)) throw error;
+            }
+          }
+          ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
+          if (!settled) await settle();
+        }
+        await open();
+        ports.transport.serve({ connected() {}, async arrive(a) {
+          if (fault !== undefined) throw fault;
+          if (pending !== undefined) await pending;
+          if (failed) await open();
+          deepStrictEqual(a, resend);
+          ok(settled, 'replay is scheduled after the deadline');
+          return reply;
+        } });
+        return;
+      }
+      let life: Life<Item> | undefined;
+      let desk: RequestDesk;
+      async function open() {
+        for (;;) {
+          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+            generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation]]) });
+          try {
+            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk }));
+            return;
+          } catch (error) {
+            if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
+          }
+        }
+      }
+      await open();
+      ports.transport.serve({ connected() {}, async arrive(a) {
+        if (life!.loop.stopped) await open();
+        ok(a.kind === 'request');
+        return desk.request(a);
+      } });
+    };
+    const harness = new Harness({ store, schedule, engine });
+    await harness.run();
+    reached(harness.events, harness.recorded, faults);
+    return { events: harness.events, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
+  }
+  async function judged(faults: readonly Fault[]) {
+    const want = await execute(faults, true);
+    const got = await execute(faults, false);
+    deepStrictEqual(got, want, canonical(faults));
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, initial.length), initial);
+    const settled = got.store.flatMap(c => parse(c)).filter(r => r.kind === 'wait settled');
+    strictEqual(settled.length, 1);
+    strictEqual(settled[0]!.settled, 'waiting');
+    const committed = got.events.find(e => e.kind === 'commit' && parse(e.commit).some(r => r.kind === 'wait settled'));
+    ok(committed !== undefined && committed.at >= deadline, 'the timer cannot settle before its deadline');
+    ok(got.events.some(e => e.kind === 'delivery' && e.token === glanceToken), 'the admitted request is answered');
+    return got;
+  }
+  const clean = await judged([]);
+  const cuts = boundaries(clean.events);
+  ok(cuts.some(e => e.boundary.class === 'time'), 'the clean run reaches a real deadline');
+  let singles = 0, doubles = 0;
+  for (const first of cuts.flatMap(e => faultsAt(e.boundary, true))) {
+    const once = await judged([first]); singles++;
+    for (const second of continuation(once.events, first, true)) {
+      await judged([first, second]); doubles++;
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  t.diagnostic('B20 | admitted glance clock matrix | ' + singles + ' single, ' + doubles + ' second faults');
 });
