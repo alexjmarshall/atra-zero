@@ -3,7 +3,7 @@
 // The table is the existing independent scripted outbox. The small R slice
 // constructs the canonical commits and wire answers from its own transitions
 // on the same schedule; it does not call engine writers or receipt renderers.
-import { deepStrictEqual, equal, ok } from 'node:assert/strict';
+import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -22,8 +22,8 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, EngineFault } from '../../src/core/writer.ts';
 import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { canonical } from '../oracles/written-ack-vectors.ts';
-import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
-import { outbox } from '../support/harness-parties.ts';
+import { Harness, type Fault, type Party, type Ports, type Schedule } from '../support/harness.ts';
+import { outbox, type Item } from '../support/harness-parties.ts';
 import { play, type Outcome } from '../support/harness-runs.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 
@@ -217,7 +217,7 @@ async function reference(ports: Ports, kind: Case): Promise<void> {
 }
 
 const sourceText = canonical({ ...source, seq: 1, batch: 1, prev: hash(GENESIS), written: seedWritten });
-async function run(kind: Case, faults: readonly Fault[]): Promise<Outcome> {
+async function run(kind: Case, faults: readonly Fault[], brokenTable?: Party): Promise<Outcome> {
   const refused = kind === 'refusal';
   const expectedStore = new MemoryStore(GENESIS), actualStore = new MemoryStore(GENESIS);
   if (kind === 'correction') {
@@ -230,22 +230,23 @@ async function run(kind: Case, faults: readonly Fault[]): Promise<Outcome> {
     schedule: schedule(kind, faults), parties: { [partyOf(kind)]: outbox(partyOf(kind), senderOf(kind)) },
   };
   const expected = await play({ ...config, store: () => expectedStore, engine: ports => reference(ports, kind) });
-  const got = await play({ ...config, store: () => actualStore, engine: ports => actual(ports, kind) });
+  const got = await play({ ...config, ...(brokenTable === undefined ? {} : { parties: { table: brokenTable } }),
+    store: () => actualStore, engine: ports => actual(ports, kind) });
   // R: bytes, delivery order, actual losses, positions, and devices, including
   // written/prev and every administrative commit. Both executions use the hook.
   reached(expected.events, expected.recorded, faults);
   reached(got.events, got.recorded, faults);
-  deepStrictEqual(got, expected);
   // G: the logical item is still the same exactly-once admission/receipt;
   // no transport status was mistaken for a final answer by the table.
   ok(got.alive);
   const records = got.store.flatMap(c => c.records.map(r => JSON.parse(r.text) as Fields));
-  equal(records.filter(r => r.kind === 'admission' && r.token === TOKEN).length, 1);
-  equal(records.filter(r => r.kind === 'receipt' && r.token === TOKEN).length, 1);
-  equal(got.store.flatMap(c => c.entries).length, refused ? 0 : kind === 'correction' ? 2 : 1);
+  equal(records.filter(r => r.kind === 'admission' && r.token === TOKEN).length, 1, 'G4: original item admitted once');
+  equal(records.filter(r => r.kind === 'receipt' && r.token === TOKEN).length, 1, 'G4: original item answered once');
+  equal(got.store.flatMap(c => c.entries).length, refused ? 0 : kind === 'correction' ? 2 : 1, 'G4: no duplicated book entry');
   const answer = reply(kind);
   ok(answer.kind === 'reply');
-  deepStrictEqual(got.devices[partyOf(kind)], [{ ...fixture(kind), state: refused ? 'refused' : 'taken', reply: answer.body }]);
+  deepStrictEqual(got.devices[partyOf(kind)], [{ ...fixture(kind), state: refused ? 'refused' : 'taken', reply: answer.body }], 'G4: durable item drained under its own token');
+  deepStrictEqual(got, expected); // R: full independent comparison, unchanged.
   return got;
 }
 
@@ -381,3 +382,39 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
   report.finish();
   t.diagnostic('B21 | owed verified copy | ' + singles + ' single, ' + doubles + ' second faults');
 });
+
+
+// M1.26o, Part 8 §13 X10/X11: use the actual B1 matrix schedule, not an
+// invented trace. Only the restarted table is broken; R and the good
+// table are untouched. A clean run and the same kill with the good table
+// must pass. Require the named G4 assertion, not an arbitrary exception.
+function brokenTable(fault: 'drop' | 'fresh-token'): Party {
+  const good = outbox('table', SENDER);
+  return { ...good, start(desk) {
+    return good.start({ ...desk, saved() {
+      const saved = desk.saved();
+      if (saved === null) return saved;
+      const items = saved as unknown as Item[];
+      return (fault === 'drop'
+        ? items.filter(item => item.state !== 'pending')
+        : items.map(item => item.state === 'pending' ? { ...item, token: 'matrix-message-9999' } : item)) as unknown as typeof saved;
+    } });
+  } };
+}
+
+for (const [id, mode, moment, reason] of [
+  ['X10', 'drop', 'outbox durable', 'G4: original item admitted once'],
+  ['X11', 'fresh-token', 'answer received', 'G4: no duplicated book entry'],
+] as const) {
+  test('M1.26o ' + id + ': G4 rejects the broken restarted table', async () => {
+    const clean = await run('message', []);
+    await run('message', [], brokenTable(mode)); // no restart: mutation inert
+    const cut = boundaries(clean.events).find(e => e.boundary.class === 'party' &&
+      e.boundary.party === 'table' && e.boundary.moment === moment);
+    ok(cut, 'real table boundary in clean trace');
+    const fault: Fault = { boundary: cut.boundary, verdict: 'party killed' };
+    await run('message', [fault]); // identical cut with the good table
+    await rejects(run('message', [fault], brokenTable(mode)),
+      { code: 'ERR_ASSERTION', message: new RegExp(reason) });
+  });
+}
