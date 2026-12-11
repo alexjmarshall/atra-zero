@@ -36,7 +36,10 @@ import { Occasions } from '../../src/core/occasions.ts';
 import type { Item } from '../../src/core/order.ts';
 import type { Begun as EngineBegun, BegunReader } from '../../src/core/owed.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
-import type { CommitPlan, Head, StoredCommit, TailReport } from '../../src/core/ports/store.ts';
+import { WriteFailed, type CommitPlan, type Head, type StoredCommit, type TailReport } from '../../src/core/ports/store.ts';
+import { EngineFault } from '../../src/core/writer.ts';
+import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
+import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { commitRow } from '../../src/core/row.ts';
 import type { BegunStages } from '../../src/core/recovery.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
@@ -44,6 +47,7 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import {
   check,
+  reference as releaseReference,
   scenarios,
   type Begun,
   type Bundle as OracleBundle,
@@ -632,4 +636,118 @@ test('M1.20-r0-F3: the release whose checks ran is the one observed, not the one
   throws(() => checkedIn(trace), /one release/, 'checks of two releases are refused');
   trace = [{ use: 'chain', under: 'r1' }, { write: 1 }, { use: 'fold', under: 'r1' }, { use: 'batches', under: 'r1' }, { use: 'receipts', under: 'r1' }];
   throws(() => checkedIn(trace), /every check/, 'a write before the checks are done is refused');
+});
+
+/** M1.25o: the existing quiescent release transition, using the shared fault
+ * port instead of the fixture's one-off kill. R's transition and existing
+ * independent B15 byte script are reused for every recovery. */
+test('M1.25o B15: quiescent release correction, every recorded cut and its continuation', async t => {
+  const scenario = scenarios.find(s => s.name === 'a store with nothing begun opened twice under one bundle names its release once changed, then the same');
+  ok(scenario);
+  const b = scenario.steps[0]!.bundle;
+  const { store: seeded } = await build(scenario.store);
+  const seed = await durable(seeded);
+  const genesis = await seeded.genesis();
+  const bundle: Bundle = {
+    current: idOf(b.current),
+    release: id => b.carries.some(name => idOf(name) === id) ? base : undefined,
+  };
+
+  async function run(faults: readonly Fault[], model: boolean) {
+    const store = new MemoryStore(genesis);
+    for (const c of seed.commits) await store.commit(c);
+    const schedule: Schedule = {
+      start: Date.parse(WRITTEN), until: 100, seed: '1',
+      latency: Array.from({ length: 20 }, () => 1),
+      ties: ['store', 'time', 'input'], inputs: [], faults,
+    };
+    let harness!: Harness;
+    let invocation = 0;
+    const engine = async (ports: Ports) => {
+      const mine = ++invocation;
+      const mark = (moment: string): boolean =>
+        harness.alive && mine === invocation && harness.boundary({ class: 'opening', moment }) === 'go';
+      if (model) {
+        for (;;) {
+          const before = await ports.store.head();
+          const prefix = await ports.store.commits(1, before.commit);
+          const entries = prefix.flatMap(c => c.entries);
+          const summary: Summary = {
+            openings: prefix.flatMap(c => c.records).map(r => JSON.parse(r.text) as { kind: string; release: string })
+              .filter(r => r.kind === 'opening').map(r => nameOf(r.release)),
+            corrections: entries.map(e => JSON.parse(e.text) as BookEntry)
+              .filter(e => e.kind === 'correction' && e.payload['does'] === 'release').map(e => nameOf(String(e.payload['release']))),
+            begun: [],
+          };
+          const expected = releaseReference.open(summary, b);
+          ok(!('refused' in expected));
+          const p = expectQuiescentOpening(before, entries.at(-1)?.text ?? genesis, summary.openings.length + 1,
+            { bundle: b, expect: { checkedUnder: expected.checkedUnder, opening: expected.opening, correction: expected.correction } });
+          try {
+            await ports.store.commit(p.writes[0]!);
+            if (!mark('rebuilt') || !mark('phase 2 ended')) return;
+            if (p.writes[1] !== undefined) await ports.store.commit(p.writes[1]);
+            mark('open');
+            return;
+          } catch (error) {
+            if (!(error instanceof WriteFailed)) throw error;
+          }
+        }
+      }
+      // A known failure before phase 2 is returned to the platform; it
+      // reopens. In phase 2/3 openEngine itself retries on a new writer.
+      for (;;) {
+        try {
+          const life = await openEngine<Item>({
+            store: ports.store, schemas, secrets: conformanceSecrets(), clock: ports.clock, wakeUps: ports.clock,
+            bundle, owed: { changesViews: (from, to) => b.changes.some(([f, t]) => idOf(f) === from && idOf(t) === to) },
+            campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => SOURCE,
+            onPhase: phase => {
+              if (!mark(phase === 2 ? 'rebuilt' : 'phase 2 ended')) throw Error('opening life killed');
+            },
+            damaged: { generation: 1, report: n => 'p05-log-1@' + n, send: n => { throw Error(JSON.stringify(n)); } },
+          });
+          await life.loop.whenIdle();
+          ok(!life.loop.stopped);
+          mark('open');
+          return;
+        } catch (error) {
+          if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
+        }
+      }
+    };
+    harness = new Harness({ store, schedule, engine });
+    await harness.run();
+    reached(harness.events, harness.recorded, faults);
+    const head = await store.head();
+    return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, head.commit), alive: harness.alive };
+  }
+
+  async function judged(faults: readonly Fault[]) {
+    const expected = await run(faults, true);
+    const got = await run(faults, false);
+    deepStrictEqual(got, expected, canonical(faults));
+    // G: not one old byte changed; exactly one release correction, however
+    // often the administrative opening became durable without it.
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, seed.commits.length), seed.commits);
+    const corrections = got.store.flatMap(c => c.entries).map(e => JSON.parse(e.text) as BookEntry)
+      .filter(e => e.kind === 'correction' && e.payload['does'] === 'release');
+    strictEqual(corrections.length, 1);
+    strictEqual(corrections[0]!.payload['release'], idOf(b.current));
+    return got;
+  }
+
+  const clean = await judged([]);
+  const report = coverageTable("B15", "quiescent release correction", line => t.diagnostic(line));
+  let singles = 0, doubles = 0;
+  for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++; report.count(once.recorded);
+    for (const second of continuation(once.events, first, false)) {
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  report.finish();
+  t.diagnostic('B15 | quiescent release correction | ' + singles + ' singles, ' + doubles + ' second faults passed');
 });

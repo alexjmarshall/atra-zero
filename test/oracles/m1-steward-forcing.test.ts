@@ -3,7 +3,6 @@
 // Synthetic finding fixture, real play secrets and request desk, writer, durable
 // memory store, occasions, notices and fold. No actual packaged-play/restore claim.
 import { deepStrictEqual, strictEqual, ok, rejects, throws } from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { playSecrets } from '../../src/core/genesis.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
@@ -11,89 +10,33 @@ import { Notices } from '../../src/core/notices.ts';
 import { Occasions } from '../../src/core/occasions.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
-import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { stewardOperations } from '../../src/core/steward.ts';
-import { FakeClock } from '../../src/core/testing/fake-clock.ts';
-import { IngressStore, checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
+import { checkFreshIngressRoles, checkAnsweredIngressRoles } from '../support/ingress-history.ts';
 import { refusalPathCases } from './refusal-path-vectors.ts';
 import { checkIngressOutbox, outboxSchedules, type IngressOutboxSpec } from './ingress-outbox-history.ts';
 import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-outbox.ts';
 import { checkStewardTargetOutbox } from './steward-target-outbox-history.ts';
 import { checkIngressHistory } from './ingress-refusal-history.ts';
-import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
+import { BookWriter, EngineFault, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
 import { canonical } from './written-ack-vectors.ts';
+import { createHash } from 'node:crypto';
+import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { WriteFailed, type StoredCommit, type Store } from '../../src/core/ports/store.ts';
+import type { Fault, Ports, Schedule } from '../support/harness.ts';
+import { outbox } from '../support/harness-parties.ts';
+import { play } from '../support/harness-runs.ts';
+import { boundaries, continuation, coverageTable, faultsAt, reached } from './m1-crash-matrix.ts';
 
-const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
-const genesis = canonical({ seed: 'ab'.repeat(32), confessional_key: 'cd'.repeat(32) });
-const written = '2026-12-08T02:07:00Z';
-const steward = { party: 'steward', campaign: 'p05' } as const;
-const finding = canonical(['lienhart', ['cellar'], 'search', 9]);
-const cause = { commit: 5, at: 0, n: 1 };
-const notice = { campaign: 'p05', generation: 1, cause };
-const first = 'steward-forcing-token-00001';
-const fresh = 'steward-forcing-token-00002';
+import { openEngine, type Life } from '../../src/core/engine-opening.ts';
+import type { Item } from '../../src/core/order.ts';
+import type { Run } from '../../src/core/ports/supervisor.ts';
+import { options } from '../support/opening-recovery-fixture.ts';
+
+import { schemas, genesis, written, steward, finding, cause, notice, first, fresh, fixture } from '../support/steward-forcing-fixture.ts';
+
 const table = { draws: [{ key: ['z1', 'account'], number: 0 }] };
 const invalidValues = [null, false, 0, 'forcing', [], {}, table] as const;
-
-async function fixture(remedy?:string) {
-  const store = new IngressStore(genesis);
-  const acquired = await store.prefix();
-  const clock = new FakeClock(Date.parse(written));
-  const writer = await BookWriter.open({ store, schemas, secrets: playSecrets(genesis), clock });
-  const fold = new LedgerFold(schemas);
-  const occasions = new Occasions(), notices = new Notices();
-  const watched = { write: async (order: WriteOrder) => {
-    const result = await writer.write(order);
-    const [stored] = await store.commits(result.commit, result.commit);
-    deepStrictEqual(fold.take(stored!), []);
-    occasions.observe(result);
-    notices.observe(result);
-    return result;
-  } };
-  occasions.owe(finding, 'a finding', 0);
-  await watched.write({ records: [{ kind: 'opening', generation: 1, life: 1, release: 'ab'.repeat(32) }], written });
-  // The independent fixture schedule is two consecutive failed numbers: a
-  // finding exhausts on the second, with a notice in that same commit.
-  for (const n of [1, 2]) {
-    await watched.write({ records: occasions.starting(finding, 1, 1, clock.now())!, written });
-    const timer = occasions.timers()[0]!;
-    strictEqual(timer.run.n, n);
-    clock.set(timer.at);
-    const failure = occasions.onDeadline(timer, clock.now())!;
-    strictEqual(failure.closes, n === 1 ? undefined : 'exhausted');
-    await watched.write({ records: n === 1 ? failure.records :
-      [...failure.records, occasions.notice(failure, 'p05', cause)], written });
-  }
-  strictEqual(occasions.state(finding), 'exhausted');
-  deepStrictEqual(notices.unacknowledged().map(r => r.position), [cause]);
-  const operations=new Map(stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }));
-  // Control only: reword the actual handler's refusal before it reaches the
-  // real writer, leaving its chosen code, path, admission and renderer alone.
-  if(remedy!==undefined)for(const [operation,handler] of operations){
-    operations.set(operation,{...handler,serve:ctx=>handler.serve({...ctx,write:step=>{
-      if(step.settle?.answer!=='refused')return ctx.write(step);
-      const reply=step.settle.reply as {refused?:unknown};
-      if(!Array.isArray(reply.refused))throw Error('control requires a refusal list');
-      const refused=reply.refused.map((item:unknown)=>{
-        if(typeof item!=='object'||item===null||Array.isArray(item))throw Error('control requires a refusal');
-        return {...item as Record<string,string>,stands_if:remedy};
-      });
-      return ctx.write({...step,settle:{...step.settle,reply:{refused}}});
-    }})});
-  }
-  const desk = new RequestDesk({ writer: watched, generation: () => 1, operations });
-  desk.seed(fold.state);
-  const snapshot = async () => {
-    const head = await store.head();
-    return structuredClone({ commits: await store.commits(1, head.commit), state: {
-      seq: head.seq, chain: writer.head.chain, occasion: occasions.state(finding),
-      runs: occasions.runs(finding), grant: occasions.grant(finding), owed: occasions.owed(),
-      notice: notices.get(cause), outstanding: notices.unacknowledged(),
-    } });
-  };
-  return { desk, snapshot, store, acquired };
-}
 
 type Case = { operation: 'release' | 'acknowledgement'; payload: unknown; paths: readonly string[]; done: 'granted' | 'acknowledged'; record: string };
 const cases: readonly Case[] = [
@@ -318,3 +261,289 @@ test('M1.24ozo actual steward schema refusal requires repair and fresh item with
      }
    }
  });
+
+
+/** M1.25o B20: the existing exhausted-finding fixture, including each
+ * steward operation. This is the request/ledger binding of M1.16 and
+ * M1.24oo (not a run of the occasion after its grant). The opening here
+ * is the fixture's ordinary fresh writer and fold, with an opening record. */
+for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recovery cuts', async t => {
+  const initial = (await (await fixture()).snapshot()).commits;
+  const read = async (store: Store) => store.commits(1, (await store.head()).commit);
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const rows = (prefix: readonly StoredCommit[]) => prefix.flatMap(cm => cm.records.map(r => JSON.parse(r.text) as Record<string, unknown>));
+  const recordCommit = (commit: number, drafts: readonly Record<string, unknown>[]): StoredCommit => {
+    const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: 0, n } }) }));
+    return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => hash(r.text)) }) } };
+  };
+  const item = { token: first, operation: c.operation, payload: c.payload as import('../../src/core/canonical.ts').Json };
+  const reply: Answer = { kind: 'reply', body: canonical({ token: first, generation: 1, answer: 'operational', done: c.done }) };
+  async function actual(ports: Ports) {
+    let writer: BookWriter;
+    let desk: RequestDesk;
+    async function open() {
+      for (;;) {
+        const prefix = await read(ports.store);
+        const life = rows(prefix).filter(r => r.kind === 'opening').length + 1;
+        writer = await BookWriter.open({ store: ports.store, schemas, secrets: playSecrets(genesis), clock: ports.clock });
+        const fold = new LedgerFold(schemas);
+        for (const cm of prefix) deepStrictEqual(fold.take(cm), []);
+        const occasions = Occasions.from(prefix), notices = Notices.from(prefix);
+        const watched = { write: async (order: WriteOrder) => {
+          const result = await writer.write(order);
+          const [stored] = await ports.store.commits(result.commit, result.commit);
+          deepStrictEqual(fold.take(stored!), []);
+          occasions.observe(result);
+          notices.observe(result);
+          return result;
+        } };
+        try {
+          await watched.write({ records: [{ kind: 'opening', generation: 1, life, release: 'ab'.repeat(32) }], written });
+        } catch (error) {
+          if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
+          continue;
+        }
+        desk = new RequestDesk({ writer: watched, generation: () => 1,
+          operations: stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }) });
+        desk.seed(fold.state);
+        return;
+      }
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (writer.state === 'reopen') await open();
+      if (a.kind === 'request') return desk.request(a);
+      if (a.kind === 'status') return desk.status(a);
+      throw Error('outside steward outbox fixture');
+    } });
+  }
+  async function reference(ports: Ports) {
+    let failed = false, settled = false;
+    async function open() {
+      for (;;) {
+        const prefix = await read(ports.store);
+        const prior = rows(prefix);
+        const life = prior.filter(r => r.kind === 'opening').length + 1;
+        settled = prior.some(r => r.kind === 'receipt' && r.token === first);
+        try {
+          await ports.store.commit(recordCommit(prefix.length + 1, [{ kind: 'opening', generation: 1, life, release: 'ab'.repeat(32) }]));
+          failed = false;
+          return;
+        } catch (error) {
+          if (!(error instanceof WriteFailed)) throw error;
+        }
+      }
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (failed) await open();
+      if (a.kind === 'catch-up') throw Error('outside steward outbox reference');
+      deepStrictEqual(a.sender, steward); strictEqual(a.token, first); strictEqual(a.generation, 1);
+      if (a.kind === 'status') return settled ? reply : { kind: 'token', state: 'unknown' };
+      strictEqual(a.operation, c.operation); strictEqual(a.payload, canonical(c.payload));
+      if (settled) return reply;
+      const commit = (await ports.store.head()).commit + 1;
+      const effect = c.operation === 'release' ? { occasion: finding } : { raised: cause };
+      try {
+        await ports.store.commit(recordCommit(commit, [
+          { kind: 'admission', token: first, sender: steward, generation: 1, operation: c.operation,
+            digest: hash(canonical({ operation: c.operation, payload: c.payload })), request: c.payload },
+          { kind: c.record, token: first, ...effect },
+          { kind: 'receipt', token: first, generation: 1, as_of: 0, answer: 'operational',
+            records: [{ commit, at: 0, n: 1 }], reply: { done: c.done } },
+        ]));
+        settled = true;
+        return reply;
+      } catch (error) {
+        if (!(error instanceof WriteFailed)) throw error;
+        failed = true;
+        return { kind: 'status', status: 'engine-fault' };
+      }
+    } });
+  }
+  async function judged(faults: readonly Fault[]) {
+    const expectedStore = new MemoryStore(genesis), actualStore = new MemoryStore(genesis);
+    for (const cm of initial) { await expectedStore.commit(cm); await actualStore.commit(cm); }
+    const schedule: Schedule = {
+      start: Date.parse(written) + 1_000_000, until: 1000, seed: '1',
+      latency: Array.from({ length: 20 }, () => 1), ties: ['store', 'time', 'input'],
+      inputs: [
+        { at: 100, kind: 'party', party: 'steward', act: { do: 'submit', ...item } },
+        ...[200, 300, 400, 500].map(at => ({ at, kind: 'party' as const, party: 'steward', act: { do: 'connect' } })),
+      ], faults,
+    };
+    const config = { schedule, parties: { steward: outbox('steward', steward) } };
+    const want = await play({ ...config, store: () => expectedStore, engine: reference });
+    const got = await play({ ...config, store: () => actualStore, engine: actual });
+    reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
+    deepStrictEqual(got, want);
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, initial.length), initial);
+    for (const kind of ['admission', c.record, 'receipt']) strictEqual(rows(got.store).filter(r => r.kind === kind && r.token === first).length, 1);
+    strictEqual(got.store.flatMap(cm => cm.entries).length, 0);
+    ok(reply.kind === 'reply');
+    deepStrictEqual(got.devices.steward, [{ ...item, state: 'taken', reply: reply.body }]);
+    return got;
+  }
+  const clean = await judged([]);
+  const report = coverageTable("B20", c.record, line => t.diagnostic(line));
+  let singles = 0, doubles = 0;
+  for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++; report.count(once.recorded);
+    for (const second of continuation(once.events, first, false)) {
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  report.finish();
+  t.diagnostic('B20 | ' + c.record + ' | ' + singles + ' single, ' + doubles + ' second faults');
+});
+
+/** M1.25o B20: the first run of the number authorised by the exhausted
+ * finding's grant, and interruptions of that run. Reuse the steward
+ * fixture above; its old notice is acknowledged before the clean
+ * execution. A short schedule isolates the run-start/release-used
+ * boundary from the run-deadline and notice-resend histories. */
+test('M1.25o B20: first authorised run uses its grant once, every cut and recovery', async t => {
+  const seeded = await fixture();
+  const grantAnswer = await seeded.desk.request(send(cases[0]!, cases[0]!.payload, first));
+  const ackAnswer = await seeded.desk.request(send(cases[1]!, cases[1]!.payload, fresh));
+  deepStrictEqual(body(grantAnswer), { token: first, generation: 1, answer: 'operational', done: 'granted' });
+  deepStrictEqual(body(ackAnswer), { token: fresh, generation: 1, answer: 'operational', done: 'acknowledged' });
+  const initial = (await seeded.snapshot()).commits;
+  const rows = (prefix: readonly StoredCommit[]) => prefix.flatMap(cm => cm.records.map(r => JSON.parse(r.text) as Record<string, unknown>));
+  const grant = { commit: 6, at: 0, n: 1 };
+  deepStrictEqual(rows(initial).filter(r => r.kind === 'release granted').map(r => r.position), [grant]);
+  strictEqual(rows(initial).filter(r => r.kind === 'release used').length, 0);
+  const read = async (store: Store) => store.commits(1, (await store.head()).commit);
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+  const recordCommit = (commit: number, drafts: readonly Record<string, unknown>[]): StoredCommit => {
+    const records = drafts.map((draft, n) => ({ text: canonical({ ...draft, position: { commit, at: 0, n } }) }));
+    return { commit, records, entries: [], row: { text: canonical({ commit, entries: [], records: records.map(r => hash(r.text)) }) } };
+  };
+  const release = 'ab'.repeat(32);
+  const sender = { party: 'narrator', campaign: 'p05' } as const;
+  const preparer = { party: 'preparer', campaign: 'p05' } as const;
+  const status = { kind: 'status', sender, token: 'matrix-authorised-status-1', generation: 1 } as const;
+  const publish = (ports: Ports, run: Run) => {
+    ports.supervisor.start(run);
+    ports.transport.send(preparer, canonical({ run }));
+  };
+  async function reference(ports: Ports) {
+    let active: Run | undefined, used = false, life = 0, failed = false;
+    let error: unknown;
+    const append = async (drafts: readonly Record<string, unknown>[]) => {
+      await ports.store.commit(recordCommit((await ports.store.head()).commit + 1, drafts));
+    };
+    const start = async () => {
+      const run = { key: finding, n: 3, generation: 1, life };
+      const deadline = new Date(ports.clock.now() + 300_000).toISOString();
+      await append([{ kind: 'run started', run, occasion_kind: 'a finding', as_of: 0, deadline, grant },
+        ...(used ? [] : [{ kind: 'release used', occasion: finding, grant, run }])]);
+      active = run;
+      used = true;
+      publish(ports, run);
+    };
+    async function open() {
+      for (;;) {
+        const prior = rows(await read(ports.store));
+        life = prior.filter(r => r.kind === 'opening').length + 1;
+        used = prior.some(r => r.kind === 'release used');
+        const last = prior.filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
+        const interrupted = last?.kind === 'run started' ? last.run : undefined;
+        try {
+          await append([{ kind: 'opening', generation: 1, life, release },
+            ...(interrupted === undefined ? [] : [{ kind: 'run ended', run: interrupted, outcome: 'interrupted' }])]);
+          active = undefined;
+          failed = false;
+          break;
+        } catch (cause) {
+          if (!(cause instanceof WriteFailed)) throw cause;
+        }
+      }
+      void start().catch(cause => {
+        if (!(cause instanceof WriteFailed)) { error = cause; return; }
+        failed = true;
+      });
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (error !== undefined) throw error;
+      if (failed) await open();
+      deepStrictEqual(a, status);
+      return { kind: 'token', state: 'unknown' };
+    } });
+  }
+  async function actual(ports: Ports) {
+    let life: Life<Item> | undefined;
+    let desk: RequestDesk;
+    async function open() {
+      for (;;) {
+        desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+          generation: () => 1, operations: new Map() });
+        try {
+          life = await openEngine(options(ports.store, ports.clock, ports.clock, {
+            secrets: playSecrets(genesis), campaign: 'p05', source: () => 0,
+            written: () => written, requests: desk, onRunStarted: run => publish(ports, run),
+          }));
+          return;
+        } catch (cause) {
+          if (!(cause instanceof EngineFault && cause.cause instanceof WriteFailed)) throw cause;
+        }
+      }
+    }
+    await open();
+    ports.transport.serve({ connected() {}, async arrive(a) {
+      if (life!.loop.stopped) await open();
+      ok(a.kind === 'status');
+      return desk.status(a);
+    } });
+  }
+  async function judged(faults: readonly Fault[]) {
+    const expectedStore = new MemoryStore(genesis), actualStore = new MemoryStore(genesis);
+    for (const cm of initial) { await expectedStore.commit(cm); await actualStore.commit(cm); }
+    const schedule: Schedule = {
+      start: Date.parse(written) + 1_000_000, until: faults.length === 2 ? 2500 : 2000,
+      seed: '1', latency: Array.from({ length: 100 }, () => 1), ties: ['store', 'time', 'input'],
+      inputs: [...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
+        ...(faults.length === 2 ? [{ at: 2200, kind: 'arrival' as const, arrival: status }] : [])],
+      faults,
+    };
+    const want = await play({ schedule, store: () => expectedStore, engine: reference });
+    const got = await play({ schedule, store: () => actualStore, engine: actual });
+    reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
+    deepStrictEqual(got, want, canonical(faults));
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, initial.length), initial);
+    const appended = got.store.slice(initial.length);
+    const starts = rows(appended).filter(r => r.kind === 'run started');
+    const uses = rows(appended).filter(r => r.kind === 'release used');
+    ok(starts.length > 0);
+    strictEqual(uses.length, 1);
+    deepStrictEqual([uses[0]!.grant, uses[0]!.run], [grant, starts[0]!.run]);
+    const firstStart = appended.find(cm => rows([cm]).some(r => r.kind === 'run started'))!;
+    deepStrictEqual(rows([firstStart]).map(r => r.kind), ['run started', 'release used']);
+    for (const start of starts) {
+      deepStrictEqual(start.grant, grant);
+      strictEqual((start.run as Run).n, 3);
+      strictEqual(start.as_of, 0);
+    }
+    const ended = rows(appended).filter(r => r.kind === 'run ended');
+    ok(ended.every(r => r.outcome === 'interrupted'));
+    const last = rows(appended).filter(r => r.kind === 'run started' || r.kind === 'run ended').at(-1);
+    strictEqual(last?.kind, 'run started', canonical({ faults, last }));
+    return got;
+  }
+  const clean = await judged([]);
+  const report = coverageTable('B20', 'first authorised finding run', line => t.diagnostic(line));
+  let singles = 0, doubles = 0;
+  for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++; report.count(once.recorded);
+    for (const second of continuation(once.events, first, false)) {
+      const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  report.finish();
+  t.diagnostic('B20 | first authorised finding run | ' + singles + ' single, ' + doubles + ' second faults');
+});
