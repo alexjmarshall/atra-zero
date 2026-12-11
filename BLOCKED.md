@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 11 December 2026 · claude (claude-a) · M1.24G1 · Approval needed: the frozen census of the M1 domain. Independently approved at exact `063774bbb113a1acb19b62231b59c8b82a776c84` after three review rounds ([round 2 review](reviews/M1.24G1-r2-claude-a.md)). Its tests now check every Part 8 source clause and S176 own assertion, but how a clause's prose maps to fixtures, which S176 assertions are M1 work, and which tests count as actual histories remain judgements only you can freeze. The review's notes N1–N6 list what to check, above all N4: a clause naming two scenarios can lose one fixture unnoticed (25 fixtures exposed), so fix the bindings in place at the freeze. **Designer:** approve the census (the task then goes to [a] and merges), or say what to change. Until then M1.24G1 is [w], and M1.24G2–G6 and M1.24R wait on it.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
