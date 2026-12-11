@@ -1375,8 +1375,10 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
             if (pending !== undefined) await pending;
           }
           deepStrictEqual(a, resend);
-          ok(settled, 'replay is scheduled after the deadline');
-          return reply;
+          // A seeded wait has no worker to return engine-fault: a failed
+          // timer leaves this desk's replay pending. The later resend
+          // reaches the next life, whose receipt answers it.
+          return settled ? reply : new Promise<Answer>(() => {});
         } });
         return;
       }
@@ -1475,9 +1477,14 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
         let failed = false, settled = false, due: number | undefined;
         let error: unknown;
         let waiters: ((a: Answer) => void)[] = [];
+        let cursor = 0;
         const append = async (drafts: readonly Record<string, unknown>[]) => {
-          const head = await ports.store.head();
-          await ports.store.commit(commit(head.commit + 1, drafts));
+          // The opening reads the durable prefix; phase 3 hands in its
+          // due timer before releasing held arrivals. Maintain the
+          // reference's own commit cursor, with no extra asynchronous
+          // store read inserted between hand-in and that release.
+          await ports.store.commit(commit(cursor + 1, drafts));
+          cursor++;
         };
         const timer = async () => {
           if (failed || settled || due === undefined) return;
@@ -1499,6 +1506,7 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
             const head = await ports.store.head();
             const rows = (await ports.store.commits(1, head.commit)).flatMap(parse);
             const life = rows.filter(r => r.kind === 'opening').length + 1;
+            cursor = head.commit;
             const wait = rows.find(r => r.kind === 'wait opened' && r.token === token);
             due = wait === undefined ? undefined : Date.parse(String(wait.deadline));
             settled = rows.some(r => r.kind === 'receipt' && r.token === token);
@@ -1624,7 +1632,7 @@ for (const mode of ['supervisor', 'submission'] as const) test('M1.25o B20: pass
   };
   const status = { kind: 'status', sender: NARRATOR, token: 'matrix-pass-status-1', generation: 1 } as const;
   const refused = { refused: [{ code: 'made-up', path: '/items/0', stands_if: 'a scripted refusal' }] };
-  const refusal: Answer = { kind: 'reply', body: canonical({ answer: 'refused', ...refused }) };
+  const refusal: Answer = { kind: 'reply', body: canonical(refused) };
   const sub = (ordinal: number) => {
     const payload = { from: { run: reported, ordinal }, items: [{ opaque: true }] };
     return { kind: 'request', sender: PREPARER, generation: 1, token: submissionToken(reported, ordinal), operation: 'submission', payload: canonical(payload) } as const;
@@ -1636,13 +1644,17 @@ for (const mode of ['supervisor', 'submission'] as const) test('M1.25o B20: pass
     const store = new MemoryStore(GENESIS);
     for (const c of initial) await store.commit(c);
     const schedule: Schedule = {
-      start: at, until: 2000, seed: '1', latency: Array.from({length: 100}, () => 1), ties: ['store', 'time', 'input'],
+      start: at, until: faults.length === 2 ? 2500 : 2000, seed: '1', latency: Array.from({length: 100}, () => 1), ties: ['store', 'time', 'input'],
       inputs: [
         ...(mode === 'supervisor' ? [
           { at: 100, kind: 'report' as const, report: { kind: 'lost' as const, run: reported } },
           { at: 200, kind: 'report' as const, report: { kind: 'exited' as const, run: reported } },
         ] : submissions),
         ...[500, 1000, 1500].map(at => ({ at, kind: 'arrival' as const, arrival: status })),
+        // Once both scheduled faults have happened, make a fault-free
+        // recovery probe, even if the final fault stopped the writer on
+        // the last input. No probe boundaries enter clean/single sweeps.
+        ...(faults.length === 2 ? [{ at: 2200, kind: 'arrival' as const, arrival: status }] : []),
       ], faults,
     };
     const engine = async (ports: Ports) => {
@@ -1766,7 +1778,7 @@ for (const mode of ['supervisor', 'submission'] as const) test('M1.25o B20: pass
           // as it does after a supervisor failure.
           if (failure !== undefined) l.loop.add({ kind: 'owed', at: ports.clock.now(), entry: 1, occasion: PASS, start: true });
         },
-        render: r => canonicalJson({ answer: r.answer, ...(r.reply as object) } as Json),
+        render: r => canonicalJson(r.reply as Json),
       };
       async function open() {
         for (;;) {
