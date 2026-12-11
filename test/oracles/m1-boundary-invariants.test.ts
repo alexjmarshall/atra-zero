@@ -799,6 +799,8 @@ function actualB1(s: Schedule = schedule, alter: (point: M1StateObservation) => 
     trafficObligations: b1Traffic,
     trafficPrefixes: b1Prefixes,
     physicalPrefixes: b1PhysicalPrefixes,
+    // Neither this message operation nor the desk fixture has a wake timer.
+    wakePlan: () => ({ prefix: [], invocation: [] }),
     bindState: (planned, from, observe) => bindB1State(planned, from, observe, alter),
   };
 }
@@ -839,6 +841,31 @@ test('actual B1 writer acquisition cannot be supplied by an incidental audit rea
   await rejects(play(withRead(true), checkpoints[0]), /P9-I1: missing or extra acquiring-life read/);
 });
 
+test('actual B1 must reconcile wake observations and checkpoint port history, even with no lawful timer', async () => {
+  const real = actualB1();
+  const { checkpoints } = await rehearse(real);
+  const cp = checkpoints.find(c => c.boundaries === 6)!;
+  ok(cp.portObservations?.some(p => p.kind === 'head-read' && p.acquisition === 'acquire'));
+  await rejects(play(real, { ...cp, portObservations: [] }), /P9-I1: missing or extra acquiring-life read/);
+  const { portObservations: _discarded, ...missing } = cp;
+  await rejects(play(real, missing), /P9-I1: audited resume lacks port checkpoint evidence/);
+  await rejects(play(real, { ...cp, portObservations: [...cp.portObservations!, {
+    kind: 'arm', engine: 1, at: schedule.start, events: 0, deadline: schedule.start + 200,
+  }] }), /P9-I1: missing or extra wake observation/);
+  await rejects(play({ ...real, wakePlan: () => ({ prefix: [], invocation: [{
+    kind: 'arm', engine: 1, at: schedule.start, events: 0, deadline: schedule.start + 200,
+  }] }) }), /P9-I1: missing or extra wake observation/);
+  // A real message history, with an unexpected actual timer arm added on
+  // the engine-facing port. Its deadline is beyond the schedule.
+  await rejects(play({ ...real, bindState: (s, from, observe) => {
+    const bound = real.bindState(s, from, observe);
+    return { ...bound, engine: async ports => {
+      await ports.clock.arm(s.start + 200);
+      await bound.engine(ports);
+    } };
+  } }), /P9-I1: missing or extra wake observation/);
+});
+
 test('the combined actual B1 run rejects a corrupted held view despite unchanged reported bytes', async () => {
   await rejects(play(actualB1(schedule, point => point.kind !== 'durable' ? point : {
     ...point, held: { ...point.held, world: { entries: [] } },
@@ -853,7 +880,7 @@ test('the combined actual B1 run rejects a corrupted held view despite unchanged
 
 test('actual B1 requires its observer contract and reconciles settled state with the backing store', async () => {
   const real = actualB1();
-  for (const key of ['bindState', 'physicalPrefixes', 'trafficObligations', 'trafficPrefixes'] as const) {
+  for (const key of ['bindState', 'physicalPrefixes', 'trafficObligations', 'trafficPrefixes', 'wakePlan'] as const) {
     await rejects(play({ ...real, [key]: undefined } as unknown as ActualScenario),
       /P9-I1: actual run lacks its physical, traffic or settled-state binding/);
   }
@@ -989,6 +1016,7 @@ function actualB20(s: Schedule = b20Schedule, alter: (point: M1StateObservation)
     refusalOverride?: MessageObservations['refusalOverride']): ActualScenario {
   return { kind: 'actual', schedule: s, store: () => new MemoryStore(genesis),
     physicalPrefixes: b20PhysicalPrefixes, trafficObligations: b20Traffic, trafficPrefixes: b20Prefixes,
+    wakePlan: () => ({ prefix: [], invocation: [] }),
     bindState(planned, from, observe) {
       const fault = b20Fault(planned);
       const plan: M1StateBoundaryIdentity[] = b20PhysicalPrefixes(planned, from)

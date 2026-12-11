@@ -24,7 +24,25 @@ export function checkAcquiringReads(points: readonly DurablePoint[], ports: read
   }
 }
 
-type Wake = Exclude<PortObservation, { kind: 'head-read' }>;
+export type Wake = Exclude<PortObservation, { kind: 'head-read' }>;
+export interface WakePlan {
+  /** Independently scripted operations before the checkpoint; empty from start. */
+  readonly prefix: readonly Wake[];
+  /** Independently scripted operations in this invocation (including rearming). */
+  readonly invocation: readonly Wake[];
+}
+/** Validate and detach the plan before entering the driver. */
+export function takeWakePlan(plan: WakePlan): WakePlan {
+  const valid = (w: Wake): boolean => w !== null && typeof w === 'object' &&
+    ['arm', 'disarm', 'fire'].includes(w.kind) && Number.isSafeInteger(w.engine) && w.engine > 0 &&
+    Number.isFinite(w.at) && Number.isSafeInteger(w.events) && w.events >= 0 &&
+    (w.kind === 'disarm' ? !('deadline' in w) : Number.isFinite(w.deadline));
+  if (plan === undefined || plan === null || !Array.isArray(plan.prefix) || !Array.isArray(plan.invocation) ||
+      !plan.prefix.every(valid) || !plan.invocation.every(valid)) {
+    throw new InvariantFailure('P9-I1', 'missing or malformed independent wake plan');
+  }
+  return structuredClone(plan);
+}
 /** Compare the full invocation's timer operations with an independently
  * authored plan, including superseded arms and actual deadline boundaries. */
 export function checkWakeObservations(ports: readonly PortObservation[], events: readonly Observed[],

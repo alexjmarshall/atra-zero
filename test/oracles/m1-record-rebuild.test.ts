@@ -469,6 +469,7 @@ function actualRecord(s: Schedule = recordSchedule,
     alter: (point: M1StateObservation) => M1StateObservation = p => p): ActualScenario {
   return { kind: 'actual', schedule: s, store: () => new MemoryStore(genesis),
     physicalPrefixes: recordPhysical, trafficObligations: recordTraffic, trafficPrefixes: recordTrafficPrefixes,
+    wakePlan: () => ({ prefix: [], invocation: [] }),
     bindState(planned, from, observe) {
       const fault = recordFault(planned);
       const plan = recordPhysical(planned, from).filter(p => !(fault === 'present' && p.kind === 'durable' && p.commit === 3))

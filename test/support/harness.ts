@@ -195,6 +195,8 @@ export interface Checkpoint {
   readonly store: readonly StoredCommit[];
   /** Detached physical history of the checkpoint prefix, when audited. Not reconstructed from events. */
   readonly durablePoints?: readonly DurablePoint[];
+  /** Actual read/clock observations across the entire checkpoint prefix. */
+  readonly portObservations?: readonly PortObservation[];
 }
 
 /** One engine process: what it has registered, and what the store hasn't yet reported to it. */
@@ -222,6 +224,7 @@ export class Harness {
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
   readonly #portObservations: PortObservation[] = [];
+  readonly #priorPorts: readonly PortObservation[];
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -295,6 +298,7 @@ export class Harness {
     this.#until = until;
     this.#parties = of.parties ?? {};
     this.#resumed = of.from === undefined ? null : structuredClone(of.from);
+    this.#priorPorts = this.#resumed?.portObservations ?? [];
     if (this.#resumed !== null) {
       const { boundaries, elapsed, stepped, input, commits, lives, random, devices, events } = this.#resumed;
       [this.#boundaries, this.#elapsed, this.#stepped, this.#input, this.#commits, this.#lives] = [boundaries, elapsed, stepped, input, commits, lives];
@@ -424,6 +428,7 @@ export class Harness {
       random: this.#random,
       devices: [...this.#devices],
       events: this.events,
+      portObservations: [...this.#priorPorts, ...this.#portObservations],
       store: commit === 0 ? [] : await this.#store.commits(1, commit),
       ...(this.#durableAudit === undefined ? {} : { durablePoints: this.#durablePoints }),
     });
