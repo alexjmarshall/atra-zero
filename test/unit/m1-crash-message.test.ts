@@ -22,7 +22,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, EngineFault } from '../../src/core/writer.ts';
 import { boundaries, continuation, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { canonical } from '../oracles/written-ack-vectors.ts';
-import type { Fault, Ports, Schedule } from '../support/harness.ts';
+import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
 import { outbox } from '../support/harness-parties.ts';
 import { play, type Outcome } from '../support/harness-runs.ts';
 import { playGenesis } from '../support/play-genesis.ts';
@@ -275,3 +275,112 @@ for (const kind of ['message', 'refusal', 'correction', 'session'] as const) {
     t.diagnostic(label + ': ' + singles + ' single, ' + doubles + ' second faults');
   });
 }
+
+
+/** M1.19b's verified-copy recovery fixture: a session already durable,
+ * its copy owed. The engine's real opening and copy-record writer use the
+ * platform test port; the port itself is not a filesystem durability test.
+ * The copied image is the original receipt prefix, never a later opening. */
+test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => {
+  const cleanSession = await run('session', []);
+  const seed = cleanSession.store;
+  const sessionCommit = seed.find(c => c.records.some(r => {
+    const o = JSON.parse(r.text) as Fields;
+    return o.kind === 'receipt' && o.token === TOKEN;
+  }))!;
+  ok(sessionCommit);
+  const receipt = JSON.parse(sessionCommit.records[1]!.text) as { position: {commit: number; at: number; n: number} };
+  const wanted = { entry: 1, commit: sessionCommit.commit, holds: receipt.position };
+  const copyId = 'c0'.repeat(32); // the existing M1.19b platform's verified identity
+  async function execute(faults: readonly Fault[], model: boolean) {
+    const store = new MemoryStore(GENESIS);
+    for (const c of seed) await store.commit(c);
+    let harness!: Harness;
+    let image: string | undefined;
+    let lifeNumber = 0;
+    const engine = async (ports: Ports) => {
+      const mine = ++lifeNumber;
+      const mark = (moment: string) => {
+        ok(harness.alive && mine === lifeNumber, 'only a live copy can publish a boundary');
+        if (harness.boundary({ class: 'copy', moment }) !== 'go') throw Error('copy life killed');
+      };
+      const take = async (copy: typeof wanted) => {
+        deepStrictEqual(copy, wanted);
+        mark('begun');
+        const prefix = await ports.store.commits(1, copy.commit);
+        deepStrictEqual(prefix, seed.slice(0, copy.commit));
+        image = canonical(prefix);
+        mark('written');
+        equal(image, canonical(seed.slice(0, copy.commit)));
+        mark('verified');
+        return { verified: copyId };
+      };
+      if (model) {
+        for (;;) {
+          const prefix = await commits(ports.store);
+          const rows = prefix.flatMap(c => c.records.map(r => JSON.parse(r.text) as Fields));
+          const life = rows.filter(r => r.kind === 'opening').length + 1;
+          try {
+            await ports.store.commit(plan(prefix.length + 1, 1, [], [{ kind: 'opening', generation: 1, life, release: RELEASE }]));
+            if (!rows.some(r => r.kind === 'copy')) {
+              await take(wanted);
+              await ports.store.commit(plan(prefix.length + 2, 1, [], [{ kind: 'copy', generation: 1,
+                copy: copyId, session: 1, holds: wanted.holds }]));
+            }
+            return;
+          } catch (error) {
+            if (!(error instanceof WriteFailed)) throw error;
+          }
+        }
+      }
+      for (;;) {
+        try {
+          const life = await openEngine<Item>({
+            store: ports.store, schemas: SCHEMAS, secrets: playSecrets(GENESIS), clock: ports.clock, wakeUps: ports.clock,
+            bundle, registry: { characterOf }, campaign: SENDER.campaign,
+            written: () => new Date(ports.clock.now()).toISOString(),
+            owed: { changesViews: () => false }, correction: () => { throw Error('no correction owed'); },
+            source: () => { throw Error('no occasion owed'); }, anchor: async commit => { equal(commit, sessionCommit.commit); },
+            copy: take,
+            damaged: { generation: 1, report: n => 'matrix@' + n, send: n => { throw Error(JSON.stringify(n)); } },
+          });
+          await life.loop.whenIdle();
+          if (!life.loop.stopped) return;
+          throw life.loop.stopReason;
+        } catch (error) {
+          if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
+        }
+      }
+    };
+    harness = new Harness({ store, engine, schedule: {
+      start: Date.parse('2026-12-11T00:00:00Z'), until: 1000,
+      seed: '1', latency: Array.from({ length: 20 }, () => 1), ties: ['store', 'time', 'input'], inputs: [], faults,
+    } });
+    await harness.run();
+    reached(harness.events, harness.recorded, faults);
+    return { events: harness.events, store: await commits(store), image, alive: harness.alive };
+  }
+  async function judged(faults: readonly Fault[]) {
+    const expected = await execute(faults, true);
+    const got = await execute(faults, false);
+    deepStrictEqual(got, expected, canonical(faults));
+    ok(got.alive);
+    deepStrictEqual(got.store.slice(0, seed.length), seed);
+    const copies = got.store.flatMap(c => c.records.map(r => JSON.parse(r.text) as Fields)).filter(r => r.kind === 'copy');
+    equal(copies.length, 1);
+    equal(copies[0]!.copy, copyId);
+    equal(got.image, canonical(seed.slice(0, wanted.commit)));
+    return got;
+  }
+  const clean = await judged([]);
+  deepStrictEqual(boundaries(clean.events).filter(e => e.boundary.class === 'copy').map(e => e.boundary.moment), ['begun', 'written', 'verified']);
+  let singles = 0, doubles = 0;
+  for (const first of boundaries(clean.events).flatMap(e => faultsAt(e.boundary, false))) {
+    const once = await judged([first]); singles++;
+    for (const second of continuation(once.events, first, false)) {
+      await judged([first, second]); doubles++;
+    }
+  }
+  ok(singles > 0 && doubles > 0);
+  t.diagnostic('B21 | owed verified copy | ' + singles + ' single, ' + doubles + ' second faults');
+});
