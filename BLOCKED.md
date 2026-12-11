@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 11 December 2026 · sol · M1.25o · CI wall-clock limit: exact [e58c3a5 job](https://github.com/alexjmarshall/atra-zero/actions/runs/48836830070/job/150165766247) and [1ea083d job](https://github.com/alexjmarshall/atra-zero/actions/runs/48849170128/job/150209639810) both cancelled at the 20-minute cap; splitting four sweeps into separate Node test-file processes did not repair it. Required oracle enumeration and all checks stay unchanged. Recommend a narrowly reviewed workflow-only timeout increase (e.g. 90 minutes), adopted on the applicable task and milestone workflow revisions under `procedures/milestones.md`, with an eligible independent reviewer and designer merge/authorisation. Chat oracle authorship does not authorise infrastructure work without an executable checkout. Designer to arrange the repair/adoption and release M1.25o; inspect [current WIP job](https://github.com/alexjmarshall/atra-zero/actions/runs/48851746426/job/150218725679) before resuming. No reduction of faults, test skips, approval waiver or further oracle-task split. [Recovery log](log/2026-12-11T1840Z-sol.md).
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
