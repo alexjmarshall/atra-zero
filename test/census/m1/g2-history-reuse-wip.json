@@ -22,9 +22,9 @@
       "unassessed": 96
     },
     "M1.24G4b": {
-      "existing": 13,
-      "new": 18,
-      "unassessed": 34
+      "existing": 20,
+      "new": 27,
+      "unassessed": 18
     }
   },
   "rows": [
@@ -1202,19 +1202,22 @@
       "id": "P8-L6/pass-fail-crash-succeed#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/pass-fail-crash-succeed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:89 and engine-opening.test.ts:212 exercise two failures and empty close, not distinct second attempt success following first failure and scripted candidates."
     },
     {
       "id": "P8-L6/pass-death-confirmed-run-1#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/pass-death-confirmed-run-1#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:716 before-deadline control commits death and starts n2, but does not exercise run1's scripted successful submission and run2's script/terminal result."
     },
     {
       "id": "P8-L6/answer-interrupted-twice#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/answer-interrupted-twice#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:116 repeats answer run after one interruption, but no completed clean scripted answer or two interrupted attempts."
     },
     {
       "id": "P8-L6/finding-exhausted-release-and-rerun#own",
@@ -1226,7 +1229,8 @@
       "id": "P8-L6/finding-cutoff-preserved#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/finding-cutoff-preserved#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "run-packet.test.ts:117 preserves a manually seeded cutoff across restart with later play, but no actual unrelated intervening write before first start with independently observed first packet."
     },
     {
       "id": "P8-L6/five-refusals-atomic-failure#own",
@@ -1256,31 +1260,45 @@
       "id": "P8-L6/accepted-submission-reply-lost#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/accepted-submission-reply-lost#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:286 uses a message with manually toggled gate, not actual accepted preparer submission/closed run and replay after loss; occasions-ledger.test.ts:156 commits acceptance without exercising real reply loss/replay."
     },
     {
       "id": "P8-L6/late-submission-from-interrupted-run#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/late-submission-from-interrupted-run#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions-ledger.test.ts:176 tests wrong generation, not a late old-life submission with distinct candidates followed by successful rerun and proof old candidates absent."
     },
     {
       "id": "P8-L6/preparer-exit-mid-run#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/preparer-exit-mid-run#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 716,
+        "instance": {
+          "when": "before"
+        }
+      },
+      "predicate": "Actual active-run confirmed exit counts one durable failure, successor n2; duplicate report inert.",
+      "reason": "Distinct before-deadline runtime test; lost connection leaves records unchanged, actual life.report exited commits preparer died then n2, repeated exit no write, n2 unaffected; exact milestone CI passes."
     },
     {
       "id": "P8-L6/preparer-connection-lost-and-restored#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/preparer-connection-lost-and-restored#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:716 proves loss alone inert but then confirms exit, not actual reconnection and continuation of same attempt; supervisor-p5 test isolates process supervision."
     },
     {
       "id": "P8-L6/preparer-request-sent-again#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L6/preparer-request-sent-again#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "occasions.test.ts:165 exercises resend callback interval, without actual lost transport delivery, retry of same full request/packet and once-only accepted result."
     },
     {
       "id": "P8-L6/preparer-lost-to-deadline#own",
@@ -1855,7 +1873,20 @@
       "id": "P8-L12/phase2-finding-submission#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L12/phase2-finding-submission#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 558,
+        "instance": {
+          "case": "begun next and its wait and dependent run use old release",
+          "ordinal": 5
+        },
+        "source": "test/oracles/release-occasion-vectors.ts",
+        "sourceBlob": "cb903b6f7c8e041482b78fda04327719d0ffaabd"
+      },
+      "predicate": "Phase-2 finding commits and settles existing synthetic search wait found before next end.",
+      "reason": "Actual openEngine life on real store writes admitted accepted finding, observes committed run and same-commit wait settlement, then phase-2 next end; worked expected events compare exact order; exact CI passes all five case instances."
     },
     {
       "id": "P8-L12/phase2-ruling-submission#own",
@@ -2141,7 +2172,22 @@
       "id": "V4/wait-before-notice-tie#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V4/wait-before-notice-tie#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 1253,
+        "instance": {
+          "first": 30000,
+          "second": 210000,
+          "tailReport": {
+            "identity": "reverse-tie-tail-17",
+            "bytes": 17
+          }
+        }
+      },
+      "predicate": "Wait durable position before notice; equal timer due time; settlement reported before notice resend.",
+      "reason": "Actual openEngine consumes tail report; deadline-release history and notice-send oracle observes both durable settlement and exact send prefix; exact CI passes named 30000/210000 instance."
     },
     {
       "id": "V7/table-message-then-message#own",
@@ -2294,25 +2340,74 @@
       "id": "V10/owed-correction#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/owed-correction#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-opening-binding.test.ts",
+        "blob": "8c34f4a9ffcbec09004d98ada12488ac98db49e4",
+        "line": 569,
+        "instance": {
+          "case": "two kills in a row between the opening and its correction, under one bundle, still leave it owed (section 35)",
+          "ordinal": 6
+        },
+        "source": "test/oracles/release-opening-vectors.ts",
+        "sourceBlob": "1d0710d0ebc221a039e5f4ef6900899a2ad77552"
+      },
+      "predicate": "Repeated opening leaves correction owed; first eligible phase-3 commit corrects once.",
+      "reason": "Every scenario driven through actual openEngine; play observes whole durable commits and order, independent oracle compares release, correction and resulting store after each step, including repeated kills."
     },
     {
       "id": "V10/independent-owed-finding#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/independent-owed-finding#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 558,
+        "instance": {
+          "case": "a changed release may render the same bytes",
+          "ordinal": 3
+        },
+        "source": "test/oracles/release-occasion-vectors.ts",
+        "sourceBlob": "cb903b6f7c8e041482b78fda04327719d0ffaabd"
+      },
+      "predicate": "No begun work; correction first, then independent owed finding in phase 3, preserved identity, cutoff, failure count and grant.",
+      "reason": "Distinct case 3 real openEngine replay (not case 1 or 2): interrupted authorised finding reruns under r2 from same cutoff and grant; exact events show correction then start; unchanged rendered bytes are lawful."
     },
     {
       "id": "V10/independent-owed-answer#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/independent-owed-answer#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/release-occasion-binding.test.ts",
+        "blob": "bc333f578e5a582fd5f27ef2b7dc9847288f5ef8",
+        "line": 558,
+        "instance": {
+          "case": "completed failure advances the number across release without changing cutoff",
+          "ordinal": 4
+        },
+        "source": "test/oracles/release-occasion-vectors.ts",
+        "sourceBlob": "cb903b6f7c8e041482b78fda04327719d0ffaabd"
+      },
+      "predicate": "New release correction before independent answer starts, identity/cutoff retained and failure advances number.",
+      "reason": "Distinct case 4 actual openEngine on store with failed answer; correction phase 3 then retry n2, same key/cutoff and new release packet."
     },
     {
       "id": "V10/independent-owed-pass#own",
       "owner": "M1.24G4b",
       "actualHistoryId": "V10/independent-owed-pass#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 212,
+        "instance": {
+          "ordinal": 1
+        }
+      },
+      "predicate": "No begun work; release installed, correction first then independent owed pass with same cutoff.",
+      "reason": "Real opening asserts correction then expired wait then run start, verifies same cutoff after timeout and retry, then atomic empty closure and no extra start."
     },
     {
       "id": "V10/independent-owed-ruling#own",
@@ -2841,7 +2936,8 @@
       "id": "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend",
       "owner": "M1.24G4b",
       "actualHistoryId": "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:911 holds generic mock deliveries; release-occasion-binding.test.ts:1071/1253 observes notice resend versus wait settlement but lacks a held unrelated admissible delivery then release after next end."
     }
   ]
 }
