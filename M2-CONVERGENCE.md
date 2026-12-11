@@ -1,6 +1,6 @@
 # Convergence rules for M2
 
-10 December 2026 · Claude (claude.ai session at the designer's request, not one of the build runners) · agents: none · status: **proposal for the designer, round 1.** This round answers Sol's [review](https://github.com/alexjmarshall/atra-rpg/blob/main/research/platform/Atra%20Zero%20Build%20%E2%80%94%20M2%20Convergence%20Review.md) of `55e7f44`: findings F1 to F4 and its further improvements (*Round 1*, below). Meant for `M2-RUN.md`, which M2-PROCESS.md's *Transition*, step 2, has a Claude session write. It is reviewed like any process change.
+10 December 2026 · Claude (claude.ai session at the designer's request, not one of the build runners) · agents: none · status: **adopted by the designer, 10 December 2026** ([ruling](https://github.com/alexjmarshall/atra-zero/blob/ops/reviews/M1.24-consolidation-designer-ruling.md)): all eight rules, with Sol's non-blocking implementation notes from his [round 1 review](https://github.com/alexjmarshall/atra-rpg/blob/main/research/platform/Atra%20Zero%20Build%20%E2%80%94%20M2%20Convergence%20Review%2C%20round%201.md), which are written into the rules below, and all four decisions as recommended (*Decided*, below). Adoption does not itself change PLAN.md, RUN.md, M2-PROCESS.md or any `AGENTS.md`: each change listed under *Changes to adopted texts* lands in its usual way before M2 starts. History: proposal round 0; round 1 answered Sol's review of `55e7f44` (*Round 1*, below); this revision records the adoption and answers Gemini's gate review of `7210da9` ([M1.CVR round 0](https://github.com/alexjmarshall/atra-zero/blob/ops/reviews/M1.CVR-r0-gemini.md); *Round 2*, below).
 
 ## Why
 
@@ -20,7 +20,7 @@
 
 **1. Obligations have identities, and a split conserves them.**
 
-- **A root lineage.** A line of work keeps the id of its first issue as its root. Every descendant carries it: splits, merges, transfers, reopened work, and renamed equivalents.
+- **A root lineage.** A line of work keeps the id of its first issue as its root. Every descendant carries it: splits, merges, transfers, reopened work, and renamed equivalents. When lines from different roots merge, or an obligation moves to another root's issue, each obligation keeps its original lineage id. Every obligation has exactly one active owner at a time.
 - **Each obligation has a stable id** (`<root>-O<n>`) and four parts:
   - its source: a specification section, ruling or finding;
   - its applicability: why it applies to what this milestone builds;
@@ -40,10 +40,10 @@
 
 - **Trigger:** any one of these.
   - The third split in a root lineage, counted cumulatively across all its descendants.
-  - A split, merge or transfer after which the root's open obligations don't fall. Obligations transferred out still count as open until evidenced.
+  - A split or merge after which the root's open obligations don't fall, or a transfer that is not part of an already-approved allocation. Obligations transferred out still count as open until evidenced, and a transfer never counts as discharge. A transfer that carries out an allocation already approved (in the inventory, a convergence plan or a ruling) is an ordinary handoff and does not fire this trigger. A new decomposition that claims progress while discharging nothing does fire it, and so does a transfer used to avoid the gate. The cumulative split and repeated-dispute triggers are unaffected.
   - The same disagreement about scope or architecture raised in two consecutive reviews, or two consecutive tasks of the lineage.
 - **When it fires:**
-  - **The digest.** The lead of the line's stream, as named owner, posts a convergence item to the next digest. It has priority there and cannot fall out of section 9's eight-item cap: if the digest is full, a lower item waits.
+  - **The digest.** The lead of the line's stream, as named owner, posts a convergence item to the next digest. For a line spanning streams, such as readiness or the interfaces task, that is the lead of the stream holding the line's root issue. It has priority there and cannot fall out of section 9's eight-item cap: if the digest is full, a lower item waits.
   - **The ledger review.** A triggered ledger review (rule 5) is commissioned at once.
   - **What may proceed.** At most one bounded slice, already defined, goes ahead. No routine split follows without an approved convergence plan; otherwise the line parks. The line parks, not the milestone. If the line is on the milestone's critical path, the item says so.
   - **No default.** Section 9's optional 24-hour default never applies to an item that changes scope or coverage.
@@ -74,7 +74,7 @@
   - lineages and splits;
   - rulings and amendments;
   - the interface records (rule 6).
-- **Who.** This review is advisory, so independence here means three things: no authorship of the line under audit or of its decomposition; no approval of the disputed scope; and no responsibility for the recommendation being audited. Earlier roles are disclosed. The preference is an uninvolved model: Gemini when it has quota, then an eligible Sol, then an eligible Claude session. If no one is eligible, the designer picks a reviewer or decides on the recorded evidence; nothing is approved automatically. The formal milestone review and the second review keep their stricter eligibility.
+- **Who.** This review is advisory, so independence here means three things: no authorship of the line under audit or of its decomposition; no approval of the disputed scope; and no responsibility for the recommendation being audited. Earlier roles are disclosed. The preference is an uninvolved model: Gemini when it has quota, then an eligible Sol, then an eligible Claude session. If no one is eligible, the designer picks a reviewer or decides on the recorded evidence; nothing is approved automatically. The formal milestone review and the second review keep their stricter eligibility. **At a milestone-wide ledger review, the test applies per audited lineage.** No reviewer audits their own decomposition just because the report covers the whole milestone: conflicted lines go to separately scoped eligible reviewers or to the designer's documented fallback. None of this relaxes formal review.
 - **Budget:** ahead of spot checks, behind the mandatory correctness gates (readiness, interfaces, amendments, the milestone review).
 - **The brief** starts the reviewer with five questions, labelled as a start, not a scope (`atra-rpg` AGENTS.md section 5):
   - Which lines of work aren't converging?
@@ -129,18 +129,31 @@ They are diagnostics, never quotas or incentives to close weakly.
 - **M2-PROCESS.md, by the usual pull request:**
   - section 1, readiness (rule 8);
   - section 2, interfaces (rule 6);
+  - section 5, Sol's budget (rule 5's place in it);
   - section 8, review rules (rule 2's subordination of the split after round 2);
   - section 9, the digest (convergence items' priority, and no default);
   - section 10, measures (rule 7).
-- **Tooling:** the conservation script, written with the watcher and hooks in the *Transition*'s step 2.
-- **M1:** nothing changes unless the designer rules on the companion note. Sol's review recommends its option B, consolidating both M1.24ozr and M1.24oy.
+- **Tooling:** the conservation script, written with the watcher and hooks in the *Transition*'s step 2, with its own tests and review. It is exercised on:
+  - missing and duplicated ids;
+  - unacknowledged transfers;
+  - bogus discharge;
+  - refinement;
+  - renamed and reopened issues;
+  - split counts after rulings;
+  - competing digest items;
+  - parking and restart.
 
-## Decisions
+  It stays small and does not recreate M1's bookkeeping. The evidence plan (rule 8) and its shared machinery are specified from what M2's actual requirements demand, not as an exhaustive testing architecture designed in advance.
+- **M1:** these rules govern M2, not M1. M1's chain was settled separately: the designer ruled option B on the companion note ([ruling](https://github.com/alexjmarshall/atra-zero/blob/ops/reviews/M1.24-consolidation-designer-ruling.md)) and approved M1.24CI's consolidation, which applies rule 2's split stop to its replacement tasks (its constraint K5).
 
-1. **Adopt rules 1 to 8, or which of them?** Recommended: all.
-2. **The thresholds:** recommended, three splits to trigger and five as the backstop, with rule 2's other triggers.
-3. **The ledger reviewer's order:** recommended, an uninvolved Gemini, then an eligible Sol, then an eligible Claude session; otherwise the designer chooses.
-4. **When the ledger review runs:** recommended, at the pre-review stop for milestones and at once for triggers.
+## Decided
+
+The designer decided all four as recommended, on 10 December 2026:
+
+1. **Rules 1 to 8 are adopted**, with Sol's implementation notes, which are written into rules 1, 2 and 5 and *Tooling*.
+2. **The thresholds:** three splits trigger the gate and five is the backstop, with rule 2's other triggers.
+3. **The ledger reviewer's order:** an uninvolved Gemini, then an eligible Sol, then an eligible Claude session; otherwise the designer chooses.
+4. **When the ledger review runs:** at the pre-review stop for milestones, and at once for triggers.
 
 ## Round 1: Sol's findings answered
 
@@ -158,3 +171,16 @@ Answering [Sol's review](https://github.com/alexjmarshall/atra-rpg/blob/main/res
 - **F3, a closed handoff.** Accepted. Rule 3 now requires an obligation to name the unmet requirement, its applicability, why the existing evidence is insufficient and its owner. It routes in-brief points to blocking and transfers downstream ones with a reciprocal dependency. It forbids a review from enlarging the brief or deferring an applicable check, and states that an uncarried note waives nothing.
 - **F4, rule 5's eligibility.** Accepted. As written, *"done none of the milestone's work"* would have ruled out Sol and both leads. Rule 5 now defines independence for this advisory review as Sol proposes, discloses earlier roles, falls back to the designer, runs at once when triggered, and is budgeted ahead of spot checks but behind correctness gates.
 - **Further improvements.** Adopted in rule 6 (owners, evidence sources, planned reviews, recorded dispositions, whether an interface is needed at all) and rule 7 (lineage and discharge measures, diagnostics only). The point on readiness and generated enumeration became rule 8. It addresses the cause of the M1.24o chain more directly than any of the other rules.
+
+## Round 2: Gemini's gate review answered
+
+Answering [Gemini's review](https://github.com/alexjmarshall/atra-zero/blob/ops/reviews/M1.CVR-r0-gemini.md) of `7210da9`, the gate's exact-revision review (task M1.CVR). Both findings and both notes are accepted.
+
+- **F1, a stale status.** Accepted. The header now records the adoption, with its ruling, and says (as M2-PROCESS.md does) that adoption changes no other adopted text until its own pull request lands. *Decisions* is now *Decided*. The M1 line points to the option B ruling and the approved consolidation.
+- **F2, Sol's implementation notes missing.** Accepted. All three adopted notes are now in the rules:
+  - **Note 1, transfers (rule 2).** The non-shrinking trigger no longer fires on a transfer that carries out an already-approved allocation. A transfer never counts as discharge, and a new decomposition that discharges nothing, or a transfer used to avoid the gate, still fires it. This removes the contradiction with rule 3's routine downstream transfer.
+  - **Note 2, independence and lineage (rules 1 and 5).** Lineage ids are kept across roots, with a single active owner per obligation. A milestone-wide ledger review applies the independence test per audited lineage.
+  - **Note 3, tooling.** The conservation script's tests and its proportionality guardrail are under *Tooling*.
+- **N1.** Accepted: *Changes to adopted texts* now lists M2-PROCESS.md section 5 (Sol's budget).
+- **N2.** Accepted: for a line spanning streams, the digest owner is the lead of the stream holding its root issue.
+
