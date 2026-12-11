@@ -27,7 +27,7 @@ Merged tasks: [QUEUE-M1.md](QUEUE-M1.md).
 - [ ] M1.S · close · prefer claude · after M1.Z · area summary · by — · lease — · sha — · round 0 · **Summarise M1's runs** for the designer, as M0.S did for M0 (PLAN.md, *Who builds, and who checks*). A report in `atra-rpg`'s `research/platform/`.
 
 
-- [ ] M1.CVR · review · prefer gemini · after — · area main-convergence-rules · needs 1 · by — · lease — · sha 7210da9 · round 0 · Not by Claude; · Queued on the designer's instruction (11 December 2026) to pass the review gate, not bypass it; he has adopted the substance. · **Review PR #94** (exact `7210da92ab2c2ac5c6f4d0c036c66391c2c303d0`, target main): `M2-CONVERGENCE.md`, the M2 convergence rules. [Brief](reviews/tasks/M1.CVR.md).
+- [ ] M1.CVR · review · prefer gemini · after — · area main-convergence-rules · needs 1 · by gemini · lease 2026-12-11T04:46Z · sha 7210da9 · round 0 · Not by Claude; · Queued on the designer's instruction (11 December 2026) to pass the review gate, not bypass it; he has adopted the substance. · **Review PR #94** (exact `7210da92ab2c2ac5c6f4d0c036c66391c2c303d0`, target main): `M2-CONVERGENCE.md`, the M2 convergence rules. [Brief](reviews/tasks/M1.CVR.md).
 - [ ] M1.PLN · review · prefer gemini · after — · area main-plan-owners · needs 1 · by — · lease — · sha 89b6241 · round 0 · Not by Claude; · Queued on the designer's instruction (11 December 2026) to pass the review gate, not bypass it; he has adopted the substance. · **Review PR #96** (exact `89b62419b4d2a8faf60d010457852196a3360b20`, target main): PLAN.md owners for the power-loss suite and the play-artifact check. [Brief](reviews/tasks/M1.PLN.md).
 
 ## M0, the foundation
