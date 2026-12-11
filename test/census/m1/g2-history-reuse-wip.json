@@ -7,9 +7,9 @@
   "evidence": "Exact milestone CI log identifies passing runtime registrations; source inspection matches distinct loop instances and independent predicates. No new execution by Sol. Existing is reuse eligibility, not completed invariant coverage. Partial audit retains unassessed rows; component-only or partial matches are not counted.",
   "counts": {
     "M1.24G4a": {
-      "existing": 22,
-      "new": 0,
-      "unassessed": 48
+      "existing": 24,
+      "new": 27,
+      "unassessed": 19
     },
     "M1.24G5": {
       "existing": 5,
@@ -32,7 +32,8 @@
       "id": "P8-L1/torn-multi-entry-close-mechanism#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L1/torn-multi-entry-close-mechanism#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "Node store rollback at node-store.test.ts:225 and writer.test.ts:164 cover separate storage/write outcomes, not an admitted multi-entry close with observed discarded bytes at actual opening and resend. Missing combined actual history."
     },
     {
       "id": "P8-L2/damage-mid-book-byte#own",
@@ -1171,7 +1172,8 @@
       "id": "P8-L5/opening-interrupted-long-next#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L5/opening-interrupted-long-next#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:2649 exercises actual interrupted search and exact physical prefixes, but no desk resend joining the admitted next. recovery.test.ts:270 lacks the joined replay. Missing full interrupted-long-next mechanism."
     },
     {
       "id": "P8-L5/opening-idle-twice#own",
@@ -1591,7 +1593,8 @@
       "id": "P8-L8/offline-opening#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/offline-opening#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts:730 checks partial openings and correction visibility on supplied entries; not a durable sealed/open pair followed by the actual stored audience and warrant projection."
     },
     {
       "id": "P8-L8/two-openings-table-killed#own",
@@ -1604,7 +1607,8 @@
       "id": "P8-L8/two-shown-parts-one-batch#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/two-shown-parts-one-batch#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "book.test.ts:51 checks builder numbering; audience.test.ts:186 checks reader matrix; no matching actual stored multi-part shown batch with both audience projections retained."
     },
     {
       "id": "P8-L8/offline-narrowing-withheld#own",
@@ -1622,31 +1626,36 @@
       "id": "P8-L8/same-book-two-release-histories#released-before-correction",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/same-book-two-release-histories#released-before-correction",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:516 checks historical acknowledgement, not a durable released interval. ledger.test.ts:257 folds supplied release records without the same-book/correction comparison. Need actual pre-correction release branch."
     },
     {
       "id": "P8-L8/same-book-two-release-histories#withheld-after-correction",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/same-book-two-release-histories#withheld-after-correction",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "correction-readers.test.ts uses supplied entries and reader predicates, not a durable withheld interval on the matching final book. Need distinct actual post-correction withheld branch."
     },
     {
       "id": "P8-L8/kill-before-release-record#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/kill-before-release-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "ledger.test.ts:547 checks supplied fold order, not an absent release write followed by durable correction and no prior release on actual reopen."
     },
     {
       "id": "P8-L8/kill-after-release-record#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/kill-after-release-record#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "ledger.test.ts:257 carries a supplied frontier across restore; corrections.test.ts:516 retains an acknowledgement, not a durable release record across kill and correction."
     },
     {
       "id": "P8-L8/correction-between-pages#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/correction-between-pages#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "ledger.test.ts:547 checks two supplied releases within one commit; no actual two durable release intervals separated by a correction and preservation of the first."
     },
     {
       "id": "P8-L8/whisper-narrowed#own",
@@ -1658,7 +1667,8 @@
       "id": "P8-L8/tap-handoff-between-batches#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/tap-handoff-between-batches#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:124 tests two synthetic said writes with admission and receipt, but does not check an intermediate durable state/no early acknowledgement and synthetic tap step. messages.test.ts:150 tests tap refusal, not admitted tap."
     },
     {
       "id": "P8-L8/correction-citing-post-offline-until-narrowed#own",
@@ -1676,7 +1686,8 @@
       "id": "P8-L8/correction-released-before-narrowing-stays#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/correction-released-before-narrowing-stays#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:516 preserves historical receipt acknowledgement, not release frontier/disclosure. No durable correction-release-then-narrowing history with actual fold checks."
     },
     {
       "id": "P8-L8/correction-citing-withheld-correction#own",
@@ -1694,67 +1705,87 @@
       "id": "P8-L8/killed-before-post-corrections-and-narrowing-due#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/killed-before-post-corrections-and-narrowing-due#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "corrections.test.ts:217 checks sequential correction narrowing; engine-opening.test.ts:2649 checks held unrelated delivery around a search, not held post and multiple corrections with fixed citation targets."
     },
     {
       "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L8/killed-before-post-sealed-opening-and-citing-correction#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "audience.test.ts:730 uses supplied partial openings; engine-opening.test.ts:2649 exercises a held unrelated delivery but not sealed-entry opening and citation preservation in the required order."
     },
     {
       "id": "P8-L9/registration-invalid-last-item#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/registration-invalid-last-item#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer.test.ts:224 refuses an invalid first entry followed by a lawful entry; writer.test.ts:131 checks malformed single entries/records. Neither is the final-item multi-record registration-shaped atomic refusal and corrected retry."
     },
     {
       "id": "P8-L9/registration-invalid-restart#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/registration-invalid-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer.test.ts:145 tests known failed single message and writer.reopen, not failed multi-record registration-shaped batch followed by persisted book opening and corrected retry."
     },
     {
       "id": "P8-L9/registration-failure-staged-items#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/registration-failure-staged-items#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "node-store.test.ts:225 checks low-level rollback; writer.test.ts:145 fails a single message. Need actual staged multi-entry registration-shaped batch failure, old prefix and once-only retry."
     },
     {
       "id": "P8-L9/registration-failure-draw-boundary#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/registration-failure-draw-boundary#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer.test.ts:145 is a one-entry message failure, not distinct registration-shaped multi-entry write boundary with preserved prefix and corrected retry. Actual selector/draw later."
     },
     {
       "id": "P8-L9/later-kit-registration-failure#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/later-kit-registration-failure#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer.test.ts:145 starts with opening only, not prior committed kit-shaped entries then failed append and exact prior prefix on retry."
     },
     {
       "id": "P8-L9/finding-write-failed#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/finding-write-failed#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 1075,
+        "instance": {
+          "durable": false
+        }
+      },
+      "predicate": "Actual finding commit lost; reopening preserves open wait, retry commits finding and one matching wait settlement/receipt, further reopening adds no second settlement.",
+      "reason": "The lost-outcome runtime instance uses real openEngine and writer; no settlement exists after lost commit; resumed run commits once and its receipt refers to the finding batch, with a further opening verifying unchanged settlements."
     },
     {
       "id": "P8-L9/next-stage-write-failed#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/next-stage-write-failed#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "recovery.test.ts:270 retries failed end after a head, but no distinct durable intermediate stages; engine-opening.test.ts:2649 uses unknown-outcome kills not a known write failure on the required later stage."
     },
     {
       "id": "P8-L9/registration-and-next-kills#registration-shaped-batch",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/registration-and-next-kills#registration-shaped-batch",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "writer.test.ts:164 tests a single message or record-only order and no actual opening/resend. Missing registration-shaped atomic batch and exact prefix/replay base."
     },
     {
       "id": "P8-L9/registration-and-next-kills#begun-next-stages",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/registration-and-next-kills#begun-next-stages",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:2649 audits actual search-stage prefixes across cuts but no desk replay of the admitted next; missing full predicate for distinct base."
     },
     {
       "id": "P8-L9/message-commit-reply-lost#own",
@@ -1778,19 +1809,22 @@
       "id": "P8-L9/committed-book-reopened#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L9/committed-book-reopened#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:173 rebuilds a desk and fold after synthetic staged request, not a whole engine opening with administrative record and exact old prefix; node-store.test.ts:27 has no desk saved replies."
     },
     {
       "id": "P8-L10/sealed-return-restart#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L10/sealed-return-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "engine-opening.test.ts:2161 writes a sealed next return during reopening, but does not restart after it and replay its stored receipt. Need the distinct sealed-return history."
     },
     {
       "id": "P8-L10/fight-stop-restart#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L10/fight-stop-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:173 demonstrates generic multi-write desk resumption with said entries; no stop-shaped durable entry and receipt/open-admission reconstruction. Real fight handling later."
     },
     {
       "id": "P8-L10/unanswered-message-restart#own",
@@ -1815,13 +1849,25 @@
       "id": "P8-L10/open-next-restart#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L10/open-next-restart#own",
-      "disposition": "unassessed"
+      "disposition": "existing",
+      "site": {
+        "path": "test/unit/engine-opening.test.ts",
+        "blob": "d819fa081dcb685ee5d90d4ceda78e4df33c3278",
+        "line": 2161,
+        "instance": {
+          "fixture": "search-audit",
+          "deadline": 90000
+        }
+      },
+      "predicate": "Actual begun next with durable head and search wait, recovered before unrelated play; synthetic stages only.",
+      "reason": "Real BookWriter and openEngine with phase2 held wait and synthetic end, actual seven-commit ledger, timed hand-in and durability, receipt for all stages and phase3 only after end; independent checkDependencies confirms order."
     },
     {
       "id": "P8-L10/owed-tap-step-restart#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L10/owed-tap-step-restart#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:173 resumes a synthetic said/said worker through a reconstructed desk, not actual opening with owed tap step and same-token settlement. messages.test.ts:150 is a refusal."
     },
     {
       "id": "P8-L11/glance-waiting-reply-lost#own",
@@ -1897,13 +1943,15 @@
       "id": "P8-L11/preparer-two-refusals#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L11/preparer-two-refusals#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "requests.test.ts:139 persists a single quotation fault; steward-targets-binding.test.ts:137 targets steward requests, not an actual preparer submission with two fault paths and replay without extra refusal count."
     },
     {
       "id": "P8-L11/next-stage-write-failure-owner-recovery#own",
       "owner": "M1.24G4a",
       "actualHistoryId": "P8-L11/next-stage-write-failure-owner-recovery#own",
-      "disposition": "unassessed"
+      "disposition": "new",
+      "reason": "recovery.test.ts:270 uses synthetic recovery callbacks without actual caller/desk; requests.test.ts:263 resumes via worker after failure. Missing owner-led recovery before caller observes engine-fault and whole-reply resend."
     },
     {
       "id": "P8-L12/phase2-answer-submission#own",
