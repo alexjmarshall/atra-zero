@@ -161,6 +161,17 @@ function entryDispatch(oracle: SchemaInvariant, entries: readonly Fields[], inde
   }
 }
 
+/** Stored schema dispatch needs no held-view expectation. Do not pretend an
+ * empty view map is evidence of the engine's held state. */
+export function checkStoredSchemas(oracle: SchemaInvariant, commits: readonly StoredCommit[], label: string): void {
+  for (const [i, c] of commits.entries()) {
+    demand(c.commit === i + 1, 'nonconsecutive commit prefix at ' + label);
+    const entries = c.entries.map(stored => entryOuter(oracle, parse(stored.text, 'entry ' + stored.seq), 'entry ' + stored.seq));
+    for (const [j] of entries.entries()) entryDispatch(oracle, entries, j);
+    for (const [j, record] of c.records.entries()) oracle.check('crash:record', parse(record.text, 'ledger record'), 'ledger record ' + c.commit + ':' + j);
+  }
+}
+
 /** One durable branch prefix; an integration observation contains the actual
  * held record values, not rebuilt or schema-filtered values. */
 export interface SchemaBoundary {
@@ -176,12 +187,7 @@ export interface SchemaBoundaryObligation {
 }
 export function checkSchemaBoundary(oracle: SchemaInvariant, actual: SchemaBoundary, expected: SchemaBoundaryObligation): void {
   demand(actual.id === expected.id && actual.commits.length === expected.commit, 'wrong boundary identity or prefix: ' + expected.id);
-  for (const [i, c] of actual.commits.entries()) {
-    demand(c.commit === i + 1, 'nonconsecutive commit prefix at ' + expected.id);
-    const entries = c.entries.map(stored => entryOuter(oracle, parse(stored.text, 'entry ' + stored.seq), 'entry ' + stored.seq));
-    for (const [j] of entries.entries()) entryDispatch(oracle, entries, j);
-    for (const [j, record] of c.records.entries()) oracle.check('crash:record', parse(record.text, 'ledger record'), 'ledger record ' + c.commit + ':' + j);
-  }
+  checkStoredSchemas(oracle, actual.commits, expected.id);
   const keys = Object.keys(expected.views).sort();
   demand(JSON.stringify(Object.keys(actual.views).sort()) === JSON.stringify(keys), 'missing or extraneous held view at ' + expected.id);
   for (const key of keys) {

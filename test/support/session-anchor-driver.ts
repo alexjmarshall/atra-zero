@@ -14,6 +14,7 @@ import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { copyPort, type OpenedGeneration } from '../../src/adapters/node/generations.ts';
 import { playGenesis } from './play-genesis.ts';
 import type { Event } from '../oracles/session-anchor-vectors.ts';
+import { checkM1PhysicalPrefix, readStatePrefix } from '../oracles/m1-invariant-gate.ts';
 
 export const genesis = playGenesis('a73-session-oracle');
 export const token = 'a73-session-00000001';
@@ -93,8 +94,10 @@ export async function engine(o: OpenedGeneration, emit: (e: Event) => void, befo
       return copyPort(o)(session);
     },
   });
+  checkM1PhysicalPrefix(await readStatePrefix(o.store));
   const answer = async (kind: 'first'|'resend'|'status'): Promise<Answer> => {
     const result = await (kind === 'status' ? desk.status(question) : desk.request(request));
+    checkM1PhysicalPrefix(await readStatePrefix(o.store));
     event(kind, receiptCommit ?? 0);
     return result;
   };

@@ -43,7 +43,8 @@ import type { Run, Supervisor, SupervisorReport } from '../../src/core/ports/sup
 import { checkSender, sameSender, senderKey, type Answer, type Arrival, type Sender, type Stream, type Transport, type TransportHandler } from '../../src/core/ports/transport.ts';
 import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
-import { checkBookChain, InvariantFailure } from '../oracles/book-invariants.ts';
+import { InvariantFailure } from '../oracles/book-invariants.ts';
+import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
 import { readDurablePoint, type DurableObserver, type DurablePoint, type DurablePointKind } from './invariant-history.ts';
 
 /** An input from outside the engine, `at` milliseconds after the run begins. */
@@ -208,6 +209,7 @@ export class Harness {
   readonly events: Observed[] = [];
   readonly #schedule: Schedule;
   readonly #store: Store;
+  readonly #shim: boolean;
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
@@ -258,6 +260,8 @@ export class Harness {
     readonly schedule: Schedule;
     /** The durable store, which outlives every engine. */
     readonly store: Store;
+    /** True only for harness self-tests using an artificial non-campaign ledger. */
+    readonly shim?: true;
     /** Starts an engine on these ports. */
     readonly engine: (ports: Ports) => void | Promise<void>;
     /** Asked at each boundary where the schedule has no fault. */
@@ -276,6 +280,7 @@ export class Harness {
     if (new Set(ties).size !== 3) throw new RangeError('ties name each of store, time and input once');
     if (latency.some((ms) => !Number.isSafeInteger(ms) || ms < 0)) throw new RangeError('a latency is a whole number of milliseconds');
     this.#store = of.store;
+    this.#shim = of.shim === true;
     this.#durableAudit = of.durableAudit;
     this.#eventAudit = of.eventAudit;
     this.#engine = of.engine;
@@ -376,11 +381,11 @@ export class Harness {
     await this.#checkBookPrefix();
   }
 
-  /** Shared end/restart hook. The intrinsic chain needs only the physical prefix;
+  /** Shared end/restart hook. The physical invariants need only the backing prefix;
    * run-specific observers still judge their independent expectations. */
   async #checkBookPrefix(): Promise<void> {
     const point = await readDurablePoint(this.#store, { kind: 'end', engine: this.#lives, at: this.now, events: this.events.length });
-    checkBookChain(point.genesis, point.commits);
+    checkM1PhysicalPrefix(point, this.#shim);
   }
 
   /** Carries an arrival to the engine, and gives the answer its sender receives. One that is lost never comes. */

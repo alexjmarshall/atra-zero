@@ -5,11 +5,15 @@ import { RequestUnserved, type RequestDesk } from '../../src/core/requests.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
 import type { CommitPlan, Head } from '../../src/core/ports/store.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
-import { readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
+import { checkM1PhysicalPrefix, readStatePrefix, type PhysicalStatePrefix } from '../oracles/m1-invariant-gate.ts';
 
 export class IngressStore extends MemoryStore {
   readonly physical: PhysicalStatePrefix[] = [];
-  prefix(): Promise<PhysicalStatePrefix> { return readStatePrefix(this); }
+  async prefix(): Promise<PhysicalStatePrefix> {
+    const prefix = await readStatePrefix(this);
+    checkM1PhysicalPrefix(prefix);
+    return prefix;
+  }
   override async commit(plan: CommitPlan): Promise<Head> {
     const head = await super.commit(plan);
     this.physical.push(await this.prefix());

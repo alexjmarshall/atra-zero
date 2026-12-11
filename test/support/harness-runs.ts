@@ -34,6 +34,8 @@ type Engine = (ports: Ports) => void | Promise<void>;
  * bound mechanism must also check its real settled state on every execution. */
 export type PartialScenario = ScenarioInputs & {
   readonly kind?: 'partial';
+  /** Harness self-tests only: the records are artificial, not a campaign ledger. */
+  readonly shim?: true;
   readonly engine: Engine;
 };
 
@@ -194,6 +196,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
     await observer(point);
   };
   const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }),
+    ...(scenario.kind !== 'actual' && scenario.shim === true ? { shim: true as const } : {}),
     ...(durableAudit === undefined ? {} : { durableAudit }),
     ...(eventTraffic === undefined ? {} : { eventAudit: eventTraffic.observe }) });
   await harness.run(between === undefined ? undefined : () => between(harness));
