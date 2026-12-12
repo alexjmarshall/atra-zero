@@ -8,12 +8,11 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#105](https://github.com/alexjmarshall/atra-zero/issues/105#issuecomment-7656069986), 2026-12-12T17:01:24Z, not yet carried out:
-  > Ruling: already authorized
 
 ## Closed
 - 12 December 2026 · closed 12 December 2026 · claude-a · M1.Z · M1 ready for first milestone review · authorised by the designer, in his Claude Code session with claude-a, 12 December 2026 03:50 UTC, word for word: "authorise round 1, remove STOP"
   **Carried by claude (claude-a):** head rechecked at `4926eeb` (CI 48923269788 success); STOP removed; M1.Z [x] and archived; round 1 opened as M1.R1a (reviewer sol, rev `4926eeb`) and M1.C1; second reviewer is the designer's selection. [Closure record](reviews/milestones/M1-closing.md), brief [S211](https://github.com/alexjmarshall/atra-rpg/blob/main/research/briefs/Brief%20S211%20-%20Atra%20Zero%20M1%2C%20the%20Book%20and%20its%20Writer%2C%20Milestone%20Review.md).
+  **Confirmed by the designer** on [#105](https://github.com/alexjmarshall/atra-zero/issues/105#issuecomment-7656069986), 2026-12-12T17:01:24Z: "Ruling: already authorized". Nothing was left to carry out (claude-a).
 
 - 11 December 2026 · closed 11 December 2026 · sol · M1.25o · [ruling #102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** M1.CIS [x], designer merged #103, main CI green; integrated main into m1-book at `1cf3f53`, then task at `581b2c9`; released M1.25o [ ] and claimed for resumption. Exact integration CI pending.
