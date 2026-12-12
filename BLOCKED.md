@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 12 December 2026 · sol · M1.F1.4 · **Scope/ownership ruling needed:** [round-1 review, M1.F1.4-r1-F1](reviews/M1.F1.4-r1-sol.md). Original position defect is resolved, CI green. Owed anchors (and pending witness) are written by the adapter before the full ledger fold; a valid-looking B12 with a bad admission digest still selects an anchor. Part 8 §9 step 2/R2 and Part 11 §19 prohibit any journal write on refused opening. Author and reviewer identify the wider sequencing concern; real SQLite regression still required. Recommend authorising the minimal coordination correction within F1.4, or explicitly authorising a separate prerequisite before M1 approval. No scope change or approval pending ruling.
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
