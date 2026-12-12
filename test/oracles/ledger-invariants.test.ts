@@ -42,7 +42,7 @@ const id=prefixDigest('copy',1,genesis,source);
 const install:LedgerCommit={commit:source.length+1,entries:[],records:[{kind:'generation',position:{commit:source.length+1,at:1,n:0},generation:3,counter:3,intent:'install-3',copy:id}]};
 const image=[...source,install];
 const sessionTemplate=fixture('a session opened, and its copy recorded')[1]!;
-const session:LedgerCommit={commit:4,entries:sessionTemplate.entries.map(e=>({...e,seq:2,batch:2})),records:sessionTemplate.records.map((r,n)=>({...r as object,generation:3,position:{commit:4,at:2,n}}))};
+const session:LedgerCommit={commit:4,entries:sessionTemplate.entries.map(e=>({...e,seq:2,batch:2})),records:sessionTemplate.records.map((r,n)=>({...r as object,generation:3,position:{commit:4,at:2,n},...((r as TestRecord).kind==='receipt'?{as_of:2,batches:[2]}:{})}))};
 const anchored=[...image,session];
 const journal:JournalView={counter:3,intents:[{intent:'abandoned-2',generation:2,counter:2,copy:id,sourceGeneration:1},{intent:'install-3',generation:3,counter:3,copy:id,sourceGeneration:1}],witnesses:[{generation:1,counter:1,intent:null,copy:null},{generation:3,counter:3,intent:'install-3',copy:id}],anchors:[{generation:3,commit:anchored.length,digest:prefixDigest('prefix',3,genesis,anchored)}]};
 test('P8-I5 journal: gap in reservations, matched witnessed installation, anchor, and pending latest installation',()=>{
@@ -164,5 +164,27 @@ test('P8-I5 §40 notice identity includes at, campaign and generation, and the a
     ['receipt',(r:TestRecord)=>({...r,reply:{done:'granted'}}),'notice-receipt'],
   ] as const){
     const log=fixture(name);changeRecord(log,8,kind,edit);rejectsAt(log,8,rule);
+  }
+});
+
+test('P8-I5 §40 operational receipt cannot name a nonexistent steward record',()=>{
+  for(const [name,kind] of [
+    ['a third failure, exhausted again, and a fresh release for the fourth','release granted'],
+    ['one notice acknowledged by two requests','notice acknowledged'],
+  ] as const){
+    const log=fixture(name);
+    changeRecord(log,8,kind,()=>null);
+    rejectsAt(log,8,'operational-record');
+  }
+});
+test('P8-I5 §46 anchor must identify one complete B12, even with matching prefix digest',()=>{
+  for(const edit of [
+    (log:LedgerCommit[])=>changeRecord(log,4,'receipt',r=>({...r,batches:[1]})),
+    (log:LedgerCommit[])=>changeRecord(log,4,'receipt',()=>null),
+    (log:LedgerCommit[])=>changeRecord(log,4,'admission',r=>({...r,generation:1})),
+    (log:LedgerCommit[])=>{const c=log[3]!;log[3]={...c,entries:[...c.entries,{...c.entries[0]!,seq:3}]};},
+  ]){
+    const log=structuredClone(anchored);edit(log);
+    throws(()=>checkJournal(genesis,log,{...journal,anchors:[{generation:3,commit:4,digest:prefixDigest('prefix',3,genesis,log)}]}),/anchor-session/);
   }
 });

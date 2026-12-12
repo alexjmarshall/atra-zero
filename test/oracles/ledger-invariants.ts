@@ -187,7 +187,7 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
         check(deskHead(a.operation),'desk-batch');
         check(answers.length===1&&answers[0]!.answer==='wrote','desk-receipt');
       }else{
-        check(!first&&answers.length===1&&answers[0]!.answer==='refused','desk-refusal');
+        check(!first&&rs.length===2&&answers.length===1&&answers[0]!.answer==='refused','desk-refusal');
       }
     }
     if(owner&&isDesk(owner.operation)){
@@ -301,6 +301,11 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
       check(!first && here('receipt',r=>r.token===a.token&&r.answer==='operational'&&
         r.reply?.done==='acknowledged'&&same(r.records??[],[a.position])).length===1,'notice-receipt');
     }
+    for(const r of here('receipt',x=>x.answer==='operational')){
+      const a=newAdm.find(x=>x.token===r.token);
+      const kind=a?.operation==='release'?'release granted':a?.operation==='acknowledgement'?'notice acknowledged':undefined;
+      check(kind!==undefined&&here(kind,x=>x.token===r.token).length===1,'operational-record');
+    }
     for(const g of installs){check(g.generation>generation&&g.counter===g.generation,'generation-order');generation=g.generation;}
     for (const cp of here('copy')) {
       check(cp.generation === generation, 'copy-generation');
@@ -358,9 +363,12 @@ export function checkJournal(genesis: string, commits: readonly LedgerCommit[], 
     fail(a.commit>0&&a.commit<=commits.length,'behind-anchor');
     fail(prefixDigest('prefix',generation,genesis,commits.slice(0,a.commit))===a.digest,'anchor-digest');
     const c=commits[a.commit-1]!, records=c.records as RecordView[];
-    fail(a.commit>installedAt&&records.some(r=>r.kind==='receipt'&&r.answer==='wrote'&&r.generation===generation&&
-      records.some(x=>x.kind==='admission'&&x.token===r.token&&x.operation==='session')&&
-      c.entries.some(e=>e.kind==='world'&&e.payload.what==='session'&&e.request===r.token)), 'anchor-session');
+    const e=c.entries[0];
+    fail(a.commit>installedAt&&c.entries.length===1&&e?.kind==='world'&&e.payload.what==='session'&&
+      e.request!==undefined&&records.filter(r=>r.kind==='receipt'&&r.token===e.request&&r.answer==='wrote'&&
+        r.generation===generation&&r.as_of===e.seq&&same(r.batches,[e.seq])).length===1&&
+      records.filter(x=>x.kind==='admission'&&x.token===e.request&&x.operation==='session'&&x.generation===generation).length===1,
+      'anchor-session');
   }
 }
 
