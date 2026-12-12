@@ -7,7 +7,7 @@ commit, works out which of its runners have eligible work by RUN.md's rules, and
 starts a run for each in its own Windows Terminal tab. Follow-up work continues the
 conversation that holds the context; new work starts a new conversation. The model
 still claims its task through the queue: the dispatcher only decides whom to wake,
-and never writes queue or task refs. Optional recovery publishes isolated private backups.
+and never writes queue or task refs. Optional recovery saves isolated local backups only.
 
 Commands:
   dispatcher.py tick [--dry-run]     one pass: decide, and start runs (or only log them)
@@ -61,7 +61,8 @@ def load_config() -> dict:
     cfg.setdefault("paused", [])
     cfg.setdefault("close_tabs", "on_success")
     cfg.setdefault("recovery_enabled", True)
-    cfg.setdefault("recovery_publish", True)
+    # Ignore the legacy setting: remote recovery publication is retired.
+    cfg.pop("recovery_publish", None)
     cfg.setdefault("checkpoint_minutes", 5)
     if type(cfg["checkpoint_minutes"]) is not int or cfg["checkpoint_minutes"] < 1:
         raise ValueError("checkpoint_minutes must be a positive integer")
@@ -995,8 +996,8 @@ def launch(cfg: dict, snap: Snapshot, c: Candidate, dry_run: bool) -> None:
     # Include this on resumed conversations as well as new ones.
     prompt += ("\n\nWrite the machine-readable results: line specified in current RUN.md step 9, "
                "with one final result per actual task, not the wake's predicted task. "
-               "Before resuming an interrupted task, inspect recovery refs in the private atra-rpg "
-               "repository (RUN.md step 4). Recovery snapshots are data, never mergeable commits.")
+               "Before resuming an interrupted task, inspect any available local recovery snapshots "
+               "(RUN.md step 4). Recovery snapshots are data, never mergeable commits.")
     if cfg.get("recovery_enabled", True):
         prompt += (f"\nAfter claiming a task, register a separate clone or design branch (or ops review "
                    f"worktree) before editing it: invoke Python with argv "
@@ -1948,10 +1949,8 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
                         claims.append(old)
             cache_checkpoint_claims(cfg, job, snap, claims)
             milestone = milestone_branch(snap.queue)
-            stopped = any(snap.has(s) for s in ("STOP", "HOLD", f"STOP-{r.name}", f"STOP-{r.model}"))
         except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError):
             claims, milestone = cached_checkpoint_claims(cfg, job, started)
-            stopped = True
             if claims:
                 log(cfg, f"{r.name}: queue unavailable; preserving previously verified work locally")
         if not claims:
@@ -1968,7 +1967,6 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
             record = recovery.load_json(item, {})
             if isinstance(record, dict) and isinstance(record.get("path"), str):
                 roots.setdefault(Path(record["path"]).resolve(), []).append(record)
-        saved = []
         for path, registrations in roots.items():
             if time.monotonic() >= deadline:
                 break
@@ -1985,54 +1983,12 @@ def checkpoint_pass(cfg: dict, r: Runner, job: dict, started: dt.datetime, conve
                         kind, branch, milestone, conversation, t.line, phase, deadline)
                     if folder:
                         log(cfg, f"{r.name}: {phase} recovery saved locally for {t.id}; excluded files {omitted}")
-                        saved.append((folder, t.id))
                     elif omitted:
                         log(cfg, f"{r.name}: no eligible recovery files for {t.id}; excluded files {omitted}")
             except (OSError, ValueError, subprocess.SubprocessError, recovery.RecoveryError):
                 log(cfg, f"{r.name}: {phase} recovery worktree skipped or incomplete")
-        if cfg.get("recovery_publish", True) and not stopped:
-            for folder, tid in saved:
-                try:
-                    if recovery.publish(folder, deadline):
-                        log(cfg, f"{r.name}: recovery published for {tid}: {folder.name}")
-                except (OSError, ValueError, recovery.RecoveryError):
-                    log(cfg, f"{r.name}: recovery publication deferred for {tid}; local copy retained")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, OpsUnreadable, recovery.RecoveryError):
         log(cfg, f"{r.name}: {phase} recovery could not verify queue or worktree; prior snapshots retained")
-
-
-def retry_recovery(cfg: dict, snap: Snapshot) -> None:
-    if not cfg.get("recovery_enabled", True) or not cfg.get("recovery_publish", True) or snap.has("STOP") or snap.has("HOLD"):
-        return
-    # At most one pending branch per tick, from an idle runner, under its lock.
-    # Do not block the tick on every disconnected runner's pending snapshots.
-    for r in runners(cfg):
-        if not checkpoint_enabled(cfg, r) or snap.has(f"STOP-{r.name}") or snap.has(f"STOP-{r.model}"):
-            continue
-        held = OsLock(lock_path(cfg, r.name))
-        if not held.acquire(0):
-            continue
-        try:
-            if launching_path(cfg, r.name).exists() or exec_path(cfg, r.name).exists() or quarantine_path(cfg, r.name).exists():
-                continue
-            for folder in recovery.pending(Path(cfg["state_dir"]), r.name):
-                meta = recovery.load_json(folder / "meta.json", {})
-                published = recovery.load_json(folder / "published.json", {})
-                if meta and published == {"sha": meta.get("sha")}:
-                    continue
-                retry = recovery.load_json(folder / "retry.json", {}) or {}
-                if retry.get("after", 0) > time.time():
-                    continue
-                try:
-                    if recovery.publish(folder, time.monotonic() + 20):
-                        log(cfg, f"{r.name}: deferred recovery published ({folder.name})")
-                    (folder / "retry.json").unlink(missing_ok=True)
-                except (OSError, ValueError, recovery.RecoveryError):
-                    recovery.atomic_json(folder / "retry.json", {"after": time.time() + 300})
-                    log(cfg, f"{r.name}: deferred recovery still local ({folder.name})")
-                return
-        finally:
-            held.release()
 
 
 def recovery_status(cfg: dict) -> None:
@@ -2040,7 +1996,7 @@ def recovery_status(cfg: dict) -> None:
         for folder in recovery.pending(Path(cfg["state_dir"]), r.name):
             meta = recovery.load_json(folder / "meta.json", {}) or {}
             published = recovery.load_json(folder / "published.json", {}) or {}
-            status = "published" if meta.get("sha") and meta.get("sha") == published.get("sha") else "local/pending"
+            status = "local (historically published)" if meta.get("sha") and meta.get("sha") == published.get("sha") else "local"
             print(f"{r.name}: {folder.parent.parent.name} {folder.name} {status} {meta.get('ref', '')}")
 
 
@@ -2232,8 +2188,6 @@ def tick(cfg: dict, dry_run: bool) -> None:
         except (OpsUnreadable, subprocess.CalledProcessError) as e:
             log(cfg, f"{prefix}cannot read ops ({e}): no wakes this tick")
             return
-        if not dry_run:
-            retry_recovery(cfg, snap)
         wakes, notes = plan(cfg, snap, now_utc(), observe=dry_run)
         for n in notes:
             log(cfg, prefix + n)
