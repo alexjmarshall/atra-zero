@@ -51,6 +51,11 @@ function sessionAdmission(commit: number, generation: number, token: string): st
   });
 }
 
+/** The session's entry: the first of the book, its commit's only one. */
+function sessionEntry(token: string): { seq: number; text: string } {
+  return { seq: 1, text: canonicalJson({ seq: 1, kind: 'world', request: token, payload: { what: 'session' } }) };
+}
+
 function sessionReceipt(commit: number, generation: number, token: string): string {
   return canonicalJson({
     position: { commit, at: commit, n: 1 },
@@ -83,7 +88,7 @@ test('G4 prefix, copy identity, anchor digest and generation record match the sp
       await first.store.commit({
         commit: 1,
         row: { text: '{"commit":1}' },
-        entries: [{ seq: 1, text: '{"seq":1}' }],
+        entries: [sessionEntry('tok_session_000001')],
         records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
       });
       const prefix = await exportStorePrefix(first.store, 1);
@@ -184,7 +189,7 @@ test('A73: session anchors detect rollback and digest mismatches, owe missed anc
         await o.store.commit({
           commit: 1,
           row: { text: '{"commit":1}' },
-          entries: [{ seq: 1, text: '{"seq":1}' }],
+          entries: [sessionEntry('tok_session_000001')],
           records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
         });
         await o.store.commit({
@@ -945,7 +950,7 @@ test('an opening refuses an empty or rolled-back store image behind an anchor, l
         await o.store.commit({
           commit: 1,
           row: { text: '{"commit":1}' },
-          entries: [{ seq: 1, text: '{"seq":1}' }],
+          entries: [sessionEntry('tok_session_000001')],
           records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
         });
         await o.anchorSession(1);
@@ -978,7 +983,7 @@ async function killAfterStoreCommit(root: string): Promise<void> {
   const script = [
     `import { openActive } from ${JSON.stringify(generationsUrl)};`,
     `const o = await openActive(${JSON.stringify(root)}, ${JSON.stringify(genesis)});`,
-    `await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: ${JSON.stringify(records)}.map((text) => ({ text })) });`,
+    `await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: ${JSON.stringify([sessionEntry('tok_session_000001')])}, records: ${JSON.stringify(records)}.map((text) => ({ text })) });`,
     `await o.anchorSession(1);`,
     `process.stdout.write('anchored\\n');`,
     `setInterval(() => {}, 1000);`,

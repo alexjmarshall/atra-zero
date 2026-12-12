@@ -40,7 +40,7 @@ import {
 import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { commitRow } from '../../core/row.ts';
-import type { CopyTaken, SessionCopy } from '../../core/copies.ts';
+import { sessionOpened, type CopyTaken, type SessionCopy } from '../../core/copies.ts';
 import { osRandomness } from './randomness.ts';
 import { GenerationFenced, NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -368,31 +368,9 @@ function findGenerationRecords(commits: readonly StoredCommit[]): ExtractedGenRe
   return found;
 }
 
-function findOwedSessionCommits(
-  commits: readonly StoredCommit[],
-  generation: number,
-  afterCommit: number,
-): number[] {
-  const sessionTokens = new Set<string>();
-  const owed: number[] = [];
-  for (const c of commits) {
-    for (const r of c.records) {
-      const obj = parseRecordJson(r.text, c.commit);
-      if (obj.kind === 'admission' && obj.operation === 'session' && obj.generation === generation && typeof obj.token === 'string') {
-        sessionTokens.add(obj.token);
-      }
-      if (
-        c.commit > afterCommit &&
-        obj.kind === 'receipt' &&
-        obj.generation === generation &&
-        typeof obj.token === 'string' &&
-        sessionTokens.has(obj.token)
-      ) {
-        if (!owed.includes(c.commit)) owed.push(c.commit);
-      }
-    }
-  }
-  return owed;
+/** The commits after `afterCommit` that open a session of this generation (B12), each owed its anchor. A refused session is none. */
+function findOwedSessionCommits(commits: readonly StoredCommit[], generation: number, afterCommit: number): number[] {
+  return commits.filter((c) => c.commit > afterCommit && asDamage(() => sessionOpened(c, generation)) !== undefined).map((c) => c.commit);
 }
 
 /**

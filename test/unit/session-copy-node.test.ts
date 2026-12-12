@@ -35,6 +35,7 @@ import { copyPort, createCampaign, openActive, openGeneration, type OpenedGenera
 import { BookDamaged } from '../../src/adapters/node/journal.ts';
 import { GenerationFenced } from '../../src/adapters/node/store.ts';
 import { playGenesis } from '../support/play-genesis.ts';
+import { checkJournal, decodeLedger } from '../oracles/ledger-invariants.ts';
 import { readStatePrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkSessionRestore, type SessionRestoreContract, type SessionRestoreObservation } from '../oracles/m1-session-restore.ts';
 
@@ -331,6 +332,104 @@ test('M1.19b-r1-F1, node: a session whose anchor fails is not copied; the next o
     }
   });
 });
+
+// M1.F1.4 (M1 round 1, S3 and G2): only a whole session (B12) is owed an anchor and a copy at the next opening. One
+// refused in the ledger alone (B20) is owed neither (section 10; P8-L4), and the order of a commit's records changes
+// nothing (section 28). Each history is judged by the oracle's own reading of the journal.
+
+const refusable = { ...session, token: 'session-copy-refused1', payload: canonicalJson({ players: ['nobody'] }) };
+const emptied = { ...session, token: 'session-copy-refused2', payload: canonicalJson({ players: [] }) };
+const refusedReply = (a: Answer): boolean => a.kind === 'reply' && (JSON.parse(a.body) as { answer: string }).answer === 'refused';
+const anchorsOf = (root: string): number[] => rawRestoreImage(root).journal.anchors.map((a) => a.commit);
+function checkedJournal(root: string): void {
+  const { old, journal } = rawRestoreImage(root);
+  checkJournal(genesis, decodeLedger(old!.commits), journal);
+}
+
+/** One life on the campaign: what it's sent, then its idle, its halt and its close. Its replies, and the anchor its opening left. */
+async function lived(root: string, requests: readonly (typeof session)[], anchor?: EngineOpening<Item>['anchor']): Promise<{ answers: Answer[]; anchored: number | undefined }> {
+  const o = await openActive(root, genesis);
+  try {
+    const anchored = o.anchor?.commit;
+    const { life, desk } = await engineOn(o, copyPort(o), undefined, anchor);
+    const answers: Answer[] = [];
+    for (const r of requests) answers.push(await desk.request(r));
+    await life.loop.whenIdle();
+    if (!life.loop.stopped) life.loop.halt(new Error('the process ends'));
+    return { answers, anchored };
+  } finally {
+    close(o);
+  }
+}
+/** The commits holding a token's receipt, and what each *copy* record of the store holds. */
+function held(root: string, token: string): { receipt: Rec; copies: unknown[] } {
+  const records = rawRestoreImage(root).old!.commits.flatMap((c) => c.records.map((r) => JSON.parse(r.text) as Rec));
+  return { receipt: records.find((r) => r.kind === 'receipt' && r.token === token)!, copies: records.filter((r) => r.kind === 'copy').map((r) => r.holds) };
+}
+
+test('M1.F1.4, node: a campaign\'s first request, a session refused, is owed no anchor and no copy at reopening, and its resend is refused again', async () => {
+  for (const request of [refusable, emptied]) {
+    await withCampaign(async (root) => {
+      const first = await lived(root, [request]);
+      ok(refusedReply(first.answers[0]!));
+      const again = await lived(root, [request]);
+      strictEqual(again.anchored, undefined, 'the opening anchors nothing');
+      deepStrictEqual(again.answers, first.answers, 'the resend has the same refusal');
+      deepStrictEqual(anchorsOf(root), []);
+      deepStrictEqual(held(root, request.token).copies, []);
+      checkedJournal(root);
+    });
+  }
+});
+
+test('M1.F1.4, node: a session refused after one opened leaves the anchor where it was, with one copy; both resends keep their answers', async () => {
+  await withCampaign(async (root) => {
+    const first = await lived(root, [session, emptied]);
+    ok(wrote(first.answers[0]!) && refusedReply(first.answers[1]!));
+    const { receipt } = held(root, TOKEN);
+    const at = receipt.position.commit;
+    ok(held(root, emptied.token).receipt.position.commit > at, 'the refusal is the later commit');
+    const again = await lived(root, [session, emptied]);
+    strictEqual(again.anchored, at, 'the anchor is still the session\'s');
+    deepStrictEqual(again.answers, first.answers);
+    deepStrictEqual(anchorsOf(root), [at]);
+    deepStrictEqual(held(root, TOKEN).copies, [receipt.position]);
+    checkedJournal(root);
+  });
+});
+
+for (const receiptFirst of [false, true]) {
+  test(`M1.F1.4, node: a session whose anchor was missed${receiptFirst ? ', its receipt stored before its admission,' : ''} is anchored at the next opening, then copied, and its resend answered`, async () => {
+    await withCampaign(async (root) => {
+      await lived(root, [session], async () => { throw new Error('the process dies before the journal is written'); });
+      deepStrictEqual(anchorsOf(root), []);
+      if (receiptFirst) putReceiptFirst(root);
+      const { receipt, copies } = held(root, TOKEN);
+      deepStrictEqual(copies, [], 'no copy yet');
+      strictEqual(receipt.position.n, receiptFirst ? 0 : 1);
+      const again = await lived(root, [session]);
+      strictEqual(again.anchored, receipt.position.commit, 'the opening writes the anchor it owes');
+      ok(wrote(again.answers[0]!), JSON.stringify(again.answers));
+      deepStrictEqual(anchorsOf(root), [receipt.position.commit]);
+      deepStrictEqual(held(root, TOKEN).copies, [receipt.position], 'one copy, holding the receipt where it stands');
+      checkedJournal(root);
+    });
+  });
+}
+
+/** Stores the last commit's two records in the other order, each at its new position, its row recomputed. */
+function putReceiptFirst(root: string): void {
+  const last = rawRestoreImage(root).old!.commits.at(-1)!;
+  const records = last.records.map((r) => JSON.parse(r.text) as Rec).reverse().map((r, n) => ({ text: canonicalJson({ ...r, position: { ...r.position, n } } as never) }));
+  deepStrictEqual(records.map((r) => (JSON.parse(r.text) as Rec).kind), ['receipt', 'admission']);
+  const db = new DatabaseSync(join(root, 'g1', 'store.sqlite'));
+  try {
+    records.forEach((r, i) => db.prepare('UPDATE records SET text = ? WHERE commit_n = ? AND i = ?').run(r.text, last.commit, i));
+    db.prepare('UPDATE commits SET row = ? WHERE n = ?').run(commitRow(last.commit, last.entries, records).text, last.commit);
+  } finally {
+    db.close();
+  }
+}
 
 // M1.19c: restores of the session's copy, joined to the writer.
 

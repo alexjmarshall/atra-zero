@@ -32,32 +32,51 @@ interface Read {
   readonly kind?: unknown;
   readonly token?: unknown;
   readonly operation?: unknown;
+  readonly answer?: unknown;
+  readonly generation?: unknown;
+  readonly as_of?: unknown;
   readonly batches?: unknown;
   readonly position?: Position;
   readonly holds?: Position;
   readonly notice?: { readonly kind?: unknown; readonly concerns?: { readonly entry?: unknown } };
 }
 
-/** What a scan reads of a commit: its number and its records. */
-type Scanned = Pick<StoredCommit, 'commit' | 'records'>;
+/** What is read of a session's entry. */
+interface ReadEntry {
+  readonly seq?: unknown;
+  readonly kind?: unknown;
+  readonly request?: unknown;
+  readonly payload?: { readonly what?: unknown };
+}
+
+/** What a scan reads of a commit: its number, its entries and its records. */
+type Scanned = Pick<StoredCommit, 'commit' | 'entries' | 'records'>;
 
 const same = (a: Position, b: Position): boolean => a.commit === b.commit && a.at === b.at && a.n === b.n;
 
-/** The sessions these commits open that wrote their entry, in order: a commit's session admissions and receipts. */
-function sessionsIn(commits: readonly Scanned[], admitted: Set<string>): SessionCopy[] {
-  const out: SessionCopy[] = [];
-  for (const c of commits) {
-    for (const { text } of c.records) {
-      const r = readJson(text) as Read;
-      if (r.kind === 'admission' && r.operation === 'session' && typeof r.token === 'string') admitted.add(r.token);
-      if (r.kind === 'receipt' && typeof r.token === 'string' && admitted.has(r.token) && r.position !== undefined) {
-        const batches = Array.isArray(r.batches) ? (r.batches as unknown[]) : [];
-        const entry = batches[0];
-        if (typeof entry === 'number') out.push({ commit: c.commit, entry, holds: r.position });
-      }
-    }
-  }
-  return out;
+/**
+ * The session a commit opens (B12), if it holds one whole: one entry, a *world* entry whose `what` is `session`; the
+ * one admission of its token, a session's; and the one *wrote* receipt of that token, in the admission's generation,
+ * its batch that entry. A generation given must be theirs. The commit is read whole, so the order its records stand
+ * in changes nothing (section 28). A refused session (B20) wrote no entry, and is none.
+ *
+ * Recovery's one reading of a session's opening: its owed anchor (section 9, step 2) and its owed copy both come from it.
+ */
+export function sessionOpened(c: Scanned, generation?: number): SessionCopy | undefined {
+  if (c.entries.length !== 1) return undefined;
+  const entry = (readJson(c.entries[0]!.text) ?? {}) as ReadEntry;
+  const { seq, request: token } = entry;
+  if (entry.kind !== 'world' || entry.payload?.what !== 'session' || typeof seq !== 'number' || typeof token !== 'string') return undefined;
+  const records = c.records.map(({ text }) => readJson(text) as Read).filter((r) => r.token === token);
+  const admissions = records.filter((r) => r.kind === 'admission');
+  const receipts = records.filter((r) => r.kind === 'receipt');
+  const [admission] = admissions;
+  const [receipt] = receipts;
+  if (admissions.length !== 1 || receipts.length !== 1 || admission!.operation !== 'session' || receipt!.answer !== 'wrote') return undefined;
+  if (receipt!.generation !== admission!.generation || (generation !== undefined && receipt!.generation !== generation)) return undefined;
+  const batches = receipt!.batches;
+  if (receipt!.as_of !== seq || !Array.isArray(batches) || batches.length !== 1 || batches[0] !== seq || receipt!.position === undefined) return undefined;
+  return { commit: c.commit, entry: seq, holds: receipt!.position };
 }
 
 /**
@@ -67,23 +86,24 @@ function sessionsIn(commits: readonly Scanned[], admitted: Set<string>): Session
  */
 export function copiesOwed(commits: readonly StoredCommit[]): SessionCopy[] {
   let since = 0;
+  let generation = 1;
   const copied: Position[] = [];
   const failed = new Set<number>();
   for (const c of commits) {
     for (const { text } of c.records) {
       const r = readJson(text) as Read;
-      if (r.kind === 'generation') since = c.commit;
+      if (r.kind === 'generation') {
+        since = c.commit;
+        generation = r.generation as number;
+      }
       if (r.kind === 'copy' && r.holds !== undefined) copied.push(r.holds);
       if (r.kind === 'notice raised' && r.notice?.kind === 'copy-failed' && typeof r.notice.concerns?.entry === 'number') failed.add(r.notice.concerns.entry);
     }
   }
-  const admitted = new Set<string>();
-  return sessionsIn(commits, admitted).filter((s) => s.commit > since && !copied.some((h) => same(h, s.holds)) && !failed.has(s.entry));
-}
-
-/** The session a durable commit opens, if it holds one that wrote its entry (B12): its copy is owed from now. */
-export function sessionOpened(written: Scanned): SessionCopy | undefined {
-  return sessionsIn([written], new Set<string>())[0];
+  return commits
+    .filter((c) => c.commit > since)
+    .flatMap((c) => sessionOpened(c, generation) ?? [])
+    .filter((s) => !copied.some((h) => same(h, s.holds)) && !failed.has(s.entry));
 }
 
 /** The *copy* record of a verified copy (B21). */
