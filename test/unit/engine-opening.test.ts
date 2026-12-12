@@ -1801,7 +1801,7 @@ type Route = 'request' | 'serve';
 const ROUTES: readonly Route[] = ['request', 'serve'];
 
 /** More for a session's life: its ports (a copy port, a notice sender), or the store and clock of a life before it. */
-type More = Partial<Pick<EngineOpening<Item>, 'copy' | 'sendNotice'>> & { readonly store?: Dying; readonly clock?: FakeClock };
+type More = Partial<Pick<EngineOpening<Item>, 'copy' | 'sendNotice' | 'onKill'>> & { readonly store?: Dying; readonly clock?: FakeClock };
 
 async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: Route = 'request', more: More = {}) {
   const { store: given, clock: kept, ...ports } = more;
@@ -1900,15 +1900,21 @@ for (const route of ROUTES) {
 
   test(`M1.19, ${route} route: an anchor that fails stops the life before the session is answered, and nothing more is written; the session's commit stays durable for the next opening to anchor`, async () => {
     const failure = new Error('the journal refused the anchor');
-    const { store, life, open, served } = await sessionLife(async () => { throw failure; }, route);
-    const answer = await open(['lienhart']).then((a) => a, (e: unknown) => e);
-    ok(!(answer !== null && typeof answer === 'object' && 'kind' in answer && answer.kind === 'reply' && (JSON.parse((answer as unknown as { body: string }).body) as { answer?: string }).answer === 'wrote'), `no reply that it was written: ${String(answer)}`);
-    ok(life.loop.stopped && life.loop.stopReason === failure, 'the loop is stopped with the anchor\'s failure');
+    const kills: WriterKilled[] = [];
+    const { store, life, open, served, desk } = await sessionLife(async () => { throw failure; }, route, { onKill: (k) => kills.push(k) });
+    const answer = open(['lienhart']);
+    ok(!(await settled(answer)), 'no reply and no status: whether the session is anchored is unknown (A72)');
+    const killed = life.loop.stopReason;
+    ok(life.loop.stopped && killed instanceof WriterKilled && killed.cause === failure, 'the life is killed by the unconfirmed anchor');
+    deepStrictEqual(kills, [killed], 'and its owner told once');
+    const asked = [desk.request({ sender: STEWARD, generation: 1, token: SESSION, operation: 'session', payload: canonicalJson({ players: ['lienhart'] }) }),
+      desk.status({ sender: STEWARD, generation: 1, token: SESSION })];
+    for (const a of asked) ok(!(await settled(a)), 'a resend and a status question are not answered by the killed life');
     const head = (await store.head()).commit;
     ok((await commits(store)).at(-1)!.records.some((r) => r.kind === 'receipt' && r.token === SESSION), 'the session\'s commit is durable');
     let refused: unknown;
     try { life.loop.add({ kind: 'delivery', at: 0, arrival: life.loop.arrival(), label: 'after' } as unknown as Item); } catch (e) { refused = e; }
-    ok(refused instanceof Error && (refused as { cause?: unknown }).cause === failure, 'the stopped loop takes nothing more');
+    ok(refused instanceof Error && (refused as { cause?: unknown }).cause === killed, 'the stopped loop takes nothing more');
     await settle();
     deepStrictEqual(served, took(SESSION), 'nothing more is taken');
     equal((await store.head()).commit, head, 'nothing is written');
@@ -2105,10 +2111,10 @@ test('M1.19b-r1-F1: a session whose anchor fails is not copied: the life stops b
   const failure = new Error('the journal refused the anchor');
   const asked: SessionCopy[] = [];
   const { store, life, open } = await sessionLife(async () => { throw failure; }, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
-  ok(!wrote(await open(['lienhart'])), 'no reply that it was written');
+  ok(!(await settled(open(['lienhart']))), 'no reply');
   await life.loop.whenIdle();
   await settle();
-  ok(life.loop.stopped && life.loop.stopReason === failure, 'the anchor\'s failure stops the life');
+  ok(life.loop.stopped && (life.loop.stopReason as WriterKilled).cause === failure, 'the anchor\'s failure kills the life');
   deepStrictEqual(asked, [], 'the session is not copied');
   equal((await copiesIn(store)).length, 0, 'no copy record');
 });

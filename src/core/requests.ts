@@ -191,6 +191,11 @@ export class RequestDesk {
   /** Every claim this desk knows of, by token: open, answered, or in flight. */
   readonly #claims = new Map<string, Claim>();
   readonly #failures: unknown[] = [];
+  /**
+   * Set once a worker's write ended in a kill (A72), until the next opening seeds this desk: the store may hold what
+   * this desk doesn't know of, so nothing is answered, a resend or a status question included, before it is read again.
+   */
+  #killed: { readonly seeded: Promise<void>; readonly seed: () => void } | undefined;
 
   constructor(options: DeskOptions) {
     this.#writer = options.writer;
@@ -216,6 +221,8 @@ export class RequestDesk {
    * answered again from its receipt; an open one waits for `resume`.
    */
   seed(state: LedgerState): void {
+    this.#killed?.seed();
+    this.#killed = undefined;
     for (const [token, r] of state.requests) {
       const a = r.admission;
       // A claim this desk already holds is the same request (the store's admission is its own): it keeps its
@@ -260,6 +267,7 @@ export class RequestDesk {
 
   async #request(arrival: { readonly sender: Sender; readonly generation: number; readonly token: string; readonly operation: string; readonly payload: string }): Promise<Answer> {
     const sender = checkSender(arrival.sender);
+    if (this.#killed !== undefined) await this.#killed.seeded;
     if (arrival.generation !== this.#generation()) return status('generation-changed');
     const known = this.#claims.get(arrival.token);
     if (known !== undefined) {
@@ -310,6 +318,7 @@ export class RequestDesk {
 
   async #status(question: { readonly sender: Sender; readonly generation: number; readonly token: string }): Promise<Answer> {
     const sender = checkSender(question.sender);
+    if (this.#killed !== undefined) await this.#killed.seeded;
     const claim = this.#claims.get(question.token);
     const own = claim !== undefined && sameSender(claim.request.sender, sender);
     // An earlier generation's question is refused, except by the owner of a restored admission (section 10).
@@ -385,7 +394,15 @@ export class RequestDesk {
       // stops it, and its waiters are left with nothing. Anything else (a known failed
       // write, a commit refused before the store, a broken worker) settled nothing:
       // waiters get `engine-fault`, which is no answer.
-      if (!(error instanceof WriterKilled)) {
+      // A superseded desk's waiters still get `generation-changed` (`#published`), a kill's among them: its restored
+      // successor answers for the store, and no opening of this generation will.
+      if (error instanceof WriterKilled && !this.#superseded()) {
+        if (this.#killed === undefined) {
+          let seed!: () => void;
+          const seeded = new Promise<void>((resolve) => (seed = resolve));
+          this.#killed = { seeded, seed };
+        }
+      } else {
         // An admitted claim stays open in the store: its waiters get the fault, and a later
         // recovery worker (`resume`) may still settle it, whose receipt then answers every
         // later resend and status question (F3). Until then a resend gets the fault.

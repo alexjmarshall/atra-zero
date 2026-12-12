@@ -53,6 +53,10 @@
 // commit, is answered from that receipt, so its token's resend gets the same reply before and after any reopening
 // (ruling #27; M1.18g).
 //
+// One route to the writer (M1 round 1, S1): a request's commit (`Life.request`) is a delivery in section 8's order, taken
+// by the loop's selection with what else is due, under the same hold; and what follows a commit (its anchor, its copy,
+// its waits' timers, its notices and the run an occasion it makes owed is due) follows it in `write`, whoever wrote it.
+//
 // Not here (M1.18h): the M1.18o family's binding. What stays M3's: a `next`'s real stages, a fight's step and the
 // opening's turn (`NextStages`, `BegunStages`), and the triggers that make an occasion owed before any run of it has started.
 import type { EntryDraft } from './book.ts';
@@ -94,10 +98,31 @@ export class OccasionClosed extends Error {
 
 /** Whether a durable commit holds a session's opening (B12): the *world* entry whose `what` is `session` (section 10). */
 export function holdsSessionOpening(written: Pick<Written, 'entries'>): boolean {
-  return written.entries.some((e) => {
-    const entry = JSON.parse(e.text) as { readonly kind?: unknown; readonly payload?: { readonly what?: unknown } };
-    return entry.kind === 'world' && entry.payload?.what === 'session';
-  });
+  return written.entries.some((e) => opensSession(JSON.parse(e.text) as Parameters<typeof opensSession>[0]));
+}
+
+const opensSession = (entry: { readonly kind?: unknown; readonly payload?: unknown }): boolean =>
+  entry.kind === 'world' && (entry.payload as { readonly what?: unknown } | null | undefined)?.what === 'session';
+
+/**
+ * A request's commit, handed over by its worker (`Life.request`): a delivery in section 8's order, from the instant it
+ * was handed over. It serves an occasion only if it admits a preparer's submission for one, which is all a `next` in
+ * progress may be waiting for from a request (section 8's table); any other is held until the `next` ends.
+ */
+export interface RequestDelivery extends Delivery {
+  readonly order: Omit<WriteOrder, 'written'>;
+  readonly wrote: (written: Written) => void;
+  readonly failed: (reason: unknown) => void;
+}
+
+/** The occasion a request's commit serves: that of the run whose submission it admits (A41), if it admits one. */
+function submittedFor(order: Omit<WriteOrder, 'written'>): string | undefined {
+  for (const r of order.records ?? []) {
+    if (r.kind === 'admission' && r.operation === 'submission') {
+      return (r.request as { readonly from?: { readonly run?: { readonly key?: string } } }).from?.run?.key;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -135,14 +160,15 @@ export interface CopyOwed extends Owed {
 
 /**
  * What the opening's loop takes of its own: waits' timers, owed occasions' starts, their runs' deadlines, notices'
- * sendings, a supervisor's reports and sessions' copies.
+ * sendings, a supervisor's reports, sessions' copies and requests' commits.
  */
-export type OpeningItem = WaitTimer | OwedStart | RunTimer | NoticeTimer | ReportDelivery | CopyOwed;
+export type OpeningItem = WaitTimer | OwedStart | RunTimer | NoticeTimer | ReportDelivery | CopyOwed | RequestDelivery;
 
 const isCopyOwed = (item: Item): item is CopyOwed => item.kind === 'owed' && (item as Partial<CopyOwed>).copy !== undefined;
 const isOwedStart = (item: Item): item is OwedStart => item.kind === 'owed' && (item as Partial<OwedStart>).start === true;
 const isRunTimer = (item: Item): item is RunTimer => item.kind === 'timer' && (item as Partial<RunTimer>).run !== undefined;
 const isNoticeTimer = (item: Item): item is NoticeTimer => item.kind === 'timer' && (item as Partial<NoticeTimer>).raised !== undefined;
+const isRequest = (item: Item): item is RequestDelivery => item.kind === 'delivery' && (item as Partial<RequestDelivery>).wrote !== undefined;
 const isReport = (item: Item): item is ReportDelivery => item.kind === 'delivery' && (item as Partial<ReportDelivery>).report !== undefined;
 
 /**
@@ -166,19 +192,22 @@ export interface Life<T extends Item> {
   /**
    * Writes through the opening's views (waits, occasions, notices), which see each commit once it is durable. A commit
    * holding a session's opening (B12) is anchored first (`anchor`; section 10): no view sees it, and `write` doesn't
-   * return, until its anchor is durable, so a serve writing through it holds the writer through the anchor too.
+   * return, until its anchor is durable, so a serve writing through it holds the writer through the anchor too. A commit
+   * that makes an occasion owed (a failed run's, a release's) has its next run's start owed from then (section 7).
    */
   readonly write: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
   /**
-   * Writes a request's commit as the loop takes what it serves (the request desk's writer): once the serve in flight
-   * is durable and seen, with nothing taken meanwhile until this commit is durable and seen too, a timer or a finding
-   * included (section 8; Part 11, sections 7 and 8). So a finding delivered while a glance's wait is being written is
-   * taken after it, and settles it (M1.18g-r1-F1). Only the commit is held, never the reply that waits on its
-   * settlement. A commit that would open a wait on an occasion already closed is refused with `OccasionClosed`,
-   * judged at that moment, writing nothing, and the loop goes on (M1.18g-r2-F1); a commit that fails otherwise stops
-   * the loop, as a serve's does (`WriterLoop.exclusive`). Never called from a serve, which already has the writer.
-   * A commit holding a session's opening (B12) holds the writer until its anchor is durable too (`write`; section
-   * 10), so neither its reply nor anything written after it comes before the anchor (M1.19).
+   * Writes a request's commit (the request desk's writer): a delivery, handed over now and taken by section 8's rule
+   * among everything else the loop holds (M1 round 1, S1). What became eligible first goes first, a wait's deadline
+   * already reached or an earlier arrival; and while a `next` holds the writer, only a submission it waits for is taken.
+   * Once taken it has the writer until it is durable and seen, so a finding delivered while a glance's wait is being
+   * written is taken after it, and settles it (M1.18g-r1-F1). Only the commit has the writer, never the reply that waits
+   * on its settlement. A commit that would open a wait on an occasion already closed is refused with `OccasionClosed`,
+   * judged as it is taken, writing nothing, and the loop goes on (M1.18g-r2-F1); a commit that fails otherwise stops
+   * the loop, as a serve's does, and every request still waiting is refused with the loop's reason. Never called from a
+   * serve or an opening's stage, which already has the writer and writes with `write`. A commit holding a session's
+   * opening (B12) has the writer until its anchor is durable too (`write`; section 10), so neither its reply nor
+   * anything written after it comes before the anchor (M1.19).
    */
   readonly request: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
   /** A supervisor's report, handed over now: a delivery in section 8's order (ruling #22). */
@@ -279,9 +308,10 @@ export interface EngineOpening<T extends Item> {
    * The platform's anchor (section 10, A73): once a session's opening (B12) is durable, records in the restore journal
    * the commit holding its receipt and the digest of the store's prefix through it, resolving once that is durable.
    * The session's reply, the openings it triggers and any resend or status question about it wait for it, with the
-   * writer held. A failed anchor stops the life like a failed write: nothing more is written or answered, and the next
-   * opening writes the anchor it owes before anything is published (the node adapter's `openGeneration`). A session's
-   * opening refused in the ledger alone writes no session entry, and is not anchored. Without it, nothing is anchored.
+   * writer held. An anchor that rejects is unconfirmed, whatever the journal then holds: the life is killed (`onKill`,
+   * A72), nothing more is written or answered, and the next opening writes the anchor it owes before anything is
+   * published (the node adapter's `openGeneration`). A session's opening refused in the ledger alone writes no session
+   * entry, and is not anchored. Without it, no session may be opened: its commit is refused before the store (A73).
    */
   readonly anchor?: (commit: number) => Promise<unknown>;
   /**
@@ -422,6 +452,10 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const write = async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
       // Judged under the writer, from every commit already durable and seen: never a wait on a closed occasion.
       if (order.wait !== undefined && occasions.state(order.wait.occasion) === 'closed') throw new OccasionClosed(order.wait.occasion);
+      // No session is opened that nothing can anchor, whichever route writes it (section 10, A73; M1 round 1, S4).
+      if (options.anchor === undefined && order.entries?.some(opensSession) === true) {
+        throw new RangeError('a session is opened only with an anchor port: its receipt is published once its anchor is durable (Part 8, section 10)');
+      }
       // A finding settles, in its own commit, every wait open on its occasion *found*, a glance's or `ask`'s receipt
       // with it (ruling #27; writer.ts, `SettleOrder`): the commit that closes an occasion committed carries them.
       // A settlement the caller gives for one of those waits must be the one the finding owes, the receipt with it;
@@ -447,24 +481,30 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       const full = { ...order, ...(settles.length === 0 ? {} : { settles }), written: options.written() };
       const w = order.wait === undefined ? await writer.write(full) : await openingWait(full);
       // B12 durable: its anchor before anything is shown the commit (the waits, occasions, notices and requests), and
-      // before the writer is let go, whichever route wrote it, a serve's or a request's (section 10; M1.19-r0-F1). A
-      // failed anchor stops the loop itself, then rejects the write: a serve's desk answers a failed write with
-      // `engine-fault` and goes on, so the stop can't be left to whoever called (the next opening writes the anchor).
+      // before the writer is let go, whichever route wrote it, a serve's or a request's (section 10; M1.19-r0-F1). An
+      // anchor not confirmed may be durable or not, and the session is: the outcome is unknown, so the life is killed
+      // (A72; M1 round 1, S4), never answered `engine-fault`, which says nothing was committed. The loop is stopped
+      // here, since a serve's desk takes the rejection itself and the stop can't be left to whoever called.
       if (options.anchor !== undefined && holdsSessionOpening(w)) {
         try {
           await options.anchor(w.commit);
         } catch (error) {
-          loop.halt(error);
-          throw error;
+          const killed = writer.kill(`the anchor of the session opened in commit ${w.commit} was not confirmed: ${String(error)}`, error);
+          loop.halt(killed);
+          throw killed;
         }
       }
       waits.observe(w);
+      const before = new Set(occasions.owed().map((o) => o.key));
       occasions.observe(w);
       notices.observe(w);
       // A session opened, anchored: its copy is owed from now, taken under the writer in section 8's order (B21).
       const opened = options.copy === undefined ? undefined : sessionOpened(w);
       if (opened !== undefined) loop.add(copyOwed(opened, options.clock.now()));
       options.requests?.observe(w);
+      // An occasion it made owed, by a run's failure or the steward's release, may start its next number now, in this life
+      // (section 7), taken by the entry that made it owed, under the loop's hold and order like any owed item (G4).
+      for (const o of occasions.owed()) if (!before.has(o.key)) loop.add(owedStart(o, options.clock.now()));
       // A wait it opened is the loop's to time from now on, as one found at opening is.
       if (order.wait !== undefined) loop.add(...waits.timers().filter((t) => t.wait === order.wait!.token));
       // A notice it raised is sent now, its commit durable (section 9).
@@ -491,11 +531,8 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const fail = async (f: Failure, due?: number): Promise<void> => {
       const taking = due === undefined ? {} : { due };
       if (f.closes === undefined) {
+        // Once durable, the occasion is owed again, and `write` owes its next number's start.
         await write({ records: f.records, ...taking });
-        // The failure is durable: the occasion is owed again, and its next number may start now, in this life
-        // (section 7), taken by the same entry, under the loop's hold and order like any owed item.
-        const again = occasions.owed().find((o) => o.key === f.run.key);
-        if (again !== undefined) loop.add(owedStart(again, options.clock.now()));
         return;
       }
       const head = writer.head;
@@ -525,6 +562,10 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     const loop = new WriterLoop<T | OpeningItem>({
       clock: options.clock,
       wakeUps: options.wakeUps,
+      // A stopped loop takes none of the requests' commits it holds: each is refused with its reason, a kill's included.
+      onStop: (reason) => {
+        for (const item of loop.items) if (isRequest(item)) item.failed(reason);
+      },
       serve: async (item) => {
         const taken = pending.indexOf(item as T);
         if (taken >= 0) pending.splice(taken, 1);
@@ -546,6 +587,22 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           options.sendNotice?.({ notice: k.notice, position: k.position });
           // A reconnect during the send has already made the next decision (send again at once): keep it.
           if (schedules.get(noticeKey(item.raised)) === item.schedule) loop.add(noticeTimer(item.raised, now + NOTICE_RESEND_MS));
+          return;
+        }
+        if (isRequest(item)) {
+          let written: Written;
+          try {
+            written = await write(item.order);
+          } catch (error) {
+            // A wait refused on a closed occasion wrote nothing and failed no write: the loop goes on, the caller is
+            // told. Any other failure stops the loop before the caller is told, so nothing it then does is taken.
+            const refused = error instanceof OccasionClosed;
+            if (!refused) loop.halt(error);
+            item.failed(error);
+            if (refused) return;
+            throw error;
+          }
+          item.wrote(written);
           return;
         }
         if (isReport(item)) {
@@ -621,21 +678,14 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     });
     const base = {
       writer, loop, waits, occasions, opened, checked, notices, write, arrive,
-      request: async (order: Omit<WriteOrder, 'written'>): Promise<Written> => {
-        // A wait refused on a closed occasion wrote nothing and failed no write: the loop goes on, the caller is told.
-        const taken = await loop.exclusive(async (): Promise<{ readonly written: Written } | { readonly refused: OccasionClosed }> => {
-          let written: Written;
-          try {
-            written = await write(order);
-          } catch (error) {
-            if (error instanceof OccasionClosed) return { refused: error };
-            throw error;
-          }
-          return { written };
-        });
-        if ('refused' in taken) throw taken.refused;
-        return taken.written;
-      },
+      request: (order: Omit<WriteOrder, 'written'>): Promise<Written> => new Promise((wrote, failed) => {
+        if (loop.stopped) {
+          failed(loop.stopReason);
+          return;
+        }
+        const occasion = submittedFor(order);
+        loop.add({ kind: 'delivery', at: options.clock.now(), arrival: loop.arrival(), ...(occasion === undefined ? {} : { occasion }), order, wrote, failed });
+      }),
       untaken: (): readonly T[] => [...pending],
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),
       reconnected: (): void => {

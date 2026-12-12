@@ -458,6 +458,15 @@ export class BookWriter {
     return Object.freeze({ commit, entries: batch.entries, records, head: batch.head, ...(handed === undefined ? {} : { handed }) });
   }
 
+  /**
+   * Kills the writer for what must follow a durable commit and may not have (a session's anchor, section 10): the
+   * outcome is unknown, as a write's is (A72), so nothing more is written and no reply is owed. The next opening
+   * reconciles it. Returns the kill, for the caller to throw.
+   */
+  kill(message: string, cause?: unknown): WriterKilled {
+    return this.#kill(message, cause);
+  }
+
   #kill(message: string, cause?: unknown): WriterKilled {
     const reason = new WriterKilled(message, cause === undefined ? undefined : { cause });
     if (this.#state !== 'killed') {

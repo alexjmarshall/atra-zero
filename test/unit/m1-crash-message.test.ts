@@ -111,6 +111,8 @@ async function actual(ports: Ports, kind: Case): Promise<void> {
           campaign: SENDER.campaign, written, admitGenesis: record => { admitGenesis(record); },
           owed: { changesViews: () => false }, correction: () => { throw Error('no correction owed'); },
           source: () => { throw Error('no occasion owed'); }, requests: desk,
+          // A session opens only with an anchor to wait for (A73); this one is durable at once. M1.F1.5 observes it.
+          anchor: async () => {},
           damaged: { generation: 1, report: n => 'matrix@' + n, send: n => { throw Error(JSON.stringify(n)); } },
         });
         return;

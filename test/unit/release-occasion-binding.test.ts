@@ -32,7 +32,7 @@ import { admitGenesis, playSecrets } from '../../src/core/genesis.ts';
 import { requestDigest, submissionToken, type OccasionKind, type Position, type RecordDraft, type Run as LedgerRun } from '../../src/core/ledger.ts';
 import { deliver, type Failure } from '../../src/core/occasions.ts';
 import { buildRelease, type Bundle } from '../../src/core/opening.ts';
-import type { Item } from '../../src/core/order.ts';
+import { holdFor, type Item } from '../../src/core/order.ts';
 import type { WakeUps } from '../../src/core/ports/clock.ts';
 import { WriteFailed, type CommitPlan, type Head, type StoredCommit, type TailReport } from '../../src/core/ports/store.ts';
 import type { Begun, BegunReader } from '../../src/core/owed.ts';
@@ -258,7 +258,8 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   // Only the already-due opening paths use this callback.
   let onDueSettlement:(()=>void)|undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _w, ...order }) => current!.request(order) },
+    // While `build` holds the loop to write the past by hand, the steward's release is written by hand with it.
+    writer: { write: async ({ written: _w, ...order }) => (current!.loop.hold === undefined ? current!.request(order) : current!.write(order)) },
     generation: () => 1,
     operations: stewardOperations({ schemas, occasions: () => current!.occasions, notices: () => current!.notices, written: () => WRITTEN }),
   });
@@ -415,6 +416,9 @@ async function build(f: Fixture, clock: FakeClock, sent: Seen): Promise<Phased> 
   const lives = [...new Set(f.runs.map((r) => r.life))].sort((a, b) => a - b);
   for (let n = 1; n < f.life; n++) {
     await life(store, clock, f, previous, sent, async (l, desk) => {
+      // The past is written here by hand, run by run, so the engine's own next starts are held back: it would start
+      // the number each failure or release leaves owed as soon as that commit is durable (M1 round 1, G4).
+      l.loop.setHold(holdFor([]));
       if (n === 1) await playTo(l, first.cutoff);
       for (const r of f.runs.filter((x) => x.life === n)) {
         // A first run is started by hand (its trigger is M3's); a later one the engine started at this life's opening.
