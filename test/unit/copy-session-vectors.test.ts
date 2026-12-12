@@ -40,12 +40,24 @@ test('M1.AN12b the fold names each section 46 refusal by the vector rule text', 
 test('M1.AN12b the fold refuses each section 46 copy vector at its commit, for its rule', () => {
   const cases = vectors.cases.filter((c) => c.refused !== undefined && (COPY_RULES as readonly string[]).includes(c.refused.rule));
   deepStrictEqual(new Set(cases.map((c) => c.refused!.rule)), new Set(COPY_RULES));
+  // These two hold an opening that is no whole B12, refused as it is committed and not only once a copy holds it
+  // (M1.F1.3): the copy's own rule then has nothing left to catch, and stays for a fold that began after one.
+  const earlier: Readonly<Record<string, { readonly commit: number; readonly rule: Rule }>> = {
+    'a copy holding a session receipt committed apart from its entry': { commit: 2, rule: "a desk request's batch without its receipt in its commit" },
+    'a copy holding a session batch with a second entry': { commit: 2, rule: "a desk request's batch that isn't its own entry" },
+  };
+  deepStrictEqual(Object.keys(earlier).filter((name) => !cases.some((c) => c.name === name)), []);
   for (const c of cases) {
     const fold = new LedgerFold(schemas);
-    const take = c.refused!.commit - 1;
+    const sooner = earlier[c.name];
+    const take = (sooner ?? c.refused!).commit - 1;
     for (const commit of c.commits.slice(0, take)) deepStrictEqual(fold.take(stored(commit)), [], `${c.name}: commit ${commit.commit}`);
     const was = structuredClone(fold.state);
     const named = fold.take(stored(c.commits[take]!)).map((f) => f.rule);
+    if (sooner !== undefined) {
+      deepStrictEqual(named, [sooner.rule], c.name);
+      continue;
+    }
     const allowed = [c.refused!.rule, ...c.refused!.also].map((id) => vectors.rules[id]!.rule as Rule);
     ok(named.includes(vectors.rules[c.refused!.rule]!.rule as Rule) || named.some((r) => allowed.includes(r)), `${c.name}: refused for ${JSON.stringify(named)}`);
     deepStrictEqual(structuredClone(fold.state), was, `${c.name}: a refused commit changes nothing`);

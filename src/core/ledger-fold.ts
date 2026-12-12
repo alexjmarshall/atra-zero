@@ -12,6 +12,7 @@
 //   journal is the platform's, read at opening (section 10).
 import { canonicalJson } from './canonical.ts';
 import {
+  admissionsFirst,
   RECORD_SCHEMA,
   requestDigest,
   submissionToken,
@@ -71,6 +72,14 @@ export type Rule =
   | 'a message admitted with neither its batch nor its refusal'
   | 'a message refused apart from its admission'
   | 'a message refused in a commit holding a batch'
+  // A message, aside, session's opening or correction: its entry and its *wrote* receipt, or its refusal alone, in its
+  // admission's commit (B1, B12, B13, B20; sections 5, 36 and 37). A tap's step answers it later (B9).
+  | 'a desk request admitted with neither its batch nor its refusal'
+  | "a desk request's batch that isn't its own entry"
+  | "a desk request's batch without its receipt in its commit"
+  | "a desk request answered outside its batch's commit"
+  // A desk's or the steward's refusal is its admission and its receipt, and nothing else (B20; sections 5 and 40).
+  | 'a refusal in a commit holding more than its admission and receipt'
   // A `next`'s stages (Part 4, section 4; rulings #42 and #45, Part 8 section 31)
   | "a next's stage owned by no next"
   | 'a next refused after its head'
@@ -124,6 +133,10 @@ export type Rule =
   | 'a release used twice'
   | "a release used outside its run's start"
   | "a steward's record without its request's receipt in its commit"
+  | "a steward's record without its request's admission in its commit"
+  | "a steward's record of another target than its request's"
+  | "a steward's request without its answer in its commit"
+  | 'an operational receipt without its one record'
   | 'a notice not naming the record that raised it'
   | 'a notice raised without its cause'
   | 'a notice acknowledged that was never raised'
@@ -243,6 +256,10 @@ interface Parsed {
 
 type Kind = LedgerRecord['kind'];
 type OfKind<K extends Kind> = Extract<LedgerRecord, { kind: K }>;
+
+/** The four operations the desk writes an entry from, each with what heads its batch. */
+const DESK_HEADS: Readonly<Partial<Record<Admission['operation'], string>>> = { message: 'said', aside: 'aside', session: 'session', correction: 'correction' };
+const STEWARD: ReadonlySet<Admission['operation']> = new Set<Admission['operation']>(['release', 'acknowledgement']);
 
 const NEXT_STAGES: ReadonlySet<string> = new Set(['next head', 'next refused', 'next end']);
 const samePosition = (a: Position, b: Position): boolean => positionKey(a) === positionKey(b);
@@ -428,6 +445,34 @@ export class LedgerFold {
         bad("a fifth refusal without its run's failure in its commit", a.token);
       }
     }
+    // The desk's four writes and the steward's two requests, each whole in its admission's commit, read both ways:
+    // from the admission here, and from a batch or receipt here back to it.
+    for (const a of admissions) {
+      const answer = receiptHere(a.token)?.answer;
+      const own = batch?.request === a.token;
+      if (STEWARD.has(a.operation) && (own || (answer !== 'operational' && answer !== 'refused'))) bad("a steward's request without its answer in its commit", a.token);
+      const head = DESK_HEADS[a.operation];
+      if (head === undefined && !STEWARD.has(a.operation)) continue;
+      if (answer === 'refused' && (batch !== undefined || records.length !== 2)) bad('a refusal in a commit holding more than its admission and receipt', a.token);
+      if (head === undefined) continue;
+      if (!own) {
+        // A message's is its own rule, above.
+        if (answer !== 'refused' && a.operation !== 'message') bad('a desk request admitted with neither its batch nor its refusal', a.token);
+        continue;
+      }
+      // A tap's admission stands alone with its declaration until its step answers both (section 5; B1, B9).
+      const step = a.operation === 'message' && a.request.declares !== undefined && answer === undefined;
+      const alone = a.operation === 'correction' || batch.kinds.length === 1; // a correction's facts follow it
+      if (!alone || !(a.operation === 'session' ? batch.session : batch.kinds[0] === head)) bad("a desk request's batch that isn't its own entry", a.token);
+      if (answer !== 'wrote' && !step) bad("a desk request's batch without its receipt in its commit", a.token);
+    }
+    for (const token of new Set([...(batch?.request === undefined ? [] : [batch.request]), ...receipts.map((r) => r.token)])) {
+      const was = this.#requests.get(token)?.admission;
+      if (was === undefined || DESK_HEADS[was.operation] === undefined) continue;
+      // Only a tap is still open after its admission's commit, and one batch, its step's, answers it.
+      const step = was.operation === 'message' && was.request.declares !== undefined && batch?.request === token && receiptHere(token)?.answer === 'wrote';
+      if (!step) bad("a desk request answered outside its batch's commit", token);
+    }
     if (batch?.request !== undefined) {
       if (admissionOf(batch.request) === undefined) bad('a batch carrying a token never admitted', batch.request);
       if (this.#requests.get(batch.request)?.receipt !== undefined) bad('a batch written for an answered request', batch.request);
@@ -471,6 +516,7 @@ export class LedgerFold {
       if (r.refers?.some((e) => e > seq)) bad('a receipt naming an entry not yet written', r.token);
       const wrote = [...grants, ...acks].filter((x) => x.token === r.token).map((x) => positionKey(x.position));
       const done = admission.operation === 'release' ? 'granted' : 'acknowledged';
+      if (r.answer === 'operational' && !(STEWARD.has(admission.operation) && wrote.length === 1)) bad('an operational receipt without its one record', r.token);
       if (r.answer === 'operational' && !(same((r.records ?? []).map(positionKey), wrote) && (r.reply as { done?: string }).done === done)) {
         bad('a receipt not naming exactly the records its request wrote', r.token);
       }
@@ -568,7 +614,7 @@ export class LedgerFold {
         if (failures >= 2 && !told) bad('a finding exhausted without its notice in the same commit', run.key);
       } else if (failures === 2) {
         const empty = closeHere(run.key, 'empty');
-        const whole = empty !== undefined && batch?.first === empty.batch && raised.some((x) => x.notice.kind === 'committed-empty');
+        const whole = empty !== undefined && batch?.first === empty.batch && raised.some((x) => x.notice.kind === 'committed-empty' && x.notice.concerns?.entry === empty.batch);
         if (!whole) bad('a second failure without its empty commit, close and notice in one commit', run.key);
       }
     }
@@ -610,6 +656,11 @@ export class LedgerFold {
       if (admissionOf(r.token)?.operation !== operation || receiptHere(r.token)?.answer !== 'operational') {
         bad("a steward's record without its request's receipt in its commit", r.token);
       }
+      const asked = admissions.find((a) => a.token === r.token)?.request;
+      if (asked === undefined) bad("a steward's record without its request's admission in its commit", r.token);
+      else if (!(r.kind === 'release granted' ? asked.occasion === r.occasion : this.#names(asked.notice, r.raised))) {
+        bad("a steward's record of another target than its request's", r.token);
+      }
     }
     const tails = openings.flatMap((o) => o.tails ?? []);
     const caused = ({ kind, report, bytes, concerns }: Notice): boolean => {
@@ -627,7 +678,7 @@ export class LedgerFold {
           );
         }
         case 'committed-empty':
-          return closes.some((c) => c.outcome === 'empty');
+          return closes.some((c) => c.outcome === 'empty' && c.batch === concerns?.entry);
         case 'copy-failed':
           return true; // The failed attempt leaves no record of its own.
         case 'book-damaged':
@@ -723,6 +774,16 @@ export class LedgerFold {
     return { token, isNext, first, last, kinds: batch.kinds };
   }
 
+  /** Whether a request's `notice` is the whole identity of the notice raised at `raised`: campaign, generation and cause (section 40). */
+  #names(asked: unknown, raised: Position): boolean {
+    const notice = this.#notices.get(positionKey(raised))?.notice;
+    const named = asked as { readonly campaign?: unknown; readonly generation?: unknown; readonly cause?: Position } | null | undefined;
+    return (
+      notice !== undefined && named?.cause !== undefined && positionKey(named.cause) === positionKey(raised) &&
+      named.campaign === notice.campaign && named.generation === notice.generation
+    );
+  }
+
   /** The run and ordinal a submission says it is from; undefined where it names none. */
   #from(a: Admission): { readonly run: Run; readonly ordinal: number } | undefined {
     const from = a.request.from as { readonly run?: unknown; readonly ordinal?: unknown } | null | undefined;
@@ -739,12 +800,13 @@ export class LedgerFold {
     const occasion = (key: string, change: Partial<Occasion>): void => void this.#occasions.set(key, { ...this.#occasions.get(key)!, ...change });
 
     this.#place = { ...this.#place, commit, seq };
-    // Admissions first: what stands beside one belongs to it, whatever their order.
-    for (const r of records) if (r.kind === 'admission') this.#requests.set(r.token, { admission: r, batches: [] });
+    const ordered = admissionsFirst(records);
+    // What stands beside an admission belongs to it: its batch, then the records after it.
+    for (const r of ordered) if (r.kind === 'admission') this.#requests.set(r.token, { admission: r, batches: [] });
     if (batch?.request !== undefined) {
       const { kinds } = batch;
       const token = batch.request;
-      const isNext = (this.#requests.get(token)?.admission.operation ?? records.find((r): r is Admission => r.kind === 'admission' && r.token === token)?.operation) === 'next';
+      const isNext = this.#requests.get(token)?.admission.operation === 'next';
       const first = (this.#requests.get(token)?.batches.length ?? 0) === 0;
       if (isNext && first && kinds.includes('next head') && !kinds.includes('next refused') && !kinds.includes('next end')) this.#heads.add(token);
       else if (isNext && (kinds.includes('next end') || kinds.includes('next refused'))) this.#heads.delete(token);
@@ -756,7 +818,7 @@ export class LedgerFold {
     // Releases of one stream follow each other by their frontiers, as #check judged them,
     // whatever their order in the commit (section 28).
     const releasedInOrder = records.filter((r): r is OfKind<'released'> => r.kind === 'released').sort((a, b) => order(a.through, b.through));
-    const inOrder = [...records.filter((r) => r.kind !== 'released'), ...releasedInOrder];
+    const inOrder = [...ordered.filter((r) => r.kind !== 'released'), ...releasedInOrder];
     for (const r of inOrder) {
       switch (r.kind) {
         case 'admission':

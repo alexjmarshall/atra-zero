@@ -52,8 +52,9 @@ async function setup(handler: OperationHandler, store = new MemoryStore(genesis)
   const desk = new RequestDesk({ writer: watched, generation: () => 1, operations: new Map([['message', handler]]) });
   return { store, writer, fold, desk };
 }
+// With his words, a tap: the one message that may stay open after its first commit, for its step (Part 8, section 5).
 const msg = (token: string, text = 'I look up.', sender = alex, generation = 1) =>
-  ({ sender, generation, token, operation: 'message', payload: canonicalJson({ text }) });
+  ({ sender, generation, token, operation: 'message', payload: canonicalJson({ character: 'lienhart', text, declares: { stop: 1 } }) });
 
 test('a fresh request is admitted with its first commit and answered by its receipt, naming its batch', async () => {
   const { store, fold, desk } = await setup(messages());
@@ -124,7 +125,7 @@ test('a write that fails before admission leaves nothing: engine-fault, then unk
 test('a request of several commits: admission on the first, the token on every batch, one receipt naming all', async () => {
   const stepper: OperationHandler = {
     async serve(ctx) {
-      await ctx.write({ entries: [said('one')], written: WRITTEN });
+      await ctx.write({ entries: [said(String(ctx.request.payload.text))], written: WRITTEN });
       await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,
@@ -173,7 +174,7 @@ test('an operation nobody serves, or a payload that is not a JSON object, is ref
 test('a desk seeded from the fold answers a resend from the stored receipt, and resumes an open request', async () => {
   const half: OperationHandler = {
     async serve(ctx) {
-      if (!ctx.admitted) { await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('killed'); }
+      if (!ctx.admitted) { await ctx.write({ entries: [said(String(ctx.request.payload.text))], written: WRITTEN }); throw new Error('killed'); }
       await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,
@@ -229,7 +230,7 @@ test('M1.10-r0-F1: a known token gets its status in order, whatever unserved ope
 /** Leaves an admitted request open in the store (its worker failed after its first commit), then opens a fresh desk on it. */
 async function leftOpen(token: string, handler: OperationHandler) {
   const half: OperationHandler = {
-    async serve(ctx) { await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('killed'); },
+    async serve(ctx) { await ctx.write({ entries: [said(String(ctx.request.payload.text))], written: WRITTEN }); throw new Error('killed'); },
     render,
   };
   const first = await setup(half);
@@ -264,7 +265,7 @@ test('M1.10-r0-F3: after a known failure leaves a claim open, a recovery worker 
   let fails = true;
   const flaky: OperationHandler = {
     async serve(ctx) {
-      if (fails) { fails = false; await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('a known failure'); }
+      if (fails) { fails = false; await ctx.write({ entries: [said(String(ctx.request.payload.text))], written: WRITTEN }); throw new Error('a known failure'); }
       await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,

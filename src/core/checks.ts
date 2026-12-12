@@ -62,7 +62,7 @@
 //     stop's company, the ritual's items): M3, with draws and the scheduler (PLAN.md);
 //     its request row (a token in the book joins or returns its request): M1.10.
 import { canonicalJson, type Json } from './canonical.ts';
-import { correctionVisibility, type Audience, type BookEntry, type CorrectionVisibilityOptions } from './audience.ts';
+import { citedSequenceNumbers, correctionVisibility, type Audience, type BookEntry, type CorrectionVisibilityOptions } from './audience.ts';
 import type { EntryClass } from './book.ts';
 import { julianDay, parseDate } from './julian.ts';
 import type { SchemaError, SchemaSet } from './schema.ts';
@@ -73,6 +73,8 @@ export interface CheckBook {
   entry(seq: number): BookEntry | undefined;
   /** The character a player plays, by the registry; undefined if he plays none. */
   characterOf(player: string): string | undefined;
+  /** The player a character is registered to, if any; left out, a player has only the character `characterOf` gives. */
+  playerOf?(character: string): string | undefined;
   /** Narrowings in force, for a correction's audience (section 7). */
   readonly narrowings?: CorrectionVisibilityOptions['narrowings'];
 }
@@ -92,7 +94,8 @@ export type CheckName =
   | 'world-dispatch'
   | 'prepared-dispatch'
   | 'sealed-ahead'
-  | 'in-answer';
+  | 'in-answer'
+  | 'request-fields';
 
 export interface CheckProblem {
   /** The entry's place in the batch, from 0. */
@@ -218,7 +221,13 @@ function checkEntry(entry: BookEntry, lookup: Lookup, context: CheckContext, add
       if (typeof player !== 'string' || !isCloseTo(entry.class, player)) {
         add('class-player', `the class must be close to the payload's player`);
       }
-      if (entry.kind !== 'aside') {
+      // The character he names is registered to him, and he alone is the audience: however many he may have (M1 round 1, S5).
+      if (entry.kind === 'said') {
+        const { character } = payload;
+        if (typeof player !== 'string' || typeof character !== 'string' || !plays(context.book, player, character)) add('audience-character', `the payload's character isn't registered to its player`);
+        else if (!isCharacterAlone(entry.audience, character)) add('audience-character', `the audience must be ${character} alone`);
+      }
+      if (entry.kind === 'whispered') {
         const character = typeof player === 'string' ? context.book.characterOf(player) : undefined;
         if (character === undefined) add('audience-character', `the payload's player plays no character`);
         else if (!isCharacterAlone(entry.audience, character)) add('audience-character', `the audience must be ${character} alone`);
@@ -245,6 +254,46 @@ function checkEntry(entry: BookEntry, lookup: Lookup, context: CheckContext, add
       break;
     default:
       break;
+  }
+}
+
+/** Whether `character` is registered to `player`. */
+export function plays(registry: Pick<CheckBook, 'characterOf' | 'playerOf'>, player: string, character: string): boolean {
+  return registry.playerOf === undefined ? registry.characterOf(player) === character : registry.playerOf(character) === player;
+}
+
+/** A request's admission, as far as the entry written from it is checked against it. */
+export interface RequestFields {
+  readonly operation: string;
+  readonly sender: { readonly player?: string };
+  readonly request: { readonly [field: string]: Json };
+}
+
+/**
+ * What in the entry heading a desk request's batch isn't what its admission says (Part 8, section 5: who spoke is the
+ * sender's credential, and the rest is the request's); undefined if nothing is, or the operation isn't one of the
+ * four the desk writes an entry from. It compares two things already written, and runs no request again.
+ */
+export function requestFieldsProblem(entry: BookEntry, admission: RequestFields): string | undefined {
+  const { payload } = entry;
+  const { request, sender } = admission;
+  const differs = (pairs: readonly (readonly [string, Json | undefined, Json | undefined])[]): string | undefined => {
+    const found = pairs.find(([, wrote, asked]) => canonicalJson(wrote ?? null) !== canonicalJson(asked ?? null));
+    return found && `the entry's ${found[0]} isn't its request's`;
+  };
+  switch (admission.operation) {
+    case 'message':
+      return differs([['player', payload.player, sender.player], ['character', payload.character, request.character], ['text', payload.text, request.text]]);
+    case 'aside':
+      return differs([['player', payload.player, sender.player], ['text', payload.text, request.text]]);
+    case 'session':
+      return differs([['players', (payload.fields as { readonly players?: Json } | undefined)?.players, request.players]]);
+    case 'correction': {
+      const { salt: _salt, ...asked } = payload; // the engine's, when the entry is blind
+      return differs([['payload', asked, request]]);
+    }
+    default:
+      return undefined;
   }
 }
 
@@ -299,15 +348,9 @@ function carriesGift(e: BookEntry, player: string, context: CheckContext): boole
 }
 
 function checkCorrection(entry: BookEntry, lookup: Lookup, context: CheckContext, add: Add): void {
-  const seqs = new Set<number>(entry.cites ?? []);
-  const concerns = entry.payload.concerns;
-  if (Array.isArray(concerns)) for (const n of concerns) if (typeof n === 'number') seqs.add(n);
-  // A narrowing names an entry too, and nobody learns of an entry through a correction
-  // he couldn't read himself (section 10).
-  const narrows = entry.payload.narrows as { readonly entry?: Json } | undefined;
-  if (narrows !== null && typeof narrows === 'object' && typeof narrows.entry === 'number') seqs.add(narrows.entry);
+  // Nobody learns of an entry through a correction he couldn't read himself (section 10), wherever it names it.
   const cited: BookEntry[] = [];
-  for (const n of [...seqs].sort((a, b) => a - b)) {
+  for (const n of [...citedSequenceNumbers(entry)].sort((a, b) => a - b)) {
     const found = n < entry.seq ? lookup(n) : undefined;
     if (found === undefined) {
       add('correction-visibility', `the correction cites ${n}, which is not an earlier entry`);

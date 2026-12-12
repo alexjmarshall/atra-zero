@@ -653,7 +653,12 @@ export function canReadField(
   }
 }
 
-function citedSequenceNumbers(entry: EntryReadInput): readonly number[] {
+/**
+ * Every entry a correction's readers are judged by (Part 1, section 10; Part 8, section 37): its envelope's `cites`
+ * and its payload's `concerns`, its narrowing's `entry` and each of its facts' `cites`. Of any other entry, its `cites`.
+ * The writer's check and every reader's take the list from here.
+ */
+export function citedSequenceNumbers(entry: Pick<EntryReadInput, 'kind' | 'payload' | 'cites'>): readonly number[] {
   const seqs = new Set<number>();
   if (entry.cites !== undefined) {
     for (const n of entry.cites) {
@@ -671,6 +676,11 @@ function citedSequenceNumbers(entry: EntryReadInput): readonly number[] {
     const narrows = entry.payload.narrows as { readonly entry?: unknown } | undefined;
     if (narrows !== null && typeof narrows === 'object' && typeof narrows.entry === 'number' && Number.isInteger(narrows.entry)) {
       seqs.add(narrows.entry);
+    }
+    const writes: unknown = entry.payload.writes;
+    for (const fact of Array.isArray(writes) ? writes : []) {
+      const cites: unknown = (fact as { readonly cites?: unknown } | null)?.cites;
+      for (const n of Array.isArray(cites) ? cites : []) if (typeof n === 'number' && Number.isInteger(n)) seqs.add(n);
     }
   }
   return [...seqs];

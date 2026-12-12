@@ -37,7 +37,7 @@ let tokens = 0;
 function message(writer: BookWriter) {
   const count = 1;
   const token = `msg-${String(++tokens).padStart(12, '0')}`;
-  const request = { text: 'I look up.' };
+  const request = { character: 'lienhart', text: 'I look up from the press.' };
   const at = writer.head.chain.seq + count;
   return writer.write({
     entries: Array.from({ length: count }, () => said), request: token, written: WRITTEN,
@@ -213,7 +213,7 @@ test('F4: a batch the writer\'s checks refuse, though chain-valid, is book-damag
 test('M1.19: a receipt naming its own batch opens, though its sender may not read it (owned, whatever its class)', async () => {
   const store = new MemoryStore(genesis);
   const { writer } = await open(store);
-  const request = { text: 'I look up.' };
+  const request = { character: 'lienhart', text: 'I look up from the press.' };
   await writer.write({
     entries: [said], request: TOKEN, written: WRITTEN,
     records: [
@@ -280,7 +280,7 @@ test('r1-F1: the refusal of a damaged receipt gives a crash:notice its schema ad
     }
   })(genesis);
   const { writer } = await open(store);
-  const request = { text: 'I look up.' };
+  const request = { character: 'lienhart', text: 'I look up from the press.' };
   await writer.write({
     entries: [said], request: TOKEN, written: WRITTEN,
     records: [
@@ -598,4 +598,76 @@ test('M1.9d: a stored world death carrying an id is book-damaged (batch) at the 
   }
   const { store } = await storeHolding(lawful);
   strictEqual((await open(store)).opened.life, 2);
+});
+
+// M1.F1.3: what the writer makes of a request is whole, and is what the request says, at writing and at every opening.
+type Desk = { readonly operation: 'message' | 'aside' | 'session' | 'correction'; readonly sender: Sender; readonly request: Record<string, unknown>; readonly entry: EntryDraft };
+const steward: Sender = { party: 'steward', campaign: 'p05' };
+const clarified = { does: 'clarify', concerns: [1], speaks_of: { day: '1495-09-16' }, text: 'It was the press.' };
+const DESK: readonly Desk[] = [
+  { operation: 'message', sender: alex, request: { character: 'lienhart', text: said.payload.text }, entry: said },
+  { operation: 'aside', sender: alex, request: { text: 'May I?' }, entry: { kind: 'aside', writer: 'relay', class: { close: 'alex' }, audience: { none: true }, fiction: said.fiction, payload: { from: 'player', player: 'alex', text: 'May I?' } } },
+  { operation: 'session', sender: steward, request: { players: ['alex'] }, entry: { kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, fiction: said.fiction, payload: { what: 'session', fields: { session: 1, players: ['alex'] } } } },
+  { operation: 'correction', sender: steward, request: clarified, entry: { kind: 'correction', writer: 'steward', class: { close: 'alex' }, audience: { present: [{ who: 'lienhart' }] }, fiction: { day: '1495-09-16' }, payload: clarified } },
+];
+async function desk(d: Desk, entry = d.entry) {
+  const store = new MemoryStore(genesis);
+  const { writer } = await open(store);
+  await message(writer);
+  const wrote = writer.write({
+    entries: [entry], request: TOKEN, written: WRITTEN,
+    records: [
+      { kind: 'admission', token: TOKEN, sender: d.sender, generation: 1, operation: d.operation, digest: requestDigest(d.operation, d.request as never), request: d.request as never },
+      { kind: 'receipt', token: TOKEN, generation: 1, as_of: 2, answer: 'wrote', batches: [2] },
+    ],
+  });
+  return { store, wrote };
+}
+/** The store with its third commit changed and its row made again. */
+const rewritten = (store: MemoryStore, change: (c: StoredCommit) => Partial<StoredCommit>): Altered =>
+  new Altered(store, (c) => {
+    if (c.commit !== 3) return c;
+    const next = { ...c, ...change(c) };
+    return { ...next, row: commitRow(next.commit, next.entries, next.records) };
+  });
+
+for (const d of DESK) {
+  test(`M1.F1.3 (S2): a ${d.operation} whose receipt is missing is book-damaged (ledger) at phase 1, and nothing is written; whole, it opens`, async () => {
+    const { store, wrote } = await desk(d);
+    await wrote;
+    const torn = rewritten(store, (c) => ({ records: c.records.filter((r) => JSON.parse(r.text).kind !== 'receipt') }));
+    const head = await store.head();
+    const error = await open(torn).then(() => undefined, (e: unknown) => e);
+    ok(error instanceof StoreDamaged, String(error));
+    deepStrictEqual([error.failed, error.commit], ['ledger', 3]);
+    deepStrictEqual(await store.head(), head);
+    strictEqual((await open(store)).opened.life, 2);
+  });
+}
+
+test("M1.F1.3 (S5): an entry that isn't its request's is refused as it is written, and nothing is committed", async () => {
+  const [m, a] = DESK as readonly [Desk, Desk];
+  for (const [d, payload] of [[m, { ...said.payload, text: 'I look down.' }], [a, { from: 'player', player: 'alex', text: 'Might I?' }]] as const) {
+    const { store, wrote } = await desk(d, { ...d.entry, payload });
+    await rejects(wrote, (e: unknown) => e instanceof ChecksRefused && e.problems[0]!.check === 'request-fields');
+    strictEqual((await store.head()).commit, 2);
+  }
+});
+
+test("M1.F1.3 (S5): changed words, or a changed sender, in a store whose rows were made again is book-damaged (batch)", async () => {
+  const { store, wrote } = await desk(DESK[0]!);
+  await wrote;
+  const edit = (text: string, change: (o: Record<string, any>) => void): string => {
+    const o = JSON.parse(text);
+    change(o);
+    return canonicalJson(o);
+  };
+  const words = rewritten(store, (c) => ({ entries: c.entries.map((e) => ({ ...e, text: edit(e.text, (o) => { o.payload.text = 'I look down.'; }) })) }));
+  const sender = rewritten(store, (c) => ({ records: c.records.map((r) => ({ text: edit(r.text, (o) => { if (o.kind === 'admission') o.sender.player = 'bea'; }) })) }));
+  for (const changed of [words, sender]) {
+    const error = await damage(changed);
+    ok(error instanceof StoreDamaged, String(error));
+    deepStrictEqual([error.failed, error.commit], ['batch', 3]);
+    ok(error.message.includes('request-fields'), error.message);
+  }
 });

@@ -261,3 +261,17 @@ test('a lost connection confirms nothing; a confirmed exit of the running run is
   equal(o.onReport(deliver({ kind: 'lost', run }, 10, 1)), undefined);
   equal((o.onReport(deliver({ kind: 'exited', run }, 10, 1))?.records[0] as { failure?: string }).failure, 'preparer died');
 });
+
+test('M1.F1.3 (G5): a refusal whose receipt stands before its admission counts as one refused', () => {
+  const r = { key: KEY, n: 1, generation: 1, life: 1 };
+  const started = { kind: 'run started', run: r, occasion_kind: 'an answer', as_of: 0, deadline: new Date(90 * S).toISOString() };
+  const refusal = (n: number) => [
+    { kind: 'receipt', token: `t${n}`, answer: 'refused' },
+    { kind: 'admission', token: `t${n}`, operation: 'submission', request: { from: { run: r, ordinal: n } } },
+  ];
+  const log = [[started], ...[1, 2, 3, 4].map(refusal)].map((records, i): DurableCommit => ({
+    commit: i + 1, entries: [], records: records.map((d, n) => ({ text: JSON.stringify({ ...d, position: { commit: i + 1, at: 0, n } }) })),
+  }));
+  const fifth = Occasions.from(log).onRefused(r, 5);
+  equal((fifth?.records[0] as { failure?: string } | undefined)?.failure, 'submissions refused');
+});

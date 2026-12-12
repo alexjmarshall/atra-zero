@@ -28,7 +28,7 @@
 // recovery.ts's (`recover`, `openBook`), reading what is owed after this commit.
 import { canReadEntry, extractNarrowings, type BookEntry, type ReadOptions, type Reader as BookReader } from './audience.ts';
 import { ChainReader, type ChainReport } from './book.ts';
-import { batchProblems, type CheckProblem } from './checks.ts';
+import { batchProblems, requestFieldsProblem, type CheckProblem, type RequestFields } from './checks.ts';
 import type { Json } from './canonical.ts';
 import type { Admission, Opening as OpeningRecord, Receipt, RecordDraft, Sender } from './ledger.ts';
 import { LedgerFold, type Fault, type LedgerState } from './ledger-fold.ts';
@@ -309,6 +309,8 @@ export function cacheUsable(cache: { readonly generation: number; readonly seq: 
 export interface BookKnowledge {
   /** The character a player plays, by the registry; undefined if he plays none. */
   characterOf(player: string): string | undefined;
+  /** The player a character is registered to, if any; left out, a player has only the character `characterOf` gives. */
+  playerOf?(character: string): string | undefined;
   /** The reader a sender reads the book as (Part 1, section 6). */
   readerOf(sender: Sender): BookReader;
   /** What else decides whether that reader reads an entry: openings, the confessional seal, the preparer's surface. */
@@ -411,12 +413,23 @@ export function phaseOneChecks(schemas: SchemaSet, knowledge: BookKnowledge): Ph
           book: {
             entry: (seq) => (seq < first ? bySeq.get(seq) : undefined),
             characterOf: (p) => knowledge.characterOf(p),
+            ...(knowledge.playerOf === undefined ? {} : { playerOf: (c: string) => knowledge.playerOf!(c) }),
             narrowings: extractNarrowings(before),
           },
         });
         for (const p of problems) found.push({ commit: commitOf(first), at: `entry ${entries[p.index]!.seq}`, reason: `${p.check}: ${p.reason}` });
         // A call's batch must hold its whole return, by the call's typed verb (callBatchProblem).
         const [head] = entries;
+        // A desk request's entry against the request admitted beside it: compared, never run again (M1 round 1, S5).
+        const token = (head as (BookEntry & { request?: string }) | undefined)?.request;
+        if (head !== undefined && token !== undefined) {
+          const commit = commitOf(first);
+          for (const r of reading.commits.find((c) => c.commit === commit)?.records ?? []) {
+            const record = readJson(r.text) as unknown as RequestFields & { readonly kind?: string; readonly token?: string };
+            const problem = record.kind === 'admission' && record.token === token ? requestFieldsProblem(head, record) : undefined;
+            if (problem !== undefined) found.push({ commit, at: `entry ${first}`, reason: `request-fields: ${problem}` });
+          }
+        }
         if (head !== undefined && entries.some((e) => e.kind === 'call')) {
           const commit = commitOf(first);
           const answered = (reading.commits.find((c) => c.commit === commit)?.records ?? []).some((r) => {
