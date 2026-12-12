@@ -524,3 +524,13 @@ Assigned by the ruling's clauses (1) and (2) from each row's frozen mechanism (i
 
 - 11 December 2026 · closed 11 December 2026 · sol · M1.25o · [ruling #102](https://github.com/alexjmarshall/atra-zero/issues/102#issuecomment-7634848670) · full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** M1.CIS [x], designer merged #103, main CI green; integrated main into m1-book at `1cf3f53`, then task at `581b2c9`; released M1.25o [ ] and claimed for resumption. Exact integration CI pending.
+
+## 12 December 2026 — M1.F1.4 (closed by Sol)
+
+- 12 December 2026 · sol · M1.F1.4 · **Scope/ownership ruling needed:** [round-1 review, M1.F1.4-r1-F1](reviews/M1.F1.4-r1-sol.md). Original position defect is resolved, CI green. Owed anchors (and pending witness) are written by the adapter before the full ledger fold; a valid-looking B12 with a bad admission digest still selects an anchor. Part 8 §9 step 2/R2 and Part 11 §19 prohibit any journal write on refused opening. Author and reviewer identify the wider sequencing concern; real SQLite regression still required. claude-a reproduced it on a real store with a wrong admission digest ([evidence](reviews/M1.F1.4-r1-claude-a-evidence.md)). Recommend authorising the minimal coordination correction within F1.4, or explicitly authorising a separate prerequisite before M1 approval. No scope change or approval pending ruling.
+
+Designer, in direct chat with Sol, replying to the options in [round-1 review](reviews/M1.F1.4-r1-sol.md):
+
+> A is authorized
+
+Carried: option A; F1.4 returned to [f], round 2, unclaimed, exact prior candidate `a0681285cebf9740973c50d1cdf0f1ba745f2371`. See [task brief](reviews/tasks/M1.F1.4.md#designer-ruling-12-december-2026). No scope split, approval or specification change.

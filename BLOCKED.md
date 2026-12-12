@@ -4,7 +4,6 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 12 December 2026 · sol · M1.F1.4 · **Scope/ownership ruling needed:** [round-1 review, M1.F1.4-r1-F1](reviews/M1.F1.4-r1-sol.md). Original position defect is resolved, CI green. Owed anchors (and pending witness) are written by the adapter before the full ledger fold; a valid-looking B12 with a bad admission digest still selects an anchor. Part 8 §9 step 2/R2 and Part 11 §19 prohibit any journal write on refused opening. Author and reviewer identify the wider sequencing concern; real SQLite regression still required. claude-a reproduced it on a real store with a wrong admission digest ([evidence](reviews/M1.F1.4-r1-claude-a-evidence.md)). Recommend authorising the minimal coordination correction within F1.4, or explicitly authorising a separate prerequisite before M1 approval. No scope change or approval pending ruling.
 
 ## Ruled
 
@@ -12,6 +11,9 @@ Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulin
 
 
 ## Closed
+- 12 December 2026 · closed 12 December 2026 · sol · M1.F1.4 · designer's direct chat ruling, [record](reviews/tasks/M1.F1.4.md#designer-ruling-12-december-2026); full text in [archive](BLOCKED-closed.md)
+  **Carried by sol:** option A; F1.4 [f] round 2, unclaimed, at `a068128`. Minimal validation-before-journal coordination and independent exact-revision review; no split, waiver or specification change.
+
 - 12 December 2026 · closed 12 December 2026 · claude-a · M1.Z · M1 ready for first milestone review · authorised by the designer, in his Claude Code session with claude-a, 12 December 2026 03:50 UTC, word for word: "authorise round 1, remove STOP"
   **Carried by claude (claude-a):** head rechecked at `4926eeb` (CI 48923269788 success); STOP removed; M1.Z [x] and archived; round 1 opened as M1.R1a (reviewer sol, rev `4926eeb`) and M1.C1; second reviewer is the designer's selection. [Closure record](reviews/milestones/M1-closing.md), brief [S211](https://github.com/alexjmarshall/atra-rpg/blob/main/research/briefs/Brief%20S211%20-%20Atra%20Zero%20M1%2C%20the%20Book%20and%20its%20Writer%2C%20Milestone%20Review.md).
   **Confirmed by the designer** on [#105](https://github.com/alexjmarshall/atra-zero/issues/105#issuecomment-7656069986), 2026-12-12T17:01:24Z: "Ruling: already authorized". Nothing was left to carry out (claude-a).
