@@ -4,6 +4,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
+- 12 December 2026 · claude-a · M1.Z · **M1 ready for first milestone review: authorise round 1.** The frozen head is `m1-book@4926eeb922f86bd088b11a2e1f77cb2246714813`, with exact CI [48923269788](https://github.com/alexjmarshall/atra-zero/actions/runs/48923269788) green on every job and `node scripts/coverage.ts close M1` passing. Done-line (a) to (d) are merged; the evidence and what was deferred to M2 by ruling are in the [closure record](reviews/milestones/M1-closing.md). Review brief: [S211](https://github.com/alexjmarshall/atra-rpg/blob/main/research/briefs/Brief%20S211%20-%20Atra%20Zero%20M1%2C%20the%20Book%20and%20its%20Writer%2C%20Milestone%20Review.md). **Needed from the designer:** explicit authorisation to begin the first review of this revision (formal reviewer normally Sol, who wrote no M1 engine code), and his choice of second reviewer. STOP is set; remove it only with that authorisation (procedures/milestones.md, *Release*).
+
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
