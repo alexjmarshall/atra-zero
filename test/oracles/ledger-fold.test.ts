@@ -138,11 +138,28 @@ test('the map names every rule the vectors use, and only fold rules', () => {
 
 test('the fold takes every lawful log whole, and refuses each unlawful one at its commit for its rule', () => {
   ok(vectors.cases.some((c) => !c.refused) && vectors.cases.some((c) => c.refused));
-  for (const c of vectors.cases) {
+  // S2: the three malformed desk commits must be refused at commit 2, before a later refusal or copy.
+  // M1.F1.3o is a transitional oracle: accept the pinned verdict only until M1.F1.3 is integrated.
+  // M1.F1.5 must remove that older alternative. Keep the exact rule and commit paired; no other case changes.
+  const earlier: Readonly<Record<string, { readonly commit: number; readonly rule: string }>> = {
+    'a message written, then refused in a later commit': { commit: 2, rule: "a desk request's batch without its receipt in its commit" },
+    'a copy holding a session receipt committed apart from its entry': { commit: 2, rule: "a desk request's batch without its receipt in its commit" },
+    'a copy holding a session batch with a second entry': { commit: 2, rule: "a desk request's batch that isn't its own entry" },
+  };
+  cases: for (const c of vectors.cases) {
     const fold = new LedgerFold(schemas);
     const take = c.refused ? c.refused.commit - 1 : c.commits.length;
     for (const commit of c.commits.slice(0, take)) {
-      deepStrictEqual(fold.take(stored(commit)), [], `${c.name}: commit ${commit.commit} must be taken`);
+      const expected = earlier[c.name];
+      const atEarlier = expected !== undefined && commit.commit === expected.commit;
+      const before = atEarlier ? JSON.stringify([...fold.state.requests.keys()]) : undefined;
+      const faults = fold.take(stored(commit));
+      if (atEarlier && faults.length > 0) {
+        ok(faults.some((fault) => String(fault.rule) === expected.rule), `${c.name}: commit ${commit.commit} refused for ${JSON.stringify(faults.map((fault) => fault.rule))}, wanted ${expected.rule}`);
+        deepStrictEqual(JSON.stringify([...fold.state.requests.keys()]), before, `${c.name}: a refused commit changes nothing`);
+        continue cases;
+      }
+      deepStrictEqual(faults, [], `${c.name}: commit ${commit.commit} must be taken`);
     }
     if (!c.refused) continue;
     const before = JSON.stringify([...fold.state.requests.keys()]);
