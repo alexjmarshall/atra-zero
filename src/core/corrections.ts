@@ -29,7 +29,7 @@ import type { Receipt } from './ledger.ts';
 import type { SchemaSet } from './schema.ts';
 import { canReadEntry, correctionVisibility, effectiveAudience, type Audience, type EntryReadInput, type Narrowing, type ReadOptions, type Reader } from './audience.ts';
 import { comparePointers, schemaFaults, type Refusal } from './refusal-paths.ts';
-import { acknowledgement, type OperationHandler, type RequestContext } from './requests.ts';
+import { acknowledgement, type OperationHandler } from './requests.ts';
 
 /** What the operation reads of the book, as the engine holds it now. */
 export interface CorrectionBook {
@@ -149,28 +149,21 @@ export function permittedBatches(book: CorrectionBook, receipt: Receipt): (batch
   };
 }
 
-/** The correction operation, for the request desk. Corrections are checked and written one at a time, so each
- * reads the book (its entries, records and narrowings) as every earlier correction left it. */
+/** The correction operation, for the request desk. Each is checked and formed at its turn, so it reads the book (its
+ * entries, records, narrowings and scene) as every commit before it left it. */
 export function correctionOperation(options: CorrectionOptions): OperationHandler {
-  let turn: Promise<unknown> = Promise.resolve();
   return {
     // A correction is the steward's alone (Part 8, section 4's admission; section 5): anyone else's fresh
     // request is refused to its caller before any check reads the book or a token is claimed (M1.13b-r1-F1).
     parties: ['steward'],
-    async serve(context: RequestContext) {
-      const run = turn.then(async () => {
-        const { request } = context;
+    async serve({ request, write }) {
+      await write(() => {
         const written = options.written();
         const refusals = correctionRefusals(request.payload, options);
-        if (refusals.length > 0) {
-          await context.write({ settle: { answer: 'refused', reply: { refused: refusals as unknown as Json } }, written });
-          return;
-        }
+        if (refusals.length > 0) return { settle: { answer: 'refused', reply: { refused: refusals as unknown as Json } }, written };
         const entry = correctionEntry(request.payload, request.token, request.generation, options.book);
-        await context.write({ entries: [entry], settle: { answer: 'wrote' }, written });
+        return { entries: [entry], settle: { answer: 'wrote' }, written };
       });
-      turn = run.catch(() => undefined);
-      await run;
     },
     // The steward's answer is the acknowledgement, derived from the receipt and the book at its commit,
     // never the receipt (Part 8, section 5): the same bytes first, on a resend and a status question.

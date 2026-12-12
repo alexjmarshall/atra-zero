@@ -79,8 +79,14 @@ export interface RequestContext {
   readonly admitted: boolean;
   /** The first entry of each batch the request has written so far. */
   readonly batches: readonly number[];
-  /** Commits one step; resolves once it is durable. After a settlement, nothing more. */
-  write(step: Step): Promise<Written>;
+  /**
+   * Commits one step; resolves once it is durable. After a settlement, nothing more. A step that depends on state other
+   * commits change (an occasion exhausted, a run running, what the book holds, the scene, a session's number) is given
+   * as a function: it is called once the writer has taken this request's turn, with every commit before it seen, and
+   * its step is the next commit (Part 8, section 8; M1.F1.1-r0-F1). It must not write or wait. If it throws, nothing is
+   * written and the request fails, the writer going on.
+   */
+  write(step: Step | (() => Step)): Promise<Written>;
 }
 
 /** An operation, plugged in by name. */
@@ -92,8 +98,8 @@ export interface OperationHandler {
   readonly parties?: readonly Party[];
   /**
    * Checks a request that has no receipt, after its identity checks: a fresh one before
-   * its token is claimed, or an exact resend of an open one. A status here claims and
-   * writes nothing (a submission whose run isn't running: `attempt-closed`).
+   * its token is claimed, and again at its turn if its admission isn't yet durable, or an exact resend of an open one.
+   * A status here claims and writes nothing (a submission whose run isn't running: `attempt-closed`).
    */
   gate?(request: Admitted): TransportStatus | undefined;
   /** Serves the request; must settle it through `context.write` before resolving. */
@@ -102,10 +108,14 @@ export interface OperationHandler {
   render(receipt: Receipt, request: Admitted): string;
 }
 
-/** What the desk writes through: the engine's one writer. */
-export interface DeskWriter {
-  write(order: WriteOrder): Promise<Written>;
-}
+/**
+ * What the desk writes through: the engine's one writer. The engine takes each commit as a *decision*, called when its
+ * turn comes (`Life.request`), with the occasion a submission is for (A41). A writer with no order of its own to keep
+ * takes whole orders, and the desk then decides them one at a time, each after the one before it is durable.
+ */
+export type DeskWriter =
+  | { request(decide: () => WriteOrder, occasion?: string): Promise<Written> }
+  | { write(order: WriteOrder): Promise<Written> };
 
 export interface DeskOptions {
   readonly writer: DeskWriter;
@@ -134,6 +144,16 @@ export class WorkerBroken extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'WorkerBroken';
+  }
+}
+
+/** The operation's gate, judged again at the request's turn, closed it: nothing is claimed or written. */
+class GateClosed extends Error {
+  readonly status: TransportStatus;
+  constructor(status: TransportStatus) {
+    super(`the request's gate closed before its turn: ${status}`);
+    this.name = 'GateClosed';
+    this.status = status;
   }
 }
 
@@ -191,6 +211,8 @@ export class RequestDesk {
   /** Every claim this desk knows of, by token: open, answered, or in flight. */
   readonly #claims = new Map<string, Claim>();
   readonly #failures: unknown[] = [];
+  /** With a writer that takes whole orders: the decisions made so far, each with its commit, one at a time. */
+  #turn: Promise<unknown> = Promise.resolve();
   /**
    * Set once a worker's write ended in a kill (A72), until the next opening seeds this desk: the store may hold what
    * this desk doesn't know of, so nothing is answered, a resend or a status question included, before it is read again.
@@ -390,6 +412,12 @@ export class RequestDesk {
     } catch (error) {
       if (claim.receipt !== undefined) return;
       if (!claim.admitted) this.#claims.delete(claim.request.token);
+      // Its gate closed while it waited for its turn (a submission whose run ended): its status, as on arrival, no failure.
+      if (error instanceof GateClosed) {
+        delete claim.working;
+        claim.finish({ kind: 'fault', status: error.status });
+        return;
+      }
       // A kill (A72) has an outcome nobody knows: no reply is owed, the engine's owner
       // stops it, and its waiters are left with nothing. Anything else (a known failed
       // write, a commit refused before the store, a broken worker) settled nothing:
@@ -424,9 +452,40 @@ export class RequestDesk {
     }
   }
 
-  async #step(claim: Claim, step: Step): Promise<Written> {
+  async #step(claim: Claim, given: Step | (() => Step)): Promise<Written> {
     if (claim.receipt !== undefined) throw new WorkerBroken(`${claim.request.token} is already answered`);
     if (claim.waiting === true) throw new WorkerBroken(`${claim.request.token} waits: its settlement writes its receipt, not its worker`);
+    // Judged on the state the commits before it left, at its turn, and written as the very next commit.
+    let step!: Step;
+    const decide = (): WriteOrder => {
+      const closed = claim.admitted ? undefined : this.#operations.get(claim.request.operation)?.gate?.(claim.request);
+      if (closed !== undefined) throw new GateClosed(closed);
+      step = typeof given === 'function' ? given() : given;
+      return this.#order(claim, step);
+    };
+    const writer = this.#writer;
+    let written: Written;
+    if ('request' in writer) written = await writer.request(decide, submittedFor(claim.request));
+    else if (typeof given === 'function') {
+      const turn = this.#turn.then(() => writer.write(decide()));
+      this.#turn = turn.catch(() => undefined);
+      written = await turn;
+    } else written = await writer.write(decide());
+    claim.admitted = true;
+    if (step.wait !== undefined) claim.waiting = true;
+    const first = written.entries[0];
+    if (first !== undefined) claim.batches.push(first.seq);
+    if (step.settle !== undefined) {
+      const stored = written.records.at(-1);
+      if (stored === undefined) throw new WorkerBroken('the settling commit holds no receipt');
+      // A writer that reports its commits to `observe` before resolving has answered it already, from the same record.
+      if (claim.receipt === undefined) this.#answered(claim, readJson(stored.text) as unknown as Receipt);
+    }
+    return written;
+  }
+
+  /** The commit a step makes for its request: the step's own, with the admission if it isn't durable, and the receipt. */
+  #order(claim: Claim, step: Step): WriteOrder {
     if (step.wait !== undefined && step.settle !== undefined) throw new WorkerBroken(`${claim.request.token}: a commit that opens a wait does not settle it`);
     // Only a glance (a `call`) waits here, answered by its settlement's receipt. A `next`'s wait is settled without
     // one, and its last batch and receipt follow (Part 2, section 6; ruling #27): its stages are its own (M3), so
@@ -450,25 +509,20 @@ export class RequestDesk {
           ...(step.settle.ownRecords === true ? { ownRecords: true } : {}),
           ...(step.settle.reply !== undefined ? { reply: step.settle.reply } : {}),
         };
-    const written = await this.#writer.write({
+    return {
       ...(hasBatch ? { entries: step.entries, request: request.token } : {}),
       records: [...(admission === undefined ? [] : [admission]), ...(step.records ?? [])],
       ...(receipt === undefined ? {} : { receipt }),
       ...(step.wait === undefined ? {} : { wait: { token: request.token, occasion: step.wait.occasion, ...(step.wait.step === undefined ? {} : { step: step.wait.step }) } }),
       written: step.written,
-    });
-    claim.admitted = true;
-    if (step.wait !== undefined) claim.waiting = true;
-    const first = written.entries[0];
-    if (first !== undefined) claim.batches.push(first.seq);
-    if (receipt !== undefined) {
-      const stored = written.records.at(-1);
-      if (stored === undefined) throw new WorkerBroken('the settling commit holds no receipt');
-      // A writer that reports its commits to `observe` before resolving has answered it already, from the same record.
-      if (claim.receipt === undefined) this.#answered(claim, readJson(stored.text) as unknown as Receipt);
-    }
-    return written;
+    };
   }
+}
+
+/** The occasion a submission serves: that of the run it names (A41). No other request's commit serves one. */
+function submittedFor(request: Admitted): string | undefined {
+  if (request.operation !== 'submission') return undefined;
+  return (request.payload as { readonly from?: { readonly run?: { readonly key?: string } } }).from?.run?.key;
 }
 
 /**

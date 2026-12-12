@@ -62,7 +62,11 @@ async function engine(store: MemoryStore, clock: FakeClock, more: Partial<Engine
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: async (decide, occasion) => {
+      const w = await life!.request(decide, occasion);
+      if (w.entries.some((e) => (JSON.parse(e.text) as { payload: { what?: string } }).payload.what === 'session')) sessions++;
+      return w;
+    } },
     generation: () => 1,
     operations: new Map([...messageOperations({ schemas, book, written: () => WRITTEN }), ...extra]),
   });
@@ -211,7 +215,7 @@ test('M1.F1.1 G4: a release the steward grants while the engine runs starts run 
   const steward: Sender = { party: 'steward', campaign: 'p05' };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1,
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) }, generation: () => 1,
     operations: stewardOperations({ schemas, occasions: () => life!.occasions, notices: () => life!.notices, written: () => WRITTEN }),
   });
   const started: unknown[] = [];
@@ -229,5 +233,104 @@ test('M1.F1.1 G4: a release the steward grants while the engine runs starts run 
   const grant = (JSON.parse(after[0]!.records[1]!.text) as { position: unknown }).position;
   const [start, used] = after[1]!.records.map((r) => JSON.parse(r.text) as { run: unknown; grant: unknown });
   deepStrictEqual([start!.run, start!.grant, used!.run, used!.grant], [run, grant, run, grant], 'both name the grant just given');
+  life.loop.halt(new Error('the process ends'));
+});
+
+test('M1.F1.1 r0-F1: two releases waiting behind a busy writer: the first is granted, the second is judged after it and refused release-pending, and the book opens again', async () => {
+  const store = new MemoryStore(STEWARD_GENESIS);
+  for (const c of (await (await exhausted()).snapshot()).commits) await store.commit(c);
+  const clock = new FakeClock(Date.parse(WRITTEN));
+  const steward: Sender = { party: 'steward', campaign: 'p05' };
+  const g = gate();
+  const started: unknown[] = [];
+  const open = async (serve?: EngineOpening<Item>['serve']) => {
+    let life: Life<Item> | undefined;
+    const desk = new RequestDesk({
+      writer: { request: (decide, occasion) => life!.request(decide, occasion) }, generation: () => 1,
+      operations: stewardOperations({ schemas, occasions: () => life!.occasions, notices: () => life!.notices, written: () => WRITTEN }),
+    });
+    life = await openEngine(options(store, clock, handWake(clock), { secrets: playSecrets(STEWARD_GENESIS), campaign: 'p05', source: () => 0, requests: desk, onRunStarted: (run) => { started.push(run); }, ...(serve === undefined ? {} : { serve }) }));
+    await life.loop.whenIdle();
+    return { life, desk };
+  };
+  const { life, desk } = await open(() => g.open);
+  const from = (await store.head()).commit;
+  life.arrive({ kind: 'delivery', label: 'busy' } as unknown as Arrival<Item>);
+  const release = (token: string) => desk.request({ sender: steward, generation: 1, token, operation: 'release', payload: canonicalJson({ occasion: finding }) });
+  const one = release('route-release-0001');
+  await turns();
+  const two = release('route-release-0002');
+  ok(!(await settled(one)) && !(await settled(two)), 'both wait for the writer');
+  g.release();
+  const body = (a: Answer) => JSON.parse(a.kind === 'reply' ? a.body : '{}') as { answer?: string; done?: string; refused?: { code: string; path: string }[] };
+  strictEqual(body(await one).done, 'granted');
+  const second = body(await two);
+  deepStrictEqual([second.answer, second.refused?.map((r) => [r.code, r.path])], ['refused', [['release-pending', '/occasion']]]);
+  await life.loop.whenIdle();
+  const after = await shapes(store, from);
+  deepStrictEqual([...after].sort(), [['admission', 'receipt'], ['admission', 'release granted', 'receipt'], ['run started', 'release used']], 'one grant, one refusal, one number started');
+  deepStrictEqual(started, [{ generation: 1, key: finding, life: life.opened.life, n: 3 }]);
+  life.loop.halt(new Error('the process ends'));
+  const again = await open();
+  ok(again.life.opened.life > life.opened.life, 'the store passes the opening');
+  deepStrictEqual(await again.desk.request({ sender: steward, generation: 1, token: 'route-release-0002', operation: 'release', payload: canonicalJson({ occasion: finding }) }), await two, 'and its refusal is the same');
+  again.life.loop.halt(new Error('the process ends'));
+});
+
+test('M1.F1.1 r0-F1: a submission admissible when it arrived, whose run ends before its turn, is answered attempt-closed and writes nothing', async () => {
+  const store = await seed('pass');
+  const clock = new FakeClock(Date.parse('2026-12-08T06:01:00Z'));
+  let life: Life<Item> | undefined;
+  let judged = 0;
+  const submission: OperationHandler = {
+    parties: ['preparer'],
+    gate: (r) => {
+      const { from } = r.payload as unknown as { from: { run: Parameters<Life<Item>['occasions']['admit']>[0]; ordinal: number } };
+      return life!.occasions.admit(from.run, from.ordinal).as === 'attempt-closed' ? 'attempt-closed' : undefined;
+    },
+    serve: async (c) => { await c.write(() => { judged++; return { settle: { answer: 'refused', reply: { refused: [{ code: 'made-up', path: '/items/0', stands_if: 'a scripted refusal' }] } }, written: WRITTEN }; }); },
+    render: () => 'refused',
+  };
+  const g = gate();
+  const e = await engine(store, clock, { serve: () => g.open }, new Map([['submission', submission]]));
+  life = e.life;
+  await life.loop.whenIdle();
+  const run = life.occasions.running(PASS)!;
+  const deadline = life.occasions.timers()[0]!.at;
+  const from = (await store.head()).commit;
+  life.arrive({ kind: 'delivery', label: 'busy' } as unknown as Arrival<Item>);
+  clock.set(deadline);
+  e.wake.fire();
+  const token = submissionToken(run, 1);
+  const submitted = e.desk.request({ sender: PREPARER, generation: 1, token, operation: 'submission', payload: canonicalJson({ from: { run: { ...run }, ordinal: 1 } }) });
+  ok(!(await settled(submitted)), 'its run is still running, its deadline waiting for the writer too');
+  g.release();
+  deepStrictEqual(await submitted, { kind: 'status', status: 'attempt-closed' });
+  strictEqual(judged, 0, 'nothing is decided for it');
+  deepStrictEqual(await e.desk.status({ sender: PREPARER, generation: 1, token }), { kind: 'token', state: 'unknown' }, 'it claimed nothing');
+  ok(!(await shapes(store, from)).some((s) => s.includes('admission')));
+  await life.loop.whenIdle();
+  deepStrictEqual(await shapes(store, from), [['run ended'], ['run started']], 'the deadline was taken first, and the next number started');
+  ok(!life.loop.stopped, 'the writer goes on');
+  life.loop.halt(new Error('the process ends'));
+});
+
+test('M1.F1.1 r0-F1: sessions and a message waiting together are numbered and written in the order they were handed over', async () => {
+  const store = new MemoryStore(canonicalJson({ campaign: 'opening-test' }));
+  const g = gate();
+  const { life, session, message } = await engine(store, new FakeClock(Date.parse(WRITTEN)), { anchor: async () => undefined, serve: () => g.open });
+  const from = (await store.head()).commit;
+  life.arrive({ kind: 'delivery', label: 'busy' } as unknown as Arrival<Item>);
+  const all = [session('route-session-0001')];
+  await turns();
+  all.push(session('route-session-0002'));
+  await turns();
+  all.push(message());
+  await turns();
+  g.release();
+  for (const a of all) ok(wrote(await a));
+  deepStrictEqual(await shapes(store, from), [SESSION, SESSION, SAID]);
+  const numbers = (await store.commits(from + 1, from + 2)).map((c) => (JSON.parse(c.entries[0]!.text) as { payload: { fields: { session: number } } }).payload.fields.session);
+  deepStrictEqual(numbers, [1, 2]);
   life.loop.halt(new Error('the process ends'));
 });

@@ -47,8 +47,8 @@ async function engineOn(o: OpenedGeneration, anchor: (commit: number) => Promise
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _written, ...order }) => {
-      const w = await life!.request(order);
+    writer: { request: async (decide, occasion) => {
+      const w = await life!.request(decide, occasion);
       if (holdsSessionOpening(w)) sessions++;
       return w;
     } },

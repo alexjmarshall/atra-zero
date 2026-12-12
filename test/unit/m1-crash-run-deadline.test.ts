@@ -136,7 +136,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
     let desk: RequestDesk;
     async function open() {
       for (;;) {
-        desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+        desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) },
           generation: () => 1, operations: new Map() });
         try {
           life = await openEngine(options(ports.store, ports.clock, ports.clock, {

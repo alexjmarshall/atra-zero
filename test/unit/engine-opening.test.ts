@@ -1253,7 +1253,7 @@ const glanceOperation: OperationHandler = {
 async function withDesk(store: Dying, clock: FakeClock): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1382,7 +1382,7 @@ test('M1.18g: a glance\'s worker writes nothing after its wait is durable, and a
     render: () => '{}',
   });
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([
       ['call', broken({ settle: { answer: 'waiting', refers: [1] }, written: '2026-12-07T16:00:00Z' })],
@@ -1408,7 +1408,7 @@ test('M1.18g: an opening sent back to phase 1 by a known failed write seeds its 
   // The next process opens under B: phase 1's commit, then the release's correction, refused once (a known failed write).
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => current!.request(order) },
+    writer: { request: (decide, occasion) => current!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1438,7 +1438,7 @@ test('M1.18g: a glance still open at a reopening is finished by waiting for its 
   const wakeUps = new HarnessWakeUps(clock);
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => current!.request(order) },
+    writer: { request: (decide, occasion) => current!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1470,7 +1470,7 @@ async function liveGlance(opts: {
   let life: Life<Item> | undefined;
   // The desk writes as the loop takes what it serves (`Life.request`; M1.18g-r1-F1).
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1589,7 +1589,7 @@ test('M1.18g-r0-F1: a glance whose wait no confirmed wake-up covers is not writt
 test('M1.18g-r0-F2: only a glance waits through the desk; a next asking to open its wait there is refused before anything is written', async () => {
   const { store, life } = await liveGlance();
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life.request(order) },
+    writer: { request: (decide, occasion) => life.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['next', glanceOperation]]),
   });
@@ -1756,7 +1756,7 @@ test('M1.18g-r2-F1: through Life.request, a commit opening a wait on a closed oc
   const head = (await store.head()).commit;
   let thrown: unknown;
   try {
-    await life.request({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A late glance.' } }], wait: { token: FRESH, occasion: PASS } });
+    await life.request(() => ({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A late glance.' } }], wait: { token: FRESH, occasion: PASS } }));
   } catch (error) {
     thrown = error;
   }
@@ -1819,8 +1819,8 @@ async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: 
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _written, ...order }) => {
-      const w = await (route === 'request' ? life!.request(order) : life!.write(order));
+    writer: { request: async (decide, occasion) => {
+      const w = await (route === 'request' ? life!.request(decide, occasion) : life!.write(decide()));
       if (holdsSessionOpening(w)) sessions++;
       return w;
     } },

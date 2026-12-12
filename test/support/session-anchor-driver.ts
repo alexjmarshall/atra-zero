@@ -48,8 +48,8 @@ export async function engine(o: OpenedGeneration, emit: (e: Event) => void, befo
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _written, ...order }) => {
-      const result = await life!.request(order);
+    writer: { request: async (decide, occasion) => {
+      const result = await life!.request(decide, occasion);
       if (result.entries.some(e => {
         const entry = JSON.parse(e.text);
         return entry.kind === 'world' && entry.payload?.what === 'session';

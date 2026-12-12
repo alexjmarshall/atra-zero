@@ -259,7 +259,7 @@ async function life(store: Phased, clock: FakeClock, f: Fixture, bundle: Bundle,
   let onDueSettlement:(()=>void)|undefined;
   const desk = new RequestDesk({
     // While `build` holds the loop to write the past by hand, the steward's release is written by hand with it.
-    writer: { write: async ({ written: _w, ...order }) => (current!.loop.hold === undefined ? current!.request(order) : current!.write(order)) },
+    writer: { request: async (decide, occasion) => (current!.loop.hold === undefined ? current!.request(decide, occasion) : current!.write(decide())) },
     generation: () => 1,
     operations: stewardOperations({ schemas, occasions: () => current!.occasions, notices: () => current!.notices, written: () => WRITTEN }),
   });

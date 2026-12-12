@@ -96,8 +96,8 @@ async function actual(ports: Ports, kind: Case): Promise<void> {
           options: { narrowings: extractNarrowings(held), lookupEntry: book.entry } }),
       };
       desk = new RequestDesk({
-        writer: { write: async ({ written: _written, ...order }) => {
-          const w = await life!.request(order);
+        writer: { request: async (decide, occasion) => {
+          const w = await life!.request(decide, occasion);
           held.push(...w.entries.map(e => JSON.parse(e.text) as BookEntry));
           return w;
         } },

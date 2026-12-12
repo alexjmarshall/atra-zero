@@ -110,19 +110,10 @@ const opensSession = (entry: { readonly kind?: unknown; readonly payload?: unkno
  * progress may be waiting for from a request (section 8's table); any other is held until the `next` ends.
  */
 export interface RequestDelivery extends Delivery {
-  readonly order: Omit<WriteOrder, 'written'>;
+  /** What it commits, judged when the writer takes it: every commit before it has been seen (M1.F1.1-r0-F1). */
+  readonly decide: () => Omit<WriteOrder, 'written'>;
   readonly wrote: (written: Written) => void;
   readonly failed: (reason: unknown) => void;
-}
-
-/** The occasion a request's commit serves: that of the run whose submission it admits (A41), if it admits one. */
-function submittedFor(order: Omit<WriteOrder, 'written'>): string | undefined {
-  for (const r of order.records ?? []) {
-    if (r.kind === 'admission' && r.operation === 'submission') {
-      return (r.request as { readonly from?: { readonly run?: { readonly key?: string } } }).from?.run?.key;
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -208,8 +199,11 @@ export interface Life<T extends Item> {
    * serve or an opening's stage, which already has the writer and writes with `write`. A commit holding a session's
    * opening (B12) has the writer until its anchor is durable too (`write`; section 10), so neither its reply nor
    * anything written after it comes before the anchor (M1.19).
+   * What it commits is decided only when it is taken (`decide`, M1.F1.1-r0-F1): on the state every commit before it
+   * left, with nothing between the decision and the commit, so `decide` neither writes nor waits. One that throws wrote
+   * nothing: it is refused with what was thrown, and the loop goes on. `occasion` is that of the run a submission names.
    */
-  readonly request: (order: Omit<WriteOrder, 'written'>) => Promise<Written>;
+  readonly request: (decide: () => Omit<WriteOrder, 'written'>, occasion?: string) => Promise<Written>;
   /** A supervisor's report, handed over now: a delivery in section 8's order (ruling #22). */
   readonly report: (report: SupervisorReport) => void;
   /** The steward's client reconnected: every unacknowledged notice is sent again at once. */
@@ -590,9 +584,18 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
           return;
         }
         if (isRequest(item)) {
+          // Decided now, on the state every commit taken before it left, and written as the very next commit. A decision
+          // that throws wrote nothing: its caller is told, and the writer goes on.
+          let order: Omit<WriteOrder, 'written'>;
+          try {
+            order = item.decide();
+          } catch (error) {
+            item.failed(error);
+            return;
+          }
           let written: Written;
           try {
-            written = await write(item.order);
+            written = await write(order);
           } catch (error) {
             // A wait refused on a closed occasion wrote nothing and failed no write: the loop goes on, the caller is
             // told. Any other failure stops the loop before the caller is told, so nothing it then does is taken.
@@ -678,13 +681,12 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
     });
     const base = {
       writer, loop, waits, occasions, opened, checked, notices, write, arrive,
-      request: (order: Omit<WriteOrder, 'written'>): Promise<Written> => new Promise((wrote, failed) => {
+      request: (decide: () => Omit<WriteOrder, 'written'>, occasion?: string): Promise<Written> => new Promise((wrote, failed) => {
         if (loop.stopped) {
           failed(loop.stopReason);
           return;
         }
-        const occasion = submittedFor(order);
-        loop.add({ kind: 'delivery', at: options.clock.now(), arrival: loop.arrival(), ...(occasion === undefined ? {} : { occasion }), order, wrote, failed });
+        loop.add({ kind: 'delivery', at: options.clock.now(), arrival: loop.arrival(), ...(occasion === undefined ? {} : { occasion }), decide, wrote, failed });
       }),
       untaken: (): readonly T[] => [...pending],
       report: (report: SupervisorReport): void => loop.add(deliver(report, options.clock.now(), loop.arrival())),

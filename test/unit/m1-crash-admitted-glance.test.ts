@@ -111,7 +111,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
       let desk: RequestDesk;
       async function open() {
         for (;;) {
-          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+          desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) },
             generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation]]) });
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk }));
