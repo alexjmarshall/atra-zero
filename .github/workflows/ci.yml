@@ -5,7 +5,9 @@
 # The run is split so the crash-matrix sweeps (test/**/m1-crash-*.test.ts) each get
 # their own runner, beside the rest of the suite: run in one job they outgrew its
 # 20 minutes, and parallel processes on one runner only slowed each other (M1.25o's
-# blocker, 11 December 2026). Together the jobs run exactly the files `npm test`
+# blocker, 11 December 2026). The two longest sweeps each run as four parts, one to a
+# runner, which take every first fault once between them (test/support/sweep-shard.ts;
+# M1.CIS2, the designer, 12 December 2026). Together the jobs run exactly the files `npm test`
 # runs, with the same flags; nothing is skipped or reduced. The `test` job passes
 # only if every other job passed, so the required check means what it always did.
 name: ci
@@ -27,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: Split npm test's files into the suite and one shard per crash sweep
+      - name: Split npm test's files into the suite and the crash sweeps' jobs
         id: split
         run: |
           if [ ! -f package.json ]; then
@@ -47,8 +49,17 @@ jobs:
             const sweeps = all.filter(isSweep), suite = all.filter(f => !isSweep(f));
             if (sweeps.length + suite.length !== all.length) process.exit(1);
             console.log(`${all.length} test files: ${suite.length} in the suite, ${sweeps.length} crash sweeps`);
-            for (const f of sweeps) console.log(`  sweep: ${f}`);
-            appendFileSync(process.env.GITHUB_OUTPUT, `suite=${JSON.stringify(suite)}\nsweeps=${JSON.stringify(sweeps)}\n`);
+            // The sweeps run in parts, every part listed here; any other sweep is one job, whole.
+            const parts = { "test/unit/m1-crash-run-deadline.test.ts": 4, "test/unit/m1-crash-fresh-ask.test.ts": 4 };
+            const lost = Object.keys(parts).filter(f => !sweeps.includes(f));
+            if (sweeps.length > 0 && lost.length > 0) {
+              console.error(`ci.yml runs these sweeps in parts, and they are not here: ${lost.join(", ")}`);
+              process.exit(1);
+            }
+            const jobs = sweeps.flatMap(f => parts[f] === undefined ? [{ file: f, name: f }]
+              : Array.from({ length: parts[f] }, (_, i) => ({ file: f, shard: `${i + 1}/${parts[f]}`, name: `${f}, ${i + 1}/${parts[f]}` })));
+            for (const j of jobs) console.log(`  sweep: ${j.name}`);
+            appendFileSync(process.env.GITHUB_OUTPUT, `suite=${JSON.stringify(suite)}\nsweeps=${JSON.stringify(jobs)}\n`);
           '
 
   suite:
@@ -96,8 +107,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: ${{ fromJSON(needs.plan.outputs.sweeps) }}
-    name: sweep (${{ matrix.file }})
+        sweep: ${{ fromJSON(needs.plan.outputs.sweeps) }}
+    name: sweep (${{ matrix.sweep.name }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,7 +118,9 @@ jobs:
         run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - name: Run the sweep
         env:
-          FILE: ${{ matrix.file }}
+          FILE: ${{ matrix.sweep.file }}
+          # Empty for a sweep run whole, which never reads it; a sweep run in parts refuses an empty one.
+          SWEEP_SHARD: ${{ matrix.sweep.shard }}
         # The path is data, never shell source (M1.CIS-r0-F1).
         run: node --import ./test/support/durability-opt-in.ts --test "$FILE"
 
