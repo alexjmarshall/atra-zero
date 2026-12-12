@@ -1,6 +1,6 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { canonical } from '../oracles/written-ack-vectors.ts';
 import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { LedgerFailure } from '../oracles/ledger-invariants.ts';
@@ -24,7 +24,9 @@ import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLAN
  * exit counts. A second engine kill must not turn interruption into failure.
  * The input script supplies at most one confirmed death, so this is not
  * the pass's second-failure/empty-batch case. */
-export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') { return test('M1.25o B20: pass restart and ' + mode + ' matrix', async t => {
+/** The test body; each sweep file registers it under a literal title, so the
+ * coverage manifest can name it (M1.30c). */
+export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return async (t: TestContext) => {
   const seeded = await seed('pass');
   const initial = await seeded.commits(1, (await seeded.head()).commit);
   const at = Date.parse('2026-12-08T07:00:00Z');
@@ -292,5 +294,5 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') 
   ok(singles > 0 && doubles > 0);
   report.finish();
   t.diagnostic('B20 | pass ' + mode + ' | ' + singles + ' single, ' + doubles + ' second faults');
-});
+};
 }
