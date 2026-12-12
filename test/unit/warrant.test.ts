@@ -170,3 +170,14 @@ test('M1.9b-r1-F1: a prevented due step with nothing set going writes no act the
   ok(warrantRefusal({ on: 'veit', byEngine: true, madeBy: 7 }, 30, [17], B) !== undefined);
   ok(warrantRefusal({ on: 'veit', byEngine: true, madeBy: 17 }, 17, [17], B) !== undefined);
 });
+
+// M1.F1.3 (S5): a player's word binds the character he spoke as, by the writer's own registration.
+test("a said entry warrants an act on the character it was said as, not on another of its player's", () => {
+  const registry: Record<string, string> = { lienhart: 'alex', greta: 'alex' };
+  const spoken = said(1, 'alex');
+  const b: WarrantBook = { entry: (seq) => (seq === 1 ? spoken : undefined), characterOf: () => 'lienhart', playerOf: (c) => registry[c] };
+  strictEqual(warrantRefusal({ on: 'lienhart' }, 2, [1], b), undefined);
+  ok(warrantRefusal({ on: 'greta' }, 2, [1], b) !== undefined);
+  const asGreta: BookEntry = { ...spoken, audience: { present: [{ who: 'greta' }] }, payload: { ...spoken.payload, character: 'greta' } };
+  strictEqual(warrantRefusal({ on: 'greta' }, 2, [1], { ...b, entry: () => asGreta }), undefined);
+});

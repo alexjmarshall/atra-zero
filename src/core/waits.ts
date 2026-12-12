@@ -10,6 +10,7 @@
 //
 // Nothing here is kept but what the durable records say: `observe` reads each commit
 // the store reports durable, and an opening builds the waits again from the store.
+import { admissionsFirst } from './ledger.ts';
 import type { Item, Timer } from './order.ts';
 import type { StoredEntry, StoredRecord } from './ports/store.ts';
 import type { SettleOrder } from './writer.ts';
@@ -68,8 +69,8 @@ export class Waits {
    * waits opened and settled, and findings (an occasion closed *committed*, B18).
    */
   observe(c: DurableCommit): void {
-    for (const { text } of c.records) {
-      const r = JSON.parse(text) as { kind: string; token?: string; operation?: string; generation?: number; occasion?: string; step?: number; deadline?: string; position: { commit: number; n: number } };
+    const records = c.records.map(({ text }) => JSON.parse(text) as { kind: string; token?: string; operation?: string; generation?: number; occasion?: string; step?: number; deadline?: string; position: { commit: number; n: number } });
+    for (const r of admissionsFirst(records)) {
       if (r.kind === 'admission') this.#requests.set(r.token!, { operation: r.operation!, generation: r.generation!, batches: [] });
       else if (r.kind === 'wait opened') {
         const req = this.#requests.get(r.token!);

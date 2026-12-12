@@ -15,7 +15,8 @@ import { NOTICE_RESEND_MS, noticeIdentity, Notices } from '../../src/core/notice
 import { Occasions, type Failure } from '../../src/core/occasions.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk, RequestUnserved } from '../../src/core/requests.ts';
-import { comparePaths, schemaFaults, stewardOperations } from '../../src/core/steward.ts';
+import { comparePointers, schemaFaults } from '../../src/core/refusal-paths.ts';
+import { stewardOperations } from '../../src/core/steward.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
@@ -386,10 +387,10 @@ test('M1.16-r0-F2: the one public way to start a run is atomic: a released numbe
 test('M1.16: schema faults in section 39\'s path order, each named once', () => {
   const paths = ['/b', '/a/0', '/a', '/a/10', '/a/2', '/B', '/a~1b'];
   // Inside an array the tokens are indices, compared as numbers.
-  deepStrictEqual([...paths].sort((x, y) => comparePaths(x, y, { a: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] })), ['/B', '/a', '/a/0', '/a/2', '/a/10', '/a~1b', '/b']);
+  deepStrictEqual([...paths].sort((x, y) => comparePointers(x, y, { a: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] })), ['/B', '/a', '/a/0', '/a/2', '/a/10', '/a~1b', '/b']);
   // Inside an object, or past the payload, they are member names, compared by UTF-16 code units (M1.16-r1-F1).
-  deepStrictEqual([...paths].sort((x, y) => comparePaths(x, y, { a: { 0: 1, 2: 1, 10: 1 } })), ['/B', '/a', '/a/0', '/a/10', '/a/2', '/a~1b', '/b']);
-  deepStrictEqual([...paths].sort((x, y) => comparePaths(x, y, {})), ['/B', '/a', '/a/0', '/a/10', '/a/2', '/a~1b', '/b']);
+  deepStrictEqual([...paths].sort((x, y) => comparePointers(x, y, { a: { 0: 1, 2: 1, 10: 1 } })), ['/B', '/a', '/a/0', '/a/10', '/a/2', '/a~1b', '/b']);
+  deepStrictEqual([...paths].sort((x, y) => comparePointers(x, y, {})), ['/B', '/a', '/a/0', '/a/10', '/a/2', '/a~1b', '/b']);
   deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:release', { 2: 1, 10: 1 }), ['/10', '/2', '/occasion']);
   deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:acknowledgement', { notice: { 2: 1, 10: 1 } }), ['/notice/10', '/notice/2', '/notice/campaign', '/notice/cause', '/notice/generation']);
   deepStrictEqual(schemaFaults(schemas, 'urn:atra:zero:crash:request:release', { 'a/b~': 1, occasion: 3 }), ['/a~1b~0', '/occasion']);

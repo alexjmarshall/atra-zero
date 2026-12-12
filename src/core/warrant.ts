@@ -44,6 +44,7 @@
 //     (`effect-not-his`, Part 6, section 7), and the preparer's warrants (`not-in-reach`,
 //     Part 6, section 9): M3, with the scheduler and the preparer.
 import type { BookEntry } from './audience.ts';
+import { plays } from './checks.ts';
 
 /** Section 9's three rows. */
 export type WarrantRow =
@@ -126,8 +127,9 @@ function whyNot(row: WarrantRow, act: WarrantAct, seq: number, n: number, book: 
   switch (row) {
     case 'player': {
       if (cited.kind !== 'said') return `${n} is not a said entry`;
-      const player = cited.payload.player;
-      if (typeof player !== 'string' || book.characterOf(player) !== on) return `${n} is not by the player who plays ${on}`;
+      // As him, by the player he is registered to: the writer's own relation (checks.ts, `plays`).
+      const { player, character } = cited.payload;
+      if (typeof player !== 'string' || character !== on || !plays(book, player, on)) return `${n} is not by the player who plays ${on}`;
       return undefined;
     }
     case 'other': {

@@ -36,7 +36,7 @@ const world = (what: string): EntryDraft => ({
 });
 const admission = (token: string): RecordDraft => ({
   kind: 'admission', token, sender: { party: 'relay', campaign: 'p05', player: 'alex' }, generation: 1, operation: 'message',
-  digest: requestDigest('message', { text: 'I look up.' }), request: { text: 'I look up.' },
+  digest: requestDigest('message', { character: 'lienhart', text: 'I look up from the press.' }), request: { character: 'lienhart', text: 'I look up from the press.' },
 });
 const receipt = (token: string, as_of: number, batches: number[]): RecordDraft => ({ kind: 'receipt', token, generation: 1, as_of, answer: 'wrote', batches });
 const opening: RecordDraft = { kind: 'opening', generation: 1, life: 1, release: 'ab'.repeat(32) };

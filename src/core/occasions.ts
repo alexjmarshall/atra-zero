@@ -16,7 +16,7 @@
 // own entries (Part 4, section 6), which the writer builds from `Failure.closes`; and which source in the book
 // makes an occasion owed (section 9's table), which the caller names to `owe`.
 import { canonicalJson } from './canonical.ts';
-import type { Notice, OccasionKind, Position, RecordDraft, Run } from './ledger.ts';
+import { admissionsFirst, type Notice, type OccasionKind, type Position, type RecordDraft, type Run } from './ledger.ts';
 import type { Delivery, Timer } from './order.ts';
 import { confirmsExit, type SupervisorReport } from './ports/supervisor.ts';
 import type { DurableCommit } from './waits.ts';
@@ -117,8 +117,8 @@ export class Occasions {
   }
 
   observe(c: DurableCommit): void {
-    for (const { text } of c.records) {
-      const r = JSON.parse(text) as RecordDraft & { position: { commit: number; at: number; n: number } };
+    const records = c.records.map(({ text }) => JSON.parse(text) as RecordDraft & { position: { commit: number; at: number; n: number } });
+    for (const r of admissionsFirst(records)) {
       switch (r.kind) {
         case 'run started': {
           const k = this.#kept.get(r.run.key);

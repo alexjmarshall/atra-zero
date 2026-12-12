@@ -33,7 +33,7 @@ const ACK = 'stew-acknowledge-1';
 const SESSION = 'stew-session-00001';
 const HEX = 'ab'.repeat(32);
 
-const PARTY: Partial<Record<Operation, Sender['party']>> = { message: 'relay', call: 'narrator', post: 'narrator', next: 'narrator', submission: 'preparer', registration: 'author' };
+const PARTY: Partial<Record<Operation, Sender['party']>> = { message: 'relay', aside: 'relay', call: 'narrator', post: 'narrator', next: 'narrator', submission: 'preparer', registration: 'author' };
 
 const admission = (token: string, operation: Operation, request: Payload = {}, more: object = {}): RecordDraft => {
   const party = PARTY[operation] ?? 'steward';
@@ -119,7 +119,7 @@ const running = (key: string): Log => waiting().take(() => [starts(run(key))]);
 const failedOnce = (key: string): Log => running(key).take(() => [fails(run(key))]);
 const twice = (): Log => failedOnce(FIND).take(() => [starts(run(FIND, 2))]).take((_, p) => [fails(run(FIND, 2)), exhausted(p(1), 2)]);
 const grant: Writes = (_, p) => [
-  admission(GRANT, 'release'),
+  admission(GRANT, 'release', { occasion: FIND }),
   { kind: 'release granted', occasion: FIND, token: GRANT },
   receipt(GRANT, p(0).at, 'operational', { records: [p(1)], reply: { done: 'granted' } }),
 ];
@@ -246,7 +246,7 @@ test('a notice is acknowledged by a request of its own', () => {
 
 function acknowledges(raised: Position, token = ACK): Writes {
   return (_, p) => [
-    admission(token, 'acknowledgement'),
+    admission(token, 'acknowledgement', { notice: { campaign: 'p05', generation: 1, cause: { ...raised } } }),
     { kind: 'notice acknowledged', raised, token },
     receipt(token, p(0).at, 'operational', { records: [p(1)], reply: { done: 'acknowledged' } }),
   ];
@@ -301,10 +301,74 @@ test('the order of the records inside a commit decides nothing', () => {
   strictEqual(five.fold.state.occasions.get(FIND)?.running, undefined);
   const g = grantOf(granted());
   granted().take(() => [uses(g), third(g)]);
+  // A session's opening with its receipt first is the same B12, which a copy may hold.
+  const turned = waiting().take((seq, p) => [...session(seq, p)].reverse(), 1, SESSION, SESSION_ENTRY);
+  turned.take(() => [{ kind: 'copy', generation: 1, copy: HEX, session: 2, holds: { commit: 3, at: 2, n: 0 } }]);
 });
 
+test("M1.F1.3 a desk's four writes, a tap answered by its step, and a steward's refusal are each taken whole", () => {
+  for (const [operation, head] of DESK) {
+    const log = waiting().take((seq) => [admission(ASK, operation), receipt(ASK, seq, 'wrote', { batches: [seq] })], 1, ASK, [head]);
+    strictEqual(log.fold.state.requests.get(ASK)?.receipt?.answer, 'wrote', operation);
+    waiting().take(() => refused(ASK, operation));
+  }
+  // A correction's facts follow it in its batch.
+  waiting().take((seq) => [admission(ASK, 'correction'), receipt(ASK, seq + 1, 'wrote', { batches: [seq] })], 2, ASK, [{ kind: 'correction' }, { kind: 'return' }]);
+  tapped().take((seq) => [receipt(ASK, seq, 'wrote', { batches: [2, seq] })], 1, ASK, [{ kind: 'return' }]);
+  waiting().take(() => refused(GRANT, 'release')).take(() => refused(ACK, 'acknowledgement'));
+});
+
+/** A tap's admission and its said entry, still open: its step answers it (B1, B9). */
+const tapped = (): Log => waiting().take(() => [admission(ASK, 'message', { text: '', declares: { stop: 1, pass: true } })], 1, ASK, [{ kind: 'said' }]);
+const DESK: readonly (readonly [Operation, object])[] = [
+  ['message', { kind: 'said' }],
+  ['aside', { kind: 'aside' }],
+  ['session', SESSION_ENTRY[0]!],
+  ['correction', { kind: 'correction' }],
+];
+const passTwice = (): Log => failedOnce(PASS).take(() => [starts(run(PASS, 2))]);
+const refused = (token: string, operation: Operation): RecordDraft[] => [admission(token, operation), receipt(token, 1, 'refused', refusal)];
+
+/**
+ * M1.F1.3: what a rule puts in one commit, read both ways. A desk's write is its admission, its own entry and its
+ * *wrote* receipt (S2); a refusal is two records; a steward's record is its own request's, of the whole target (G1).
+ */
+const atomic: readonly (readonly [Rule, () => Log, Writes, number?, string?, (readonly object[])?])[] = [
+  ...DESK.flatMap(([operation, head]): (readonly [Rule, () => Log, Writes, number?, string?, (readonly object[])?])[] => [
+    ["a desk request's batch without its receipt in its commit", waiting, () => [admission(ASK, operation)], 1, ASK, [head]],
+    ["a desk request's batch without its receipt in its commit", waiting, (seq) => [admission(ASK, operation), receipt(ASK, seq, 'replayed', { refers: [1] })], 1, ASK, [head]],
+    ["a desk request's batch that isn't its own entry", waiting, (seq) => [admission(ASK, operation), receipt(ASK, seq, 'wrote', { batches: [seq] })], 1, ASK, [{ kind: 'shown' }]],
+    [operation === 'message' ? 'a message admitted with neither its batch nor its refusal' : 'a desk request admitted with neither its batch nor its refusal', waiting, () => [admission(ASK, operation), receipt(ASK, 1, 'replayed', { refers: [1] })]],
+    ['a refusal in a commit holding more than its admission and receipt', waiting, () => [...refused(ASK, operation), releases('start', 1)]],
+    ['a refusal in a commit holding more than its admission and receipt', waiting, () => refused(ASK, operation), 1],
+  ]),
+  ["a desk request's batch that isn't its own entry", waiting, (seq) => [admission(ASK, 'message'), receipt(ASK, seq + 1, 'wrote', { batches: [seq] })], 2, ASK, [{ kind: 'said' }, { kind: 'said' }]],
+  // Words and a tap: its step is never run from here, so it is answered here (M1.F1.3-r0-F1).
+  ["a desk request's batch without its receipt in its commit", waiting, () => [admission(ASK, 'message', { text: 'I strike.', declares: { stop: 1, pass: true } })], 1, ASK, [{ kind: 'said' }]],
+  ["a desk request answered outside its batch's commit", tapped, () => [receipt(ASK, 2, 'wrote', { batches: [2] })]],
+  ["a desk request answered outside its batch's commit", tapped, () => [], 1, ASK],
+  ...(['release', 'acknowledgement'] as const).flatMap((operation): (readonly [Rule, () => Log, Writes, number?, string?])[] => [
+    ["a steward's request without its answer in its commit", waiting, () => [admission(GRANT, operation)]],
+    ["a steward's request without its answer in its commit", waiting, () => [admission(GRANT, operation), receipt(GRANT, 1, 'replayed', { refers: [1] })]],
+    ["a steward's request without its answer in its commit", waiting, (seq) => [admission(GRANT, operation), receipt(GRANT, seq, 'refused', refusal)], 1, GRANT],
+    ['an operational receipt without its one record', waiting, (_, p) => [admission(GRANT, operation), receipt(GRANT, 1, 'operational', { records: [p(0)], reply: { done: operation === 'release' ? 'granted' : 'acknowledged' } })]],
+    ['a refusal in a commit holding more than its admission and receipt', waiting, () => [...refused(GRANT, operation), ...refused(ASK, operation)]],
+    ['a refusal in a commit holding more than its admission and receipt', waiting, () => [...refused(GRANT, operation), releases('start', 1)]],
+  ]),
+  ['an operational receipt without its one record', waiting, (_, p) => [admission(ASK, 'call'), receipt(ASK, 1, 'operational', { records: [p(0)], reply: { done: 'acknowledged' } })]],
+  ["a steward's record of another target than its request's", twice, (s, p) => [admission(GRANT, 'release', { occasion: PASS }), ...without(grant, 0)(s, p)]],
+  ...[{ campaign: 'p06' }, { generation: 2 }, { cause: { commit: 6, at: 1, n: 0 } }, { cause: { commit: 6, at: 0, n: 1 } }].map((other): readonly [Rule, () => Log, Writes] => [
+    "a steward's record of another target than its request's",
+    twice,
+    (s, p) => [admission(ACK, 'acknowledgement', { notice: { campaign: 'p05', generation: 1, cause: { commit: 6, at: 1, n: 1 }, ...other } }), ...without(acknowledges({ commit: 6, at: 1, n: 1 }), 0)(s, p)],
+  ]),
+  // A *committed-empty* notice concerns the empty close's own batch, whichever of the two rules reads it.
+  ['a second failure without its empty commit, close and notice in one commit', passTwice, (seq, p) => [fails(run(PASS, 2)), closes(PASS, 'empty', seq), raises(p(2), 'committed-empty', { concerns: { entry: 1 } })], 1],
+  ['a notice raised without its cause', passTwice, (seq, p) => [fails(run(PASS, 2)), closes(PASS, 'empty', seq), raises(p(2), 'committed-empty', { concerns: { entry: seq } }), raises(p(3), 'committed-empty', { concerns: { entry: 1 } })], 1],
+];
+
 /** Each rule, and one commit that breaks it: the state before, what the commit writes, its batch and token. */
-const unlawful: readonly (readonly [Rule, () => Log, Writes, number?, string?])[] = [
+const unlawful: readonly (readonly [Rule, () => Log, Writes, number?, string?, (readonly object[])?])[] = [
   ['a second admission for one token', waiting, () => [admission(GLANCE, 'call'), settles(GLANCE), receipt(GLANCE, 1, 'waiting', { batches: [1], refers: [1] })]],
   ['an admission of another generation', waiting, () => [admission(ASK, 'call', {}, { generation: 2 }), receipt(ASK, 1, 'replayed', { generation: 2, refers: [1] })]],
   ["an admission whose digest isn't its request's", waiting, () => [admission(ASK, 'call', {}, { digest: HEX }), receipt(ASK, 1, 'replayed', { refers: [1] })]],
@@ -350,7 +414,8 @@ const unlawful: readonly (readonly [Rule, () => Log, Writes, number?, string?])[
   // Ruling #29 (section 33): a malformed message's admission and refusal are one commit, with no batch.
   ['a message admitted with neither its batch nor its refusal', waiting, () => [admission(ASK, 'message'), receipt(ASK, 1, 'replayed', { refers: [1] })]],
   ['a message refused in a commit holding a batch', waiting, (seq) => [admission(ASK, 'message'), receipt(ASK, seq, 'refused', refusal)], 1, ASK],
-  ['a message refused apart from its admission', () => waiting().take(() => [admission(ASK, 'message')], 1, ASK), () => [receipt(ASK, 2, 'refused', refusal)]],
+  ['a message refused apart from its admission', () => tapped(), () => [receipt(ASK, 2, 'refused', refusal)]],
+  ...atomic,
 
   ['a wait opened with no admission', waiting, () => [waits(ASK)]],
   ['a wait opened twice for one token', waiting, () => [waits(GLANCE)]],
@@ -470,26 +535,25 @@ test("M1.AN12b a copy is never of its own commit's session, of a refused or spli
   // A refused opening writes no session entry and owes no copy.
   const refused = waiting().take(() => [admission(SESSION, 'session'), receipt(SESSION, 1, 'refused', refusal)]);
   refuse(refused, () => [copyOf(2, { commit: 3, at: 1, n: 1 })], "a copy holding no session's opening of its generation");
-  // The receipt committed apart from its admission and entry.
-  const apart = waiting()
-    .take(() => [admission(SESSION, 'session')], 1, SESSION, SESSION_ENTRY)
-    .take(() => [receipt(SESSION, 2, 'wrote', { batches: [2] })]);
-  refuse(apart, () => [copyOf(2, { commit: 4, at: 2, n: 0 })], "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry");
-  // A said entry, and a second entry beside the session's.
-  const said = waiting().take(session, 1, SESSION, [{ kind: 'said' }]);
-  refuse(said, () => [copyOf(2, SESSION_RECEIPT)], "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry");
-  const two = waiting().take((seq) => [admission(SESSION, 'session'), receipt(SESSION, seq + 1, 'wrote', { batches: [seq] })], 2, SESSION, [...SESSION_ENTRY, { kind: 'world', payload: { what: 'span' } }]);
-  refuse(two, () => [copyOf(2, { commit: 3, at: 3, n: 1 })], "a copy holding a session's opening that isn't one commit of its admission, receipt and one session entry");
+  // The receipt apart from its admission and entry, a said entry, or a second entry: each is refused as the opening
+  // itself is committed, so no copy of one is ever reached (M1.F1.3).
+  const opens = (writes: Writes, shapes: readonly object[], rule: Rule): void => {
+    const log = waiting();
+    deepStrictEqual(log.fold.take(log.next(writes, shapes.length, SESSION, shapes)).map((f) => f.rule), [rule]);
+  };
+  opens(() => [admission(SESSION, 'session')], SESSION_ENTRY, "a desk request's batch without its receipt in its commit");
+  opens(session, [{ kind: 'said' }], "a desk request's batch that isn't its own entry");
+  opens((seq) => [admission(SESSION, 'session'), receipt(SESSION, seq + 1, 'wrote', { batches: [seq] })], [...SESSION_ENTRY, { kind: 'world', payload: { what: 'span' } }], "a desk request's batch that isn't its own entry");
   // The generation before a restore: the session is the installed copy's, not the new generation's.
   const restoredLog = answered().take(restored).take(() => [opening(2, { generation: 2 })]);
   refuse(restoredLog, () => [copyOf(2, SESSION_RECEIPT, 2)], "a copy holding no session's opening of its generation");
 });
 
 test('each rule refuses a commit that breaks it, and the commit changes nothing', () => {
-  for (const [rule, before, writes, entries, token] of unlawful) {
+  for (const [rule, before, writes, entries, token, shapes] of unlawful) {
     const log = before();
     const was = structuredClone(log.fold.state);
-    const faults = log.fold.take(log.next(writes, entries, token));
+    const faults = log.fold.take(log.next(writes, entries, token, shapes));
     ok(
       faults.some((f) => f.rule === rule),
       `${rule}: got ${JSON.stringify(faults)}`,
