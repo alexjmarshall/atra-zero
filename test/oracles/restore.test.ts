@@ -3,8 +3,9 @@
 // phase 1 on an installed store, and nothing else: no writer, no engine. It reads and writes only through the
 // handles the checks give it. Its opening recomputes the installed prefix's copy identity (Part 11, G4) against
 // the latest witness, as section 9's step 2 asks, and refuses `book-damaged` when they differ.
-import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { test } from 'node:test';
+import { checkJournal, type LedgerCommit, type JournalView } from './ledger-invariants.ts';
 import type { Commit } from './opening-damage-vectors.ts';
 import { genesis } from './opening-damage-vectors.ts';
 import { created, framed, restoreChecks, restoredLog, scenarios, session, sessionCopy, type JournalEntry, type Platform, type RestoreUnderTest } from './restore-vectors.ts';
@@ -163,3 +164,40 @@ for (const [name, broken, expect] of brokens) {
     ok(problems.some((p) => expect.test(p)), problems.join('\n'));
   });
 }
+
+
+// Bind the existing executable X18 restore to the named P8-I5 journal
+// invariant, reading the journal and installed image from its own oracle
+// boundary. Adapt the synthetic creation witness and copy metadata to the
+// journal view used by the actual local adapter; never repair a generation.
+test('M1.26o X18: P8-I5 rejects the second reservation numbered from the same copy', async () => {
+  function checkedRestore(broken: Broken): RestoreUnderTest {
+    const engine = reference(broken);
+    return {
+      open: engine.open,
+      async restore(p, copy) {
+        await engine.restore(p, copy);
+        const rows = p.journal.entries();
+        const intents = rows.filter(r => r.kind === 'intent').map(r => ({
+          intent: r.intent, generation: r.generation, counter: r.counter,
+          copy: r.copy, sourceGeneration: p.copy(r.copy).generation,
+        }));
+        const view: JournalView = {
+          counter: Math.max(1, ...intents.map(i => i.counter)),
+          intents,
+          witnesses: rows.filter(r => r.kind === 'witness').map(r => ({
+            generation: r.generation, counter: r.generation,
+            intent: r.generation === 1 ? null : r.intent,
+            copy: r.generation === 1 ? null : r.copy,
+          })),
+          anchors: rows.filter(r => r.kind === 'anchor'),
+        };
+        // The kept store uses the same whole-commit JSON fixture, with
+        // additional entry fields retained for the prefix digest.
+        checkJournal(p.store.genesis(), p.store.read() as unknown as readonly LedgerCommit[], view);
+      },
+    };
+  }
+  deepStrictEqual(await restoreChecks(checkedRestore({})), []);
+  await rejects(restoreChecks(checkedRestore({fromCopy:true})), /P8-I5: journal-counter/);
+});
