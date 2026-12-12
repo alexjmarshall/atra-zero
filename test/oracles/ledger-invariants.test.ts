@@ -177,6 +177,34 @@ test('P8-I5 §40 operational receipt cannot name a nonexistent steward record',(
     rejectsAt(log,8,'operational-record');
   }
 });
+test('P8-I5 §40 steward admissions require their answer in the same ledger-only commit; refusals stand alone',()=>{
+  for(const [name,kind,op,request,reason,path] of [
+    ['a third failure, exhausted again, and a fresh release for the fourth','release granted','release',{occasion:'unknown-finding'},'release-pending','/occasion'],
+    ['one notice acknowledged by two requests','notice acknowledged','acknowledgement',{notice:{campaign:'other',generation:1,cause:{commit:7,at:2,n:1}}},'notice-unknown','/notice'],
+  ] as const){
+    const accepted=fixture(name).slice(0,8);
+    foldLedger(accepted,options);
+    const bare=structuredClone(accepted);
+    changeRecord(bare,8,kind,()=>null);
+    changeRecord(bare,8,'receipt',()=>null);
+    rejectsAt(bare,8,'steward-receipt');
+    const refused=structuredClone(accepted);
+    changeRecord(refused,8,'admission',r=>changeRequest(r,op,request));
+    changeRecord(refused,8,kind,()=>null);
+    changeRecord(refused,8,'receipt',r=>{
+      const {records:_records,...rest}=r;
+      return {...rest,answer:'refused',reply:{refused:[{code:reason,path,stands_if:'a corrected target, as a new item'}]}};
+    });
+    for(const raw of refused[7]!.records) strictEqual(options.validRecord(raw),true,JSON.stringify(raw));
+    deepStrictEqual(foldLedger(refused,options).openTokens,[]);
+    const mixed=structuredClone(refused), c=mixed[7]!;
+    mixed[7]={...c,records:[...c.records,{kind:'released',position:{commit:8,at:2,n:2},generation:1,reader:{party:'table',player:'dorle'},stream:'book',from:'start',through:{at:1,n:0},withheld:[]}]};
+    rejectsAt(mixed,8,'steward-refusal');
+    const double=structuredClone(refused), d=double[7]!;
+    double[7]={...d,records:[...d.records,...d.records.map((raw,n)=>({...raw as TestRecord,token:'steward-request-999999',position:{commit:8,at:2,n:n+2}}))]};
+    rejectsAt(double,8,'steward-refusal');
+  }
+});
 test('P8-I5 §46 anchor must identify one complete B12, even with matching prefix digest',()=>{
   for(const edit of [
     (log:LedgerCommit[])=>changeRecord(log,4,'receipt',r=>({...r,batches:[1]})),

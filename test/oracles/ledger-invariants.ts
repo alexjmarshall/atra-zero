@@ -306,6 +306,14 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
       const kind=a?.operation==='release'?'release granted':a?.operation==='acknowledgement'?'notice acknowledged':undefined;
       check(kind!==undefined&&here(kind,x=>x.token===r.token).length===1,'operational-record');
     }
+    // §5, §40 and B20: steward requests cannot leave an open admission.
+    // The operational direction above binds the answer to its exact record;
+    // a refusal is the admission and receipt alone, never a mixed commit.
+    for(const a of newAdm.filter(a=>a.operation==='release'||a.operation==='acknowledgement')){
+      const answers=here('receipt',r=>r.token===a.token);
+      check(!first&&answers.length===1&&['operational','refused'].includes(answers[0]!.answer),'steward-receipt');
+      if(answers[0]!.answer==='refused') check(rs.length===2,'steward-refusal');
+    }
     for(const g of installs){check(g.generation>generation&&g.counter===g.generation,'generation-order');generation=g.generation;}
     for (const cp of here('copy')) {
       check(cp.generation === generation, 'copy-generation');
