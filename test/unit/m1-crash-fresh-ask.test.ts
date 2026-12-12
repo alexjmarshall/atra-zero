@@ -135,7 +135,7 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
       };
       async function open() {
         for (;;) {
-          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+          desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) },
             generation: () => 1, operations: new Map([[GLANCE_OPERATION, fresh]]) });
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk }));

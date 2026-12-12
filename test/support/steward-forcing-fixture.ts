@@ -59,16 +59,17 @@ async function fixture(remedy?:string) {
   // Control only: reword the actual handler's refusal before it reaches the
   // real writer, leaving its chosen code, path, admission and renderer alone.
   if(remedy!==undefined)for(const [operation,handler] of operations){
-    operations.set(operation,{...handler,serve:ctx=>handler.serve({...ctx,write:step=>{
-      if(step.settle?.answer!=='refused')return ctx.write(step);
+    operations.set(operation,{...handler,serve:ctx=>handler.serve({...ctx,write:given=>ctx.write(()=>{
+      const step=typeof given==='function'?given():given;
+      if(step.settle?.answer!=='refused')return step;
       const reply=step.settle.reply as {refused?:unknown};
       if(!Array.isArray(reply.refused))throw Error('control requires a refusal list');
       const refused=reply.refused.map((item:unknown)=>{
         if(typeof item!=='object'||item===null||Array.isArray(item))throw Error('control requires a refusal');
         return {...item as Record<string,string>,stands_if:remedy};
       });
-      return ctx.write({...step,settle:{...step.settle,reply:{refused}}});
-    }})});
+      return {...step,settle:{...step.settle,reply:{refused}}};
+    })})});
   }
   const desk = new RequestDesk({ writer: watched, generation: () => 1, operations });
   desk.seed(fold.state);

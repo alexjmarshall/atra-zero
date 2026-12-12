@@ -29,7 +29,7 @@ import type { Position } from './ledger.ts';
 import type { Notices } from './notices.ts';
 import type { Occasions } from './occasions.ts';
 import { schemaFaults as faultsOf } from './refusal-paths.ts';
-import { acknowledgement, type OperationHandler, type RequestContext } from './requests.ts';
+import { acknowledgement, type OperationHandler, type Step } from './requests.ts';
 import type { SchemaSet } from './schema.ts';
 
 /** Each path the schema refuses, in section 39's order: every request's one reading of them (refusal-paths.ts). */
@@ -76,12 +76,15 @@ const render = (receipt: Parameters<OperationHandler['render']>[0]): string => a
 function releaseHandler(o: StewardOperations): OperationHandler {
   return {
     parties: ['steward'],
-    async serve(ctx) {
-      const faults = schemaFaults(o.schemas, RELEASE, ctx.request.payload);
-      if (faults.length > 0) return refuse(ctx, o, faults.map((path) => refusal('request-invalid', path)));
-      const verdict = o.occasions().release(String(ctx.request.payload.occasion), ctx.request.token);
-      if (verdict.as === 'refused') return refuse(ctx, o, [refusal('release-pending', '/occasion')]);
-      await ctx.write({ records: [verdict.record], settle: { answer: 'operational', ownRecords: true, reply: { done: 'granted' } }, written: o.written() });
+    // Judged at its turn: a release granted before it leaves the occasion exhausted no longer.
+    async serve({ request, write }) {
+      await write(() => {
+        const faults = schemaFaults(o.schemas, RELEASE, request.payload);
+        if (faults.length > 0) return refused(o, faults.map((path) => refusal('request-invalid', path)));
+        const verdict = o.occasions().release(String(request.payload.occasion), request.token);
+        if (verdict.as === 'refused') return refused(o, [refusal('release-pending', '/occasion')]);
+        return { records: [verdict.record], settle: { answer: 'operational', ownRecords: true, reply: { done: 'granted' } }, written: o.written() };
+      });
     },
     render,
   };
@@ -90,13 +93,15 @@ function releaseHandler(o: StewardOperations): OperationHandler {
 function acknowledgementHandler(o: StewardOperations): OperationHandler {
   return {
     parties: ['steward'],
-    async serve(ctx) {
-      const faults = schemaFaults(o.schemas, ACKNOWLEDGEMENT, ctx.request.payload);
-      if (faults.length > 0) return refuse(ctx, o, faults.map((path) => refusal('request-invalid', path)));
-      const named = ctx.request.payload.notice as unknown as { campaign: string; generation: number; cause: Position };
-      const record = o.notices().acknowledge(named, ctx.request.token);
-      if (record === undefined) return refuse(ctx, o, [refusal('notice-unknown', '/notice')]);
-      await ctx.write({ records: [record], settle: { answer: 'operational', ownRecords: true, reply: { done: 'acknowledged' } }, written: o.written() });
+    async serve({ request, write }) {
+      await write(() => {
+        const faults = schemaFaults(o.schemas, ACKNOWLEDGEMENT, request.payload);
+        if (faults.length > 0) return refused(o, faults.map((path) => refusal('request-invalid', path)));
+        const named = request.payload.notice as unknown as { campaign: string; generation: number; cause: Position };
+        const record = o.notices().acknowledge(named, request.token);
+        if (record === undefined) return refused(o, [refusal('notice-unknown', '/notice')]);
+        return { records: [record], settle: { answer: 'operational', ownRecords: true, reply: { done: 'acknowledged' } }, written: o.written() };
+      });
     },
     render,
   };
@@ -107,6 +112,6 @@ function refusal(code: Refusal['code'], path: string): Refusal {
 }
 
 /** The admission and the *refused* receipt, one commit with no batch and no other record (B20). */
-async function refuse(ctx: RequestContext, o: StewardOperations, refused: readonly Refusal[]): Promise<void> {
-  await ctx.write({ settle: { answer: 'refused', reply: { refused: refused as unknown as Json } }, written: o.written() });
+function refused(o: StewardOperations, refusals: readonly Refusal[]): Step {
+  return { settle: { answer: 'refused', reply: { refused: refusals as unknown as Json } }, written: o.written() };
 }

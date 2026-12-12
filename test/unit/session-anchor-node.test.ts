@@ -19,7 +19,9 @@ import { RequestDesk } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { anchorDigest, createCampaign, exportStorePrefix, openActive, type OpenedGeneration } from '../../src/adapters/node/generations.ts';
+import { WriterKilled } from '../../src/core/writer.ts';
 import { playGenesis } from '../support/play-genesis.ts';
+import { turns } from '../support/session-anchor-driver.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const RELEASE = 'ab'.repeat(32);
@@ -45,8 +47,8 @@ async function engineOn(o: OpenedGeneration, anchor: (commit: number) => Promise
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _written, ...order }) => {
-      const w = await life!.request(order);
+    writer: { request: async (decide, occasion) => {
+      const w = await life!.request(decide, occasion);
       if (holdsSessionOpening(w)) sessions++;
       return w;
     } },
@@ -104,19 +106,27 @@ test('M1.19, node: a session opened through the engine is anchored in the journa
   });
 });
 
-test('M1.19, node: an anchor the engine never wrote (it stopped first) is written by the next opening before anything is published; the resend is then answered from the receipt', async () => {
+// Either side of the journal's durability (M1 round 1, S4): the anchor never written, or written and its confirmation
+// lost. The engine can't tell which, so either way the life is killed and says nothing, and the next opening reconciles.
+for (const written of [false, true]) test(`M1.19, node: an anchor ${written ? 'written, its confirmation lost,' : 'never written'} kills the life in silence; the next opening has it durable before anything is published, and the resend is then answered from the receipt`, async () => {
   await withCampaign(async (root) => {
     let sessionCommit: number;
     {
       const o = await openActive(root, genesis);
       try {
-        const failure = new Error('the process dies before the journal is written');
-        const { life, desk } = await engineOn(o, async () => { throw failure; });
-        const answer = await desk.request(session).then((a) => a, (e: unknown) => e);
-        ok(!(typeof answer === 'object' && answer !== null && 'kind' in answer && (answer as Answer).kind === 'reply'), 'no reply before the anchor');
-        ok(life.loop.stopped && life.loop.stopReason === failure);
+        const failure = new Error('the process loses the journal');
+        const { life, desk } = await engineOn(o, async (commit) => { if (written) await o.anchorSession(commit); throw failure; });
+        const said: unknown[] = [];
+        const listen = (a: Promise<Answer>): void => void a.then((x) => said.push(x), (e: unknown) => said.push(e));
+        listen(desk.request(session));
+        await turns();
+        ok(life.loop.stopped && life.loop.stopReason instanceof WriterKilled && life.loop.stopReason.cause === failure);
+        listen(desk.request(session));
+        listen(desk.status({ sender: STEWARD, generation: 1, token: TOKEN }));
+        await turns();
+        deepStrictEqual(said, [], 'no reply, no status, to the session, its resend or a status question');
         sessionCommit = (await o.store.head()).commit;
-        strictEqual(o.journal.latestAnchor(1)?.commit ?? 0, 0, 'no anchor is written');
+        strictEqual(o.journal.latestAnchor(1)?.commit ?? 0, written ? sessionCommit : 0, 'the journal, as the cut left it');
       } finally {
         close(o);
       }

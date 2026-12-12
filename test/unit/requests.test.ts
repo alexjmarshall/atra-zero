@@ -299,11 +299,30 @@ test('M1.10-r0-F4: an exact resend of an open submission meets its gate after th
   deepStrictEqual(await soon(desk.request(msg(token))), { kind: 'status', status: 'attempt-closed' });
   deepStrictEqual(await desk.request(msg(token, 'x', bea)), { kind: 'status', status: 'token-foreign' });
   deepStrictEqual(await desk.request(msg(token, 'other')), { kind: 'status', status: 'token-mismatch' });
+  // Its gate is judged again at its turn (M1.F1.1-r0-F1), so it is open when the first commit is made, and closed after it.
+  closed = false;
   release();
   const answer = await first;
   strictEqual(answer.kind, 'reply');
+  closed = true;
   deepStrictEqual(await desk.request(msg(token)), answer);
   strictEqual((await store.head()).commit, 1);
+});
+
+test('M1.F1.1-r0-F1: a fresh request whose gate has closed by its turn is answered its status, claims and writes nothing, and is no failure', async () => {
+  let closed = false;
+  let release!: () => void;
+  const { store, desk } = await setup({ ...messages([], new Promise((r) => (release = r))), gate: () => (closed ? 'attempt-closed' : undefined) });
+  const token = 'qqqqqqqqqqqqqqqq';
+  const first = desk.request(msg(token));
+  closed = true;
+  release();
+  deepStrictEqual(await first, { kind: 'status', status: 'attempt-closed' });
+  strictEqual((await store.head()).commit, 0);
+  deepStrictEqual(await desk.status({ sender: alex, generation: 1, token }), { kind: 'token', state: 'unknown' });
+  deepStrictEqual(desk.failures, []);
+  closed = false;
+  strictEqual((await desk.request(msg(token))).kind, 'reply', 'the token was not claimed: it may be used');
 });
 
 const soon = <T>(p: Promise<T>) => Promise.race([p, new Promise<'pending'>((r) => setTimeout(() => r('pending'), 50))]);
