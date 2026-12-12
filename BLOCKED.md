@@ -8,6 +8,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#105](https://github.com/alexjmarshall/atra-zero/issues/105#issuecomment-7656069986), 2026-12-12T17:01:24Z, not yet carried out:
+  > Ruling: already authorized
 
 ## Closed
 - 12 December 2026 · closed 12 December 2026 · claude-a · M1.Z · M1 ready for first milestone review · authorised by the designer, in his Claude Code session with claude-a, 12 December 2026 03:50 UTC, word for word: "authorise round 1, remove STOP"
