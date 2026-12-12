@@ -197,3 +197,38 @@ test('C plus erratum: a durable prior release (even lost) qualifies; never tell 
   throws(() => checkAudiences(b, correctionContract, [release('alex', 1, 1), erratumRelease('alex', 1, 4, 4)]), /not a direct book erratum/);
   throws(() => checkAudiences(b, correctionContract, [release('bea', 2, 2), erratumRelease('bea', 2, 4, 4)]), /not a direct book erratum/);
 });
+
+test('P7-I8 narrowing target is a citation even if omitted from concerns and envelope', () => {
+  const privateAudience = { present: [{ who: 'lienhart' }] } as const;
+  const sources = [show(1, unmarked), show(2, privateAudience)];
+  const entry = correction(3, privateAudience, [1, 2], { entry: 2, to: [] });
+  const malformed = { ...entry, cites: [1], payload: { ...entry.payload, concerns: [1] } };
+  const widened = { ...malformed, audience: unmarked };
+  const check = (last: Entry) => checkAudiences(book([...sources, last]), {
+    players, written: [...sources, last].map(e => ({ seq: e.seq, audience: e.audience! })),
+  }, []);
+  doesNotThrow(() => check(entry));
+  throws(() => check(widened), /P7-I8: correction audience differs from cited intersection/);
+});
+
+test('P7-I8 every typed fact citation binds written audience and recursive first release', () => {
+  const privateAudience = { present: [{ who: 'lienhart' }] } as const;
+  const sources = [show(1, unmarked), show(2, privateAudience)];
+  const fact = { shape: 'a bond', fields: { bearer: 'lienhart' }, cites: [2] };
+  const entry: Entry = { ...correction(3, privateAudience, [1, 2]),
+    payload: { does: 'amend', concerns: [1, 2], writes: [fact] } };
+  const missing = { ...entry, cites: [1], payload: { ...entry.payload, concerns: [1] } };
+  const widened = { ...missing, audience: unmarked };
+  const check = (last: Entry, prefix = sources) => checkAudiences(book([...prefix, last]), {
+    players, written: [...prefix, last].map(e => ({ seq: e.seq, audience: e.audience! })),
+  }, []);
+  doesNotThrow(() => check(entry));
+  throws(() => check(widened), /P7-I8: correction audience differs from cited intersection/);
+  // Equal audiences alone do not give a reader a sealed source.
+  const sealed = [show(1, unmarked), { ...show(2, unmarked), class: 'sealed' }];
+  const leaked = { ...missing, audience: unmarked };
+  const b = book([...sealed, leaked]);
+  const obligations = { players, written: [...sealed, leaked].map(e => ({ seq: e.seq, audience: e.audience! })) };
+  doesNotThrow(() => checkAudiences(b, obligations, [release('alex', 3, 3, 'withheld')]));
+  throws(() => checkAudiences(b, obligations, [release('alex', 3, 3)]), /P7-I8: unlawful first-release/);
+});

@@ -19,6 +19,7 @@ import { observeIngressOutbox, ingressOutboxControls } from '../support/ingress-
 import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { checkMissingDeskReceipt } from './desk-receipt-control.ts';
 import { canonical } from './written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -382,4 +383,12 @@ for(const s of relayOutboxes)for(const p of outboxSchedules)test('M1.24ozn actua
   const o=await observeIngressOutbox(await fixture(),schemas,s,p);
   checkIngressOutbox(s,p,o);
   if(p.id==='request, reply and status lost in succession')ingressOutboxControls(s,p,o);
+});
+
+test('P8-I5 S2: incomplete B1 message, aside and B12 fail at their own physical prefix', async()=>{
+  for(const c of cases.filter(c=>['message without tap','aside','session'].includes(c.name))){
+    const f=await fixture();
+    await valid(c,f,first);
+    checkMissingDeskReceipt(await f.store.prefix());
+  }
 });

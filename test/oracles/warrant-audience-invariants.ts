@@ -269,7 +269,21 @@ function checkAudienceHistory(commits: readonly StoredCommit[], expected?: Audie
     const p = fields(e.payload, I8, 'missing payload');
     if (e.kind === 'correction') {
       const concerns = references(p.concerns, I8, 'missing correction concerns');
-      const cited = [...new Set([...concerns, ...references(e.cites ?? [], I8, 'invalid correction citations')])];
+      // Part 1 §10 and Part 8 §37: all three payload routes are citations,
+      // even if the stored concerns list has wrongly omitted one of them.
+      const nested: number[] = [];
+      if (p.narrows !== undefined) {
+        const narrowing = fields(p.narrows, I8, 'invalid narrowing citation');
+        nested.push(...references([narrowing.entry], I8, 'invalid narrowing citation'));
+      }
+      if (p.writes !== undefined) {
+        requireThat(Array.isArray(p.writes), I8, 'invalid correction writes');
+        for (const write of p.writes) {
+          const fact = fields(write, I8, 'invalid correction write');
+          nested.push(...references(fact.cites ?? [], I8, 'invalid fact citations'));
+        }
+      }
+      const cited = [...new Set([...concerns, ...nested, ...references(e.cites ?? [], I8, 'invalid correction citations')])];
       for (const n of cited) earlier(entries, n, seq, I8);
       citations.set(seq, cited);
       requireThat(equalAudience(a, unmarked(a)), I8, 'correction carries perception marks at ' + seq);
