@@ -207,3 +207,48 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
     ok(G(R(schedule([source(answer,'answer')],50)),counted,schedule([source(answer,'answer')],50)).some(x=>x.includes('G3')));
   });
 });
+
+
+describe('M1.26o: executable broken occasion engines on existing matrix histories',()=>{
+  it('X4: G3 rejects forgetting a completed failure across opening',()=>{
+    const s=schedule([source(pass,'pass')],700), fault={at:350,down:50};
+    const clean=R(s), good=checked(s,fault);
+    deepStrictEqual(R(s,undefined,'X4'),clean);
+    const bad=R(s,fault,'X4');
+    equal(bad.faults?.length,1);
+    equal(ends(good)[0]?.outcome,'failed');
+    equal(starts(bad).find(r=>r.run.life===2)?.run.number,1);
+    ok(G(clean,bad,s).includes('G3: illegal start/attempt number'));
+  });
+  it('X5: G3 rejects charging an interrupted run as a failure',()=>{
+    const s=schedule([source(pass,'pass')],100), fault={at:10,down:10};
+    const clean=R(s), good=checked(s,fault);
+    deepStrictEqual(R(s,undefined,'X5'),clean);
+    const bad=R(s,fault,'X5');
+    equal(bad.faults?.length,1);
+    equal(ends(good)[0]?.outcome,'interrupted');
+    equal(ends(bad)[0]?.outcome,'failed');
+    ok(G(clean,bad,s).includes('G3: death not confirmed'));
+  });
+  it('X12: R rejects accepting the late candidate from the interrupted life',()=>{
+    const s=schedule([source(finding,'finding'),sub(30,id(finding),1,'accept','STALE'),sub(40,id(finding,1,2),1,'accept','FRESH')],100);
+    const fault={at:10,down:10}, good=checked(s,fault), bad=R(s,fault,'X12');
+    equal(bad.faults?.length,1);
+    deepStrictEqual(books(good).filter(e=>e.kind==='prepared').map(e=>e.content),['FRESH']);
+    deepStrictEqual(books(bad).filter(e=>e.kind==='prepared').map(e=>e.content),['STALE']);
+    ok(compare(good,bad).includes('store'));
+    ok(G(R(s),bad,s).includes('G3: late or foreign-run submission admitted'));
+  });
+  it('X16: G3 rejects the steward being told a volatile release was granted',()=>{
+    const s=schedule([source(finding,'finding'),release(650,'grant-a')],800), clean=R(s);
+    const boundary=clean.boundaries!.find(b=>b.what==='send'&&b.id==='grant-a');
+    ok(boundary);
+    const fault={boundary:boundary.i,down:25};
+    const good=checked(s,fault), bad=R(s,fault,'X16');
+    equal(bad.faults?.length,1);
+    deepStrictEqual(status(bad,'grant-a'),['release granted']);
+    ok(starts(good).some(r=>r.run.life===2&&r.run.number===3));
+    ok(!starts(bad).some(r=>r.run.number===3));
+    ok(G(clean,bad,s).includes('G3: granted reply without durable grant'));
+  });
+});
