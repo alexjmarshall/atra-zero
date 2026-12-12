@@ -6,7 +6,7 @@
 import { deepStrictEqual, equal, ok, rejects } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { extractNarrowings, type BookEntry, type Reader } from '../../src/core/audience.ts';
 import { correctionOperation, type CorrectionBook } from '../../src/core/corrections.ts';
 import { openEngine, type Life } from '../../src/core/engine-opening.ts';
@@ -250,9 +250,10 @@ async function run(kind: Case, faults: readonly Fault[], brokenTable?: Party): P
   return got;
 }
 
-for (const kind of ['message', 'refusal', 'correction', 'session'] as const) {
-  const label = { message: 'B1 message', refusal: 'B20 refusal', correction: 'B13 clarification', session: 'B12 session (book port)' }[kind];
-  test('M1.25o: ' + label + ' clean, single and second recovery faults', async t => {
+// Each sweep is registered under a literal title, so the coverage manifest can
+// name it (M1.30c).
+function sweep(kind: Case, label: string) {
+  return async (t: TestContext) => {
     const clean = await run(kind, []);
     let singles = 0, doubles = 0;
     const report = coverageTable(label.split(' ')[0]!, label, line => t.diagnostic(line));
@@ -269,8 +270,13 @@ for (const kind of ['message', 'refusal', 'correction', 'session'] as const) {
     ok(singles > 0 && doubles > 0);
     report.finish();
     t.diagnostic(label + ': ' + singles + ' single, ' + doubles + ' second faults');
-  });
+  };
 }
+
+test('M1.25o: B1 message clean, single and second recovery faults', sweep('message', 'B1 message'));
+test('M1.25o: B20 refusal clean, single and second recovery faults', sweep('refusal', 'B20 refusal'));
+test('M1.25o: B13 clarification clean, single and second recovery faults', sweep('correction', 'B13 clarification'));
+test('M1.25o: B12 session (book port) clean, single and second recovery faults', sweep('session', 'B12 session (book port)'));
 
 
 /** M1.19b's verified-copy recovery fixture: a session already durable,
@@ -402,11 +408,8 @@ function brokenTable(fault: 'drop' | 'fresh-token'): Party {
   } };
 }
 
-for (const [id, mode, moment, reason] of [
-  ['X10', 'drop', 'outbox durable', 'G4: original item admitted once'],
-  ['X11', 'fresh-token', 'answer received', 'G4: no duplicated book entry'],
-] as const) {
-  test('M1.26o ' + id + ': G4 rejects the broken restarted table', async () => {
+function brokenRestart(mode: 'drop' | 'fresh-token', moment: 'outbox durable' | 'answer received', reason: string) {
+  return async () => {
     const clean = await run('message', []);
     await run('message', [], brokenTable(mode)); // no restart: mutation inert
     const cut = boundaries(clean.events).find(e => e.boundary.class === 'party' &&
@@ -416,5 +419,8 @@ for (const [id, mode, moment, reason] of [
     await run('message', [fault]); // identical cut with the good table
     await rejects(run('message', [fault], brokenTable(mode)),
       { code: 'ERR_ASSERTION', message: new RegExp(reason) });
-  });
+  };
 }
+
+test('M1.26o X10: G4 rejects the broken restarted table', brokenRestart('drop', 'outbox durable', 'G4: original item admitted once'));
+test('M1.26o X11: G4 rejects the broken restarted table', brokenRestart('fresh-token', 'answer received', 'G4: no duplicated book entry'));
