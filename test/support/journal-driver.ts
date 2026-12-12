@@ -43,11 +43,17 @@ export type Cut = 'intent' | 'built' | 'installed';
 /** A field of a *generation* record (Part 8, section 10, step 2). */
 export type GenerationField = 'generation' | 'copy' | 'counter' | 'intent';
 
+/** A projected book entry plus its sequence, and the ledger records written with it. */
+export interface ProbeCommit {
+  readonly entries: readonly ({ readonly seq: number } & Readonly<Record<string, unknown>>)[];
+  readonly records: readonly unknown[];
+}
+
 export interface JournalProbe {
   /** Creates the campaign (generation 1, witnessed at creation) with no commits. */
   create(): Promise<void>;
-  /** Commits to the active generation: each item is one commit's records, as JSON values. */
-  commit(...commits: readonly unknown[][]): Promise<number>;
+  /** Commits to the active generation: each item is one commit's records, or its entries and records, as JSON values. */
+  commit(...commits: readonly (readonly unknown[] | ProbeCommit)[]): Promise<number>;
   /** Opens the active generation as opening does, checking it against the journal, and closes it. */
   open(): Promise<Opened>;
   /** Records the anchor for `commit` of the active generation, as a session's opening does once durable. */
@@ -151,12 +157,13 @@ export async function journalProbe(root: string, genesis: string): Promise<Journ
       const s = NodeStore.open(join(generationDir(active), 'store.sqlite'), genesis);
       try {
         let head = await s.head();
-        for (const records of commits) {
+        for (const c of commits) {
+          const { entries, records } = 'records' in c ? c : { entries: [], records: c };
           const n = head.commit + 1;
           await s.commit({
             commit: n,
             row: { text: JSON.stringify({ commit: n }) },
-            entries: [],
+            entries: entries.map((entry) => ({ seq: entry.seq, text: JSON.stringify(entry) })),
             records: records.map((r) => ({ text: JSON.stringify(r) })),
           });
           head = await s.head();
