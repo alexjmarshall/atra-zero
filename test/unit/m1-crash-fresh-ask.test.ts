@@ -16,6 +16,7 @@ import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { Harness, type Fault, type Ports, type Schedule } from '../support/harness.ts';
 import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
+import { sweepShard } from '../support/sweep-shard.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
 
 /** M1.25o B20: the fresh ask mechanism in M1.15o/M1.15's waits
@@ -181,12 +182,16 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
   const cuts = boundaries(clean.events);
   ok(cuts.some(e => e.boundary.class === 'time'));
   const report = coverageTable('B20', 'fresh ask admission and wait', line => t.diagnostic(line));
+  const shard = sweepShard();
   let singles = 0, doubles = 0;
-  for (const first of cuts.flatMap(e => faultsAt(e.boundary, true))) {
+  for (const first of shard.of(cuts.flatMap(e => faultsAt(e.boundary, true)))) {
     const once = await judged([first]); singles++; report.count(once.recorded);
+    const ran = [once.recorded];
     for (const second of continuation(once.events, first, true)) {
       const twice = await judged([first, second]); doubles++; report.count(twice.recorded);
+      ran.push(twice.recorded);
     }
+    t.diagnostic(shard.ran(first, ran));
   }
   ok(singles > 0 && doubles > 0);
   report.finish();
