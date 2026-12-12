@@ -143,11 +143,20 @@ test('A73 kill after durable B12: no publication; recovery anchors before seed, 
     const o=await openActive(root,genesis), events: Event[]=[];
     try {
       strictEqual(o.head.commit,2,'durable B12 survives process kill');
-      strictEqual(o.journal.latestAnchor(1)?.commit,2,'opening writes owed anchor before engine opens');
       const [session]=await o.store.commits(2,2);
       ok(session?.records.some(r=>{const v=JSON.parse(r.text);return v.kind==='receipt'&&v.token===token&&v.answer==='wrote';}));
-      events.push({kind:'anchor',commit:2,anchor:o.journal.latestAnchor(1)?.commit??null});
-      const e=await engine(o,x=>events.push(x),async()=>{throw Error('replayed session must not be reanchored');},2);
+      // A73: observe the actual durable journal at the first recovery publication,
+      // not at adapter acquisition (which precedes whole-store validation).
+      const seen = (x: Event): void => {
+        if (events.length===0) {
+          strictEqual(x.kind,'seed','recovery seed is the first publication');
+          const anchor=o.journal.latestAnchor(1)?.commit??null;
+          strictEqual(anchor,2,'owed anchor is durable at first recovery publication');
+          events.push({kind:'anchor',commit:2,anchor});
+        }
+        events.push(x);
+      };
+      const e=await engine(o,seen,async()=>{throw Error('replayed session must not be reanchored');},2);
       try {
         const a=await Promise.all([e.answer('resend'),e.answer('status')]);
         await e.life.loop.whenIdle();
