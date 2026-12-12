@@ -342,6 +342,7 @@ const atomic: readonly (readonly [Rule, () => Log, Writes, number?, string?, (re
     ['a refusal in a commit holding more than its admission and receipt', waiting, () => [...refused(ASK, operation), releases('start', 1)]],
     ['a refusal in a commit holding more than its admission and receipt', waiting, () => refused(ASK, operation), 1],
   ]),
+  ["a desk request's batch that isn't its own entry", waiting, (seq) => [admission(ASK, 'message'), receipt(ASK, seq + 1, 'wrote', { batches: [seq] })], 2, ASK, [{ kind: 'said' }, { kind: 'said' }]],
   ["a desk request answered outside its batch's commit", tapped, () => [receipt(ASK, 2, 'wrote', { batches: [2] })]],
   ["a desk request answered outside its batch's commit", tapped, () => [], 1, ASK],
   ...(['release', 'acknowledgement'] as const).flatMap((operation): (readonly [Rule, () => Log, Writes, number?, string?])[] => [
