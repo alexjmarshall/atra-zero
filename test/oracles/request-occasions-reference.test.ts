@@ -210,6 +210,32 @@ describe('R part 3: preparer occasions, releases and notices',()=>{
 
 
 describe('M1.26o: executable broken occasion engines on existing matrix histories',()=>{
+  it('X3: G4 rejects writing a completed next again at opening',()=>{
+    const s=schedule([source(finding,'finding',0,true),sub(20,id(finding))],100);
+    const fault={at:40,down:10}, good=checked(s,fault), bad=R(s,fault,'X3');
+    equal(bad.faults?.length,1);
+    equal(books(good).filter(e=>e.kind==='end').length,1);
+    equal(books(bad).filter(e=>e.kind==='end').length,2);
+    ok(G(R(s),bad,s).includes('G4: next end not owed'));
+  });
+  it('X6: G3 rejects holding a live dependency submission during opening',()=>{
+    const s=schedule([source(finding,'finding',0,true),sub(40,id(finding,1,2))],120);
+    const fault={at:10,down:10}, good=checked(s,fault), bad=R(s,fault,'X6');
+    equal(bad.faults?.length,1);
+    equal(books(good).findIndex(e=>e.kind==='prepared')<books(good).findIndex(e=>e.kind==='end'),true);
+    equal(books(bad).findIndex(e=>e.kind==='prepared')>books(bad).findIndex(e=>e.kind==='end'),true);
+    ok(G(R(s),bad,s).includes('G3: eligible dependency submission held until next ended'));
+  });
+  it('X15: R rejects committing another occasion submission inside next',()=>{
+    const s=schedule([source(answer,'answer'),source(finding,'finding',10,true),
+      sub(20,id(answer)),sub(30,id(finding))],100);
+    const good=checked(s), bad=R(s,undefined,'X15');
+    const order=(h:OccasionHistory)=>books(h).filter(e=>e.kind==='prepared'||e.kind==='end').map(e=>[e.kind,e.key]);
+    deepStrictEqual(order(good),[['prepared',finding],['end',finding],['prepared',answer]]);
+    deepStrictEqual(order(bad),[['prepared',answer],['prepared',finding],['end',finding]]);
+    ok(compare(good,bad).includes('store'));
+    ok(G(good,bad,s).includes('G3: unrelated submission under next hold'));
+  });
   it('X4: G3 rejects forgetting a completed failure across opening',()=>{
     const s=schedule([source(pass,'pass')],700), fault={at:350,down:50};
     const clean=R(s), good=checked(s,fault);

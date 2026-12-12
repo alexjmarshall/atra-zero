@@ -1,8 +1,9 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { canonical } from '../oracles/written-ack-vectors.ts';
 import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
+import { LedgerFailure } from '../oracles/ledger-invariants.ts';
 import { EngineFault } from '../../src/core/writer.ts';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { openEngine, type Life } from '../../src/core/engine-opening.ts';
@@ -43,7 +44,7 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') 
   // Five distinct refusals, with the fourth and fifth resent. The fifth,
   // and only the fifth, fails the live attempt atomically with its receipt.
   const submissions = [1, 2, 3, 4, 4, 5, 5].map((ordinal, i) => ({ at: 20 + i * 20, kind: 'arrival' as const, arrival: sub(ordinal) }));
-  async function execute(faults: readonly Fault[], model: boolean) {
+  async function execute(faults: readonly Fault[], model: boolean, brokenFifth = false) {
     const store = new MemoryStore(GENESIS);
     for (const c of initial) await store.commit(c);
     const schedule: Schedule = {
@@ -182,11 +183,11 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') 
           const { from } = context.request.payload as unknown as { from: { run: Run; ordinal: number } };
           const l = life!;
           const failure = l.occasions.onRefused(from.run, from.ordinal);
-          await context.write({ records: failure?.records ?? [], settle: { answer: 'refused', reply: refused }, written: '2026-12-08T07:00:00Z' });
+          await context.write({ records: brokenFifth ? [] : failure?.records ?? [], settle: { answer: 'refused', reply: refused }, written: '2026-12-08T07:00:00Z' });
           // This made-up submission operation is the preparer binding,
           // not M3's actual adjudicator. The writer takes the owed start
           // as it does after a supervisor failure.
-          if (failure !== undefined) l.loop.add({ kind: 'owed', at: ports.clock.now(), entry: 1, occasion: PASS, start: true });
+          if (failure !== undefined && !brokenFifth) l.loop.add({ kind: 'owed', at: ports.clock.now(), entry: 1, occasion: PASS, start: true });
         },
         render: r => canonicalJson(r.reply as Json),
       };
@@ -267,6 +268,12 @@ export function registerPassMatrix(mode: 'supervisor' | 'submission' | 'party') 
     strictEqual(rows.filter(r => r.kind === 'receipt' && r.answer === 'refused').length, 5);
     strictEqual(rows.filter(r => r.kind === 'run ended' && r.failure === 'submissions refused').length, 1);
     ok(cuts.some(e => e.boundary.class === 'arrive' && e.boundary.message === 'submission'));
+    // X17: the same driver durably writes the fifth refusal without the
+    // co-committed failure; the shared ledger hook, not R, must reject it.
+    await t.test('M1.26o X17: P8-I5 rejects a fifth refusal without failure', async () => {
+      await rejects(execute([], false, true), (err: unknown) =>
+        err instanceof LedgerFailure && err.rule === 'fifth-refusal');
+    });
   } else {
     deepStrictEqual(cuts.filter(e => e.boundary.class === 'party' && e.boundary.party === 'preparer').map(e => e.boundary.moment),
       ['request received', 'submission sent', 'answer received']);
