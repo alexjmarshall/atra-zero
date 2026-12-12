@@ -13,11 +13,17 @@ export interface SweepShard {
   ran(first: unknown, recorded: readonly string[]): string;
 }
 
-/** The part `SWEEP_SHARD` names, as `k/n`; the whole sweep if it isn't set. Anything else, an empty value too, throws. */
-export function sweepShard(given: string | undefined = process.env.SWEEP_SHARD): SweepShard {
+/**
+ * The part `SWEEP_SHARD` names, as `k/n`; the whole sweep if it isn't set. Anything else throws: an empty value, a
+ * number too large to count by, and any part at all under `npm test` (so `npm run check`), which is always the whole
+ * suite: there, a part can only be a setting left behind in the shell.
+ */
+export function sweepShard(env: Readonly<Record<string, string | undefined>> = process.env): SweepShard {
+  const given = env.SWEEP_SHARD;
+  if (given !== undefined && env.npm_lifecycle_event === 'test') throw new RangeError(`SWEEP_SHARD is ${JSON.stringify(given)}, and npm test runs every sweep whole: unset it`);
   const named = given === undefined ? ['', '1', '1'] : /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(given);
   const k = Number(named?.[1]), n = Number(named?.[2]);
-  if (!named || k > n) throw new RangeError(`SWEEP_SHARD is ${JSON.stringify(given)}, not a part k/n`);
+  if (!Number.isSafeInteger(k) || !Number.isSafeInteger(n) || k > n) throw new RangeError(`SWEEP_SHARD is ${JSON.stringify(given)}, not a part k/n`);
   return {
     of: (firsts) => firsts.filter((_, i) => i % n === k - 1),
     ran: (first, recorded) => {
