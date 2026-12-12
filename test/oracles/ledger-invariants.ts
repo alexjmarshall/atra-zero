@@ -14,11 +14,11 @@ interface Run { key: string; n: number; generation: number; life: number }
 interface RecordView {
   kind: string; position: Position; token: string; generation: number; life: number;
   sender: Fields; operation: string; digest: string; request: Fields & { from?: { run: Run; ordinal: number } };
-  answer: string; batches?: number[]; refers?: number[]; as_of: number; records?: Position[];
+  answer: string; batches?: number[]; refers?: number[]; as_of: number; records?: Position[]; reply?: { done?: string };
   occasion: string; step: number; settled: string; finding: number;
   run: Run; occasion_kind: string; outcome: string; failure: string; batch: number; grant: Position;
   reader: Fields; stream: string; from: 'start' | EventId; through: EventId; withheld: EventId[];
-  notice: { kind: string; concerns?: { key?: string; n?: number; entry?: number }; cause: Position; report?: string; bytes?: number };
+  notice: { kind: string; campaign: string; generation: number; concerns?: { key?: string; n?: number; entry?: number }; cause: Position; report?: string; bytes?: number };
   raised: Position; tails?: { report: string; bytes: number }[];
   copy: string; intent: string; counter: number; session: number; holds: Position;
 }
@@ -34,7 +34,7 @@ const canon = (x: unknown): string => { const s = canonicalize(x); if (s === und
 const sha = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 const same = (a: unknown, b: unknown): boolean => canon(a) === canon(b);
 const rid = (r: Run): string => canon([r.key, r.n, r.generation, r.life]);
-const position = (p: Position): string => canon([p.commit, p.n]);
+const position = (p: Position): string => canon([p.commit, p.at, p.n]);
 const compare = (a: EventId, b: EventId): number => a.at - b.at || a.n - b.n;
 const numeric = (a: readonly number[]): number[] => [...a].sort((x,y)=>x-y);
 export class LedgerFailure extends InvariantFailure {
@@ -185,10 +185,13 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
       tails.forEach(t=>tailReports.add(t.report));
     }
     for(const g of here('release granted')){
-      check(admissions.has(g.token),'grant-unadmitted');
+      const a = newAdm.find(x=>x.token===g.token);
+      check(a?.operation==='release','grant-unadmitted');
+      check(a!.request.occasion===g.occasion,'grant-target');
       check(kinds.get(g.occasion)==='a finding'&&(failures.get(g.occasion)??0)>=2&&!closed.has(g.occasion)&&!auth.has(g.occasion)&&![...runs.values()].some(x=>x.record.run.key===g.occasion&&x.state==='running'),'grant-early');
       check(![...grants].some(([k,v])=>v.occasion===g.occasion&&!used.has(k)),'grant-second');
-      check(here('receipt',a=>a.token===g.token&&a.answer==='operational').length===1,'grant-receipt');
+      check(!first && here('receipt',r=>r.token===g.token&&r.answer==='operational'&&
+        r.reply?.done==='granted'&&same(r.records??[],[g.position])).length===1,'grant-receipt');
       grants.set(position(g.position),g);
     }
     for(const s of here('run started')){
@@ -249,12 +252,23 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
     }
     for(const n of here('notice raised')){
       check(same(n.notice.cause,n.position),'notice-cause');
+      check(n.notice.generation===generation,'notice-generation');
       if(n.notice.kind==='preparer-exhausted') check(here('run ended',e=>e.outcome==='failed'&&e.run.key===n.notice.concerns?.key&&kinds.get(e.run.key)==='a finding'&&failures.get(e.run.key)===n.notice.concerns?.n&&e.run.n>=2).length===1,'notice-kind');
       if(n.notice.kind==='committed-empty') check(here('occasion closed',cl=>cl.outcome==='empty'&&cl.batch===n.notice.concerns?.entry).length===1,'notice-kind');
       if(n.notice.kind==='tail-dropped') check(opens.length===1,'notice-kind');
       raised.set(position(n.position),n);
     }
-    for(const a of here('notice acknowledged')) check(raised.has(position(a.raised)),'notice-unraised');
+    for(const a of here('notice acknowledged')){
+      const n=raised.get(position(a.raised));
+      check(n && n.position.commit<c.commit,'notice-unraised');
+      const req=newAdm.find(r=>r.token===a.token);
+      check(req?.operation==='acknowledgement','notice-unadmitted');
+      const target=req!.request.notice as Fields | undefined;
+      check(target && target.cause!==undefined && same(target.cause,a.raised) &&
+        target.campaign===n!.notice.campaign && target.generation===n!.notice.generation,'notice-target');
+      check(!first && here('receipt',r=>r.token===a.token&&r.answer==='operational'&&
+        r.reply?.done==='acknowledged'&&same(r.records??[],[a.position])).length===1,'notice-receipt');
+    }
     for(const g of installs){check(g.generation>generation&&g.counter===g.generation,'generation-order');generation=g.generation;}
     for (const cp of here('copy')) {
       check(cp.generation === generation, 'copy-generation');

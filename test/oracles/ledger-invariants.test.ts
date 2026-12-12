@@ -94,3 +94,65 @@ test('P8-I5 actual local adapter: session prefix, checked copy, abandoned reserv
     throws(()=>checkJournalProgress(last,abandoned),/history rolled back/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+type TestRecord=Record<string,unknown>;
+function changeRecord(log:LedgerCommit[],commit:number,kind:string,change:(r:TestRecord)=>TestRecord|null):void{
+  const c=log[commit-1]!;
+  const records=c.records.flatMap(raw=>{
+    const r=raw as TestRecord;
+    const changed=r.kind===kind?change(r):r;
+    return changed===null?[]:[changed];
+  }).map((r,n)=>({...r,position:{...r.position as object,n}}));
+  log[commit-1]={...c,records};
+}
+function changeRequest(r:TestRecord,operation:string,request:object):TestRecord{
+  return {...r,operation,request,digest:createHash('sha256').update(canonicalize({operation,payload:request})!).digest('hex')};
+}
+function rejectsAt(log:LedgerCommit[],commit:number,rule:string):void{
+  for(const c of log.slice(0,commit)) for(const r of c.records) strictEqual(options.validRecord(r),true,JSON.stringify(r));
+  foldLedger(log.slice(0,commit-1),options);
+  throws(()=>foldLedger(log.slice(0,commit),options),(e:unknown)=>e instanceof LedgerFailure&&e.commit===commit&&e.rule===rule,rule);
+}
+test('P8-I5 §40 grant binds same-commit release admission, target and operational receipt',()=>{
+  const name='a third failure, exhausted again, and a fresh release for the fourth';
+  foldLedger(fixture(name).slice(0,8),options);
+  for(const [kind,edit,rule] of [
+    ['admission',(r:TestRecord)=>changeRequest(r,'release',{occasion:'another-finding'}),'grant-target'],
+    ['admission',(r:TestRecord)=>changeRequest(r,'acknowledgement',{}),'grant-unadmitted'],
+    ['receipt',()=>null,'grant-receipt'],
+    ['receipt',(r:TestRecord)=>({...r,records:[{commit:8,at:2,n:0}]}),'grant-receipt'],
+    ['receipt',(r:TestRecord)=>({...r,reply:{done:'acknowledged'}}),'grant-receipt'],
+  ] as const){
+    const log=fixture(name);changeRecord(log,8,kind,edit);rejectsAt(log,8,rule);
+  }
+});
+test('P8-I5 §40 notice identity includes at, campaign and generation, and the acknowledgement owns its receipt',()=>{
+  const name='one notice acknowledged by two requests';
+  foldLedger(fixture(name),options);
+  const raised={commit:7,at:2,n:1};
+  const identity={campaign:'p05',generation:1,cause:raised};
+  for(const [target,rule] of [
+    [{...identity,cause:{...raised,at:1}},'notice-target'],
+    [{...identity,generation:2},'notice-target'],
+    [{...identity,campaign:'other'},'notice-target'],
+  ] as const){
+    const log=fixture(name);
+    changeRecord(log,8,'admission',r=>changeRequest(r,'acknowledgement',{notice:target}));
+    rejectsAt(log,8,rule);
+  }
+  const sameWrong=fixture(name), wrong={...raised,at:1};
+  changeRecord(sameWrong,8,'admission',r=>changeRequest(r,'acknowledgement',{notice:{...identity,cause:wrong}}));
+  changeRecord(sameWrong,8,'notice acknowledged',r=>({...r,raised:wrong}));
+  rejectsAt(sameWrong,8,'notice-unraised');
+  const wrongGen=fixture(name);
+  changeRecord(wrongGen,7,'notice raised',r=>({...r,notice:{...r.notice as object,generation:2}}));
+  rejectsAt(wrongGen,7,'notice-generation');
+  for(const [kind,edit,rule] of [
+    ['admission',(r:TestRecord)=>changeRequest(r,'release',{occasion:'any'}),'notice-unadmitted'],
+    ['receipt',()=>null,'notice-receipt'],
+    ['receipt',(r:TestRecord)=>({...r,records:[{commit:8,at:2,n:0}]}),'notice-receipt'],
+    ['receipt',(r:TestRecord)=>({...r,reply:{done:'granted'}}),'notice-receipt'],
+  ] as const){
+    const log=fixture(name);changeRecord(log,8,kind,edit);rejectsAt(log,8,rule);
+  }
+});
