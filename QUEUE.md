@@ -14,7 +14,7 @@ Merged tasks: [QUEUE-M1.md](QUEUE-M1.md).
 
 **What M1 leaves to later milestones** (planned by Claude, 4 December 2026). M2 has the narrator's calls and posts, the placing of speech, and each reader's streams, releases and recovery seed (Part 8, section 10), as PLAN.md gives them to it. M3 has `next`, the fight's steps, and what the preparer submits. M1 builds the writer, ledger and opening that these plug into, and tests them with made-up operations that no shipped code includes.
 
-- [ ] M1.C1 · consolidate · any model · after M1.R1a · area milestone-c · by — · lease — · rev 4926eeb922f86bd088b11a2e1f77cb2246714813 · round 1 · **Consolidate round 1** into `reviews/milestones/M1-round1.md`. On formal approval the reviewer completes this line in its own verdict commit. How: procedures/milestones.md, *The review cycle*, step 3.
+- [ ] M1.C1 · consolidate · any model · after M1.R1a · area milestone-c · by claude-a · lease 2026-12-12T07:02Z · rev 4926eeb922f86bd088b11a2e1f77cb2246714813 · round 1 · **Consolidate round 1** into `reviews/milestones/M1-round1.md`. On formal approval the reviewer completes this line in its own verdict commit. How: procedures/milestones.md, *The review cycle*, step 3.
 - [ ] M1.S · close · prefer claude · after M1.Z · area summary · by — · lease — · sha — · round 0 · **Summarise M1's runs** for the designer, as M0.S did for M0 (PLAN.md, *Who builds, and who checks*). A report in `atra-rpg`'s `research/platform/`. [Brief](reviews/tasks/M1.S.md).
 
 
