@@ -424,7 +424,9 @@ export function phaseOneChecks(schemas: SchemaSet, knowledge: BookKnowledge): Ph
         const token = (head as (BookEntry & { request?: string }) | undefined)?.request;
         if (head !== undefined && token !== undefined) {
           const commit = commitOf(first);
-          for (const r of reading.commits.find((c) => c.commit === commit)?.records ?? []) {
+          const held = reading.commits.find((c) => c.commit === commit);
+          // The commit's own batch; a second in it is the ledger's fault, named there.
+          for (const r of held?.entries[0]?.seq === first ? held.records : []) {
             const record = readJson(r.text) as unknown as RequestFields & { readonly kind?: string; readonly token?: string };
             const problem = record.kind === 'admission' && record.token === token ? requestFieldsProblem(head, record) : undefined;
             if (problem !== undefined) found.push({ commit, at: `entry ${first}`, reason: `request-fields: ${problem}` });

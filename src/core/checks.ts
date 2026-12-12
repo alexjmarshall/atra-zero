@@ -272,13 +272,14 @@ export interface RequestFields {
 /**
  * What in the entry heading a desk request's batch isn't what its admission says (Part 8, section 5: who spoke is the
  * sender's credential, and the rest is the request's); undefined if nothing is, or the operation isn't one of the
- * four the desk writes an entry from. It compares two things already written, and runs no request again.
+ * four the desk writes an entry from. It compares two things already written, and runs no request again: a field the
+ * request leaves out (its schema, which refused any such before it was written, requires each) is nothing to compare.
  */
 export function requestFieldsProblem(entry: BookEntry, admission: RequestFields): string | undefined {
   const { payload } = entry;
   const { request, sender } = admission;
   const differs = (pairs: readonly (readonly [string, Json | undefined, Json | undefined])[]): string | undefined => {
-    const found = pairs.find(([, wrote, asked]) => canonicalJson(wrote ?? null) !== canonicalJson(asked ?? null));
+    const found = pairs.find(([, wrote, asked]) => asked !== undefined && canonicalJson(wrote ?? null) !== canonicalJson(asked));
     return found && `the entry's ${found[0]} isn't its request's`;
   };
   switch (admission.operation) {
