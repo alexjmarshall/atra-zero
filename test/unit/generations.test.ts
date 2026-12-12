@@ -98,6 +98,7 @@ test('G4 prefix, copy identity, anchor digest and generation record match the sp
       strictEqual(lines.length, 2);
       strictEqual(lines[0], `{"genesis":${genesis}}`);
       notStrictEqual(copyIdentity(1, 1, prefix), anchorDigest(1, 1, prefix));
+      await first.anchorSession(1);
     } finally {
       first.store.close();
       first.journal.close();
@@ -204,11 +205,31 @@ test('A73: session anchors detect rollback and digest mismatches, owe missed anc
       }
     }
 
-    // Opening writes the owed session anchor for commit 1 automatically.
+    // Opening finds the anchor owed for commit 1 and writes nothing. Until it is reconciled the store takes no commit
+    // and the generation no anchor, copy or restore (M1.F1.4-r1-F1).
+    for (let opening = 0; opening < 2; opening++) {
+      const o = await openActive(root, genesis);
+      try {
+        strictEqual(o.anchor, null);
+        const owing = /owes its journal a witness or an anchor/;
+        await rejects(o.store.commit({ commit: 3, row: { text: '{"commit":3}' }, entries: [], records: [{ text: '{"n":3}' }] }), owing);
+        await rejects(o.anchorSession(2), owing);
+        await rejects(o.takeCheckedCopy(1), owing);
+        await rejects(o.restore({ identity: '0'.repeat(64), file: join(root, 'none'), at: 1 }), owing);
+        strictEqual(o.journal.latestAnchor(1), null);
+        strictEqual((await o.store.head()).commit, 2);
+      } finally {
+        o.close();
+      }
+    }
     {
       const o = await openActive(root, genesis);
       try {
+        o.reconcile();
         strictEqual(o.anchor?.commit, 1);
+        strictEqual(o.journal.latestAnchor(1)?.commit, 1);
+        o.reconcile(); // nothing is owed now, so nothing is written
+        strictEqual(o.journal.latestAnchor(1)?.commit, 1);
       } finally {
         o.store.close();
         o.journal.close();

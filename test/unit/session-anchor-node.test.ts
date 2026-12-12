@@ -63,6 +63,7 @@ async function engineOn(o: OpenedGeneration, anchor: (commit: number) => Promise
     source: () => 1,
     damaged: { generation: 1, report: (n) => `session-anchor-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
     requests: desk,
+    reconcile: () => o.reconcile(),
     anchor,
   };
   life = await openEngine(options);
@@ -133,10 +134,11 @@ for (const written of [false, true]) test(`M1.19, node: an anchor ${written ? 'w
     }
     const o = await openActive(root, genesis);
     try {
-      strictEqual(o.anchor?.commit, sessionCommit, 'the next opening writes the anchor it owes');
-      strictEqual(o.journal.latestAnchor(1)?.commit, sessionCommit);
+      strictEqual(o.journal.latestAnchor(1)?.commit ?? 0, written ? sessionCommit : 0, 'the generation opened alone writes nothing: the store is not yet checked whole');
       const asked: number[] = [];
       const { life, desk } = await engineOn(o, async (commit) => { asked.push(commit); return o.anchorSession(commit); });
+      strictEqual(o.anchor?.commit, sessionCommit, 'the next opening writes the anchor it owes');
+      strictEqual(o.journal.latestAnchor(1)?.commit, sessionCommit);
       const opened = (await o.store.head()).commit;
       strictEqual(opened, sessionCommit + 1, "the next life's opening is the one commit after the session's");
       const answer = await desk.request(session);

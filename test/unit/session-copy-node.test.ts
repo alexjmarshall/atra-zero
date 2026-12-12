@@ -59,7 +59,7 @@ async function engineOn(
   // The desk superseded once a restore fences the generation (M1.19c-r0-F3); `false` leaves only the writer's fence,
   // for the tests that show that fence through the engine's own write.
   gated = true,
-  observation?: { store: Store; sessions: number },
+  observation?: { store: Store; sessions: number; reconciled?: () => void },
 ): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   const generation = o.generation;
   const clock = new FakeClock(Date.parse('2026-12-08T12:00:00Z'));
@@ -92,6 +92,7 @@ async function engineOn(
     source: () => 1,
     damaged: { generation, report: (n) => `session-copy-log-1@${n}`, send: (n) => { throw new Error(`a whole store reported damaged: ${JSON.stringify(n)}`); } },
     requests: desk,
+    reconcile: () => { o.reconcile(); observation?.reconciled?.(); },
     ...(anchor === null ? {} : { anchor: anchor ?? ((commit: number) => o.anchorSession(commit)) }),
     copy,
     ...(sendNotice === undefined ? {} : { sendNotice }),
@@ -320,9 +321,9 @@ test('M1.19b-r1-F1, node: a session whose anchor fails is not copied; the next o
     }
     const o = await openActive(root, genesis);
     try {
-      strictEqual(o.anchor?.commit, commit, 'the next opening writes the anchor it owes');
       const anchoredAt: (number | undefined)[] = [];
       const { life } = await engineOn(o, async (s) => { anchoredAt.push(o.journal.latestAnchor(1)?.commit); return copyPort(o)(s); });
+      strictEqual(o.anchor?.commit, commit, 'the next opening writes the anchor it owes');
       await life.loop.whenIdle();
       deepStrictEqual(anchoredAt, [commit], 'then the copy is taken, the anchor durable');
       const copies = await copiesIn(o);
@@ -352,8 +353,8 @@ function checkedJournal(root: string): void {
 async function lived(root: string, requests: readonly (typeof session)[], anchor?: EngineOpening<Item>['anchor']): Promise<{ answers: Answer[]; anchored: number | undefined }> {
   const o = await openActive(root, genesis);
   try {
-    const anchored = o.anchor?.commit;
     const { life, desk } = await engineOn(o, copyPort(o), undefined, anchor);
+    const anchored = o.anchor?.commit;
     const answers: Answer[] = [];
     for (const r of requests) {
       const answer = desk.request(r).then((a) => void answers.push(a));
@@ -445,21 +446,78 @@ test('M1.F1.4-r0-F1, node: a missed anchor is not written for a session whose re
   }
 });
 
+// M1.F1.4-r1-F1: an owed witness or anchor is written at the end of step 2, once the store is checked whole (section 9;
+// R2). Each session below is whole, so it is owed its anchor, in a store that only the release's checks refuse.
+const elsewhere: readonly (readonly [string, RegExp, number, (r: Rec) => object])[] = [
+  ['its admission names another digest', /book-damaged.*"failed":"ledger"/, 2, (r) => (r.kind === 'admission' ? { ...r, digest: '0'.repeat(64) } : r)],
+  ['an earlier commit is damaged', /book-damaged.*"failed":"ledger"/, 1, (r) => ({ ...r, position: { ...r.position, n: r.position.n + 1 } })],
+  ['its opening names a release the bundle lacks', /release-missing/, 1, (r) => (r.kind === 'opening' ? { ...r, release: 'cd'.repeat(32) } : r)],
+];
+test('M1.F1.4-r1-F1, node: a whole session in a store the release refuses is not anchored: the refused opening leaves the journal and the store as they were, and once mended the opening anchors it', async () => {
+  for (const [why, refused, n, change] of elsewhere) {
+    await withCampaign(async (root) => {
+      await lived(root, [session], async () => { throw new Error('the process dies before the journal is written'); });
+      const whole = rawRestoreImage(root);
+      rewrite(root, 'g1', n, (records) => records.map(change));
+      const before = rawRestoreImage(root);
+      for (let opening = 0; opening < 2; opening++) await rejects(lived(root, [session]), refused, why);
+      deepStrictEqual(rawRestoreImage(root), before, `${why}: neither the journal nor the store changes`);
+      deepStrictEqual(copyFiles(root), [], why);
+      rewrite(root, 'g1', n, () => whole.old!.commits[n - 1]!.records.map((r) => JSON.parse(r.text) as Rec));
+      deepStrictEqual(rawRestoreImage(root), whole, 'mended');
+      const again = await lived(root, [session]);
+      strictEqual(again.anchored, 2, why);
+      ok(wrote(again.answers[0]!));
+      checkedJournal(root);
+    });
+  }
+});
+
+test('M1.F1.4-r1-F1, node: an installed generation the release refuses is not witnessed; mended, the opening witnesses it', async () => {
+  await withCampaign(async (root) => {
+    const { o, life, copy } = await liveWithCopy(root);
+    try {
+      const killed = new Error('the process dies before the witness');
+      await rejects(o.restore(copy, (step) => { if (step === 'after-rename') throw killed; }), killed);
+      life.loop.halt(new Error('the process ends'));
+    } finally {
+      close(o);
+    }
+    const n = copy.at + 1;
+    const moved = (by: number) => rewrite(root, 'g2', n, (records) => records.map((r) => ({ ...r, position: { ...r.position, n: r.position.n + by } })));
+    moved(1);
+    const before = rawRestoreImage(root);
+    await rejects(lived(root, []), /book-damaged.*"failed":"ledger"/);
+    deepStrictEqual(rawRestoreImage(root), before, 'neither the journal nor either store changes');
+    deepStrictEqual(before.journal.witnesses.map((w) => w.generation), [1]);
+    moved(-1);
+    await lived(root, []);
+    deepStrictEqual(rawRestoreImage(root).journal.witnesses.map((w) => w.generation), [1, 2]);
+  });
+});
+
 /** Stores the last commit's two records in the other order, each at its new position. */
 function putReceiptFirst(root: string): void {
   rewriteLast(root, (records) => [...records].reverse().map((r, n) => ({ ...r, position: { ...r.position, n } })));
 }
 
-/** Stores the last commit's records as `change` gives them, its row recomputed: its admission and its receipt. */
+/** Stores the last commit's records, an admission and its receipt, as `change` gives them. */
 function rewriteLast(root: string, change: (records: readonly Rec[]) => readonly Rec[]): void {
   const last = rawRestoreImage(root).old!.commits.at(-1)!;
-  const was = last.records.map((r) => JSON.parse(r.text) as Rec);
-  deepStrictEqual(was.map((r) => r.kind), ['admission', 'receipt']);
-  const records = change(was).map((r) => ({ text: canonicalJson(r as never) }));
-  const db = new DatabaseSync(join(root, 'g1', 'store.sqlite'));
+  deepStrictEqual(last.records.map((r) => (JSON.parse(r.text) as Rec).kind), ['admission', 'receipt']);
+  rewrite(root, 'g1', last.commit, change);
+}
+
+/** Stores a commit's records as `change` gives them, its row recomputed. */
+function rewrite(root: string, generation: 'g1' | 'g2', n: number, change: (records: readonly Rec[]) => readonly object[]): void {
+  const image = rawRestoreImage(root);
+  const { entries, records: was } = (generation === 'g1' ? image.old : image.installed)!.commits[n - 1]!;
+  const records = change(was.map((r) => JSON.parse(r.text) as Rec)).map((r) => ({ text: canonicalJson(r as never) }));
+  strictEqual(records.length, was.length);
+  const db = new DatabaseSync(join(root, generation, 'store.sqlite'));
   try {
-    records.forEach((r, i) => db.prepare('UPDATE records SET text = ? WHERE commit_n = ? AND i = ?').run(r.text, last.commit, i));
-    db.prepare('UPDATE commits SET row = ? WHERE n = ?').run(commitRow(last.commit, last.entries, records).text, last.commit);
+    records.forEach((r, i) => db.prepare('UPDATE records SET text = ? WHERE commit_n = ? AND i = ?').run(r.text, n, i));
+    db.prepare('UPDATE commits SET row = ? WHERE n = ?').run(commitRow(n, entries, records).text, n);
   } finally {
     db.close();
   }
@@ -960,9 +1018,9 @@ async function actualRestoreBoundaries(cut:Cut,mode:'live'|'process'='live',muta
     const active=await openActive(root,genesis);
     try{
       strictEqual(active.generation,plan.active);
-      point('reacquire');
+      deepStrictEqual(rawRestoreImage(root),points.at(-1)!.image,'opening the generation alone writes nothing (M1.F1.4-r1-F1)');
       const {life,desk}=await engineOn(active,copyPort(active),undefined,undefined,true,
-        {store:observedStore(active,plan.active===2?'new':'old'),sessions:(await readStatePrefix(active.store)).commits.flatMap(c=>c.entries).filter(e=>JSON.parse(e.text).payload?.what==='session').length});
+        {store:observedStore(active,plan.active===2?'new':'old'),sessions:(await readStatePrefix(active.store)).commits.flatMap(c=>c.entries).filter(e=>JSON.parse(e.text).payload?.what==='session').length,reconciled:()=>point('reacquire')});
       try{
         await reply('copied-status',desk.status(statusOf(TOKEN)));
         await reply('displaced-status',desk.status(statusOf(second.token)));

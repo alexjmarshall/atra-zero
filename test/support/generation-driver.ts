@@ -59,6 +59,7 @@ export async function generationProbe(root: string): Promise<GenerationProbe> {
     async open() {
       const opened = await openActive(root, genesis);
       try {
+        opened.reconcile(); // what the engine does once the store is checked whole, before its own record
         return {
           counter: opened.journalState.counter,
           generation: opened.generation,
