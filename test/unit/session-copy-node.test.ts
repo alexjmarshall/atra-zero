@@ -425,11 +425,37 @@ for (const receiptFirst of [false, true]) {
   });
 }
 
-/** Stores the last commit's two records in the other order, each at its new position, its row recomputed. */
+const misplaced: readonly (readonly [string, 'admission' | 'receipt', Partial<Rec['position']>])[] = [
+  ['its receipt in another commit', 'receipt', { commit: 1 }],
+  ['its receipt after another entry', 'receipt', { at: 0 }],
+  ['its receipt at the admission\'s index', 'receipt', { n: 0 }],
+  ['its admission at the receipt\'s index', 'admission', { n: 1 }],
+];
+test('M1.F1.4-r0-F1, node: a missed anchor is not written for a session whose records name other places; the opening is refused and writes nothing', async () => {
+  for (const [why, kind, moved] of misplaced) {
+    await withCampaign(async (root) => {
+      await lived(root, [session], async () => { throw new Error('the process dies before the journal is written'); });
+      rewriteLast(root, (records) => records.map((r) => (r.kind === kind ? { ...r, position: { ...r.position, ...moved } } : r)));
+      const before = rawRestoreImage(root);
+      await rejects(lived(root, [session]), /book-damaged.*"failed":"ledger"/, why);
+      deepStrictEqual(rawRestoreImage(root), before, `${why}: neither the journal nor the store changes`);
+      deepStrictEqual(anchorsOf(root), [], why);
+      deepStrictEqual(copyFiles(root), [], why);
+    });
+  }
+});
+
+/** Stores the last commit's two records in the other order, each at its new position. */
 function putReceiptFirst(root: string): void {
+  rewriteLast(root, (records) => [...records].reverse().map((r, n) => ({ ...r, position: { ...r.position, n } })));
+}
+
+/** Stores the last commit's records as `change` gives them, its row recomputed: its admission and its receipt. */
+function rewriteLast(root: string, change: (records: readonly Rec[]) => readonly Rec[]): void {
   const last = rawRestoreImage(root).old!.commits.at(-1)!;
-  const records = last.records.map((r) => JSON.parse(r.text) as Rec).reverse().map((r, n) => ({ text: canonicalJson({ ...r, position: { ...r.position, n } } as never) }));
-  deepStrictEqual(records.map((r) => (JSON.parse(r.text) as Rec).kind), ['receipt', 'admission']);
+  const was = last.records.map((r) => JSON.parse(r.text) as Rec);
+  deepStrictEqual(was.map((r) => r.kind), ['admission', 'receipt']);
+  const records = change(was).map((r) => ({ text: canonicalJson(r as never) }));
   const db = new DatabaseSync(join(root, 'g1', 'store.sqlite'));
   try {
     records.forEach((r, i) => db.prepare('UPDATE records SET text = ? WHERE commit_n = ? AND i = ?').run(r.text, last.commit, i));

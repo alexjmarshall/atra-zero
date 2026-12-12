@@ -16,8 +16,8 @@ type Parts = { readonly entries: object[]; readonly admission: object; readonly 
 /** A session's commit in its parts (B12): its entry, its admission and its receipt. */
 const parts = (n: number, token: string, entry: number, generation = 1): Parts => ({
   entries: [{ seq: entry, kind: 'world', request: token, payload: { what: 'session' } }],
-  admission: { kind: 'admission', token, generation, operation: 'session' },
-  receipt: { kind: 'receipt', token, generation, as_of: entry, answer: 'wrote', batches: [entry], position: { commit: n, at: n, n: 1 } },
+  admission: { kind: 'admission', token, generation, operation: 'session', position: { commit: n, at: entry, n: 0 } },
+  receipt: { kind: 'receipt', token, generation, as_of: entry, answer: 'wrote', batches: [entry], position: { commit: n, at: entry, n: 1 } },
 });
 const whole = (n: number, p: Parts): StoredCommit => commit(n, p.entries, [p.admission, p.receipt]);
 /** A commit opening a session, its entry `entry`; or, given none, refusing it in the ledger alone (B20). */
@@ -25,11 +25,12 @@ const session = (n: number, token: string, entry: number | undefined, generation
   const p = parts(n, token, entry ?? 0, generation);
   return entry !== undefined ? whole(n, p) : stored(n, p.admission, { ...p.receipt, answer: 'refused', batches: undefined });
 };
-const holds = (commit: number): Position => ({ commit, at: commit, n: 1 });
+/** Where a session's receipt stands: its commit, its entry (the commit's own number unless given) and its index. */
+const holds = (commit: number, at = commit): Position => ({ commit, at, n: 1 });
 
 test('M1.19b: a session that wrote its entry owes its copy, through the commit holding its receipt', () => {
   deepStrictEqual(copiesOwed([session(1, 's-1', 1)]), [{ commit: 1, entry: 1, holds: holds(1) }]);
-  deepStrictEqual(sessionOpened(session(4, 's-4', 7)), { commit: 4, entry: 7, holds: holds(4) });
+  deepStrictEqual(sessionOpened(session(4, 's-4', 7)), { commit: 4, entry: 7, holds: holds(4, 7) });
 });
 
 test('M1.19b: a session refused in the ledger alone, or a receipt that is not a session\'s, owes nothing', () => {
@@ -54,9 +55,9 @@ test('M1.19b: a session the store inherited from a restore\'s copy owes nothing 
 
 test('M1.F1.4 (S3, G2): only a whole session of its own generation is one, whatever the order of its records', () => {
   const p = parts(4, 's-4', 7);
-  const opened = { commit: 4, entry: 7, holds: holds(4) };
+  const opened = { commit: 4, entry: 7, holds: holds(4, 7) };
   deepStrictEqual(sessionOpened(whole(4, p), 1), opened);
-  deepStrictEqual(sessionOpened(commit(4, p.entries, [{ ...p.receipt, position: { commit: 4, at: 4, n: 0 } }, p.admission]), 1), { ...opened, holds: { commit: 4, at: 4, n: 0 } }, 'its receipt first, at its own position');
+  deepStrictEqual(sessionOpened(commit(4, p.entries, [{ ...p.receipt, position: { commit: 4, at: 7, n: 0 } }, { ...p.admission, position: holds(4, 7) }]), 1), { ...opened, holds: { commit: 4, at: 7, n: 0 } }, 'its receipt first, at its own position');
   const not: readonly (readonly [string, StoredCommit])[] = [
     ['refused', whole(4, { ...p, receipt: { ...p.receipt, answer: 'refused' } })],
     ['no entry', whole(4, { ...p, entries: [] })],
@@ -75,4 +76,17 @@ test('M1.F1.4 (S3, G2): only a whole session of its own generation is one, whate
     ['another generation', whole(4, parts(4, 's-4', 7, 2))],
   ];
   for (const [why, c] of not) deepStrictEqual(sessionOpened(c, 1), undefined, why);
+});
+
+test('M1.F1.4-r0-F1: a session whose admission or receipt names a place it doesn\'t stand in is none, and owes nothing', () => {
+  const p = parts(4, 's-4', 7);
+  for (const [record, n] of [['admission', 0], ['receipt', 1]] as const) {
+    const right = { commit: 4, at: 7, n };
+    for (const position of [{ ...right, commit: 3 }, { ...right, at: 4 }, { ...right, n: 1 - n }, undefined, null]) {
+      const c = whole(4, { ...p, [record]: { ...p[record], position } });
+      const why = `${record} at ${JSON.stringify(position)}`;
+      deepStrictEqual(sessionOpened(c, 1), undefined, why);
+      deepStrictEqual(copiesOwed([c]), [], why);
+    }
+  }
 });

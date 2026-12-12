@@ -58,7 +58,9 @@ const same = (a: Position, b: Position): boolean => a.commit === b.commit && a.a
  * The session a commit opens (B12), if it holds one whole: one entry, a *world* entry whose `what` is `session`; the
  * one admission of its token, a session's; and the one *wrote* receipt of that token, in the admission's generation,
  * its batch that entry. A generation given must be theirs. The commit is read whole, so the order its records stand
- * in changes nothing (section 28). A refused session (B20) wrote no entry, and is none.
+ * in changes nothing (section 28), but each of the two must name the place it stands in: this commit, its entry and
+ * its own index (section 4). The fold refuses one that doesn't, and the owed anchor is written before the fold
+ * (M1.F1.4-r0-F1). A refused session (B20) wrote no entry, and is none.
  *
  * Recovery's one reading of a session's opening: its owed anchor (section 9, step 2) and its owed copy both come from it.
  */
@@ -67,7 +69,7 @@ export function sessionOpened(c: Scanned, generation?: number): SessionCopy | un
   const entry = (readJson(c.entries[0]!.text) ?? {}) as ReadEntry;
   const { seq, request: token } = entry;
   if (entry.kind !== 'world' || entry.payload?.what !== 'session' || typeof seq !== 'number' || typeof token !== 'string') return undefined;
-  const records = c.records.map(({ text }) => readJson(text) as Read).filter((r) => r.token === token);
+  const records = c.records.map(({ text }, n) => ({ ...(readJson(text) as Read), n })).filter((r) => r.token === token);
   const admissions = records.filter((r) => r.kind === 'admission');
   const receipts = records.filter((r) => r.kind === 'receipt');
   const [admission] = admissions;
@@ -75,8 +77,10 @@ export function sessionOpened(c: Scanned, generation?: number): SessionCopy | un
   if (admissions.length !== 1 || receipts.length !== 1 || admission!.operation !== 'session' || receipt!.answer !== 'wrote') return undefined;
   if (receipt!.generation !== admission!.generation || (generation !== undefined && receipt!.generation !== generation)) return undefined;
   const batches = receipt!.batches;
-  if (receipt!.as_of !== seq || !Array.isArray(batches) || batches.length !== 1 || batches[0] !== seq || receipt!.position === undefined) return undefined;
-  return { commit: c.commit, entry: seq, holds: receipt!.position };
+  if (receipt!.as_of !== seq || !Array.isArray(batches) || batches.length !== 1 || batches[0] !== seq) return undefined;
+  const [stands, holds] = [admission!, receipt!].map(({ position, n }) => (position && same(position, { commit: c.commit, at: seq, n }) ? position : undefined));
+  if (stands === undefined || holds === undefined) return undefined;
+  return { commit: c.commit, entry: seq, holds };
 }
 
 /**
