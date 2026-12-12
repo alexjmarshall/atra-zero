@@ -167,6 +167,38 @@ export function foldLedger(commits: readonly LedgerCommit[], options: FoldOption
         sessionReceipts.set(canon(a.position), atomic ? { record: a, entry: first.seq } : { record: a });
       }
     }
+    // B1, B12 and B13: a desk write and its answer are one commit.
+    // A tap's owed B9 is not a mechanism in M1 (Part 8 §5, §11);
+    // the existing staged call/next/submission paths above remain separate.
+    const deskHead = (operation:string):boolean => {
+      if(!first) return false;
+      switch(operation){
+        case 'message': return first.kind==='said' && c.entries.length===1;
+        case 'aside': return first.kind==='aside' && c.entries.length===1;
+        case 'session': return first.kind==='world' && first.payload.what==='session' && c.entries.length===1;
+        case 'correction': return first.kind==='correction';
+        default: return false;
+      }
+    };
+    const isDesk = (op:string):boolean => ['message','aside','session','correction'].includes(op);
+    for(const a of newAdm.filter(a=>isDesk(a.operation))){
+      const answers=here('receipt',r=>r.token===a.token);
+      if(token===a.token){
+        check(deskHead(a.operation),'desk-batch');
+        check(answers.length===1&&answers[0]!.answer==='wrote','desk-receipt');
+      }else{
+        check(!first&&answers.length===1&&answers[0]!.answer==='refused','desk-refusal');
+      }
+    }
+    if(owner&&isDesk(owner.operation)){
+      check(newAdm.includes(owner)&&deskHead(owner.operation),'desk-batch');
+      check(here('receipt',r=>r.token===token&&r.answer==='wrote').length===1,'desk-receipt');
+    }
+    for(const r of here('receipt')){
+      const a=admissions.get(r.token);
+      if(a&&isDesk(a.operation)) check(newAdm.includes(a)&&
+        (r.answer==='wrote'&&token===r.token&&deskHead(a.operation)||r.answer==='refused'&&!first),'desk-receipt');
+    }
     if(terminal&&token&&waits.has(token)) check((waits.get(token)?.settledAt??Infinity)<c.commit,'next-wait-open');
     if(opens.length){
       const o=opens[0]!; check(o.generation===generation,'opening-generation'); check(o.life>life,'opening-life'); life=o.life;

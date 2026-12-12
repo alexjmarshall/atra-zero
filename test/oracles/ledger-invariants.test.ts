@@ -15,9 +15,19 @@ const data = JSON.parse(readFileSync(new URL('../vectors/ledger/ledger.json',imp
 const schemas=new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json',import.meta.url),'utf8')) as SchemaBundle);
 const options={validRecord:(r:unknown)=>schemas.validate('urn:atra:zero:crash:record',r).valid};
 for(const c of data.cases) test('P8-I5 ledger prefix: '+c.name,()=>{
-  const last=c.refused?.commit??c.commits.length+1;
+  // The independently generated specification vectors retain the pinned
+  // checker's verdict. S2 requires these three damaged prefixes to fail
+  // earlier: at the incomplete/malformed B1 or B12, not its later copy
+  // or refusal. Do not give them a pass until that later commit.
+  const earlier: Record<string,{commit:number;rule:string}> = {
+    'a message written, then refused in a later commit': {commit:2,rule:'desk-receipt'},
+    'a copy holding a session receipt committed apart from its entry': {commit:2,rule:'desk-receipt'},
+    'a copy holding a session batch with a second entry': {commit:2,rule:'desk-batch'},
+  };
+  const obligation=earlier[c.name]??c.refused;
+  const last=obligation?.commit??c.commits.length+1;
   for(let n=0;n<last;n++) foldLedger(c.commits.slice(0,n),options);
-  if(c.refused) throws(()=>foldLedger(c.commits.slice(0,last),options),(e:unknown)=>e instanceof LedgerFailure&&e.commit===last&&[c.refused!.rule,...c.refused!.also].includes(e.rule),JSON.stringify(c.refused));
+  if(obligation) throws(()=>foldLedger(c.commits.slice(0,last),options),(e:unknown)=>e instanceof LedgerFailure&&e.commit===last&&[obligation.rule,...(earlier[c.name]?[]:c.refused!.also)].includes(e.rule),JSON.stringify(obligation));
 });
 function fixture(name:string):LedgerCommit[]{const c=data.cases.find(c=>c.name===name);if(!c||c.refused)throw Error(name);return structuredClone(c.commits);}
 test('P8-I5 fold returns outstanding requests, waits, runs and completed failures',()=>{

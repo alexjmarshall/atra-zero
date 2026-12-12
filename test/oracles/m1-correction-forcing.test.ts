@@ -21,6 +21,7 @@ import { checkIngressHistory } from './ingress-refusal-history.ts';
 import { createHash } from 'node:crypto';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
 import { checkRefusal, checkRejectedIngress, checkRequestInvalidRemedy, forcingMutations, type RefusalObservation, type RefusalObligation } from './refusal-invariants.ts';
+import { checkMissingDeskReceipt } from './desk-receipt-control.ts';
 import { canonical } from './written-ack-vectors.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -465,4 +466,10 @@ for(const p of outboxSchedules)test('M1.24ozn actual correction outbox: '+p.id,a
   const o=await observeIngressOutbox(await fixture(),schemas,correctionOutbox,p);
   checkIngressOutbox(correctionOutbox,p,o);
   if(p.id==='request, reply and status lost in succession')ingressOutboxControls(correctionOutbox,p,o);
+});
+
+test('P8-I5 S2: incomplete B13 clarification fails at its own physical prefix',async()=>{
+  const f=await fixture();
+  strictEqual(body(await f.desk.request(send(cases[0]!.payload))).answer,'wrote');
+  checkMissingDeskReceipt(await f.store.prefix());
 });
