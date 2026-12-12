@@ -102,7 +102,11 @@ export interface OperationHandler {
    * A status here claims and writes nothing (a submission whose run isn't running: `attempt-closed`).
    */
   gate?(request: Admitted): TransportStatus | undefined;
-  /** Serves the request; must settle it through `context.write` before resolving. */
+  /**
+   * Serves the request; must settle it through `context.write` before resolving. It calls its first `write` before it
+   * awaits anything: that call is the request's place in section 8's order, and what it must read it reads in the
+   * decision it gives.
+   */
   serve(context: RequestContext): Promise<void>;
   /** The reply, rendered from the receipt, the admitted request and the book. Canonical text. */
   render(receipt: Receipt, request: Admitted): string;
@@ -381,17 +385,19 @@ export class RequestDesk {
     if (claim.receipt !== undefined || claim.working !== undefined || claim.waiting === true) return;
     if (this.#operations.get(claim.request.operation) === undefined) return;
     delete claim.fault;
-    // The reservation is made before any operation code runs (M1.10-r1-F1): the worker starts
-    // on a later microtask, so a handler that throws at once, or resumes its own token before
-    // its first await, finds the claim already served, and every waiter bound to the deferred
-    // the worker's outcome settles. A worker that ends in a known fault releases its own
-    // reservation when it publishes the fault (M1.10-r2-F1); this releases it otherwise.
-    const working: Promise<void> = Promise.resolve()
-      .then(() => this.#work(claim))
-      .finally(() => {
-        if (claim.working === working) delete claim.working;
-      });
+    // The reservation is made before any operation code runs (M1.10-r1-F1): a handler that throws at once, or resumes
+    // its own token before its first await, finds the claim already served, and every waiter bound to the deferred the
+    // worker's outcome settles. The worker then runs in this same turn, so its first write reaches the writer as the
+    // request is handed over, in its place among whatever arrives after it (section 8; M1.F1.1-r1-F1). A worker that
+    // ends in a known fault releases its own reservation when it publishes the fault (M1.10-r2-F1); this releases it
+    // otherwise.
+    let release!: () => void;
+    const working = new Promise<void>((resolve) => (release = resolve));
     claim.working = working;
+    void this.#work(claim).finally(() => {
+      if (claim.working === working) delete claim.working;
+      release();
+    });
   }
 
   async #work(claim: Claim): Promise<void> {

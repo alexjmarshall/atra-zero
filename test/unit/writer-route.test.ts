@@ -128,6 +128,28 @@ test('M1.F1.1 S1: requests and other deliveries are written in the order they we
   life.loop.halt(new Error('the process ends'));
 });
 
+test('M1.F1.1-r1-F1: a request and a delivery handed over in one turn, at one instant, are written in that order, whichever came first', async () => {
+  for (const first of ['request', 'delivery'] as const) {
+    const store = new MemoryStore(canonicalJson({ campaign: 'opening-test' }));
+    const g = gate();
+    const { life, session, message } = await engine(store, new FakeClock(Date.parse(WRITTEN)), { anchor: () => g.open });
+    const from = (await store.head()).commit;
+    const opened = session();
+    await turns();
+    deepStrictEqual(await shapes(store, from), [SESSION], 'the writer is busy');
+    // Back to back: nothing is awaited between the two.
+    const other = (): void => life.arrive({ kind: 'delivery', label: 'other' } as unknown as Arrival<Item>);
+    if (first === 'delivery') other();
+    const said = message();
+    if (first === 'request') other();
+    g.release();
+    ok(wrote(await opened) && wrote(await said));
+    await life.loop.whenIdle();
+    deepStrictEqual(await shapes(store, from), first === 'request' ? [SESSION, SAID, ['shown']] : [SESSION, ['shown'], SAID], first);
+    life.loop.halt(new Error('the process ends'));
+  }
+});
+
 test("M1.F1.1 S1: while a `next` holds the writer a message is held, and a submission for an occasion it waits for is taken", async () => {
   const store = await seed('pass');
   const clock = new FakeClock(Date.parse('2026-12-08T06:01:00Z'));
