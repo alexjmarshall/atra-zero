@@ -355,7 +355,12 @@ async function lived(root: string, requests: readonly (typeof session)[], anchor
     const anchored = o.anchor?.commit;
     const { life, desk } = await engineOn(o, copyPort(o), undefined, anchor);
     const answers: Answer[] = [];
-    for (const r of requests) answers.push(await desk.request(r));
+    for (const r of requests) {
+      const answer = desk.request(r).then((a) => void answers.push(a));
+      // A life killed at its anchor answers nothing (A72).
+      if (anchor === undefined) await answer;
+      else await turns();
+    }
     await life.loop.whenIdle();
     if (!life.loop.stopped) life.loop.halt(new Error('the process ends'));
     return { answers, anchored };
@@ -403,7 +408,8 @@ test('M1.F1.4, node: a session refused after one opened leaves the anchor where 
 for (const receiptFirst of [false, true]) {
   test(`M1.F1.4, node: a session whose anchor was missed${receiptFirst ? ', its receipt stored before its admission,' : ''} is anchored at the next opening, then copied, and its resend answered`, async () => {
     await withCampaign(async (root) => {
-      await lived(root, [session], async () => { throw new Error('the process dies before the journal is written'); });
+      const missed = await lived(root, [session], async () => { throw new Error('the process dies before the journal is written'); });
+      deepStrictEqual(missed.answers, [], 'nothing is answered');
       deepStrictEqual(anchorsOf(root), []);
       if (receiptFirst) putReceiptFirst(root);
       const { receipt, copies } = held(root, TOKEN);
