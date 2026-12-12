@@ -30,6 +30,11 @@ test('P8-I6 broken early timer, late timer, omitted dependency, unrelated ledger
   const mutate=(commit:number,change:(c:LedgerCommit)=>LedgerCommit)=>original.map(c=>c.commit===commit?change(c):c);
   const unrelated=mutate(settled,c=>({...c,records:[...c.records,{kind:'admission',token:'unrelated',operation:'message'}]}));
   throws(()=>checkDependencies(unrelated,moments,[obligation],deadline+10),/unrelated ledger/);
+  // X15: the same independent hold oracle must also reject an admission
+  // specifically identified as a submission for a different run.
+  const foreign=mutate(settled,c=>({...c,records:[...c.records,{kind:'admission',token:'foreign-submission',operation:'submission',
+    request:{from:{run:{key:'other-occasion',n:1,life:1,generation:1},ordinal:1}}}]}));
+  throws(()=>checkDependencies(foreign,moments,[obligation],deadline+10),/P8-I6.*unrelated ledger/);
   const world=mutate(settled,c=>({...c,entries:[{seq:99,batch:99,kind:'said',request:'unrelated',payload:{text:'I act.'}}]}));
   throws(()=>checkDependencies(world,moments,[obligation],deadline+10),/unrelated world/);
   const wrong=mutate(settled,c=>({...c,records:[...c.records,{kind:'notice raised',notice:{kind:'copy-failed'}}]}));

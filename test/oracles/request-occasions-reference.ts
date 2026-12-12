@@ -86,7 +86,10 @@ class Stopped extends Error {}
  * from those deliveries: they are folded from the durable record.
  * Store calls in this slice have zero latency (part 2 covers latency races).
  */
-export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionFault | readonly OccasionFault[]): OccasionHistory {
+/** Executable deliberately broken variants, only for §13's negative controls.
+ * The default reference and the separate judge never select one. */
+export type BrokenOccasion = 'X3' | 'X4' | 'X5' | 'X6' | 'X12' | 'X15' | 'X16';
+export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionFault | readonly OccasionFault[], broken?: BrokenOccasion): OccasionHistory {
   const store: OccasionCommit[] = [], trace: OccasionMessage[] = [];
   const supervisor: { at: number; event: 'died' | 'disconnect' | 'connect'; run?: RunId }[] = [];
   let now = 0, life = 0, calls = 0, seq = 0, up = true, reopenAt = 0, connected = true, offset = 0;
@@ -120,10 +123,13 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   const ends = () => all().filter((r): r is Ended => r.kind === 'run end');
   const active = () => starts().filter(s => !ends().some(e => same(e.run, s.run)));
   const sources = () => all().filter((r): r is Extract<OccasionRecord, {kind:'source'}> => r.kind === 'source');
-  const failures = (key: string) => ends().filter(e => e.run.key === key && e.outcome === 'failed').length;
+  const failures = (key: string) => ends().filter(e => e.run.key === key && e.outcome === 'failed' &&
+    (broken !== 'X4' || e.run.life === life)).length; // X4 forgets prior-life failures
   const source = (key: string) => sources().find(s => s.key === key);
   const closed = (key: string) => all().some(r => r.kind === 'close' && r.key === key);
-  const grant = (key: string, number: number) => store.find(c => c.records.some(r => r.kind === 'grant' && r.key === key && r.number === number));
+  const volatileGrants = new Map<string, OccasionCommit>();
+  const grant = (key: string, number: number) => broken === 'X16' ? volatileGrants.get(json([key, number]))
+    : store.find(c => c.records.some(r => r.kind === 'grant' && r.key === key && r.number === number));
   const held = () => all().find((r): r is Extract<OccasionRecord,{kind:'head'}> => r.kind === 'head' && !all().some(e => e.kind === 'next end' && e.key === r.key));
   const allowed = (key: string) => !held() || held()?.key === key || source(key)?.parent===held()?.key;
   const receipt = (token: string) => all().find((r): r is Receipt => r.kind === 'receipt' && r.token === token);
@@ -152,7 +158,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
         queued: queue.map(q => q.order) };
     }
     up = false; reopenAt = now + seconds; current = undefined;
-    eligibility.clear(); requests.clear(); notices.clear(); owedNotices.clear();
+    eligibility.clear(); requests.clear(); notices.clear(); owedNotices.clear(); volatileGrants.clear();
     queue = queue.map(q => ({ ...q, eligible: reopenAt }));
     throw new Stopped();
   }
@@ -171,9 +177,16 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
   function opening() {
     life=(all().filter((r): r is Extract<OccasionRecord,{kind:'opening'}>=>r.kind==='opening').at(-1)?.life??0)+1;
     up = true; // phase 1's commit is the engine's; a kill at it falls as anywhere else
-    commit([{kind:'opening',life}, ...active().map(s => ({kind:'run end' as const, run:s.run,outcome:'interrupted' as const}))]);
+    commit([{kind:'opening',life}, ...active().map(s => broken === 'X5'
+      ? {kind:'run end' as const, run:s.run,outcome:'failed' as const,why:'preparer died' as const}
+      : {kind:'run end' as const, run:s.run,outcome:'interrupted' as const})]);
     const last = fell.at(-1);
     if (last && !last.afterPhase1) last.afterPhase1 = store.slice();
+    // X3: wrongly recover a completed next in phase 2.
+    if(broken==='X3'&&life>1){
+      const completed=all().findLast(r=>r.kind==='next end');
+      if(completed?.kind==='next end')commit([{kind:'next end',key:completed.key}],[{kind:'end',key:completed.key}]);
+    }
     for(const c of store)if(c.records.some(r=>r.kind==='notice')&&!all().some(r=>r.kind==='ack'&&r.notice===c.n))owedNotices.add(c.n);
     // What the schedule held while the engine was down is delivered now, each a boundary of its own.
     for (const q of [...queue]) if (queue.includes(q)) mark('arrival', String(q.order));
@@ -242,7 +255,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
     if(claimed&&(claimed.sender!==a.sender||claimed.payload!==a.payload)){
       send(a.sender,'status',a.token,claimed.sender!==a.sender?'token-foreign':'token-mismatch',!lost);return true;
     }
-    if(i.do==='submit'&&!active().some(s=>same(s.run,i.run))){send('preparer','status',a.token,'attempt-closed',!lost);return true;}
+    if(i.do==='submit'&&!active().some(s=>same(s.run,i.run)||(broken==='X12'&&s.run.key===i.run.key))){send('preparer','status',a.token,'attempt-closed',!lost);return true;}
     return false;
   }
   function deliver(i: OccasionInput) {
@@ -264,7 +277,7 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       const token=submissionToken(i.run,i.ordinal);
       const a=requestOf(i)!;
       if(existing(a,i.lose))return; // receipt before the live-run check
-      const s=active().find(s=>same(s.run,i.run));
+      const s=active().find(s=>same(s.run,i.run)||(broken==='X12'&&s.run.key===i.run.key));
       if(!s){send('preparer','status',token,'attempt-closed',!i.lose);return;}
       const r:Receipt={kind:'receipt',token,answer:i.verdict==='accept'?'accepted':'refused',content:i.verdict==='accept'?i.candidate:'scripted refusal'};
       if(i.verdict==='accept'){
@@ -284,6 +297,12 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       const n=failures(i.key)+1;
       const ok=source(i.key)?.occasion==='finding'&&n>=3&&!closed(i.key)&&!active().some(s=>s.run.key===i.key)&&!grant(i.key,n);
       const r:Receipt={kind:'receipt',token:i.token,answer:ok?'release granted':'release-pending',content:ok?'granted':'release-pending'};
+      if(ok&&broken==='X16') {
+        // The steward is answered as if the grant were durable; only the
+        // running engine remembers it. A kill at the reply loses it.
+        volatileGrants.set(json([i.key,n]),{n:store.length+1,at:now,entries:[],records:[{kind:'grant',key:i.key,number:n,token:i.token}]});
+        answer(a,r);return;
+      }
       answer(a,r,ok?[{kind:'grant',key:i.key,number:n,token:i.token}]:[]);return;
     }
     if(i.do==='ack'){
@@ -339,7 +358,12 @@ export function occasionsReference(schedule: OccasionSchedule, fault?: OccasionF
       const i=q.input;
       const key=i.do==='submit'||i.do==='died'?i.run.key:i.do==='source'||i.do==='next'||i.do==='release'?i.key:undefined;
       // A new passage, release, or unrelated play cannot enter a held writer.
-      if(h&&(!(i.do==='submit'||i.do==='died')||key===undefined||!allowed(key)))continue;
+      // X6 holds even the live dependency's submission across opening.
+      if(broken==='X6'&&h&&life>1&&i.do==='submit'&&
+        store.find(c=>c.records.some(r=>r.kind==='head'&&r.key===h.key))!.n<
+          store.findLast(c=>c.records.some(r=>r.kind==='opening'))!.n)continue;
+      // X15 lets a submission belonging to another occasion bypass the hold.
+      if(h&&(!(i.do==='submit'||i.do==='died')||key===undefined||!allowed(key))&&!(broken==='X15'&&i.do==='submit'))continue;
       out.push({id:'delivery:'+q.order,since:q.eligible,rank:2,pos:q.order,act:()=>{try{current=q;deliver(i);queue=queue.filter(x=>x!==q);current=undefined}catch(e){if(e instanceof Stopped&&stoppedBy&&'call' in stoppedBy&&stoppedBy.failed){if(i.do==='submit')send('preparer','status',submissionToken(i.run,i.ordinal),'engine-fault');if(i.do==='release'||i.do==='ack')send('steward','status',i.token,'engine-fault');}throw e}}});
     }
     return out.sort((a,b)=>a.since-b.since||a.rank-b.rank||a.pos-b.pos);
@@ -569,12 +593,31 @@ export function judgeOccasions(clean: OccasionHistory, actual: OccasionHistory, 
           const expected='sub-'+createHash('sha256').update('atra-zero:submission').update('\0').update(JSON.stringify([r.run.generation,r.run.key,r.run.number,r.run.life,r.ordinal])).digest('hex').slice(0,60);
           if(r.token!==expected)fail('G3: invalid submission token');
           if(priorHolding&&priorHolding!==r.run.key&&states.get(r.run.key)?.parent!==priorHolding)fail('G3: unrelated submission under next hold');
+          // P8-L12: a live recovered next dependency may submit during
+          // phase 2. In this zero-latency slice, a delivery strictly before
+          // its wait deadline must not be deferred until after next ends.
+          const run=r.run;
+          const submitted=inputs.find(i=>i.do==='submit'&&same(i.run,run)&&i.ordinal===r.ordinal);
+          const prefix=actual.store.slice(0,c.n-1);
+          const head=prefix.find(p=>p.records.some(x=>x.kind==='head'&&x.key===run.key));
+          const opened=prefix.find(p=>p.records.some(x=>x.kind==='opening'&&x.life===run.life));
+          const started=prefix.find(p=>p.records.some(x=>x.kind==='start'&&same(x.run,run)));
+          const end=prefix.find(p=>p.records.some(x=>x.kind==='next end'&&x.key===run.key));
+          const wait=prefix.flatMap(p=>p.records).find(x=>x.kind==='wait'&&x.key===run.key);
+          const settled=prefix.find(p=>p.records.some(x=>x.kind==='settled'&&x.key===run.key));
+          if(submitted&&head&&opened&&started&&end&&wait?.kind==='wait'&&settled&&
+            head.n<opened.n&&opened.n<started.n&&started.n<end.n&&
+            submitted.at>started.at&&submitted.at<settled.at&&submitted.at+off(submitted.at)<wait.deadline&&
+            !fs.some(f=>f.down[0]>=started.at&&f.down[0]<=c.at))
+            fail('G3: eligible dependency submission held until next ended');
           if(!inputs.some(i=>i.do==='submit'&&same(i.run,r.run!)&&i.ordinal===r.ordinal&&i.at<=c.at&&JSON.stringify({run:i.run,ordinal:i.ordinal,candidate:i.candidate,...(i.divergence?{divergence:i.divergence}:{})})===r.payload))fail('G3: admission not the scheduled candidate');
         }
         if(!c.records.some(x=>x.kind==='receipt'&&x.token===r.token))fail('G2: admission not answered atomically');
       }
       if(r.kind==='receipt'){
         if(receipts.has(r.token)||!admissions.has(r.token))fail('G2/G4: duplicate or unadmitted receipt');
+        // G3 expressly requires that every release told granted is durable.
+        if(r.answer==='release granted'&&!c.records.some(x=>x.kind==='grant'&&x.token===r.token))fail('G3: granted reply without durable grant');
         receipts.set(r.token,r);
         const a=admissions.get(r.token);
         if(a?.run){

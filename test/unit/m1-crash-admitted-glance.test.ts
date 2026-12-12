@@ -1,9 +1,10 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { canonical } from '../oracles/written-ack-vectors.ts';
 import { boundaries, continuation, coverageTable, faultsAt, reached } from '../oracles/m1-crash-matrix.ts';
 import { EngineFault } from '../../src/core/writer.ts';
+import { Waits, type DurableCommit } from '../../src/core/waits.ts';
 import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { openEngine, type Life } from '../../src/core/engine-opening.ts';
 import type { Item } from '../../src/core/order.ts';
@@ -135,7 +136,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
   async function judged(faults: readonly Fault[]) {
     const want = await execute(faults, true).catch(cause => { throw new Error('reference: ' + canonical(faults), { cause }); });
     const got = await execute(faults, false).catch(cause => { throw new Error('engine: ' + canonical(faults), { cause }); });
-    deepStrictEqual(got, want, canonical(faults));
+    deepStrictEqual(got, want, 'R: admitted glance ' + canonical(faults));
     ok(got.alive);
     deepStrictEqual(got.store.slice(0, initial.length), initial);
     const settled = got.store.flatMap(c => parse(c)).filter(r => r.kind === 'wait settled');
@@ -149,6 +150,28 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
   const clean = await judged([]);
   const cuts = boundaries(clean.events);
   ok(cuts.some(e => e.boundary.class === 'time'), 'the clean run reaches a real deadline');
+  // M1.26o X9: only the engine's reconstructed in-memory wait is
+  // broken. The real stored deadline, R, and the hook remain untouched.
+  // The fixture deliberately has written later than the hand-in.
+  await t.test('M1.26o X9: R rejects a wait reconstructed from written', async t => {
+    const step = initial.flatMap(c => c.entries).find(e => e.seq === Number(wait.step));
+    ok(step);
+    const wrong = Date.parse(String(JSON.parse(step.text).written)) + 90_000;
+    ok(wrong > deadline + 950_000, 'written and the recorded deadline differ observably');
+    const cut = cuts.find(e => e.boundary.class === 'store' && e.boundary.moment === 'reported');
+    ok(cut);
+    const fault: Fault = { boundary: cut.boundary, verdict: { killed: true, present: false, down: 30_000, step: 0 } };
+    await judged([fault]);
+    const from = Waits.from;
+    const broken = t.mock.method(Waits, 'from', (commits: Iterable<DurableCommit>) =>
+      from(Array.from(commits, c => ({ ...c, records: c.records.map(r => {
+        const row = JSON.parse(r.text);
+        return row.kind === 'wait opened' ? { ...r, text: canonical({ ...row, deadline: new Date(wrong).toISOString() }) } : r;
+      }) }))));
+    try {
+      await rejects(judged([fault]), { code: 'ERR_ASSERTION', message: /R: admitted glance/ });
+    } finally { broken.mock.restore(); }
+  });
   const report = coverageTable("B20", "admitted glance timer", line => t.diagnostic(line));
   let singles = 0, doubles = 0;
   for (const first of cuts.flatMap(e => faultsAt(e.boundary, true))) {
