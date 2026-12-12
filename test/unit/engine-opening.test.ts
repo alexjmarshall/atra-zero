@@ -1253,7 +1253,7 @@ const glanceOperation: OperationHandler = {
 async function withDesk(store: Dying, clock: FakeClock): Promise<{ life: Life<Item>; desk: RequestDesk }> {
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1382,7 +1382,7 @@ test('M1.18g: a glance\'s worker writes nothing after its wait is durable, and a
     render: () => '{}',
   });
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([
       ['call', broken({ settle: { answer: 'waiting', refers: [1] }, written: '2026-12-07T16:00:00Z' })],
@@ -1408,7 +1408,7 @@ test('M1.18g: an opening sent back to phase 1 by a known failed write seeds its 
   // The next process opens under B: phase 1's commit, then the release's correction, refused once (a known failed write).
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => current!.request(order) },
+    writer: { request: (decide, occasion) => current!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1438,7 +1438,7 @@ test('M1.18g: a glance still open at a reopening is finished by waiting for its 
   const wakeUps = new HarnessWakeUps(clock);
   let current: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => current!.request(order) },
+    writer: { request: (decide, occasion) => current!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1470,7 +1470,7 @@ async function liveGlance(opts: {
   let life: Life<Item> | undefined;
   // The desk writes as the loop takes what it serves (`Life.request`; M1.18g-r1-F1).
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life!.request(order) },
+    writer: { request: (decide, occasion) => life!.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['call', glanceOperation]]),
   });
@@ -1589,7 +1589,7 @@ test('M1.18g-r0-F1: a glance whose wait no confirmed wake-up covers is not writt
 test('M1.18g-r0-F2: only a glance waits through the desk; a next asking to open its wait there is refused before anything is written', async () => {
   const { store, life } = await liveGlance();
   const desk = new RequestDesk({
-    writer: { write: ({ written: _written, ...order }) => life.request(order) },
+    writer: { request: (decide, occasion) => life.request(decide, occasion) },
     generation: () => 1,
     operations: new Map([['next', glanceOperation]]),
   });
@@ -1756,7 +1756,7 @@ test('M1.18g-r2-F1: through Life.request, a commit opening a wait on a closed oc
   const head = (await store.head()).commit;
   let thrown: unknown;
   try {
-    await life.request({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A late glance.' } }], wait: { token: FRESH, occasion: PASS } });
+    await life.request(() => ({ entries: [{ kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: DAY, payload: { text: 'A late glance.' } }], wait: { token: FRESH, occasion: PASS } }));
   } catch (error) {
     thrown = error;
   }
@@ -1801,7 +1801,7 @@ type Route = 'request' | 'serve';
 const ROUTES: readonly Route[] = ['request', 'serve'];
 
 /** More for a session's life: its ports (a copy port, a notice sender), or the store and clock of a life before it. */
-type More = Partial<Pick<EngineOpening<Item>, 'copy' | 'sendNotice'>> & { readonly store?: Dying; readonly clock?: FakeClock };
+type More = Partial<Pick<EngineOpening<Item>, 'copy' | 'sendNotice' | 'onKill'>> & { readonly store?: Dying; readonly clock?: FakeClock };
 
 async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: Route = 'request', more: More = {}) {
   const { store: given, clock: kept, ...ports } = more;
@@ -1819,8 +1819,8 @@ async function sessionLife(anchor: (commit: number) => Promise<unknown>, route: 
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _written, ...order }) => {
-      const w = await (route === 'request' ? life!.request(order) : life!.write(order));
+    writer: { request: async (decide, occasion) => {
+      const w = await (route === 'request' ? life!.request(decide, occasion) : life!.write(decide()));
       if (holdsSessionOpening(w)) sessions++;
       return w;
     } },
@@ -1900,15 +1900,21 @@ for (const route of ROUTES) {
 
   test(`M1.19, ${route} route: an anchor that fails stops the life before the session is answered, and nothing more is written; the session's commit stays durable for the next opening to anchor`, async () => {
     const failure = new Error('the journal refused the anchor');
-    const { store, life, open, served } = await sessionLife(async () => { throw failure; }, route);
-    const answer = await open(['lienhart']).then((a) => a, (e: unknown) => e);
-    ok(!(answer !== null && typeof answer === 'object' && 'kind' in answer && answer.kind === 'reply' && (JSON.parse((answer as unknown as { body: string }).body) as { answer?: string }).answer === 'wrote'), `no reply that it was written: ${String(answer)}`);
-    ok(life.loop.stopped && life.loop.stopReason === failure, 'the loop is stopped with the anchor\'s failure');
+    const kills: WriterKilled[] = [];
+    const { store, life, open, served, desk } = await sessionLife(async () => { throw failure; }, route, { onKill: (k) => kills.push(k) });
+    const answer = open(['lienhart']);
+    ok(!(await settled(answer)), 'no reply and no status: whether the session is anchored is unknown (A72)');
+    const killed = life.loop.stopReason;
+    ok(life.loop.stopped && killed instanceof WriterKilled && killed.cause === failure, 'the life is killed by the unconfirmed anchor');
+    deepStrictEqual(kills, [killed], 'and its owner told once');
+    const asked = [desk.request({ sender: STEWARD, generation: 1, token: SESSION, operation: 'session', payload: canonicalJson({ players: ['lienhart'] }) }),
+      desk.status({ sender: STEWARD, generation: 1, token: SESSION })];
+    for (const a of asked) ok(!(await settled(a)), 'a resend and a status question are not answered by the killed life');
     const head = (await store.head()).commit;
     ok((await commits(store)).at(-1)!.records.some((r) => r.kind === 'receipt' && r.token === SESSION), 'the session\'s commit is durable');
     let refused: unknown;
     try { life.loop.add({ kind: 'delivery', at: 0, arrival: life.loop.arrival(), label: 'after' } as unknown as Item); } catch (e) { refused = e; }
-    ok(refused instanceof Error && (refused as { cause?: unknown }).cause === failure, 'the stopped loop takes nothing more');
+    ok(refused instanceof Error && (refused as { cause?: unknown }).cause === killed, 'the stopped loop takes nothing more');
     await settle();
     deepStrictEqual(served, took(SESSION), 'nothing more is taken');
     equal((await store.head()).commit, head, 'nothing is written');
@@ -2105,10 +2111,10 @@ test('M1.19b-r1-F1: a session whose anchor fails is not copied: the life stops b
   const failure = new Error('the journal refused the anchor');
   const asked: SessionCopy[] = [];
   const { store, life, open } = await sessionLife(async () => { throw failure; }, 'request', { copy: async (s) => { asked.push(s); return { verified: COPY_ID }; } });
-  ok(!wrote(await open(['lienhart'])), 'no reply that it was written');
+  ok(!(await settled(open(['lienhart']))), 'no reply');
   await life.loop.whenIdle();
   await settle();
-  ok(life.loop.stopped && life.loop.stopReason === failure, 'the anchor\'s failure stops the life');
+  ok(life.loop.stopped && (life.loop.stopReason as WriterKilled).cause === failure, 'the anchor\'s failure kills the life');
   deepStrictEqual(asked, [], 'the session is not copied');
   equal((await copiesIn(store)).length, 0, 'no copy record');
 });

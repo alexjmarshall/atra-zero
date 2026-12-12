@@ -133,7 +133,8 @@ export class WriterLoop<T extends Item> {
    * its reason, and `work` is not run. If `work` rejects, its write failed: the loop is stopped with that
    * very rejection before the writer is let go, so nothing more is taken and no later failure can stand
    * for it (M1.18b-r1-F1). Work given while other work has the writer waits for it, in the order given, and
-   * the writer passes straight from one to the next: nothing is taken between them (M1.18g-r1-F1).
+   * the writer passes straight from one to the next: nothing is taken between them. It is the opening's own (its
+   * stages and phase 2's end): everything else, a request's commit too, is an item, taken by section 8's rule.
    */
   async exclusive<R>(work: () => Promise<R>): Promise<R> {
     if (this.#exclusive) await new Promise<void>((resolve) => this.#exclusiveNext.push(resolve));

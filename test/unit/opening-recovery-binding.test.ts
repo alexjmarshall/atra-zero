@@ -164,7 +164,7 @@ const submissionOperation = (life: () => Life<Item>): OperationHandler => ({
   serve: async (context) => {
     const { from } = context.request.payload as unknown as { from: { run: Run } };
     const l = life();
-    await context.write({ entries: [shown('finding')], records: l.occasions.onAccepted(from.run, l.writer.head.chain.seq + 1), settle: { answer: 'wrote' }, written: '2026-12-08T07:00:00Z' });
+    await context.write(() => ({ entries: [shown('finding')], records: l.occasions.onAccepted(from.run, l.writer.head.chain.seq + 1), settle: { answer: 'wrote' }, written: '2026-12-08T07:00:00Z' }));
   },
   render: (r) => canonicalJson({ answer: r.answer, batches: [...(r.batches ?? [])], refers: [...(r.refers ?? [])] }),
 });
@@ -315,7 +315,7 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
     // The engine's request desk, seeded by the opening and shown each commit it writes: a receipt a wait's settlement
     // writes answers its request (ruling #27). It writes through the life, which a fresh request would need.
     let life: Life<Item> | undefined;
-    const desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation], ['submission', submissionOperation(() => life!)]]) });
+    const desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) }, generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation], ['submission', submissionOperation(() => life!)]]) });
     life = await openEngine(options(milestones, ports.clock, ports.clock, {
       // A run's start durable: its process launched, and in the finding fixture its request sent (section 7).
       onRunStarted: (run) => {

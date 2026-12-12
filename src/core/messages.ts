@@ -30,7 +30,7 @@ import type { SchemaSet } from './schema.ts';
 import { canReadEntry, type EntryReadInput, type ReadOptions, type Reader } from './audience.ts';
 import { schemaFaults, type Refusal } from './refusal-paths.ts';
 import { MalformedQuotation, speechSpans } from './speech.ts';
-import { acknowledgement, WorkerBroken, type Admitted, type OperationHandler, type RequestContext } from './requests.ts';
+import { acknowledgement, WorkerBroken, type Admitted, type OperationHandler, type Step } from './requests.ts';
 
 /** What these operations read of the book and the registry, as the engine holds it now. */
 export interface MessageBook {
@@ -118,8 +118,8 @@ function render(book: MessageBook): (receipt: Receipt) => string {
   };
 }
 
-async function refuse(context: RequestContext, refusals: readonly Refusal[], written: string): Promise<void> {
-  await context.write({ settle: { answer: 'refused', reply: { refused: refusals as unknown as Json } }, written });
+function refuse(refusals: readonly Refusal[], written: string): Step {
+  return { settle: { answer: 'refused', reply: { refused: refusals as unknown as Json } }, written };
 }
 
 const playerOfSender = (request: Admitted): string | undefined => request.sender.player;
@@ -127,25 +127,26 @@ const playerOfSender = (request: Admitted): string | undefined => request.sender
 function messageHandler(options: MessageOptions): OperationHandler {
   return {
     parties: ['relay'],
-    async serve(context) {
-      const { request } = context;
-      const player = playerOfSender(request);
-      const written = options.written();
-      const refusals = payloadRefusals('message', request.payload, player, options);
-      if (refusals.length > 0) return refuse(context, refusals, written);
-      const p = request.payload as { readonly character: string; readonly text: string; readonly declares?: { readonly stop: number } & Json };
-      // A tap and nothing else is his declaration at his pending stop (Part 3, section 4.2); its step is M3's.
-      if (isTapAlone(request.payload)) {
-        if (options.book.pendingStop(p.character) !== p.declares!.stop) return refuse(context, [refusal('not-his-stop', '/declares/stop')], written);
-        throw new WorkerBroken(`a tap at a pending stop runs a fight's step, which is not built (M3): ${request.token}`);
-      }
-      const { fiction, scene } = options.book.now();
-      const entry: EntryDraft = {
-        kind: 'said', writer: 'relay', class: { close: player! }, audience: { present: [{ who: p.character }] }, fiction, scene,
-        // A message with words writes no declaration: the hand-off carries the tap (Part 8, section 5).
-        payload: { player: player!, character: p.character, text: p.text },
-      };
-      await context.write({ entries: [entry], settle: { answer: 'wrote' }, written });
+    async serve({ request, write }) {
+      await write(() => {
+        const player = playerOfSender(request);
+        const written = options.written();
+        const refusals = payloadRefusals('message', request.payload, player, options);
+        if (refusals.length > 0) return refuse(refusals, written);
+        const p = request.payload as { readonly character: string; readonly text: string; readonly declares?: { readonly stop: number } & Json };
+        // A tap and nothing else is his declaration at his pending stop (Part 3, section 4.2); its step is M3's.
+        if (isTapAlone(request.payload)) {
+          if (options.book.pendingStop(p.character) !== p.declares!.stop) return refuse([refusal('not-his-stop', '/declares/stop')], written);
+          throw new WorkerBroken(`a tap at a pending stop runs a fight's step, which is not built (M3): ${request.token}`);
+        }
+        const { fiction, scene } = options.book.now();
+        const entry: EntryDraft = {
+          kind: 'said', writer: 'relay', class: { close: player! }, audience: { present: [{ who: p.character }] }, fiction, scene,
+          // A message with words writes no declaration: the hand-off carries the tap (Part 8, section 5).
+          payload: { player: player!, character: p.character, text: p.text },
+        };
+        return { entries: [entry], settle: { answer: 'wrote' }, written };
+      });
     },
     render: render(options.book),
   };
@@ -154,45 +155,41 @@ function messageHandler(options: MessageOptions): OperationHandler {
 function asideHandler(options: MessageOptions): OperationHandler {
   return {
     parties: ['relay'],
-    async serve(context) {
-      const { request } = context;
-      const player = playerOfSender(request);
-      const written = options.written();
-      const refusals = payloadRefusals('aside', request.payload, player, options);
-      if (refusals.length > 0) return refuse(context, refusals, written);
-      const { fiction, scene } = options.book.now();
-      const entry: EntryDraft = {
-        kind: 'aside', writer: 'relay', class: { close: player! }, audience: { none: true }, fiction, scene,
-        payload: { from: 'player', player: player!, text: (request.payload as { readonly text: string }).text },
-      };
-      await context.write({ entries: [entry], settle: { answer: 'wrote' }, written });
+    async serve({ request, write }) {
+      await write(() => {
+        const player = playerOfSender(request);
+        const written = options.written();
+        const refusals = payloadRefusals('aside', request.payload, player, options);
+        if (refusals.length > 0) return refuse(refusals, written);
+        const { fiction, scene } = options.book.now();
+        const entry: EntryDraft = {
+          kind: 'aside', writer: 'relay', class: { close: player! }, audience: { none: true }, fiction, scene,
+          payload: { from: 'player', player: player!, text: (request.payload as { readonly text: string }).text },
+        };
+        return { entries: [entry], settle: { answer: 'wrote' }, written };
+      });
     },
     render: render(options.book),
   };
 }
 
 function sessionHandler(options: MessageOptions): OperationHandler {
-  // A session's number is read and its entry written in turn, one opening at a time, so two
-  // openings in flight never read the same count.
-  let turn: Promise<unknown> = Promise.resolve();
   return {
     parties: ['steward'],
-    async serve(context) {
-      const run = turn.then(async () => {
-        const { request } = context;
+    // Its number is counted at its turn, with every session opened before it in the book.
+    async serve({ request, write }) {
+      await write(() => {
         const written = options.written();
         const refusals = payloadRefusals('session', request.payload, undefined, options);
-        if (refusals.length > 0) return refuse(context, refusals, written);
+        if (refusals.length > 0) return refuse(refusals, written);
         const { fiction, scene } = options.book.now();
         const players = (request.payload as { readonly players: readonly string[] }).players;
         const entry: EntryDraft = {
           kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, fiction, scene,
           payload: { what: 'session', fields: { session: options.book.sessions() + 1, players: [...players] } },
         };
-        await context.write({ entries: [entry], settle: { answer: 'wrote' }, written });
+        return { entries: [entry], settle: { answer: 'wrote' }, written };
       });
-      turn = run.catch(() => undefined);
-      await run;
     },
     render: render(options.book),
   };

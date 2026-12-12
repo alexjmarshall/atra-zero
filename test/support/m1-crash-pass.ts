@@ -184,8 +184,11 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
         serve: async context => {
           const { from } = context.request.payload as unknown as { from: { run: Run; ordinal: number } };
           const l = life!;
-          const failure = l.occasions.onRefused(from.run, from.ordinal);
-          await context.write({ records: brokenFifth ? [] : failure?.records ?? [], settle: { answer: 'refused', reply: refused }, written: '2026-12-08T07:00:00Z' });
+          let failure: ReturnType<typeof l.occasions.onRefused>;
+          await context.write(() => {
+            failure = l.occasions.onRefused(from.run, from.ordinal);
+            return { records: brokenFifth ? [] : failure?.records ?? [], settle: { answer: 'refused', reply: refused }, written: '2026-12-08T07:00:00Z' };
+          });
           // This made-up submission operation is the preparer binding,
           // not M3's actual adjudicator. The writer takes the owed start
           // as it does after a supervisor failure.
@@ -195,7 +198,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
       };
       async function open() {
         for (;;) {
-          desk = new RequestDesk({ writer: { write: ({ written: _written, ...order }) => life!.request(order) }, generation: () => 1, operations: new Map([['submission', submission]]) });
+          desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) }, generation: () => 1, operations: new Map([['submission', submission]]) });
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, {
               requests: desk, onRunStarted: publish,

@@ -28,12 +28,13 @@ import { buildRelease, type Bundle } from '../../src/core/opening.ts';
 import type { Item } from '../../src/core/order.ts';
 import type { Answer, Sender } from '../../src/core/ports/transport.ts';
 import { RequestDesk } from '../../src/core/requests.ts';
-import { EngineFault } from '../../src/core/writer.ts';
+import { EngineFault, type WriterKilled } from '../../src/core/writer.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { FakeClock } from '../../src/core/testing/fake-clock.ts';
 import { copyPort, createCampaign, openActive, openGeneration, type OpenedGeneration, type RestoreCopy, type RestoreStep } from '../../src/adapters/node/generations.ts';
 import { BookDamaged } from '../../src/adapters/node/journal.ts';
 import { GenerationFenced } from '../../src/adapters/node/store.ts';
+import { turns } from '../support/session-anchor-driver.ts';
 import { playGenesis } from '../support/play-genesis.ts';
 import { readStatePrefix } from '../oracles/m1-invariant-gate.ts';
 import { checkSessionRestore, type SessionRestoreContract, type SessionRestoreObservation } from '../oracles/m1-session-restore.ts';
@@ -73,8 +74,8 @@ async function engineOn(
   };
   let life: Life<Item> | undefined;
   const desk = new RequestDesk({
-    writer: { write: async ({ written: _written, ...order }) => {
-      const w = await life!.request(order);
+    writer: { request: async (decide, occasion) => {
+      const w = await life!.request(decide, occasion);
       if (holdsSessionOpening(w)) sessions++;
       return w;
     } },
@@ -302,10 +303,11 @@ test('M1.19b-r1-F1, node: a session whose anchor fails is not copied; the next o
       try {
         let asked = 0;
         const { life, desk } = await engineOn(o, async (s) => { asked++; return copyPort(o)(s); }, undefined, async () => { throw failure; });
-        const answer = await desk.request(session);
-        ok(!wrote(answer), `no reply that it was written: ${JSON.stringify(answer)}`);
-        await life.loop.whenIdle();
-        ok(life.loop.stopped && life.loop.stopReason === failure, 'the anchor\'s failure stops the life');
+        let answered = false;
+        void desk.request(session).then(() => { answered = true; }, () => { answered = true; });
+        await turns();
+        ok(!answered, 'nothing is answered');
+        ok(life.loop.stopped && (life.loop.stopReason as WriterKilled).cause === failure, 'the anchor\'s failure kills the life');
         commit = (await receiptOf(o)).commit;
         strictEqual(asked, 0, 'the session is not copied');
         deepStrictEqual(copyFiles(root), [], 'nothing is kept');
@@ -514,7 +516,7 @@ test('M1.19c-r0-F1, node: a restore recorded while a session\'s anchor is read r
       ok(o.superseded(), 'the restore superseded the generation');
       strictEqual((await restoring)?.constructor, Object, 'and the restore completed');
       await life.loop.whenIdle();
-      ok(life.loop.stopped && life.loop.stopReason instanceof GenerationFenced, `the refused anchor stops the life: ${String(life.loop.stopReason)}`);
+      ok(life.loop.stopped && (life.loop.stopReason as WriterKilled).cause instanceof GenerationFenced, `the refused anchor kills the life: ${String(life.loop.stopReason)}`);
       deepStrictEqual(o.journal.latestAnchor(1), anchoredBefore, 'no anchor of the second session is written after the intent');
       strictEqual((await o.store.head()).commit, head.commit + 1, 'its commit was durable before the restore; nothing after it');
       deepStrictEqual(await desk.status(statusOf(second.token)), GC, 'nor is it answered to a status question');
