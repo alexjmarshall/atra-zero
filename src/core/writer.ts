@@ -26,7 +26,7 @@
 // is a known failed write (`engine-fault`, `reopen`), never a write unchecked.
 import { extractNarrowings, type BookEntry, type Narrowing } from './audience.ts';
 import { buildBatch, emptyBook, type ChainHead, type EntryDraft } from './book.ts';
-import { checkBatch } from './checks.ts';
+import { checkBatch, ChecksRefused, requestFieldsProblem, type RequestFields } from './checks.ts';
 import type { Secrets } from './draw.ts';
 import { NotYetDue, WakeUpLost, type Clock } from './ports/clock.ts';
 import { sha256, toHex, utf8 } from './hash.ts';
@@ -178,6 +178,8 @@ export interface WriterOptions {
 export interface WriterRegistry {
   /** The character a player plays now; undefined if he plays none. */
   characterOf(player: string): string | undefined;
+  /** The player a character is registered to, if any; left out, a player has only the character `characterOf` gives. */
+  playerOf?(character: string): string | undefined;
 }
 
 const NO_REGISTRY: WriterRegistry = { characterOf: () => undefined };
@@ -403,11 +405,16 @@ export class BookWriter {
         book: {
           entry: (seq) => book.entries.get(seq),
           characterOf: (player) => this.#registry.characterOf(player),
+          ...(this.#registry.playerOf === undefined ? {} : { playerOf: (character: string) => this.#registry.playerOf!(character) }),
           // In force for a correction: those committed, and those earlier in this batch.
           narrowings: [...book.narrowings, ...extractNarrowings(decoded)],
         },
       });
     }
+    // What the desk made of a request, against the request as this commit admits it.
+    const admission = order.request === undefined ? undefined : given.find((r) => r.kind === 'admission' && r.token === order.request);
+    const mismatch = admission === undefined || decoded.length === 0 ? undefined : requestFieldsProblem(decoded[0]!, admission as unknown as RequestFields);
+    if (mismatch !== undefined) throw new ChecksRefused([{ index: 0, check: 'request-fields', reason: mismatch }]);
     const commit = this.#commit + 1;
     const at = batch.head.seq;
     const first = batch.entries[0]?.seq;

@@ -25,7 +25,7 @@
 // scene a new entry is written at, which the engine's book supplies (`MessageBook.now`).
 import type { Json } from './canonical.ts';
 import type { EntryDraft } from './book.ts';
-import type { Receipt } from './ledger.ts';
+import { isTapAlone, type Receipt } from './ledger.ts';
 import type { SchemaSet } from './schema.ts';
 import { canReadEntry, type EntryReadInput, type ReadOptions, type Reader } from './audience.ts';
 import { schemaFaults, type Refusal } from './refusal-paths.ts';
@@ -135,8 +135,7 @@ function messageHandler(options: MessageOptions): OperationHandler {
         if (refusals.length > 0) return refuse(refusals, written);
         const p = request.payload as { readonly character: string; readonly text: string; readonly declares?: { readonly stop: number } & Json };
         // A tap and nothing else is his declaration at his pending stop (Part 3, section 4.2); its step is M3's.
-        const tapAlone = p.declares !== undefined && p.text === '';
-        if (tapAlone) {
+        if (isTapAlone(request.payload)) {
           if (options.book.pendingStop(p.character) !== p.declares!.stop) return refuse([refusal('not-his-stop', '/declares/stop')], written);
           throw new WorkerBroken(`a tap at a pending stop runs a fight's step, which is not built (M3): ${request.token}`);
         }

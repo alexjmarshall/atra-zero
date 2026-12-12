@@ -1073,6 +1073,15 @@ test('correction delivery checks every cited entry: mixed close+patent, preparer
   ok(narrowsHidden && narrowsShared);
   strictEqual(canReadEntry(narrowsHidden, BETH, { lookupEntry: lookup }), false);
   strictEqual(canReadEntry(narrowsShared, BETH, { lookupEntry: lookup }), true);
+
+  // So with what its facts cite (Part 8, section 37; M1.F1.3, G3).
+  const amending = (cites: number[]): typeof narrowsShared => ({
+    ...narrowsShared,
+    payload: { does: 'amend', concerns: [], speaks_of: { day: '1495-09-16' }, text: 'It was so.', writes: [{ cites: [bothPatent.seq] }, { cites }] },
+  });
+  const [factHidden, factShared] = [amending([alexClose.seq]), amending([])];
+  strictEqual(canReadEntry(factHidden, BETH, { lookupEntry: lookup }), false);
+  strictEqual(canReadEntry(factShared, BETH, { lookupEntry: lookup }), true);
 });
 
 test('edge cases: heart/call/whispered/aside for preparer, empty patent audience, landing narrowing', () => {

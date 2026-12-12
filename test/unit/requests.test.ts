@@ -4,12 +4,12 @@ import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert/stric
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { EntryDraft } from '../../src/core/book.ts';
-import { canonicalJson } from '../../src/core/canonical.ts';
+import { canonicalJson, type Json } from '../../src/core/canonical.ts';
 import { conformanceSecrets } from '../../src/core/draw.ts';
 import type { Receipt } from '../../src/core/ledger.ts';
 import { LedgerFold } from '../../src/core/ledger-fold.ts';
 import type { Sender } from '../../src/core/ports/transport.ts';
-import { acknowledgement, heldReply, RequestDesk, RequestUnserved, type OperationHandler } from '../../src/core/requests.ts';
+import { acknowledgement, heldReply, RequestDesk, RequestUnserved, type OperationHandler, type RequestContext } from '../../src/core/requests.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import { BookWriter, type WriteOrder } from '../../src/core/writer.ts';
@@ -20,10 +20,12 @@ const genesis = canonicalJson({ campaign: 'a test of requests' });
 const WRITTEN = '2026-12-05T09:00:00Z';
 const alex: Sender = { party: 'relay', campaign: 'p05', player: 'alex' };
 const bea: Sender = { party: 'relay', campaign: 'p05', player: 'bea' };
-const said = (text: string): EntryDraft => ({
+const said = (text: string, declares?: Json): EntryDraft => ({
   kind: 'said', writer: 'relay', class: { close: 'alex' }, audience: { present: [{ who: 'lienhart' }] },
-  fiction: { day: '1495-09-16', minute: 600 }, payload: { player: 'alex', character: 'lienhart', text },
+  fiction: { day: '1495-09-16', minute: 600 }, payload: { player: 'alex', character: 'lienhart', text, ...(declares === undefined ? {} : { declares }) },
 });
+/** His said entry: a tap alone's holds its declaration. */
+const spoken = ({ request }: RequestContext): EntryDraft => said(String(request.payload.text), request.payload.text === '' ? request.payload.declares : undefined);
 // The sender's answer is its acknowledgement (Part 8, section 5): the shared renderer, every batch permitted here.
 const render = (r: Receipt): string => acknowledgement(r, () => true);
 const wrote = (token: string, batches: number[], generation = 1): string => canonicalJson({ token, generation, answer: 'wrote', batches });
@@ -34,7 +36,7 @@ function messages(calls: string[] = [], hold?: Promise<void>): OperationHandler 
     async serve(ctx) {
       calls.push(ctx.request.token);
       if (hold !== undefined) await hold;
-      await ctx.write({ entries: [said(String(ctx.request.payload.text))], settle: { answer: 'wrote' }, written: WRITTEN });
+      await ctx.write({ entries: [spoken(ctx)], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,
   };
@@ -52,8 +54,9 @@ async function setup(handler: OperationHandler, store = new MemoryStore(genesis)
   const desk = new RequestDesk({ writer: watched, generation: () => 1, operations: new Map([['message', handler]]) });
   return { store, writer, fold, desk };
 }
-const msg = (token: string, text = 'I look up.', sender = alex, generation = 1) =>
-  ({ sender, generation, token, operation: 'message', payload: canonicalJson({ text }) });
+// By default a tap and nothing else: the one message that may stay open after its first commit, for its step (Part 8, section 5).
+const msg = (token: string, text = '', sender = alex, generation = 1) =>
+  ({ sender, generation, token, operation: 'message', payload: canonicalJson({ character: 'lienhart', text, declares: { stop: 1, pass: true } }) });
 
 test('a fresh request is admitted with its first commit and answered by its receipt, naming its batch', async () => {
   const { store, fold, desk } = await setup(messages());
@@ -83,7 +86,7 @@ test('an exact resend gets the same reply and writes nothing; one worker serves 
 test('a claimed token from another sender is token-foreign; with another digest, token-mismatch; neither writes', async () => {
   const { store, desk } = await setup(messages());
   await desk.request(msg('cccccccccccccccc'));
-  deepStrictEqual(await desk.request(msg('cccccccccccccccc', 'I look up.', bea)), { kind: 'status', status: 'token-foreign' });
+  deepStrictEqual(await desk.request(msg('cccccccccccccccc', '', bea)), { kind: 'status', status: 'token-foreign' });
   deepStrictEqual(await desk.request(msg('cccccccccccccccc', 'I look down.')), { kind: 'status', status: 'token-mismatch' });
   strictEqual((await store.head()).commit, 1);
 });
@@ -124,7 +127,7 @@ test('a write that fails before admission leaves nothing: engine-fault, then unk
 test('a request of several commits: admission on the first, the token on every batch, one receipt naming all', async () => {
   const stepper: OperationHandler = {
     async serve(ctx) {
-      await ctx.write({ entries: [said('one')], written: WRITTEN });
+      await ctx.write({ entries: [spoken(ctx)], written: WRITTEN });
       await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,
@@ -173,7 +176,7 @@ test('an operation nobody serves, or a payload that is not a JSON object, is ref
 test('a desk seeded from the fold answers a resend from the stored receipt, and resumes an open request', async () => {
   const half: OperationHandler = {
     async serve(ctx) {
-      if (!ctx.admitted) { await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('killed'); }
+      if (!ctx.admitted) { await ctx.write({ entries: [spoken(ctx)], written: WRITTEN }); throw new Error('killed'); }
       await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,
@@ -229,7 +232,7 @@ test('M1.10-r0-F1: a known token gets its status in order, whatever unserved ope
 /** Leaves an admitted request open in the store (its worker failed after its first commit), then opens a fresh desk on it. */
 async function leftOpen(token: string, handler: OperationHandler) {
   const half: OperationHandler = {
-    async serve(ctx) { await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('killed'); },
+    async serve(ctx) { await ctx.write({ entries: [spoken(ctx)], written: WRITTEN }); throw new Error('killed'); },
     render,
   };
   const first = await setup(half);
@@ -264,7 +267,7 @@ test('M1.10-r0-F3: after a known failure leaves a claim open, a recovery worker 
   let fails = true;
   const flaky: OperationHandler = {
     async serve(ctx) {
-      if (fails) { fails = false; await ctx.write({ entries: [said('one')], written: WRITTEN }); throw new Error('a known failure'); }
+      if (fails) { fails = false; await ctx.write({ entries: [spoken(ctx)], written: WRITTEN }); throw new Error('a known failure'); }
       await ctx.write({ entries: [said('two')], settle: { answer: 'wrote' }, written: WRITTEN });
     },
     render,

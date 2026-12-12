@@ -248,3 +248,21 @@ export function submissionToken(run: Run, ordinal: number): string {
   const identity = canonicalBytes([run.generation, run.key, run.n, run.life, ordinal]);
   return `sub-${toHex(sha256(concatBytes(utf8('atra-zero:submission\0'), identity))).slice(0, 60)}`;
 }
+
+/**
+ * A commit's records in the one order its readers take them: its admissions, then the rest as they stand. The order
+ * inside a commit decides nothing (Part 8, section 28), so what stands beside an admission belongs to it wherever it is.
+ */
+export function admissionsFirst<R extends { readonly kind: string }>(records: readonly R[]): R[] {
+  const admission = (r: R): boolean => r.kind === 'admission';
+  return [...records.filter(admission), ...records.filter((r) => !admission(r))];
+}
+
+/**
+ * Whether a message is a tap and nothing else (section 5; Part 3, section 4.2). Only such a message has its declaration
+ * written as its said entry's, and only it may stay open after its first commit, for its step to answer. One with
+ * words runs no step and is answered in its first commit, whether or not it carries a tap too.
+ */
+export function isTapAlone(message: { readonly [field: string]: Json }): boolean {
+  return message.declares !== undefined && message.text === '';
+}

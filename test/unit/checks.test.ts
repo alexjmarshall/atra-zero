@@ -2,7 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { BookEntry } from '../../src/core/audience.ts';
-import { batchProblems, checkBatch, ChecksRefused, WORLD_SCHEMAS, type CheckBook, type CheckContext } from '../../src/core/checks.ts';
+import { batchProblems, checkBatch, ChecksRefused, requestFieldsProblem, WORLD_SCHEMAS, type CheckBook, type CheckContext } from '../../src/core/checks.ts';
 import type { Json } from '../../src/core/canonical.ts';
 import { SchemaSet, type SchemaBundle } from '../../src/core/schema.ts';
 
@@ -292,6 +292,14 @@ test('a correction is as hidden as what it cites, its audience what they share, 
   deepStrictEqual(checksOf([narrow('patent', { present: [{ who: 'dorle' }] }, 1)], ctx(b)), ['correction-visibility', 'correction-visibility']);
   deepStrictEqual(checksOf([narrow({ close: 'alex' }, { present: [{ who: 'lienhart' }] }, 1)], ctx(b)), []);
   deepStrictEqual(checksOf([narrow('patent', { none: true }, 9)], ctx(b)), ['correction-visibility']);
+  // And every entry its facts cite, whether or not `concerns` lists it (M1.F1.3, G3; Part 8, section 37).
+  const amend = (cls: BookEntry['class'], audience: BookEntry['audience'], cites: Json) => entry(4, {
+    kind: 'correction', writer: 'steward', class: cls, audience,
+    payload: { does: 'amend', concerns: [], speaks_of: { day: '1495-09-16' }, text: 'It was so.', writes: [{ cites: [] }, { cites }] },
+  });
+  deepStrictEqual(checksOf([amend('patent', { present: [{ who: 'dorle' }] }, [1])], ctx(b)), ['correction-visibility', 'correction-visibility']);
+  deepStrictEqual(checksOf([amend({ close: 'alex' }, { present: [{ who: 'lienhart' }] }, [1])], ctx(b)), []);
+  deepStrictEqual(checksOf([amend('patent', { none: true }, [9])], ctx(b)), ['correction-visibility']);
 });
 
 test('one broken check refuses the whole batch, naming each problem', () => {
@@ -380,4 +388,46 @@ test('M1.9d: a world death carrying an id is refused, whatever the id; without o
     const problems = batchProblems([deathEntry({ ...storedDeath, id })], ctx());
     ok(problems.some((p) => /carries no id/.test(p.reason)) && problems.every((p) => p.check === 'world-dispatch'), `id ${String(id)}`);
   }
+});
+
+// M1.F1.3 (S5): the registration is the named character's own, however many its player has.
+test('a said entry names a character registered to its player, and only he hears it', () => {
+  const two: CheckBook = { ...book(), characterOf: () => 'lienhart', playerOf: (c) => ({ lienhart: 'alex', greta: 'alex', dorle: 'bea' })[c] };
+  deepStrictEqual(checksOf([said(1), said(2, 1, 'alex', 'greta')], ctx(two)), []);
+  deepStrictEqual(checksOf([said(1, 1, 'alex', 'dorle')], ctx(two)), ['audience-character']);
+  // His entry says Greta and is heard by Lienhart, both his.
+  const astray = said(1);
+  deepStrictEqual(checksOf([{ ...astray, payload: { ...astray.payload, character: 'greta' } }], ctx(two)), ['audience-character']);
+  deepStrictEqual(checksOf([{ ...astray, payload: { ...astray.payload, character: 'greta' } }]), ['audience-character']);
+});
+
+test("a desk request's entry is what its request says", () => {
+  const admitted = (operation: string, request: Record<string, Json>, player = 'alex') => ({ operation, sender: { player }, request });
+  const spoke = said(1);
+  const asked = { character: 'lienhart', text: 'I set down the cup.' };
+  strictEqual(requestFieldsProblem(spoke, admitted('message', asked)), undefined);
+  ok(requestFieldsProblem(spoke, admitted('message', { ...asked, text: 'I set down the cups.' })));
+  ok(requestFieldsProblem(spoke, admitted('message', { ...asked, character: 'dorle' })));
+  ok(requestFieldsProblem(spoke, admitted('message', asked, 'bea')));
+  // A declaration is written only of a tap and nothing else, and then it is the request's (M1.F1.3-r0-F2).
+  const tap = { stop: 4, pass: true };
+  const declared = (text: string, declares?: Json) => entry(1, { ...spoke, payload: { ...spoke.payload, text, ...(declares === undefined ? {} : { declares }) } });
+  strictEqual(requestFieldsProblem(declared('', tap), admitted('message', { ...asked, text: '', declares: tap })), undefined);
+  strictEqual(requestFieldsProblem(spoke, admitted('message', { ...asked, declares: tap })), undefined);
+  ok(requestFieldsProblem(declared('', { stop: 5, pass: true }), admitted('message', { ...asked, text: '', declares: tap })));
+  ok(requestFieldsProblem(declared(''), admitted('message', { ...asked, text: '', declares: tap })));
+  ok(requestFieldsProblem(declared(asked.text, tap), admitted('message', { ...asked, declares: tap })));
+  ok(requestFieldsProblem(declared(asked.text, tap), admitted('message', asked)));
+  const aside = entry(1, { kind: 'aside', writer: 'relay', class: { close: 'alex' }, audience: { none: true }, payload: { from: 'player', player: 'alex', text: 'May I?' } });
+  strictEqual(requestFieldsProblem(aside, admitted('aside', { text: 'May I?' })), undefined);
+  ok(requestFieldsProblem(aside, admitted('aside', { text: 'Might I?' })));
+  const session = entry(1, { kind: 'world', writer: 'engine', class: 'patent', audience: { none: true }, payload: { what: 'session', fields: { session: 1, players: ['alex'] } } });
+  strictEqual(requestFieldsProblem(session, admitted('session', { players: ['alex'] })), undefined);
+  ok(requestFieldsProblem(session, admitted('session', { players: ['alex', 'bea'] })));
+  const request = { does: 'clarify', concerns: [1], speaks_of: { day: '1495-09-16' }, text: 'So it was.' };
+  const correction = (payload: Record<string, Json>) => entry(2, { kind: 'correction', writer: 'steward', class: 'blind', audience: { none: true }, payload });
+  strictEqual(requestFieldsProblem(correction({ ...request, salt: 'a'.repeat(64) }), admitted('correction', request)), undefined);
+  ok(requestFieldsProblem(correction({ ...request, text: 'Not so.' }), admitted('correction', request)));
+  // Its date in the fiction is the day it speaks of (section 37).
+  ok(requestFieldsProblem({ ...correction(request), fiction: { day: '1495-09-17' } }, admitted('correction', request)));
 });

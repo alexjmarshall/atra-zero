@@ -34,7 +34,7 @@ const world = (what: string, fields: Record<string, number> = {}): EntryDraft =>
   kind: 'shown', writer: 'narrator', class: 'patent', audience: { none: true }, fiction: { day: '1495-09-16' }, payload: { text: JSON.stringify({ what, fields }) },
 });
 const sender = (operation: Operation) =>
-  operation === 'call' || operation === 'next' ? { party: 'narrator', campaign: 'f1' } : { party: 'relay', campaign: 'f1', player: 'alex' };
+  operation !== 'message' ? { party: 'narrator', campaign: 'f1' } : { party: 'relay', campaign: 'f1', player: 'alex' };
 const admission = (token: string, operation: Operation): RecordDraft => ({
   kind: 'admission', token, sender: sender(operation) as never, generation: 1, operation,
   digest: requestDigest(operation, { token }), request: { token },
@@ -241,7 +241,7 @@ function bound(): WaitsUnderTest {
         return;
       }
       const t = token(job.token);
-      await write(e, { entries: [world(job.token)], request: t, records: [admission(t, 'message')], receipt: { token: t, generation: 1, answer: 'wrote', earlier: [] }, written: WRITTEN }, job.lasts);
+      await write(e, { entries: [world(job.token)], request: t, records: [admission(t, 'post')], receipt: { token: t, generation: 1, answer: 'wrote', earlier: [] }, written: WRITTEN }, job.lasts);
     };
     const findingAt = new Map<string, number>();
     const timerWork = (t: ReturnType<Waits['timers']>[number]): Work => ({ ...t, job: { do: 'timer' } });
@@ -537,4 +537,16 @@ test('actual P8-I6 binding holds unrelated writes until the next dependency sett
   const late = await exercise('late');
   throws(() => checkDependencies(late.log, late.moments, [own], late.end),
     { name: 'InvariantFailure', message: 'P8-I6: dependency exceeded completion bound: audit-search' });
+});
+
+test('M1.F1.3 (G5): a wait opened before its admission in one commit is read the same', () => {
+  const g = 'glance-token-0001';
+  const texts = [
+    { kind: 'wait opened', token: g, occasion: 'exam-1', step: 1, deadline: new Date(90_000).toISOString(), position: { commit: 1, at: 1, n: 0 } },
+    { ...admission(g, 'call'), position: { commit: 1, at: 1, n: 1 } },
+  ].map((r) => ({ text: JSON.stringify(r) }));
+  const read = (records: { text: string }[]) => Waits.from([{ commit: 1, entries: [{ seq: 1, text: JSON.stringify({ request: g }) }], records }]);
+  const waits = read(texts);
+  deepStrictEqual(waits.open, read([...texts].reverse()).open);
+  deepStrictEqual(waits.onFinding('exam-1'), [{ token: g, settled: 'found', receipt: { generation: 1, earlier: [1] } }]);
 });

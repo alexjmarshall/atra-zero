@@ -28,8 +28,12 @@ import type { Json } from './canonical.ts';
 import type { Position } from './ledger.ts';
 import type { Notices } from './notices.ts';
 import type { Occasions } from './occasions.ts';
+import { schemaFaults as faultsOf } from './refusal-paths.ts';
 import { acknowledgement, type OperationHandler, type Step } from './requests.ts';
 import type { SchemaSet } from './schema.ts';
+
+/** Each path the schema refuses, in section 39's order: every request's one reading of them (refusal-paths.ts). */
+export const schemaFaults = (schemas: SchemaSet, id: string, payload: unknown): readonly string[] => faultsOf(schemas, id, payload as Json);
 
 /** One refusal as the receipt holds it and the steward is sent it: code, path, and what would let it stand. */
 export interface Refusal {
@@ -110,73 +114,4 @@ function refusal(code: Refusal['code'], path: string): Refusal {
 /** The admission and the *refused* receipt, one commit with no batch and no other record (B20). */
 function refused(o: StewardOperations, refusals: readonly Refusal[]): Step {
   return { settle: { answer: 'refused', reply: { refused: refusals as unknown as Json } }, written: o.written() };
-}
-
-/**
- * Each path the schema finds at fault, named once, in section 39's path order. A missing required member is at
- * its own path, a member the schema doesn't admit at its own, and any other fault at the value it is about; the
- * errors that only report a fault below them (`properties`, `$ref`, `additionalProperties` and the like) name none.
- */
-export function schemaFaults(schemas: SchemaSet, id: string, payload: unknown): string[] {
-  const verdict = schemas.validate(id, payload);
-  if (verdict.valid) return [];
-  const paths = new Set<string>();
-  for (const e of verdict.errors) {
-    const keyword = e.keywordLocation.split('/').at(-1) ?? '';
-    const at = e.instanceLocation.replace(/^#/, '');
-    if (e.error === 'False boolean schema.') {
-      paths.add(at); // a member the schema doesn't admit, whatever its name
-    } else if (keyword === 'required') {
-      const member = /required property "((?:[^"\\]|\\.)*)"/.exec(e.error)?.[1];
-      if (member === undefined) throw new RangeError(`an unreadable required fault: ${e.error}`);
-      paths.add(`${at}/${escape(JSON.parse(`"${member}"`) as string)}`);
-    } else if (!REPORTS_BELOW.has(keyword)) {
-      paths.add(at);
-    }
-  }
-  return [...paths].sort((a, b) => comparePaths(a, b, payload));
-}
-
-/** Keywords whose error only says a fault lies below, which its own error names. */
-const REPORTS_BELOW = new Set(['properties', '$ref', 'additionalProperties', 'items', 'prefixItems', 'allOf', 'anyOf', 'oneOf', 'patternProperties', 'dependentSchemas', 'then', 'else', 'if', 'unevaluatedProperties', 'unevaluatedItems', 'contains', 'propertyNames']);
-
-function escape(token: string): string {
-  return token.replace(/~/g, '~0').replace(/\//g, '~1');
-}
-
-function tokens(path: string): string[] {
-  return path === '' ? [] : path.slice(1).split('/').map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'));
-}
-
-/**
- * Section 39's order: tokens from the left, a pointer before any that extends it, and, where two paths first differ,
- * array indices as numbers and member names by UTF-16 code units. Which a token is depends on the value it is in:
- * the payload is read along the shared prefix, and only a token inside an array is an index, so an object's member
- * named `10` sorts before one named `2` (M1.16-r1-F1). Past the payload (a missing member's path) it is a member.
- */
-export function comparePaths(a: string, b: string, payload: unknown): number {
-  const x = tokens(a);
-  const y = tokens(b);
-  let within: unknown = payload;
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const p = x[i]!;
-    const q = y[i]!;
-    if (p !== q) {
-      if (Array.isArray(within) && isIndex(p) && isIndex(q)) return Number(p) - Number(q);
-      return p < q ? -1 : p > q ? 1 : 0;
-    }
-    within = step(within, p);
-  }
-  return x.length - y.length;
-}
-
-function isIndex(token: string): boolean {
-  return /^(0|[1-9][0-9]*)$/.test(token);
-}
-
-/** The value at one token below `value`, if there is one: an array's element by index, an object's own member. */
-function step(value: unknown, token: string): unknown {
-  if (Array.isArray(value)) return isIndex(token) ? value[Number(token)] : undefined;
-  if (value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, token)) return (value as Record<string, unknown>)[token];
-  return undefined;
 }
