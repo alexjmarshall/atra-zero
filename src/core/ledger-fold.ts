@@ -13,6 +13,7 @@
 import { canonicalJson } from './canonical.ts';
 import {
   admissionsFirst,
+  isTapAlone,
   RECORD_SCHEMA,
   requestDigest,
   submissionToken,
@@ -460,8 +461,8 @@ export class LedgerFold {
         if (answer !== 'refused' && a.operation !== 'message') bad('a desk request admitted with neither its batch nor its refusal', a.token);
         continue;
       }
-      // A tap's admission stands alone with its declaration until its step answers both (section 5; B1, B9).
-      const step = a.operation === 'message' && a.request.declares !== undefined && answer === undefined;
+      // A tap alone, admitted with its declaration, stays open until its step answers it (section 5; B1, B9).
+      const step = a.operation === 'message' && isTapAlone(a.request) && answer === undefined;
       const alone = a.operation === 'correction' || batch.kinds.length === 1; // a correction's facts follow it
       if (!alone || !(a.operation === 'session' ? batch.session : batch.kinds[0] === head)) bad("a desk request's batch that isn't its own entry", a.token);
       if (answer !== 'wrote' && !step) bad("a desk request's batch without its receipt in its commit", a.token);
@@ -469,8 +470,8 @@ export class LedgerFold {
     for (const token of new Set([...(batch?.request === undefined ? [] : [batch.request]), ...receipts.map((r) => r.token)])) {
       const was = this.#requests.get(token)?.admission;
       if (was === undefined || DESK_HEADS[was.operation] === undefined) continue;
-      // Only a tap is still open after its admission's commit, and one batch, its step's, answers it.
-      const step = was.operation === 'message' && was.request.declares !== undefined && batch?.request === token && receiptHere(token)?.answer === 'wrote';
+      // Only a tap alone is still open after its admission's commit, and one batch, its step's, answers it.
+      const step = was.operation === 'message' && isTapAlone(was.request) && batch?.request === token && receiptHere(token)?.answer === 'wrote';
       if (!step) bad("a desk request answered outside its batch's commit", token);
     }
     if (batch?.request !== undefined) {

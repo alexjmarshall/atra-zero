@@ -631,8 +631,12 @@ const rewritten = (store: MemoryStore, change: (c: StoredCommit) => Partial<Stor
     return { ...next, row: commitRow(next.commit, next.entries, next.records) };
   });
 
-for (const d of DESK) {
-  test(`M1.F1.3 (S2): a ${d.operation} whose receipt is missing is book-damaged (ledger) at phase 1, and nothing is written; whole, it opens`, async () => {
+const TORN: readonly (readonly [string, Desk])[] = [
+  ...DESK.map((d) => [d.operation, d] as const),
+  ['message with words and a tap', { ...DESK[0]!, request: { ...DESK[0]!.request, declares: { stop: 1, pass: true } } }],
+];
+for (const [name, d] of TORN) {
+  test(`M1.F1.3 (S2): a ${name} whose receipt is missing is book-damaged (ledger) at phase 1, and nothing is written; whole, it opens`, async () => {
     const { store, wrote } = await desk(d);
     await wrote;
     const torn = rewritten(store, (c) => ({ records: c.records.filter((r) => JSON.parse(r.text).kind !== 'receipt') }));

@@ -409,6 +409,15 @@ test("a desk request's entry is what its request says", () => {
   ok(requestFieldsProblem(spoke, admitted('message', { ...asked, text: 'I set down the cups.' })));
   ok(requestFieldsProblem(spoke, admitted('message', { ...asked, character: 'dorle' })));
   ok(requestFieldsProblem(spoke, admitted('message', asked, 'bea')));
+  // A declaration is written only of a tap and nothing else, and then it is the request's (M1.F1.3-r0-F2).
+  const tap = { stop: 4, pass: true };
+  const declared = (text: string, declares?: Json) => entry(1, { ...spoke, payload: { ...spoke.payload, text, ...(declares === undefined ? {} : { declares }) } });
+  strictEqual(requestFieldsProblem(declared('', tap), admitted('message', { ...asked, text: '', declares: tap })), undefined);
+  strictEqual(requestFieldsProblem(spoke, admitted('message', { ...asked, declares: tap })), undefined);
+  ok(requestFieldsProblem(declared('', { stop: 5, pass: true }), admitted('message', { ...asked, text: '', declares: tap })));
+  ok(requestFieldsProblem(declared(''), admitted('message', { ...asked, text: '', declares: tap })));
+  ok(requestFieldsProblem(declared(asked.text, tap), admitted('message', { ...asked, declares: tap })));
+  ok(requestFieldsProblem(declared(asked.text, tap), admitted('message', asked)));
   const aside = entry(1, { kind: 'aside', writer: 'relay', class: { close: 'alex' }, audience: { none: true }, payload: { from: 'player', player: 'alex', text: 'May I?' } });
   strictEqual(requestFieldsProblem(aside, admitted('aside', { text: 'May I?' })), undefined);
   ok(requestFieldsProblem(aside, admitted('aside', { text: 'Might I?' })));
@@ -419,4 +428,6 @@ test("a desk request's entry is what its request says", () => {
   const correction = (payload: Record<string, Json>) => entry(2, { kind: 'correction', writer: 'steward', class: 'blind', audience: { none: true }, payload });
   strictEqual(requestFieldsProblem(correction({ ...request, salt: 'a'.repeat(64) }), admitted('correction', request)), undefined);
   ok(requestFieldsProblem(correction({ ...request, text: 'Not so.' }), admitted('correction', request)));
+  // Its date in the fiction is the day it speaks of (section 37).
+  ok(requestFieldsProblem({ ...correction(request), fiction: { day: '1495-09-17' } }, admitted('correction', request)));
 });

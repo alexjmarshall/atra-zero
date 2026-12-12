@@ -65,6 +65,7 @@ import { canonicalJson, type Json } from './canonical.ts';
 import { citedSequenceNumbers, correctionVisibility, type Audience, type BookEntry, type CorrectionVisibilityOptions } from './audience.ts';
 import type { EntryClass } from './book.ts';
 import { julianDay, parseDate } from './julian.ts';
+import { isTapAlone } from './ledger.ts';
 import type { SchemaError, SchemaSet } from './schema.ts';
 
 /** What the checks read of the book already written, and of its registry. */
@@ -284,14 +285,18 @@ export function requestFieldsProblem(entry: BookEntry, admission: RequestFields)
   };
   switch (admission.operation) {
     case 'message':
-      return differs([['player', payload.player, sender.player], ['character', payload.character, request.character], ['text', payload.text, request.text]]);
+      return differs([
+        ['player', payload.player, sender.player], ['character', payload.character, request.character], ['text', payload.text, request.text],
+        // Its declaration is the request's when it is a tap and nothing else, and no declaration otherwise.
+        ['declares', payload.declares, isTapAlone(request) ? request.declares : null],
+      ]);
     case 'aside':
       return differs([['player', payload.player, sender.player], ['text', payload.text, request.text]]);
     case 'session':
       return differs([['players', (payload.fields as { readonly players?: Json } | undefined)?.players, request.players]]);
     case 'correction': {
       const { salt: _salt, ...asked } = payload; // the engine's, when the entry is blind
-      return differs([['payload', asked, request]]);
+      return differs([['payload', asked, request], ['fiction', entry.fiction as unknown as Json, request.speaks_of]]); // section 37
     }
     default:
       return undefined;

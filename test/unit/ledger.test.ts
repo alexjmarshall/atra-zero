@@ -319,7 +319,7 @@ test("M1.F1.3 a desk's four writes, a tap answered by its step, and a steward's 
 });
 
 /** A tap's admission and its said entry, still open: its step answers it (B1, B9). */
-const tapped = (): Log => waiting().take(() => [admission(ASK, 'message', { declares: { stop: 1 } })], 1, ASK, [{ kind: 'said' }]);
+const tapped = (): Log => waiting().take(() => [admission(ASK, 'message', { text: '', declares: { stop: 1, pass: true } })], 1, ASK, [{ kind: 'said' }]);
 const DESK: readonly (readonly [Operation, object])[] = [
   ['message', { kind: 'said' }],
   ['aside', { kind: 'aside' }],
@@ -343,6 +343,8 @@ const atomic: readonly (readonly [Rule, () => Log, Writes, number?, string?, (re
     ['a refusal in a commit holding more than its admission and receipt', waiting, () => refused(ASK, operation), 1],
   ]),
   ["a desk request's batch that isn't its own entry", waiting, (seq) => [admission(ASK, 'message'), receipt(ASK, seq + 1, 'wrote', { batches: [seq] })], 2, ASK, [{ kind: 'said' }, { kind: 'said' }]],
+  // Words and a tap: its step is never run from here, so it is answered here (M1.F1.3-r0-F1).
+  ["a desk request's batch without its receipt in its commit", waiting, () => [admission(ASK, 'message', { text: 'I strike.', declares: { stop: 1, pass: true } })], 1, ASK, [{ kind: 'said' }]],
   ["a desk request answered outside its batch's commit", tapped, () => [receipt(ASK, 2, 'wrote', { batches: [2] })]],
   ["a desk request answered outside its batch's commit", tapped, () => [], 1, ASK],
   ...(['release', 'acknowledgement'] as const).flatMap((operation): (readonly [Rule, () => Log, Writes, number?, string?])[] => [

@@ -257,3 +257,12 @@ export function admissionsFirst<R extends { readonly kind: string }>(records: re
   const admission = (r: R): boolean => r.kind === 'admission';
   return [...records.filter(admission), ...records.filter((r) => !admission(r))];
 }
+
+/**
+ * Whether a message is a tap and nothing else (section 5; Part 3, section 4.2). Only such a message has its declaration
+ * written as its said entry's, and only it may stay open after its first commit, for its step to answer. One with
+ * words runs no step and is answered in its first commit, whether or not it carries a tap too.
+ */
+export function isTapAlone(message: { readonly [field: string]: Json }): boolean {
+  return message.declares !== undefined && message.text === '';
+}
