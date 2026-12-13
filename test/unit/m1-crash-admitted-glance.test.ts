@@ -53,12 +53,12 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
         let settled = false;
         let pending: Promise<void> | undefined;
         let fault: unknown;
-        const settle = async () => {
+        const settle = async (opened?: number) => {
           if (settled) return;
           if (ports.clock.now() < deadline) { await ports.clock.arm(deadline); return; }
           try {
-            const head = await ports.store.head();
-            await ports.store.commit(recordCommit(head.commit + 1, [
+            // The opening's commit fixes the next position: a timer already due is handed in as phase 3 begins.
+            await ports.store.commit(recordCommit((opened ?? (await ports.store.head()).commit) + 1, [
               { kind: 'wait settled', token: glanceToken, settled: 'waiting' },
               { kind: 'receipt', token: glanceToken, generation: 1, as_of: 1, answer: 'waiting', batches: [1], refers: [1] },
             ]));
@@ -88,7 +88,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
             // eager retry inside phase 2.
             ports.opening('rebuilt'); ports.opening('phase 2 ended');
             ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
-            if (!settled) pending = settle().catch(error => { fault = error; });
+            if (!settled) pending = settle(head.commit + 1).catch(error => { fault = error; });
             ports.opening('open');
             return;
           }

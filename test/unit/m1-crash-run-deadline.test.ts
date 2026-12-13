@@ -120,10 +120,11 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
           if (!(cause instanceof WriteFailed)) throw cause;
         }
       }
-      ports.opening('rebuilt'); ports.opening('phase 2 ended');
       ports.clock.onWake(() => { void expire().catch(knownFailure); });
+      // A notice found unacknowledged is sent at once, never waiting for the opening to end (Part 8 §9); the owed run is phase 3's.
+      if (raised !== undefined) void sendNotice().catch(knownFailure);
+      ports.opening('rebuilt'); ports.opening('phase 2 ended');
       if (raised === undefined) void start(committed).catch(knownFailure);
-      else void sendNotice().catch(knownFailure);
       ports.opening('open');
     }
     await open();
