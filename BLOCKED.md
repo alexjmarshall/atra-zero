@@ -4,17 +4,15 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 ## Open
 
-- 13 December 2026 UTC · sol · M1.C3 · Designer ruling required after round-three findings at `9a2603ed8e6845b82911f8bfcfd7228908cb71a1`. The shared hook missed a corrupt held view when a buffered B20 request followed a completed restart and the writer died at the request's write report. Rule on the remaining P7-I11 correction and whether to authorise a fresh review round. [Consolidation](reviews/milestones/M1-round3.md) · [Formal review](https://github.com/alexjmarshall/atra-rpg/blob/721bf28038a1db77a907a3f6892386e73679d58c/research/platform/Atra%20Zero%20%E2%80%94%20M1%20Milestone%20Review%2C%20round%203%2C%209a2603e%2C%20Sol.md) · [Reproduction](https://github.com/alexjmarshall/atra-zero/blob/13dbd6298bb19d6ca1a400300d75dbd3aa1f1a15/reviews/milestones/M1-round3-sol-notes.md#buffered-work-at-reopening--reproduced-p7-i11-blind-spot)
-
 
 ## Ruled
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
-- Ruling on [#108](https://github.com/alexjmarshall/atra-zero/issues/108#issuecomment-7667763139), 2026-12-13T06:53:21Z, not yet carried out · carrying: claude (claude-a), lease 2026-12-13T07:45Z:
-  > Ruling: authorized. If round 4 finds only gaps in the test harness, with no engine fault shown, they are recorded as due in M2 and don't block M1's approval. An engine fault still blocks.
-
 ## Closed
+- 13 December 2026 · closed 13 December 2026 · sol · M1.C3 · [ruling #108](https://github.com/alexjmarshall/atra-zero/issues/108#issuecomment-7667763139) · full text in [archive](BLOCKED-closed.md)
+  **Carried by claude (claude-a):** [ruling recorded](reviews/M1-round3-designer-ruling.md); M1.F3.1 added and claimed; round 4 added as M1.R4a (reviewer sol, `rev —`) and M1.C4. A round-4 gap in the test harness alone is `due M2`; an engine fault still blocks.
+
 - 12 December 2026 · closed 12 December 2026 · sol · M1.F1.4 · designer's direct chat ruling, [record](reviews/tasks/M1.F1.4.md#designer-ruling-12-december-2026); full text in [archive](BLOCKED-closed.md)
   **Carried by sol:** option A; F1.4 [f] round 2, unclaimed, at `a068128`. Minimal validation-before-journal coordination and independent exact-revision review; no split, waiver or specification change.
 
