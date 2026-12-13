@@ -18,6 +18,7 @@ import { Harness, type Fault, type Ports, type Schedule, type Party } from '../s
 import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from './held-state.ts';
 
 /** M1.25o B20: M1.18i's already-owed pass, with the actual supervisor
  * delivery path. A disconnect proves nothing; only the exact live run's
@@ -108,6 +109,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
               if (!(error instanceof WriteFailed)) throw error;
             }
           }
+          ports.opening('rebuilt'); ports.opening('phase 2 ended');
           // Phase 3 starts the owed run without holding an unknown status
           // question behind its commit. A supervisor report, unlike status,
           // is ordered with the writer's work.
@@ -115,6 +117,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
             if (!(error instanceof WriteFailed)) { fault = error; return; }
             failed = true;
           });
+          ports.opening('open');
         }
         const report = async (r: import('../../src/core/ports/supervisor.ts').SupervisorReport) => {
           if (starting !== undefined) await starting;
@@ -202,7 +205,10 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, {
               requests: desk, onRunStarted: publish,
+              onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
             }));
+            ports.held(heldBy(() => life!));
+            ports.opening('open');
             return;
           } catch (error) {
             if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
@@ -235,7 +241,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
         },
       }) },
     } : {};
-    const harness = new Harness({ store, schedule, engine, parties });
+    const harness = new Harness({ store, schedule, engine, parties, openings: { release: () => RELEASE, ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };

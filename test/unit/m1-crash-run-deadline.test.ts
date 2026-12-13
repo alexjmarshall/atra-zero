@@ -19,6 +19,7 @@ import { Harness, type Fault, type Ports, type Schedule } from '../support/harne
 import { options } from '../support/opening-recovery-fixture.ts';
 import { sweepShard } from '../support/sweep-shard.ts';
 import { fixture, genesis, written, finding, steward, notice, first, fresh } from '../support/steward-forcing-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 test('M1.25o B20: authorised finding deadline and notice traffic, every fault and recovery', async t => {
   const seeded = await fixture();
@@ -121,8 +122,11 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         }
       }
       ports.clock.onWake(() => { void expire().catch(knownFailure); });
+      // A notice found unacknowledged is sent at once, never waiting for the opening to end (Part 8 §9); the owed run is phase 3's.
+      if (raised !== undefined) void sendNotice().catch(knownFailure);
+      ports.opening('rebuilt'); ports.opening('phase 2 ended');
       if (raised === undefined) void start(committed).catch(knownFailure);
-      else void sendNotice().catch(knownFailure);
+      ports.opening('open');
     }
     await open();
     ports.transport.serve({ connected() {}, async arrive(a) {
@@ -144,7 +148,10 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
             secrets: playSecrets(genesis), campaign: 'p05', source: () => 0,
             written: () => written, requests: desk, onRunStarted: run => publish(ports, run),
             sendNotice: ({ notice }) => ports.transport.send(steward, canonical(notice)),
+            onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           }));
+          ports.held(heldBy(() => life!));
+          ports.opening('open');
           return;
         } catch (cause) {
           if (!(cause instanceof EngineFault && cause.cause instanceof WriteFailed)) throw cause;
@@ -172,7 +179,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         { at: 360_900, kind: 'arrival', arrival: status },
       ], faults,
     };
-    const harness = new Harness({ store, schedule, engine: model ? reference : actual });
+    const harness = new Harness({ store, schedule, engine: model ? reference : actual, openings: { release: () => release, ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await read(store), alive: harness.alive };

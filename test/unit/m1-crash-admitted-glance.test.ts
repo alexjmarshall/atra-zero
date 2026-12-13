@@ -18,6 +18,7 @@ import { Harness, type Fault, type Ports, type Schedule } from '../support/harne
 import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 /** M1.25o: reuse the admitted glance from M1.18j, opening 30 seconds
  * before its 90-second deadline instead of already overdue. A restart
@@ -53,12 +54,12 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
         let settled = false;
         let pending: Promise<void> | undefined;
         let fault: unknown;
-        const settle = async () => {
+        const settle = async (opened?: number) => {
           if (settled) return;
           if (ports.clock.now() < deadline) { await ports.clock.arm(deadline); return; }
           try {
-            const head = await ports.store.head();
-            await ports.store.commit(recordCommit(head.commit + 1, [
+            // The opening's commit fixes the next position: a timer already due is handed in as phase 3 begins.
+            await ports.store.commit(recordCommit((opened ?? (await ports.store.head()).commit) + 1, [
               { kind: 'wait settled', token: glanceToken, settled: 'waiting' },
               { kind: 'receipt', token: glanceToken, generation: 1, as_of: 1, answer: 'waiting', batches: [1], refers: [1] },
             ]));
@@ -86,8 +87,10 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
             // step 7 puts its timer in phase 3. A known failed timer write
             // stops the life; the next transport input reopens it, not an
             // eager retry inside phase 2.
+            ports.opening('rebuilt'); ports.opening('phase 2 ended');
             ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
-            if (!settled) pending = settle().catch(error => { fault = error; });
+            if (!settled) pending = settle(head.commit + 1).catch(error => { fault = error; });
+            ports.opening('open');
             return;
           }
         }
@@ -114,7 +117,10 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
           desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) },
             generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation]]) });
           try {
-            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk }));
+            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
+              onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+            ports.held(heldBy(() => life!));
+            ports.opening('open');
             return;
           } catch (error) {
             if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
@@ -128,7 +134,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
         return desk.request(a);
       } });
     };
-    const harness = new Harness({ store, schedule, engine });
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE, ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };

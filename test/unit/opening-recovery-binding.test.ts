@@ -91,6 +91,7 @@ import type { DurablePoint } from '../support/invariant-history.ts';
 import { checkAppendOnlyHistory, durablePrefixObserver, type DurablePrefixContract } from '../oracles/m1-boundary-invariants.ts';
 
 import { RELEASE, DAY, GENESIS, PASS, RUN_MINUTES, shown, shownEntry, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, FINDING, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 /** A submission token of the finding fixture's runs, in any life the sweeps reach. */
 const isFindingSubmission = (token: unknown): boolean => Array.from({ length: 9 }, (_, l) => submission('glance-finding', l + 1)).includes(String(token));
@@ -322,10 +323,14 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
         ports.supervisor.start(run);
         if (f === 'glance-finding') ports.transport.send(PREPARER, canonicalJson({ run } as unknown as Json));
       },
-      onPhase: phase => phaseChanges.push({ engine: engineNumber, phase, events: harness.events.length }),
+      onPhase: phase => {
+        phaseChanges.push({ engine: engineNumber, phase, events: harness.events.length });
+        if (phase === 3 && !at('phase 2 ended')) throw new Error('the engine was killed while it opened');
+      },
       sendNotice: (r) => void notices.push(r),
       requests: desk,
     }));
+    ports.held(heldBy(() => life));
     ports.supervisor.onReport((r) => life.report(r));
     // The desk on the harness's transport, once the opening is done (what arrives before waits for it, P8-L12): a
     // request or a status question to the desk. A catch-up is section 10's (M1.19, M2).
@@ -338,7 +343,7 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
     if (!milestones.rebuilt) return; // never rebuilt: it never reaches *open*, which the checks refuse
     if (!at('open')) return never();
   };
-  harness = new Harness({ schedule, store: backingStore(store), engine,
+  harness = new Harness({ schedule, store: backingStore(store), engine, openings: { release: () => RELEASE },
     ...(f === 'glance-finding' ? { parties: { preparer: findingPreparer(PREPARER) } } : {}),
     durableAudit: point => {
       physical.push(point);
@@ -565,7 +570,7 @@ function recoveryProblems(f: Fixture, o: Outcome): string[] {
   for (const id of engines) {
     const es = events.filter((e) => e.engine === id);
     const ms = es.flatMap((e) => (e.kind === 'boundary' && e.boundary.class === 'opening' ? [e.boundary.moment] : []));
-    if (!same(ms, ['acquired', 'checked', 'opened', 'rebuilt', 'open'].slice(0, ms.length))) problems.push(`engine ${id}: milestones ${ms.join()}`);
+    if (!same(ms, ['acquired', 'checked', 'opened', 'rebuilt', 'phase 2 ended', 'open'].slice(0, ms.length))) problems.push(`engine ${id}: milestones ${ms.join()}`);
     let checked = false, rebuilt = false, first = true;
     for (const e of es) {
       if (e.kind === 'boundary' && e.boundary.moment === 'checked') checked = true;
@@ -638,11 +643,12 @@ function administrativeCommit(commit: number, life: number, at: number, interrup
 /** Independent per-life schedule for the four real recovery fixtures in
  * engineUnderTest. None has begun next/fight/turn work; a glance's ordinary
  * timer/finding and a pass's run are phase 3, never phase 2. The first
- * seven boundary identities are fixed by this fixture, not by the clean
+ * eight boundary identities are fixed by this fixture, not by the clean
  * execution. The selected kill determines the surviving prefix. */
 const firstOpeningBoundaries = [
   ['opening', 'acquired'], ['opening', 'checked'], ['store', 'before call'],
   ['store', 'in the store'], ['store', 'reported'], ['opening', 'opened'], ['opening', 'rebuilt'],
+  ['opening', 'phase 2 ended'],
 ] as const;
 function checkActualOpeningPrefixes(f: Fixture, o: Outcome, faults: readonly Fault[]): readonly DurablePrefixContract[] {
   const demand = (ok: unknown, why: string): void => {
@@ -723,7 +729,7 @@ function checkActualOpeningPrefixes(f: Fixture, o: Outcome, faults: readonly Fau
         marks[1]!.events <= events.length)), 'wrong or missing actual opening phase transitions');
     if (complete) {
       // No phase-3 write may be taken while phase 2 holds the writer.
-      const firstWork = boundaries.slice(7).find(b => b.class === 'store' && b.moment === 'before call');
+      const firstWork = boundaries.slice(8).find(b => b.class === 'store' && b.moment === 'before call');
       demand(firstWork === undefined || firstWork.index >= marks[1]!.events, 'unrelated work attempted during empty phase 2');
     }
     const admin = administrativeCommit(expectedHead + 1, ledgerLife + 1, seq, active);
@@ -738,23 +744,23 @@ function checkActualOpeningPrefixes(f: Fixture, o: Outcome, faults: readonly Fau
     }
     // The independent fixture has at most two phase-3 writes. Its first
     // is the restarted pass/finding run or the due timer settlement. The
-    // three store boundaries immediately follow the seven opening ones.
+    // three store boundaries immediately follow the eight opening ones.
     // A finding's acceptance is later (after the preparer request and
     // open milestone); the only scheduled post-open kills are its write.
     const hasWork = f === 'pass' || (isGlance(f) && !settled);
     const present = typeof fault?.verdict === 'object' && fault.verdict.present;
-    if (complete && hasWork && (cut >= 10 || (cut === 9 && present))) {
+    if (complete && hasWork && (cut >= 11 || (cut === 10 && present))) {
       expectedHead++;
       if (f === 'glance-timer') { settled = true; readable[glanceToken] = [1]; }
       else active = { generation: 1, n: 1, key, life: ledgerLife };
       expectPoint('durable', engine);
       if (f === 'glance-finding') {
-        if (fault !== undefined && cut > 14) {
+        if (fault !== undefined && cut > 15) {
           demand(fault.boundary.class === 'store' &&
             ['before call', 'in the store', 'reported'].includes(fault.boundary.moment),
             'no independent post-open finding fault script');
         }
-        const accepted = fault === undefined || cut > 14 &&
+        const accepted = fault === undefined || cut > 15 &&
           (fault.boundary.moment === 'reported' || fault.boundary.moment === 'in the store' && present);
         if (accepted) {
           expectedHead++;
@@ -790,7 +796,7 @@ test('P8-I2 actual recovery requires the independent interrupted opening prefix 
   throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.slice(0, 1) }, []),
     /P8-I2: wrong or missing actual opening phase transitions/);
   const firstWork = clean.raw.events.findIndex(e => e.kind === 'boundary' && e.boundary.class === 'store' &&
-    e.boundary.moment === 'before call' && e.boundary.ordinal > 7);
+    e.boundary.moment === 'before call' && e.boundary.ordinal > 8);
   ok(firstWork >= 0);
   throws(() => checkActualOpeningPrefixes('pass', { ...clean, phaseChanges: clean.phaseChanges.map(p => p.phase === 3 ?
     { ...p, events: firstWork + 1 } : p) }, []), /P8-I2: unrelated work attempted during empty phase 2/);
@@ -913,7 +919,7 @@ for (const f of ['idle', 'pass', 'glance-timer', 'glance-finding'] as const) tes
     }
   }
   t.diagnostic(`${f}: ${singles} single kills, ${doubles} double`);
-  for (const m of ['opening:acquired', 'opening:checked', 'opening:opened', 'opening:rebuilt', 'opening:open', 'store:before call', 'store:in the store', 'store:reported']) ok(moments.has(m), `${f}: no kill at ${m}`);
+  for (const m of ['opening:acquired', 'opening:checked', 'opening:opened', 'opening:rebuilt', 'opening:phase 2 ended', 'opening:open', 'store:before call', 'store:in the store', 'store:reported']) ok(moments.has(m), `${f}: no kill at ${m}`);
   ok(doubles > singles, `${f}: ${singles} single, ${doubles} double`);
 });
 

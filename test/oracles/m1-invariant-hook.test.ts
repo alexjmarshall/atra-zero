@@ -1,11 +1,15 @@
 // M1 done line 1(a): the shared hook must fail a real harness execution
 // without a caller-supplied invariant observer. No engine source is changed.
 import { createHash } from 'node:crypto';
-import { rejects, strictEqual } from 'node:assert/strict';
+import canonicalize from 'canonicalize';
+import { rejects, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
-import { Harness, type Schedule } from '../support/harness.ts';
+import { administrativeOpening } from './durability-invariants.ts';
+import type { LedgerCommit } from './ledger-invariants.ts';
+import { checkIngress, checkMembership, type HeldState } from './m1-run-invariants.ts';
+import { Harness, type Ports, type Schedule } from '../support/harness.ts';
 
 const genesis = '{"campaign":"hook-smoke"}';
 const schedule: Schedule = { start: 1_000, until: 10, seed: '1', latency: [1],
@@ -36,4 +40,100 @@ test('shared end hook rejects backing-store corruption without a supplied observ
     }
   }
   await rejects(run(new BrokenStore(genesis)), /P7-I1: wrong predecessor at 1/);
+});
+
+const release = 'ab'.repeat(32);
+const admin = administrativeOpening([], release);
+const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+const shown = (commit: number): CommitPlan => {
+  const text = canonicalize({ audience: { none: true }, batch: 1, class: 'patent', fiction: { day: '1495-09-16' },
+    kind: 'shown', payload: { text: 'A door.' }, prev: digest(genesis), seq: 1, writer: 'narrator', written: '2026-12-11T00:00:00Z' })!;
+  return { commit, entries: [{ seq: 1, text }], records: [], row: { text: canonicalize({ commit, entries: [digest(text)], records: [] })! } };
+};
+const recordsAt = (commit: number, drafts: readonly object[]): CommitPlan => {
+  const records = drafts.map((r, n) => ({ text: canonicalize({ ...r, position: { commit, at: 0, n } })! }));
+  return { commit, entries: [], records, row: { text: canonicalize({ commit, entries: [], records: records.map(r => digest(r.text)) })! } };
+};
+const opened = (engine: (ports: Ports) => Promise<void>, scripted = true, faults: Schedule['faults'] = [], more: object = {}) =>
+  new Harness({ schedule: { ...schedule, faults }, store: new MemoryStore(genesis), engine,
+    ...(scripted ? { openings: { release: () => release, reference: true, ...more } } : {}) }).run();
+const sound = async (p: Ports) => {
+  await p.store.commit(admin);
+  p.opening('rebuilt'); p.opening('phase 2 ended'); p.opening('open');
+};
+
+test('the shared hook judges each opening a run makes, and tells no opening from missing evidence (P8-I2)', async () => {
+  await opened(sound);
+  const refused: [string, (p: Ports) => Promise<void>, RegExp, boolean?][] = [
+    // Sol's round-1 write: accepted at commit 1 before this hook.
+    ['fiction in place of the administrative commit', async p => {
+      p.opening('acquired'); p.opening('checked');
+      await p.store.commit(shown(1));
+      p.opening('rebuilt'); p.opening('phase 2 ended'); p.opening('open');
+    }, /P8-I2: wrong interrupted phase 1/],
+    ['fiction before the rebuild', async p => {
+      await p.store.commit(admin); await p.store.commit(shown(2));
+      p.opening('rebuilt'); p.opening('phase 2 ended');
+    }, /P8-I2: a second write before the rebuild/],
+    ['fiction in phase 2, which owes nothing', async p => {
+      await p.store.commit(admin); p.opening('rebuilt');
+      await p.store.commit(shown(2)); p.opening('phase 2 ended');
+    }, /P8-I2/],
+    ['no mark at all', async p => { await p.store.commit(admin); }, /P8-I2: the last opening is incomplete, or its marks are missing/],
+    ['phase 2 never ended', async p => { await p.store.commit(admin); p.opening('rebuilt'); }, /P8-I2: the last opening is incomplete/],
+    ['never marked open', async p => { await p.store.commit(admin); p.opening('rebuilt'); p.opening('phase 2 ended'); },
+      /P8-I2: the last opening is incomplete/],
+    ['an opening with no script', sound, /P8-I2: missing independent opening obligation/, false],
+    ['marks with no script and no opening record', async p => { await p.store.commit(shown(1)); p.opening('rebuilt'); },
+      /P8-I2: missing independent opening obligation/, false],
+  ];
+  for (const [name, engine, why, scripted] of refused) await rejects(opened(engine, scripted), why, name);
+});
+
+test('the shared hook judges the opening a restart cuts, at the restart', async () => {
+  const cut = { boundary: { class: 'store', moment: 'reported', ordinal: 3 }, verdict: { killed: true, present: false, down: 0 } } as const;
+  const second = async (p: Ports) => {
+    const before = await p.store.commits(1, (await p.store.head()).commit);
+    await p.store.commit(administrativeOpening(before, release));
+    p.opening('rebuilt'); p.opening('phase 2 ended'); p.opening('open');
+  };
+  await opened(second, true, [cut]);
+  await rejects(opened(async p => {
+    if ((await p.store.head()).commit === 0) { await p.store.commit(shown(1)); return; }
+    await second(p);
+  }, true, [cut]), /P8-I2: wrong interrupted phase 1/);
+});
+
+test('the shared hook carries held state, refusals, ingress and next membership to their checks', async () => {
+  const same = { live: () => 0, rebuilt: () => 0, unmoved: () => 0 };
+  const engine = { reference: undefined };
+  await opened(async p => { p.held(same); await sound(p); }, true, [], engine);
+  await rejects(opened(sound, true, [], engine), /P7-I11: missing held state/);
+  await rejects(opened(async p => { p.held({ ...same, live: () => 1 }); await sound(p); }, true, [], engine), /P7-I11: held state is not what the store rebuilds/);
+
+  const sender = { party: 'steward', campaign: 'p05' } as const, token = 'hook-refusal-token-00001', request = { occasion: 'none' };
+  const refused = [{ code: 'release-pending', path: '/occasion', stands_if: 'Wait until it is exhausted.' }];
+  const arrival = { kind: 'request', sender, generation: 1, token, operation: 'release', payload: canonicalize(request)! } as const;
+  const serve = (body: object, admitted: object = request, held: HeldState = same) => async (p: Ports) => {
+    p.held(held);
+    p.transport.serve({ connected() {}, async arrive() {
+      await p.store.commit(recordsAt(2, [
+        { kind: 'admission', token, sender, generation: 1, operation: 'release', digest: digest(canonicalize({ operation: 'release', payload: admitted })!), request: admitted },
+        { kind: 'receipt', token, generation: 1, as_of: 0, answer: 'refused', reply: body }]));
+      return { kind: 'reply', body: canonicalize({ token, generation: 1, answer: 'refused', ...body })! };
+    } });
+    await sound(p);
+  };
+  const asked = (engineOf: (p: Ports) => Promise<void>, a: typeof arrival = arrival) => new Harness({ store: new MemoryStore(genesis), engine: engineOf,
+    openings: { release: () => release }, schedule: { ...schedule, until: 100, latency: [1, 1, 1, 1], inputs: [{ at: 10, kind: 'arrival', arrival: a }] } }).run();
+  await asked(serve({ refused }));
+  await rejects(asked(serve({ refused }, request, { ...same, unmoved: commits => commits.length })), /P7-I12: refusal changes world or occasion state/);
+  // A forced request changes nothing: refused it passes, admitted to anything else it is play taking conformance input.
+  const forced = { ...request, forcing: {} };
+  await asked(serve({ refused }, forced), { ...arrival, payload: canonicalize(forced)! });
+  // The ledger's own rules refuse these two in a run before the checks here could: they are asked directly.
+  const seen = [{ kind: 'arrival', at: 0, engine: 1, arrival: { ...arrival, payload: canonicalize(forced)! } }] as const;
+  throws(() => checkIngress(seen, [recordsAt(1, [{ kind: 'admission', token }])]), /P7-I13: play admitted conformance input/);
+  const next = { commit: 1, records: [], entries: [{ kind: 'call', payload: { verb: 'next' } }] } as unknown as LedgerCommit;
+  throws(() => checkMembership([next], [{ commit: 1, handed: 0, durable: 0 }], [], 0), /P8-I6: missing or extraneous next obligation/);
 });

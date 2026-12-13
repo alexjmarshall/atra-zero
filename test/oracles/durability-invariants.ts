@@ -8,7 +8,7 @@ import { InvariantFailure } from './book-invariants.ts';
 import { checkNotInBookRemedy } from './refusal-invariants.ts';
 import type { StoredCommit } from '../../src/core/ports/store.ts';
 import type { Arrival, Answer, Sender, Stream } from '../../src/core/ports/transport.ts';
-import type { Observed } from '../support/harness.ts';
+import type { Fault, Observed } from '../support/harness.ts';
 
 type Fields = Readonly<Record<string, unknown>>;
 function demand(condition: unknown, id: string, detail: string): asserts condition {
@@ -361,6 +361,116 @@ export function checkOpening(actual: OpeningObservation, expected: OpeningObliga
   equal(actual.phase1, [...actual.before, admin], id, 'wrong phase 1 administrative commit');
   equal(actual.phase2, [...actual.before, admin, ...expected.owed], id, 'phase 2 writes other than exactly owed work');
   demand(actual.damageNotice === undefined, id, 'whole book reported damaged');
+}
+
+/** What a scenario says, before the run, of every opening its engines make: the release each must name, and the
+ * writes phase 2 owes it. The rest of the administrative commit follows from the acquired ledger. */
+export interface OpeningScript {
+  readonly release: (before: readonly StoredCommit[]) => string;
+  /** Phase 2's own writes, in order. Absent, the scenario leaves no next, fight or turn begun: none is owed. */
+  readonly owed?: (before: readonly StoredCommit[], administrative: StoredCommit) => readonly StoredCommit[];
+  /** An independent reference plays the engine here: it holds no engine state to show. Any other engine must show its own. */
+  readonly reference?: true;
+}
+
+/** Part 8 §9, step 4, from the acquired records alone: the next life's opening, and each run left running
+ * interrupted. These scenarios install no generation and drop no tail. */
+export function administrativeOpening(before: readonly StoredCommit[], release: string): StoredCommit {
+  const commit = before.length + 1;
+  const at = before.reduce((n, c) => n + c.entries.length, 0);
+  let life = 1, generation = 1;
+  const running = new Map<string, unknown>();
+  for (const r of before.flatMap(records)) {
+    if (r.kind === 'generation') generation = r.generation as number;
+    if (r.kind === 'opening') life++;
+    if (r.kind === 'run started') running.set(json(r.run), r.run);
+    if (r.kind === 'run ended') running.delete(json(r.run));
+  }
+  const texts = [{ kind: 'opening', generation, life, release },
+    ...[...running.values()].map(run => ({ kind: 'run ended', run, outcome: 'interrupted' }))]
+    .map((r, n) => ({ text: json({ ...r, position: { commit, at, n } }) }));
+  return { commit, entries: [], records: texts, row: { text: json({ commit, entries: [], records: texts.map(r => hash(r.text)) }) } };
+}
+
+/** P8-I2 at every opening a run makes, a reopening after a known failed write included. An attempt runs from an
+ * engine's start, or from the write that failed, to its `phase 2 ended` mark. The marks are the driver's, from the
+ * engine's own phase callbacks; the faults that happened, not the store, say which of an attempt's writes are
+ * durable. `live` is the engine still alive at the run's end, whose opening must have reached `open`: so a driver's
+ * clean run shows every boundary here before any fault on it is enumerated.
+ *
+ * No applicable event: a run whose engines neither write nor mark an opening owes no script, and a life cut before its administrative
+ * commit owes no mark. Missing evidence: an opening with no script; a commit, or the run's end, with the rebuild,
+ * phase 2's end or `open` unmarked. */
+export function checkOpenings(events: readonly Observed[], acquired: readonly StoredCommit[], faults: readonly Fault[],
+    script: OpeningScript | undefined, live?: number, resumed = false): void {
+  const id = 'P8-I2';
+  const opens = (c: StoredCommit): boolean => records(c).some(r => r.kind === 'opening');
+  if (script === undefined) {
+    demand(!events.some(e => e.kind === 'commit' ? opens(e.commit) : e.kind === 'boundary' && e.boundary.class === 'opening'),
+      id, 'missing independent opening obligation');
+    return;
+  }
+  const verdicts = new Map(faults.map(f => [f.boundary.ordinal, f.verdict]));
+  let prefix: readonly StoredCommit[] = acquired;
+  interface Attempt { readonly engine: number; readonly before: readonly StoredCommit[]; pending: number; durable: number;
+    phase1?: readonly StoredCommit[]; done: boolean; open: boolean }
+  let attempt: Attempt | undefined;
+  const begin = (engine: number): Attempt => ({ engine, before: prefix, pending: 0, durable: 0, done: false, open: false });
+  const judge = (a: Attempt, complete: boolean): void => {
+    const administrative = administrativeOpening(a.before, script.release(a.before));
+    const owed = script.owed?.(a.before, administrative) ?? [];
+    checkOpeningPrefix({ before: a.before, beforeCheck: a.before, attemptedBeforeCheck: [], phase1: a.phase1 ?? prefix, phase2: prefix },
+      { whole: true, administrative, owed, administrativePresent: a.durable > 0, owedWritten: Math.max(0, a.durable - 1), phase2Complete: complete });
+  };
+  const close = (): void => { if (attempt !== undefined && !attempt.done) judge(attempt, false); };
+  for (const [i, e] of events.entries()) {
+    if (attempt === undefined || attempt.engine !== e.engine) {
+      close();
+      attempt = begin(e.engine);
+      if (resumed && i === 0) attempt.done = attempt.open = true;
+    }
+    if (e.kind === 'commit') {
+      if (attempt.done && opens(e.commit)) {
+        // A life reopened in phase 3: this commit is the new attempt's own, its hand-in already seen.
+        attempt = { ...begin(e.engine), pending: attempt.pending, durable: attempt.durable };
+      }
+      demand(attempt.done || attempt.phase1 !== undefined || prefix.length === attempt.before.length, id,
+        'a second write before the rebuild, or its mark is missing');
+      prefix = [...prefix, e.commit];
+    }
+    if (e.kind !== 'boundary') continue;
+    const { boundary } = e;
+    const verdict = verdicts.get(boundary.ordinal);
+    if (boundary.class === 'store') {
+      if (boundary.moment === 'in the store' && verdict !== 'write failed') attempt.pending++;
+      if (boundary.moment === 'reported') { attempt.pending--; attempt.durable++; }
+      if (verdict === 'write failed' && !attempt.done) { close(); attempt = begin(e.engine); }
+    }
+    if (typeof verdict === 'object') {
+      if (verdict.present) attempt.durable += attempt.pending;
+      attempt.pending = 0;
+    }
+    // Phase 3's writes are no opening's. One a kill left present may yet prove a reopening's commit, so it stays counted.
+    if (attempt.done && typeof verdict !== 'object') attempt.durable = 0;
+    if (boundary.class !== 'opening') continue;
+    if (boundary.moment === 'rebuilt') {
+      demand(!attempt.done && attempt.phase1 === undefined, id, 'a rebuild with no administrative commit of its own');
+      attempt.phase1 = prefix;
+      judge(attempt, false);
+    }
+    if (boundary.moment === 'phase 2 ended') {
+      demand(attempt.phase1 !== undefined && !attempt.done, id, 'phase 2 ended with no rebuild');
+      judge(attempt, true);
+      attempt.done = true;
+      attempt.durable = 0;
+    }
+    if (boundary.moment === 'open') {
+      demand(attempt.done && !attempt.open, id, 'open before phase 2 ended');
+      attempt.open = true;
+    }
+  }
+  close();
+  if (live !== undefined) demand(attempt?.engine === live && attempt.done && attempt.open, id, 'the last opening is incomplete, or its marks are missing');
 }
 
 export interface OpeningStoreImage {

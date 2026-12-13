@@ -26,6 +26,7 @@ import { Harness, type Fault, type Party, type Ports, type Schedule } from '../s
 import { outbox, type Item as OutboxItem } from '../support/harness-parties.ts';
 import { play, type Outcome } from '../support/harness-runs.ts';
 import { playGenesis } from '../support/play-genesis.ts';
+import { heldBy } from '../support/held-state.ts';
 
 const GENESIS = playGenesis('M1.25o message');
 const SCHEMAS = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -42,6 +43,10 @@ const release = buildRelease(SCHEMAS, { characterOf, readerOf: sender => sender.
 const bundle: Bundle = { current: RELEASE, release: id => id === RELEASE ? release : undefined };
 
 type Case = 'message' | 'refusal' | 'correction' | 'session';
+/** The one release; nothing here begins a next, fight or turn, so phase 2 owes no write (Part 8 §9). */
+const OPENINGS = { release: () => RELEASE };
+/** The platform's journal: it outlives every engine. Each session anchored, and each answer handed out, in order. */
+type Journal = ({ readonly anchor: number } | { readonly answered: string })[];
 const day = { day: FICTION.day };
 const source = { kind: 'shown', writer: 'narrator', class: 'patent',
   audience: { present: [{ who: 'lienhart' }, { who: 'barbara' }] },
@@ -76,13 +81,17 @@ async function commits(store: Store): Promise<StoredCommit[]> {
  * silent retry on the failed writer (A72). The schedule's platform opens
  * again on the next incoming call; a failed administrative write is retried
  * before listening. A killed port never reports a failed write. */
-async function actual(ports: Ports, kind: Case): Promise<void> {
+async function actual(ports: Ports, kind: Case, journal: Journal): Promise<void> {
   const written = () => new Date(ports.clock.now()).toISOString();
   let life: Life<Item> | undefined;
   let desk: RequestDesk;
   async function open(): Promise<void> {
     for (;;) {
-      const held = (await commits(ports.store)).flatMap(c => c.entries.map(e => JSON.parse(e.text) as BookEntry));
+      const prior = await commits(ports.store);
+      // The session a killed life left unanchored: the platform writes its anchor once the store is checked (A73).
+      const missed = prior.filter(c => c.entries.some(e => (JSON.parse(e.text) as BookEntry).kind === 'world') &&
+        !journal.some(j => 'anchor' in j && j.anchor === c.commit));
+      const held = prior.flatMap(c => c.entries.map(e => JSON.parse(e.text) as BookEntry));
       const book: MessageBook = {
         playerOf: c => c === 'hans' ? SENDER.player : undefined,
         hasCharacter: p => characterOf(p) !== undefined,
@@ -111,10 +120,14 @@ async function actual(ports: Ports, kind: Case): Promise<void> {
           campaign: SENDER.campaign, written, admitGenesis: record => { admitGenesis(record); },
           owed: { changesViews: () => false }, correction: () => { throw Error('no correction owed'); },
           source: () => { throw Error('no occasion owed'); }, requests: desk,
-          // A session opens only with an anchor to wait for (A73); this one is durable at once. M1.F1.5 observes it.
-          anchor: async () => {},
+          // A session opens only with an anchor to wait for (A73); this one is durable at once.
+          anchor: async commit => { journal.push({ anchor: commit }); },
+          reconcile: () => { for (const c of missed) journal.push({ anchor: c.commit }); },
+          onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           damaged: { generation: 1, report: n => 'matrix@' + n, send: n => { throw Error(JSON.stringify(n)); } },
         });
+        ports.held(heldBy(() => life!));
+        ports.opening('open');
         return;
       } catch (error) {
         if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
@@ -126,9 +139,10 @@ async function actual(ports: Ports, kind: Case): Promise<void> {
     connected() {},
     async arrive(a): Promise<Answer> {
       if (life!.loop.stopped) await open();
-      if (a.kind === 'request') return desk.request(a);
-      if (a.kind === 'status') return desk.status(a);
-      throw Error('outside M1 message fixture');
+      if (a.kind === 'catch-up') throw Error('outside M1 message fixture');
+      const answer = await (a.kind === 'request' ? desk.request(a) : desk.status(a));
+      if (answer.kind === 'reply') journal.push({ answered: a.token });
+      return answer;
     },
   });
 }
@@ -151,7 +165,7 @@ function plan(commit: number, priorSeq: number, entries: StoredCommit['entries']
   }) } };
 }
 
-async function reference(ports: Ports, kind: Case): Promise<void> {
+async function reference(ports: Ports, kind: Case, journal: Journal): Promise<void> {
   const refused = kind === 'refusal';
   let failed = false;
   let settled = false;
@@ -161,16 +175,21 @@ async function reference(ports: Ports, kind: Case): Promise<void> {
     const life = records.filter(r => r.kind === 'opening').length + 1;
     const seq = prior.reduce((n, c) => n + c.entries.length, 0);
     settled = records.some(r => r.kind === 'receipt' && r.token === TOKEN);
+    const session = kind === 'session' ? prior.find(c => c.entries.length > 0)?.commit : undefined;
     for (;;) {
       try {
+        // Step 2's end, before the opening's own record: a missed anchor is written first.
+        if (session !== undefined && !journal.some(j => 'anchor' in j)) journal.push({ anchor: session });
         await ports.store.commit(plan(prior.length + 1, seq, [], [{ kind: 'opening', generation: 1, life, release: RELEASE }]));
         failed = false;
+        for (const moment of ['rebuilt', 'phase 2 ended', 'open']) ports.opening(moment);
         return;
       } catch (error) {
         if (!(error instanceof WriteFailed)) throw error;
       }
     }
   }
+  const answered = (): Answer => { journal.push({ answered: TOKEN }); return reply(kind); };
   await open();
   ports.transport.serve({
     connected() {},
@@ -180,11 +199,11 @@ async function reference(ports: Ports, kind: Case): Promise<void> {
       deepStrictEqual(a.sender, senderOf(kind));
       equal(a.token, TOKEN);
       equal(a.generation, 1);
-      if (a.kind === 'status') return settled ? reply(kind) : { kind: 'token', state: 'unknown' };
+      if (a.kind === 'status') return settled ? answered() : { kind: 'token', state: 'unknown' };
       const { operation, payload } = fixture(kind);
       equal(a.operation, operation);
       equal(a.payload, canonical(payload));
-      if (settled) return reply(kind);
+      if (settled) return answered();
       const head = await ports.store.head();
       const first = kind === 'correction' ? 2 : 1;
       equal(head.seq, first - 1, 'only the stipulated source precedes this item');
@@ -208,7 +227,8 @@ async function reference(ports: Ports, kind: Case): Promise<void> {
       try {
         await ports.store.commit(plan(head.commit + 1, head.seq, entries, [admission, receipt]));
         settled = true;
-        return reply(kind);
+        if (kind === 'session') journal.push({ anchor: head.commit + 1 });
+        return answered();
       } catch (error) {
         if (!(error instanceof WriteFailed)) throw error;
         failed = true;
@@ -229,11 +249,12 @@ async function run(kind: Case, faults: readonly Fault[], brokenTable?: Party): P
     deepStrictEqual(await commits(actualStore), await commits(expectedStore), 'existing clarification source');
   }
   const config = {
-    schedule: schedule(kind, faults), parties: { [partyOf(kind)]: outbox(partyOf(kind), senderOf(kind)) },
+    schedule: schedule(kind, faults), openings: OPENINGS, parties: { [partyOf(kind)]: outbox(partyOf(kind), senderOf(kind)) },
   };
-  const expected = await play({ ...config, store: () => expectedStore, engine: ports => reference(ports, kind) });
+  const expectedJournal: Journal = [], journal: Journal = [];
+  const expected = await play({ ...config, store: () => expectedStore, engine: ports => reference(ports, kind, expectedJournal), openings: { ...OPENINGS, reference: true } });
   const got = await play({ ...config, ...(brokenTable === undefined ? {} : { parties: { table: brokenTable } }),
-    store: () => actualStore, engine: ports => actual(ports, kind) });
+    store: () => actualStore, engine: ports => actual(ports, kind, journal) });
   // R: bytes, delivery order, actual losses, positions, and devices, including
   // written/prev and every administrative commit. Both executions use the hook.
   reached(expected.events, expected.recorded, faults);
@@ -249,6 +270,11 @@ async function run(kind: Case, faults: readonly Fault[], brokenTable?: Party): P
   ok(answer.kind === 'reply');
   deepStrictEqual(got.devices[partyOf(kind)], [{ ...fixture(kind), state: refused ? 'refused' : 'taken', reply: answer.body }], 'G4: durable item drained under its own token');
   deepStrictEqual(got, expected); // R: full independent comparison, unchanged.
+  // R: each anchor and answer, in order. A73: one anchor, the session's, before anything answers for it.
+  deepStrictEqual(journal, expectedJournal, 'R: anchors and answers');
+  const anchors = journal.flatMap(j => 'anchor' in j ? [j.anchor] : []);
+  deepStrictEqual(anchors, kind === 'session' ? [got.store.find(c => c.entries.length > 0)!.commit] : [], 'A73: one anchor, for the session alone');
+  if (kind === 'session') ok('anchor' in journal[0]!, 'A73: the session is answered only once it is anchored');
   return got;
 }
 
@@ -296,6 +322,9 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
   const receipt = JSON.parse(sessionCommit.records[1]!.text) as { position: {commit: number; at: number; n: number} };
   const wanted = { entry: 1, commit: sessionCommit.commit, holds: receipt.position };
   const copyId = 'c0'.repeat(32); // the existing M1.19b platform's verified identity
+  const copyCommit = (commit: number) => plan(commit, 1, [], [{ kind: 'copy', generation: 1, copy: copyId, session: 1, holds: wanted.holds }]);
+  const openings = { ...OPENINGS, owed: (before: readonly StoredCommit[]) =>
+    before.some(c => c.records.some(r => (JSON.parse(r.text) as Fields).kind === 'copy')) ? [] : [copyCommit(before.length + 2)] };
   async function execute(faults: readonly Fault[], model: boolean) {
     const store = new MemoryStore(GENESIS);
     for (const c of seed) await store.commit(c);
@@ -326,11 +355,16 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
           const life = rows.filter(r => r.kind === 'opening').length + 1;
           try {
             await ports.store.commit(plan(prefix.length + 1, 1, [], [{ kind: 'opening', generation: 1, life, release: RELEASE }]));
-            if (!rows.some(r => r.kind === 'copy')) {
-              await take(wanted);
-              await ports.store.commit(plan(prefix.length + 2, 1, [], [{ kind: 'copy', generation: 1,
-                copy: copyId, session: 1, holds: wanted.holds }]));
+            // An owed copy is administrative: it begins as the loop is given its items, and phase 2 ends once it is recorded.
+            const taking = rows.some(r => r.kind === 'copy') ? undefined : take(wanted);
+            taking?.catch(() => undefined); // killed as it began: the mark below says so
+            ports.opening('rebuilt');
+            if (taking !== undefined) {
+              await taking;
+              await ports.store.commit(copyCommit(prefix.length + 2));
             }
+            ports.opening('phase 2 ended');
+            ports.opening('open');
             return;
           } catch (error) {
             if (!(error instanceof WriteFailed)) throw error;
@@ -346,17 +380,18 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
             owed: { changesViews: () => false }, correction: () => { throw Error('no correction owed'); },
             source: () => { throw Error('no occasion owed'); }, anchor: async commit => { equal(commit, sessionCommit.commit); },
             copy: take,
+            onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
             damaged: { generation: 1, report: n => 'matrix@' + n, send: n => { throw Error(JSON.stringify(n)); } },
           });
           await life.loop.whenIdle();
-          if (!life.loop.stopped) return;
+          if (!life.loop.stopped) { ports.held(heldBy(() => life)); ports.opening('open'); return; }
           throw life.loop.stopReason;
         } catch (error) {
           if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
         }
       }
     };
-    harness = new Harness({ store, engine, schedule: {
+    harness = new Harness({ store, engine, openings: { ...openings, ...(model ? { reference: true } : {}) }, schedule: {
       start: Date.parse('2026-12-11T00:00:00Z'), until: 1000,
       seed: '1', latency: Array.from({ length: 20 }, () => 1), ties: ['store', 'time', 'input'], inputs: [], faults,
     } });

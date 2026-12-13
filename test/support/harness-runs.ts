@@ -7,7 +7,7 @@ import { checkBook, InvariantFailure, type BookObligations } from '../oracles/bo
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
 import type { DurableObserver, DurablePoint } from './invariant-history.ts';
 import { checkActualTraffic, durablePrefixObserver, trafficPrefixAudit, type DurablePrefixContract, type TrafficPrefixContract } from '../oracles/m1-boundary-invariants.ts';
-import type { TrafficObligations } from '../oracles/durability-invariants.ts';
+import type { OpeningScript, TrafficObligations } from '../oracles/durability-invariants.ts';
 import { m1StateAudit, type M1StateBoundaryIdentity, type M1StateContract, type M1StateObservation } from '../oracles/m1-invariant-gate.ts';
 import { Harness, type Boundary, type Checkpoint, type Fault, type Input, type Observed, type Party, type Ports, type Schedule } from './harness.ts';
 
@@ -16,6 +16,8 @@ interface ScenarioInputs {
   readonly parties?: { readonly [name: string]: Party };
   /** A new store at the scenario's beginning. */
   readonly store?: () => Store;
+  /** What every opening owes, independently of the engine (`Harness`). */
+  readonly openings?: OpeningScript;
   /** Independent schedule-derived book contract; shim self-tests use no real book. */
   readonly bookObligations?: (schedule: Schedule) => BookObligations;
   /** Per-execution observer of independent physical obligations. */
@@ -195,7 +197,7 @@ export async function play(scenario: Scenario, from?: Checkpoint, between?: (har
     eventTraffic?.physical(points, from);
     await observer(point);
   };
-  const harness = new Harness({ schedule, store, engine, parties, ...(from === undefined ? {} : { from }),
+  const harness = new Harness({ schedule, store, engine, parties, ...(scenario.openings === undefined ? {} : { openings: scenario.openings }), ...(from === undefined ? {} : { from }),
     ...(scenario.kind !== 'actual' && scenario.shim === true ? { shim: true as const } : {}),
     ...(durableAudit === undefined ? {} : { durableAudit }),
     ...(eventTraffic === undefined ? {} : { eventAudit: eventTraffic.observe }) });
