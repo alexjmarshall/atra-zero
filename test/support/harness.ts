@@ -45,7 +45,7 @@ import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkHeld, checkIngress, checkMembership, checkRefusals, type HeldState } from '../oracles/m1-run-invariants.ts';
+import { checkHeld, checkIngress, checkMembership, checkRefusals, refusalReceipt, type HeldState, type RefusalViews } from '../oracles/m1-run-invariants.ts';
 import { checkTrafficRelations, checkOpeningRelations, checkOpenings, type OpeningScript } from '../oracles/durability-invariants.ts';
 import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
 import { decodeLedger } from '../oracles/ledger-invariants.ts';
@@ -206,6 +206,9 @@ export interface Checkpoint {
 interface Life {
   readonly number: number;
   alive: boolean;
+  opened: boolean;
+  checkRestart: boolean;
+  refusal?: { readonly token: unknown; readonly commit: StoredCommit; readonly prefix: readonly StoredCommit[] };
   wakeAt: number | null;
   wake: () => void;
   report: ((report: SupervisorReport) => void) | null;
@@ -231,6 +234,7 @@ export class Harness {
   readonly #durablePoints: DurablePoint[] = [];
   readonly #openings: OpeningScript | undefined;
   #held: { readonly engine: number; readonly state: HeldState } | undefined;
+  readonly #refusalViews = new Map<number, RefusalViews>();
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -365,7 +369,9 @@ export class Harness {
     if (this.#hookStart !== undefined) await this.#checkBookPrefix();
     const resumed = this.#resumed;
     this.#resumed = this.#restart = null;
-    const life: Life = { number: resumed?.lives ?? ++this.#lives, alive: true, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
+    const number = resumed?.lives ?? ++this.#lives;
+    const checkRestart = resumed !== null || number > 1;
+    const life: Life = { number, alive: true, opened: false, checkRestart, wakeAt: resumed?.wakeAt ?? null, wake: () => undefined, report: null, heldReports: [], writes: [] };
     this.#life = life;
     if (this.#durableAudit !== undefined) await this.#observeDurable(resumed === null ? 'acquire' : 'resume', life.number, this.now);
     if (!this.#shim && this.#hookStart === undefined) {
@@ -430,7 +436,7 @@ export class Harness {
     const ledger = decodeLedger(point.commits);
     checkDependencyTimes(ledger, this.#hookMoments);
     checkMembership(ledger, this.#hookMoments, [], this.now);
-    checkRefusals(events, start.commits, this.#held?.state);
+    checkRefusals(events, start.commits, this.#held?.state, this.#refusalViews);
     checkIngress(events, point.commits);
     // Only a living engine holds anything, and with a write on its way the store may be ahead of it.
     const life = this.#life;
@@ -601,7 +607,21 @@ export class Harness {
       await flushing;
       await new Promise((resolve) => setImmediate(resolve));
       if (this.#failure !== null) throw this.#failure.error;
-      if (this.#flushing === flushing) return;
+      if (this.#flushing === flushing) {
+        const life = this.#life;
+        if (life !== null) {
+          this.#observeHeldRefusal(life);
+          // An opening can still have its administrative write pending when start() first yields.
+          if (!this.#shim && this.#openings !== undefined && this.#openings.reference !== true &&
+              life.checkRestart && life.opened && life.writes.length === 0) {
+            const { commit } = await this.#store.head();
+            const prefix = commit === 0 ? [] : await this.#store.commits(1, commit);
+            checkHeld(this.#held?.engine === life.number ? this.#held.state : undefined, prefix);
+            life.checkRestart = false;
+          }
+        }
+        return;
+      }
     }
   }
 
@@ -827,6 +847,10 @@ export class Harness {
       opening: (moment) => {
         if (life.alive) this.boundary({ class: 'opening', moment });
         if (!life.alive) throw new Error('the engine was killed while it opened');
+        if (moment === 'open') {
+          life.checkRestart ||= life.opened;
+          life.opened = true;
+        }
       },
       held: (state) => { if (life.alive) this.#held = { engine: life.number, state }; },
       store: {
@@ -889,10 +913,16 @@ export class Harness {
         due: (this.#lastDue = Math.max(this.#lastDue, this.#elapsed + (this.#schedule.latency[this.#commits++] ?? 0))),
         finish: async (): Promise<void> => {
           life.writes.shift();
+          const held = this.#held?.engine === life.number ? this.#held.state : undefined;
+          const receipt = held === undefined ? undefined : refusalReceipt(stored);
+          const prefix = receipt === undefined || stored.commit === 1 ? [] : await this.#store.commits(1, stored.commit - 1);
           const head = await this.#write(stored, life.number, this.now, handed);
           if (head instanceof WriteFailed) return reject(head);
           this.boundary({ class: 'store', moment: 'reported' });
-          if (life.alive) resolve(head);
+          if (life.alive) {
+            if (receipt !== undefined) life.refusal = { token: receipt.token, commit: stored, prefix };
+            resolve(head);
+          }
         },
       };
       life.writes.push(write);
@@ -901,6 +931,17 @@ export class Harness {
         reject(new WriteFailed('the harness failed this write'));
       }
     });
+  }
+
+  /** Observe the living writer after its refusal was reported, before a later life can hide the effect. The state it
+   * must leave alone is the one its store held before the refusal, rebuilt: a snapshot of the living engine taken when
+   * the write is reported would already hold a change made while the refusal was decided (M1.F2.1-r0-F1). */
+  #observeHeldRefusal(life: Life): void {
+    const refusal = life.refusal;
+    if (!life.alive || refusal === undefined || this.#held?.engine !== life.number) return;
+    const after = structuredClone(this.#held.state.live([...refusal.prefix, refusal.commit], false));
+    this.#refusalViews.set(refusal.commit.commit, { before: this.#held.state.unmoved(refusal.prefix), after });
+    delete life.refusal;
   }
 
   /** Sends a message, and says whether it reaches the other side. */
@@ -933,6 +974,7 @@ export class Harness {
           if (life.alive) throw error;
           return never<Answer>();
         });
+        if (arrival.kind === 'request' && life.refusal?.token === arrival.token) this.#observeHeldRefusal(life);
         const reached = this.#send(life, arrival.sender, answered!, answer, arrival.kind === 'catch-up' ? undefined : arrival.token);
         return reached ? answer : never();
       },

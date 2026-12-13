@@ -14,10 +14,20 @@ const records = (c: StoredCommit): Fields[] => c.records.map(r => JSON.parse(r.t
 
 /** What a real engine holds in memory, as its driver reads it, and the same views built from a store's commits alone. */
 export interface HeldState {
-  readonly live: (commits: readonly StoredCommit[]) => unknown;
+  /** Refusal history is omitted only when comparing the state an ordinary refusal must leave alone. */
+  readonly live: (commits: readonly StoredCommit[], includeRefusalHistory?: boolean) => unknown;
   readonly rebuilt: (commits: readonly StoredCommit[]) => unknown;
   /** The rebuilt views without the refusals each run has had: what a refusal leaves as it was. */
   readonly unmoved: (commits: readonly StoredCommit[]) => unknown;
+}
+
+export interface RefusalViews {
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+export function refusalReceipt(commit: StoredCommit): Fields | undefined {
+  return records(commit).find(r => r.kind === 'receipt' && r.answer === 'refused');
 }
 
 /** P7-I11: what the living engine holds is what its store rebuilds. */
@@ -28,7 +38,10 @@ export function checkHeld(held: HeldState | undefined, commits: readonly StoredC
 }
 
 /** P7-I12: each refusal made durable in this run, against the request that arrived for it. */
-export function checkRefusals(events: readonly Observed[], acquired: readonly StoredCommit[], held: HeldState | undefined): void {
+export function checkRefusals(
+  events: readonly Observed[], acquired: readonly StoredCommit[], held: HeldState | undefined,
+  observed: ReadonlyMap<number, RefusalViews>,
+): void {
   const id = 'P7-I12';
   let prefix = acquired;
   const arrived = new Map<string, Extract<Extract<Observed, { kind: 'arrival' }>['arrival'], { kind: 'request' }>>();
@@ -39,7 +52,7 @@ export function checkRefusals(events: readonly Observed[], acquired: readonly St
     if (e.commit.entries.some(x => { const p = JSON.parse(x.text) as { kind: string; payload: Fields }; return p.kind === 'return' && p.payload.part === 'refused'; })) {
       throw new InvariantFailure(id, 'a refusal written in the book, and no script for it');
     }
-    const receipt = records(e.commit).find(r => r.kind === 'receipt' && r.answer === 'refused');
+    const receipt = refusalReceipt(e.commit);
     if (receipt === undefined) continue;
     const token = receipt.token as string, request = arrived.get(token);
     if (request === undefined) throw new InvariantFailure(id, 'missing arrival of the refused request');
@@ -48,10 +61,14 @@ export function checkRefusals(events: readonly Observed[], acquired: readonly St
     const reply = events.find(x => x.kind === 'delivery' && x.token === token && typeof x.body === 'object' && x.body.kind === 'reply');
     const relayed = sender.party === 'relay' || sender.party === 'steward';
     const expected: RefusalObligation = { token, generation, sender: sender as unknown as Fields, operation, payload, reply: receipt.reply, administrative };
+    const live = observed.get(e.commit.commit);
+    // An unreported durable write may have no living observer. Its durable relation can still be checked.
+    const beforeState = live === undefined ? held?.unmoved(before) : live.before;
+    const afterState = live === undefined ? held?.unmoved(after) : live.after;
     checkRefusalEffect({
       // A run's fifth refusal ends it, which its administrative record states; any other leaves every view as it was.
-      before: { commits: before, state: administrative.length > 0 ? undefined : held?.unmoved(before) },
-      after: { commits: after, state: administrative.length > 0 ? undefined : held?.unmoved(after) },
+      before: { commits: before, state: administrative.length > 0 ? undefined : beforeState },
+      after: { commits: after, state: administrative.length > 0 ? undefined : afterState },
       // A reply a fault kept from its sender is the receipt's still; one sent is judged as it was sent.
       reply: reply?.kind === 'delivery' && typeof reply.body === 'object' && reply.body.kind === 'reply' ? JSON.parse(reply.body.body)
         : relayed ? { token, generation, answer: 'refused', refused: (receipt.reply as Fields).refused } : receipt.reply,

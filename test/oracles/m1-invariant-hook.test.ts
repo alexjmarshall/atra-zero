@@ -2,14 +2,21 @@
 // without a caller-supplied invariant observer. No engine source is changed.
 import { createHash } from 'node:crypto';
 import canonicalize from 'canonicalize';
-import { rejects, strictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, rejects, strictEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { MemoryStore } from '../../src/core/testing/memory-store.ts';
+import { openEngine, type Life } from '../../src/core/engine-opening.ts';
+import type { Item } from '../../src/core/order.ts';
 import type { CommitPlan } from '../../src/core/ports/store.ts';
+import { RequestDesk } from '../../src/core/requests.ts';
+import { stewardOperations } from '../../src/core/steward.ts';
 import { administrativeOpening } from './durability-invariants.ts';
 import type { LedgerCommit } from './ledger-invariants.ts';
 import { checkIngress, checkMembership, type HeldState } from './m1-run-invariants.ts';
 import { Harness, type Ports, type Schedule } from '../support/harness.ts';
+import { heldBy } from '../support/held-state.ts';
+import { GENESIS, PASS, RELEASE, options } from '../support/opening-recovery-fixture.ts';
+import { schemas } from '../support/steward-forcing-fixture.ts';
 
 const genesis = '{"campaign":"hook-smoke"}';
 const schedule: Schedule = { start: 1_000, until: 10, seed: '1', latency: [1],
@@ -127,7 +134,8 @@ test('the shared hook carries held state, refusals, ingress and next membership 
   const asked = (engineOf: (p: Ports) => Promise<void>, a: typeof arrival = arrival) => new Harness({ store: new MemoryStore(genesis), engine: engineOf,
     openings: { release: () => release }, schedule: { ...schedule, until: 100, latency: [1, 1, 1, 1], inputs: [{ at: 10, kind: 'arrival', arrival: a }] } }).run();
   await asked(serve({ refused }));
-  await rejects(asked(serve({ refused }, request, { ...same, unmoved: commits => commits.length })), /P7-I12: refusal changes world or occasion state/);
+  await rejects(asked(serve({ refused }, request, { ...same, live: (commits, history) => history === false ? commits.length : 0 })),
+    /P7-I12: refusal changes world or occasion state/);
   // A forced request changes nothing: refused it passes, admitted to anything else it is play taking conformance input.
   const forced = { ...request, forcing: {} };
   await asked(serve({ refused }, forced), { ...arrival, payload: canonicalize(forced)! });
@@ -136,4 +144,66 @@ test('the shared hook carries held state, refusals, ingress and next membership 
   throws(() => checkIngress(seen, [recordsAt(1, [{ kind: 'admission', token }])]), /P7-I13: play admitted conformance input/);
   const next = { commit: 1, records: [], entries: [{ kind: 'call', payload: { verb: 'next' } }] } as unknown as LedgerCommit;
   throws(() => checkMembership([next], [{ commit: 1, handed: 0, durable: 0 }], [], 0), /P8-I6: missing or extraneous next obligation/);
+});
+
+/** The same real life and held view across cuts, with either a restarted-view mutation or a refusal mutation. */
+async function realHeldRun(corruptAt?: number | 'refusal' | 'deciding', withRefusal = false): Promise<void> {
+  const store = new MemoryStore(GENESIS);
+  const report = { kind: 'exited', run: { key: PASS, n: 1, generation: 1, life: 1 }, code: 0 } as const;
+  const arrival = { kind: 'request', generation: 1, token: 'hook-real-refusal-0001', operation: 'release',
+    sender: { party: 'steward', campaign: 'opening-test' }, payload: '{"occasion":"none"}' } as const;
+  const inputs: Schedule['inputs'] = withRefusal
+    ? [{ kind: 'arrival', at: 10, arrival }, { kind: 'report', at: 40, report }]
+    : [{ kind: 'report', at: 20, report }, { kind: 'report', at: 40, report }];
+  const lives: number[] = [];
+  let refused = false;
+  const harness = new Harness({
+    store, openings: { release: () => RELEASE },
+    schedule: { ...schedule, until: 100, inputs },
+    decide: boundary => boundary.class === 'supervisor' ? { killed: true, present: false, down: 0 } : 'go',
+    engine: async ports => {
+      let life: Life<Item>;
+      const desk = new RequestDesk({
+        // 'deciding': the first life changes what it holds while it decides the refusal, which a later life forgets.
+        writer: { request: (decide, occasion) => life.request(corruptAt !== 'deciding' || life.opened.life !== 1 ? decide
+          : (...decided: Parameters<typeof decide>) => { life.occasions.owe(PASS, 'the pass', 1); return decide(...decided); }, occasion) },
+        generation: () => 1,
+        operations: stewardOperations({ schemas, occasions: () => life.occasions, notices: () => life.notices,
+          written: () => '2026-12-08T07:00:00Z' }),
+      });
+      life = await openEngine(options(ports.store, ports.clock, ports.clock, {
+        requests: desk,
+        onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
+      }));
+      ports.held(heldBy(() => life));
+      ports.supervisor.onReport(() => {});
+      ports.transport.serve({ connected() {}, async arrive(request) {
+        strictEqual(request.kind, 'request');
+        const answer = await desk.request(request);
+        strictEqual(answer.kind, 'reply');
+        strictEqual(JSON.parse(answer.body).answer, 'refused');
+        refused = true;
+        if (corruptAt === 'refusal') life.occasions.owe(PASS, 'the pass', 1);
+        return answer;
+      } });
+      ports.opening('open');
+      lives.push(life.opened.life);
+      if (corruptAt === life.opened.life) life.occasions.owe(PASS, 'the pass', 1);
+    },
+  });
+  await harness.run();
+  deepStrictEqual(lives, withRefusal ? [1, 2] : [1, 2, 3]);
+  strictEqual(refused, withRefusal);
+}
+
+test('the shared hook rejects a corrupt held view in a settled intermediate engine life', async () => {
+  await realHeldRun();
+  await rejects(realHeldRun(2), /P7-I11: held state is not what the store rebuilds/);
+  await rejects(realHeldRun(3), /P7-I11: held state is not what the store rebuilds/);
+});
+
+test('the shared hook observes the life that refused even if its successor rebuilds unchanged state', async () => {
+  await realHeldRun(undefined, true);
+  await rejects(realHeldRun('refusal', true), /P7-I12: refusal changes world or occasion state/);
+  await rejects(realHeldRun('deciding', true), /P7-I12: refusal changes world or occasion state/);
 });
