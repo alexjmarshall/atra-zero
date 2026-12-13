@@ -25,7 +25,7 @@ function view({ occasions, notices, waits }: Views, commits: readonly StoredComm
 export function heldBy(life: () => Views): HeldState {
   const rebuild = (commits: readonly StoredCommit[]): Views => ({ occasions: Occasions.from(commits), notices: Notices.from(commits), waits: Waits.from(commits) });
   return {
-    live: commits => view(life(), commits),
+    live: (commits, includeRefusalHistory) => view(life(), commits, includeRefusalHistory),
     rebuilt: commits => view(rebuild(commits), commits),
     unmoved: commits => view(rebuild(commits), commits, false),
   };
