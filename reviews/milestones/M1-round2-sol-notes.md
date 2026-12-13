@@ -108,3 +108,81 @@ User: "continue here" (same manual build conversation, taking the existing Sol c
 ### Outstanding and execution limitation
 
 No final report or approval. This environment is still Node 22.16.0, DNS for GitHub Git fetch fails, no executable checkout/dependency install. The intervening executable review checkpoint reports Node 26 typecheck passed and suite/gate/closure/whole sweeps started but records no completion yet. Do not claim completion from a running or unreported suite. Resume with those exact-revision independent results and complete remaining delta/spec/probes and verdict; do not rerun sufficient already recorded independent evidence. No engine/acceptance/scope changes. Claim stays with Sol, no round consumed.
+
+## Executable Chat takeover at `e073bf622ced7999ed33946f2a2183af7496b5b7`
+
+The isolated review worktree is at the full frozen revision, with Node 26.14.0. The previous Sol runtime limitation is resolved for this checkout. Re-running the three-life probe above gave both accepted controls (sound and corrupt intermediate life) and the expected P7-I11 rejection when the terminal life was corrupted.
+
+A second real-engine probe used an actual RequestDesk and steward release at a missing occasion, obtaining `release-pending` in a ledger-only refusal. The control changed no held state. The mutant added an owed occasion in the live engine after the refusal committed but before its reply left the transport. The captured live view and the rebuilt view differed at that point. Both runs passed the shared hook and reopened normally after a supervisor cut. `test/oracles/m1-run-invariants.ts:49–54` passes two calls to `unmoved` into the comparison, and `test/support/held-state.ts:25–30` implements both calls by rebuilding from commits alone. The subsequent restart removes the volatile difference before the terminal held check. This is the held-state part of done-line 1(a), separate from deferred general refusal conformance.
+
+Exact controls and the complete sweep suite were started on the pinned tree. The controls are independent of the CI results previously recorded. No engine code, milestones, or rule text changed. No verdict yet in this checkpoint.
+
+Reproduce the refusal check by placing this at the candidate root as `review-held-refusal.ts` and running `node --import ./test/support/durability-opt-in.ts review-held-refusal.ts`.
+
+```ts
+import assert from 'node:assert/strict';
+import { openEngine, type Life } from './src/core/engine-opening.ts';
+import { MemoryStore } from './src/core/testing/memory-store.ts';
+import { RequestDesk } from './src/core/requests.ts';
+import { stewardOperations } from './src/core/steward.ts';
+import type { Item } from './src/core/order.ts';
+import { Harness } from './test/support/harness.ts';
+import { heldBy } from './test/support/held-state.ts';
+import { GENESIS, PASS, RELEASE, options } from './test/support/opening-recovery-fixture.ts';
+import { schemas } from './test/support/steward-forcing-fixture.ts';
+
+async function run(corrupt: boolean) {
+  const store = new MemoryStore(GENESIS);
+  const arrival = { kind: 'request', sender: { party: 'steward', campaign: 'opening-test' },
+    generation: 1, token: 'review-refusal-held-0001', operation: 'release', payload: '{"occasion":"none"}' } as const;
+  const report = { kind: 'exited', run: { key: PASS, n: 1, life: 1 }, code: 0 } as const;
+  const reopened: number[] = [];
+  let sawRefusal = false;
+  const harness = new Harness({
+    store, openings: { release: () => RELEASE },
+    schedule: { start: 1000, until: 100, seed: '1', latency: [1], ties: ['store', 'time', 'input'],
+      inputs: [{ kind: 'arrival', at: 20, arrival }, { kind: 'report', at: 50, report }], faults: [] },
+    decide: boundary => boundary.class === 'supervisor' ? { killed: true, present: false, down: 0 } : 'go',
+    engine: async ports => {
+      let life: Life<Item>;
+      const desk = new RequestDesk({
+        writer: { request: (decide, occasion) => life.request(decide, occasion) },
+        generation: () => 1,
+        operations: stewardOperations({ schemas, occasions: () => life.occasions, notices: () => life.notices,
+          written: () => '2026-12-08T07:00:00Z' }),
+      });
+      life = await openEngine(options(ports.store, ports.clock, ports.clock, {
+        requests: desk,
+        onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
+      }));
+      const held = heldBy(() => life);
+      ports.held(held);
+      ports.supervisor.onReport(() => {});
+      ports.transport.serve({ connected() {}, async arrive(a) {
+        assert.equal(a.kind, 'request');
+        const before = await ports.store.commits(1, (await ports.store.head()).commit);
+        assert.deepEqual(held.live(before), held.rebuilt(before));
+        const answer = await desk.request(a);
+        assert.equal(answer.kind, 'reply');
+        assert.equal(JSON.parse(answer.body).answer, 'refused');
+        if (corrupt) life.occasions.owe(PASS, 'the pass', 1);
+        const after = await ports.store.commits(1, (await ports.store.head()).commit);
+        assert.equal(after.length, before.length + 1);
+        assert.equal(after.at(-1)?.entries.length, 0);
+        if (corrupt) assert.notDeepEqual(held.live(after), held.rebuilt(after));
+        assert.deepEqual(held.unmoved(before), held.unmoved(after));
+        sawRefusal = true;
+        return answer;
+      } });
+      ports.opening('open');
+      reopened.push(life.opened.life);
+    },
+  });
+  await harness.run();
+  assert.equal(sawRefusal, true);
+  assert.deepEqual(reopened, [1, 2]);
+  console.log({ corrupt, sawRefusal, reopened, hook: 'accepted' });
+}
+await run(false);
+await run(true);
+```
