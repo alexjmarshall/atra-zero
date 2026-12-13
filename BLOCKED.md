@@ -11,6 +11,8 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#108](https://github.com/alexjmarshall/atra-zero/issues/108#issuecomment-7667763139), 2026-12-13T06:53:21Z, not yet carried out:
+  > Ruling: authorized. If round 4 finds only gaps in the test harness, with no engine fault shown, they are recorded as due in M2 and don't block M1's approval. An engine fault still blocks.
 
 ## Closed
 - 12 December 2026 · closed 12 December 2026 · sol · M1.F1.4 · designer's direct chat ruling, [record](reviews/tasks/M1.F1.4.md#designer-ruling-12-december-2026); full text in [archive](BLOCKED-closed.md)
