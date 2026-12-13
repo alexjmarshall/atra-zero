@@ -147,7 +147,7 @@ test('the shared hook carries held state, refusals, ingress and next membership 
 });
 
 /** The same real life and held view across cuts, with either a restarted-view mutation or a refusal mutation. */
-async function realHeldRun(corruptAt?: number | 'refusal', withRefusal = false): Promise<void> {
+async function realHeldRun(corruptAt?: number | 'refusal' | 'deciding', withRefusal = false): Promise<void> {
   const store = new MemoryStore(GENESIS);
   const report = { kind: 'exited', run: { key: PASS, n: 1, generation: 1, life: 1 }, code: 0 } as const;
   const arrival = { kind: 'request', generation: 1, token: 'hook-real-refusal-0001', operation: 'release',
@@ -164,7 +164,9 @@ async function realHeldRun(corruptAt?: number | 'refusal', withRefusal = false):
     engine: async ports => {
       let life: Life<Item>;
       const desk = new RequestDesk({
-        writer: { request: (decide, occasion) => life.request(decide, occasion) },
+        // 'deciding': the first life changes what it holds while it decides the refusal, which a later life forgets.
+        writer: { request: (decide, occasion) => life.request(corruptAt !== 'deciding' || life.opened.life !== 1 ? decide
+          : (...decided: Parameters<typeof decide>) => { life.occasions.owe(PASS, 'the pass', 1); return decide(...decided); }, occasion) },
         generation: () => 1,
         operations: stewardOperations({ schemas, occasions: () => life.occasions, notices: () => life.notices,
           written: () => '2026-12-08T07:00:00Z' }),
@@ -203,4 +205,5 @@ test('the shared hook rejects a corrupt held view in a settled intermediate engi
 test('the shared hook observes the life that refused even if its successor rebuilds unchanged state', async () => {
   await realHeldRun(undefined, true);
   await rejects(realHeldRun('refusal', true), /P7-I12: refusal changes world or occasion state/);
+  await rejects(realHeldRun('deciding', true), /P7-I12: refusal changes world or occasion state/);
 });

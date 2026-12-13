@@ -208,7 +208,7 @@ interface Life {
   alive: boolean;
   opened: boolean;
   checkRestart: boolean;
-  refusal?: { readonly token: unknown; readonly commit: StoredCommit; readonly prefix: readonly StoredCommit[]; readonly before: unknown };
+  refusal?: { readonly token: unknown; readonly commit: StoredCommit; readonly prefix: readonly StoredCommit[] };
   wakeAt: number | null;
   wake: () => void;
   report: ((report: SupervisorReport) => void) | null;
@@ -916,12 +916,11 @@ export class Harness {
           const held = this.#held?.engine === life.number ? this.#held.state : undefined;
           const receipt = held === undefined ? undefined : refusalReceipt(stored);
           const prefix = receipt === undefined || stored.commit === 1 ? [] : await this.#store.commits(1, stored.commit - 1);
-          const before = receipt === undefined ? undefined : structuredClone(held?.live(prefix, false));
           const head = await this.#write(stored, life.number, this.now, handed);
           if (head instanceof WriteFailed) return reject(head);
           this.boundary({ class: 'store', moment: 'reported' });
           if (life.alive) {
-            if (receipt !== undefined) life.refusal = { token: receipt.token, commit: stored, prefix, before };
+            if (receipt !== undefined) life.refusal = { token: receipt.token, commit: stored, prefix };
             resolve(head);
           }
         },
@@ -934,12 +933,14 @@ export class Harness {
     });
   }
 
-  /** Observe the living writer after its refusal was reported, before a later life can hide the effect. */
+  /** Observe the living writer after its refusal was reported, before a later life can hide the effect. The state it
+   * must leave alone is the one its store held before the refusal, rebuilt: a snapshot of the living engine taken when
+   * the write is reported would already hold a change made while the refusal was decided (M1.F2.1-r0-F1). */
   #observeHeldRefusal(life: Life): void {
     const refusal = life.refusal;
     if (!life.alive || refusal === undefined || this.#held?.engine !== life.number) return;
     const after = structuredClone(this.#held.state.live([...refusal.prefix, refusal.commit], false));
-    this.#refusalViews.set(refusal.commit.commit, { before: refusal.before, after });
+    this.#refusalViews.set(refusal.commit.commit, { before: this.#held.state.unmoved(refusal.prefix), after });
     delete life.refusal;
   }
 
