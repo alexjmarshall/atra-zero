@@ -24,3 +24,64 @@ Diff is 69 changed files across 48 commits. Read the revised writer/desk/loop an
 ## Resume
 
 Platform here cannot clone/fetch (git ls-remote fails Could not resolve host: github.com), no persisted checkout, no required Node 26 environment/dependencies. GitHub text connector works; full independent execution is not attainable in this environment. The task-level split-execution exception explicitly does not apply to milestones; do not publish a final verdict or approval just because CI is green. Resume M1.R2a from these notes at the same head in a new chat, preferably with executable checkout/runtime. Recheck switches, claim, exact head, governing spec and authority; complete full independent milestone verification and report before any queue transition, approval or consolidation. No branch or specification changes. No scope expansion, new histories or formal findings. This interruption is not a failed implementation run.
+
+
+## Resumption — executable review
+
+The designer authorised takeover. Claim `8eed88592dcd1ecd568a56512156e0947fc943fd` retains `67aa66835dab071f7d356060919e3aba9c21060e` through 04:35Z. Rechecked the pin and switches. Materialised the exact Git tree in an isolated local workspace using the machine's Git objects. Node v26.14.0. The dependency versions and integrity declarations match the lock. Offline npm cache lacked undici-types, so copied the lock-matching installation. The exact gate's `judge`, called with an in-memory Sol candidate record, found engine code by Claude and Gemini only, including substantive merges. Typecheck passed. Independent ordinary suite, gate/closure and all seven whole crash sweeps are running. See exact-revision CI separately for its Linux and sharded executions.
+
+### Reproduced S6 / done line 1(a) gap
+
+`test/support/harness.ts:359–379,409,435–439`: only the terminal call enables `checkHeld`. The surrounding prefix checks omit it. The first check after `start()` can precede the administrative commit's report and thus a complete opening. A real engine that finishes reopening can hold a wrong view, then be killed before the terminal check. Three real `openEngine` lives completed opening, writing three administrative commits. The sound control passed. Inserting an owed occasion solely into life 2 produced unequal live and rebuilt views and still passed. The same mutation in life 3 failed P7-I11. Nothing in the pinned tree was edited.
+
+Reproduce by placing this file at the candidate root as `review-held-restart.ts` and running `node --import ./test/support/durability-opt-in.ts review-held-restart.ts` under Node 26.
+
+```ts
+import assert from 'node:assert/strict';
+import { openEngine } from './src/core/engine-opening.ts';
+import { MemoryStore } from './src/core/testing/memory-store.ts';
+import { Harness } from './test/support/harness.ts';
+import { heldBy } from './test/support/held-state.ts';
+import { GENESIS, PASS, RELEASE, options } from './test/support/opening-recovery-fixture.ts';
+
+async function run(corrupt: number) {
+  const store = new MemoryStore(GENESIS);
+  const opened: number[] = [];
+  let unequal = false;
+  const report = { kind: 'exited', run: { key: PASS, n: 1, life: 1 }, code: 0 } as const;
+  const harness = new Harness({
+    store, openings: { release: () => RELEASE },
+    schedule: { start: 1000, until: 100, seed: '1', latency: [1], ties: ['store', 'time', 'input'],
+      inputs: [{ kind: 'report', at: 20, report }, { kind: 'report', at: 40, report }], faults: [] },
+    decide(boundary) {
+      return boundary.class === 'supervisor' ? { killed: true, present: false, down: 0 } : 'go';
+    },
+    engine: async ports => {
+      const life = await openEngine(options(ports.store, ports.clock, ports.clock, {
+        onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
+      }));
+      const held = heldBy(() => life);
+      ports.held(held);
+      ports.supervisor.onReport(() => {});
+      ports.opening('open');
+      opened.push(life.opened.life);
+      if (life.opened.life === corrupt) {
+        life.occasions.owe(PASS, 'the pass', 1);
+        const prefix = await ports.store.commits(1, (await ports.store.head()).commit);
+        assert.notDeepEqual(held.live(prefix), held.rebuilt(prefix));
+        unequal = true;
+      }
+    },
+  });
+  await harness.run();
+  assert.deepEqual(opened, [1, 2, 3]);
+  assert.equal((await store.head()).commit, 3);
+  assert.equal(unequal, corrupt !== 0);
+  console.log({ corrupt, opened, unequal, hook: 'accepted' });
+}
+
+await run(0);
+await run(2);
+await assert.rejects(run(3), /P7-I11: held state is not what the store rebuilds/);
+console.log('terminal corruption rejected by P7-I11');
+```
