@@ -14,7 +14,6 @@ Merged tasks: [QUEUE-M1.md](QUEUE-M1.md).
 
 **What M1 leaves to later milestones** (planned by Claude, 4 December 2026). M2 has the narrator's calls and posts, the placing of speech, and each reader's streams, releases and recovery seed (Part 8, section 10), as PLAN.md gives them to it. M3 has `next`, the fight's steps, and what the preparer submits. M1 builds the writer, ledger and opening that these plug into, and tests them with made-up operations that no shipped code includes.
 
-- [ ] M1.C3 · consolidate · any model · after M1.R3a · area milestone-c · by sol · lease 2026-12-13T07:37Z · rev 9a2603ed8e6845b82911f8bfcfd7228908cb71a1 · round 3 · **Consolidate round 3** into `reviews/milestones/M1-round3.md`. Follow [milestone procedure](procedures/milestones.md#milestones), including the designer stop if round three has findings.
 
 
 
