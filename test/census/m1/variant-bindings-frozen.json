@@ -1,0 +1,899 @@
+{
+  "status": "Frozen inherited variant assignments; candidate existing links are not coverage or proof of execution.",
+  "inventory": "ops@c20904f",
+  "engineInspected": "m1-book@711e8af3ba4e8cf571c3e2d213b13413536d7dd4",
+  "rows": [
+    {
+      "id": "V1/first-opening-equal",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§8–9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Begun synthetic next has dependent finding with wait deadline equal to first opening time; new release available.",
+      "predicate": "Phase 2 settles due wait in writer order; begun next and dependency keep old release; new-release correction only after begun work ends and a later opening admits release.",
+      "candidatePart8Links": [
+        "P8-L5/opening-dependent-release-change",
+        "P8-L13/opening-priority-expired-wait-and-pass"
+      ],
+      "later": "M3 actual next and finding procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V1/first-opening-overdue",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§8–9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Begun synthetic next has dependent finding with wait deadline before first opening time; new release available.",
+      "predicate": "Phase 2 settles due wait in writer order; begun next and dependency keep old release; new-release correction only after begun work ends and a later opening admits release.",
+      "candidatePart8Links": [
+        "P8-L5/opening-dependent-release-change",
+        "P8-L13/opening-priority-expired-wait-and-pass"
+      ],
+      "later": "M3 actual next and finding procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V1/fault-coordinates",
+      "kind": "matrix",
+      "owner": "M1.25o",
+      "authority": "inventory C25; proportionality ruling",
+      "api": "M1.25o fault matrix",
+      "fixture": "Loss/presence, repeated recovery and moving clocks at recorded eligible boundaries.",
+      "predicate": "Generate from trace, not independent clean scenarios; preserve existing known-failure regressions.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/tail-dropped",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§7,9,18",
+      "api": "Notices / actual ledger and transport",
+      "fixture": "phase 1 discarded-tail report",
+      "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/preparer-exhausted",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§7,9,18",
+      "api": "Notices / actual ledger and transport",
+      "fixture": "Finding exhausted by its second failed run (not merely its second refusal).",
+      "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/committed-empty-answer",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§7,9,18",
+      "api": "Notices / actual ledger and transport",
+      "fixture": "answer exhausted and empty committed",
+      "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/committed-empty-pass",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§7,9,18",
+      "api": "Notices / actual ledger and transport",
+      "fixture": "pass exhausted and empty committed",
+      "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/committed-empty-ruling",
+      "kind": "mechanism",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§7,9,18",
+      "api": "Notices / actual ledger and transport",
+      "fixture": "ruling exhausted and empty committed",
+      "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/copy-failed",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§7,9,18",
+      "api": "Notices / actual ledger and transport",
+      "fixture": "real failed copy operation",
+      "predicate": "Durable raising precedes initial send; correct full identity and recipient; reconnect and due resend until acknowledgement; no resend after acknowledgement.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/book-damaged",
+      "kind": "special-link",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §9, §16 P8-L2",
+      "api": "openEngine / outside notice",
+      "fixture": "Refuse opening for book-damaged.",
+      "predicate": "Outside notice on each refusal; no durable notice record and no acknowledgement route; reuse each distinct existing special fixture, not an extra base.",
+      "candidatePart8Links": [
+        "P8-L2/damage-mid-book-byte",
+        "P8-L2/damage-entry-removed",
+        "P8-L2/damage-batch-missing-entry",
+        "P8-L2/damage-gap",
+        "P8-L2/damage-genesis-changed",
+        "P8-L2/damage-receipt-names-batch-without-token",
+        "P8-L2/damage-batch-token-missing-from-receipt",
+        "P8-L2/damage-run-ended-without-start",
+        "P8-L2/damage-release-used-twice",
+        "P8-L2/damage-fifth-refusal-split",
+        "P8-L2/damage-glance-deadline-receipt-missing",
+        "P8-L2/damage-glance-deadline-receipt-later-commit",
+        "P8-L2/damage-glance-finding-receipt-missing",
+        "P8-L2/damage-glance-finding-receipt-later-commit",
+        "P8-L2/damage-waiting-receipt-wrong-step",
+        "P8-L2/damage-generation-not-increasing"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V2/release-missing",
+      "kind": "special-link",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §9, §16 P8-L2",
+      "api": "openEngine / outside notice",
+      "fixture": "Refuse opening for release-missing.",
+      "predicate": "Outside notice on each refusal; no durable notice record and no acknowledgement route; reuse each distinct existing special fixture, not an extra base.",
+      "candidatePart8Links": [
+        "P8-L2/release-missing"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V3/answer",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§8–9",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Begun synthetic next depends on answer; unrelated work arrives while dependency outstanding.",
+      "predicate": "Required dependency (including transitively owed ruling) progresses; unrelated delivery stays held until dependency/next ends; administrative eligible work proceeds; no duplicate submission.",
+      "candidatePart8Links": [
+        "P8-L12/phase2-answer-submission"
+      ],
+      "later": "M3 actual domain procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V3/pass",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§8–9",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Begun synthetic next depends on pass; unrelated work arrives while dependency outstanding.",
+      "predicate": "Required dependency (including transitively owed ruling) progresses; unrelated delivery stays held until dependency/next ends; administrative eligible work proceeds; no duplicate submission.",
+      "candidatePart8Links": [
+        "P8-L12/phase2-pass-submission"
+      ],
+      "later": "M3 actual domain procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V3/ruling",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§8–9",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Begun synthetic next depends on ruling; unrelated work arrives while dependency outstanding.",
+      "predicate": "Required dependency (including transitively owed ruling) progresses; unrelated delivery stays held until dependency/next ends; administrative eligible work proceeds; no duplicate submission.",
+      "candidatePart8Links": [
+        "P8-L12/phase2-ruling-submission"
+      ],
+      "later": "M3 actual domain procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V3/pass-to-ruling",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§8–9",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Begun synthetic next depends on pass-to-ruling; unrelated work arrives while dependency outstanding.",
+      "predicate": "Required dependency (including transitively owed ruling) progresses; unrelated delivery stays held until dependency/next ends; administrative eligible work proceeds; no duplicate submission.",
+      "candidatePart8Links": [
+        "P8-L13/dependent-ruling-after-pass"
+      ],
+      "later": "M3 actual domain procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V4/wait-before-notice-tie",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §8; M1.24ozj-r0-N1",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Durable wait position precedes notice; timer deadlines coincide.",
+      "predicate": "Observe wait settlement before notice resend, unlike notice-before-wait fixture; assert both actual events and order.",
+      "candidatePart8Links": [
+        "P8-L13/writer-order-ties-late-confirmation"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V5/owner-auto-recovery",
+      "kind": "driver",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§8–9; M1.24ozo-r0-N1",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Known failure during actual next-stage write and acknowledgement write, retaining existing distinct regressions.",
+      "predicate": "Owner itself enters recovery from engine-fault before caller retries; observe failed write, automatic opening, replay and durable effect once; explicit reopen alone fails.",
+      "candidatePart8Links": [
+        "P8-L11/next-stage-write-failure-owner-recovery",
+        "P8-L4/notice-acknowledgement-outbox"
+      ],
+      "later": null,
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "engine-opening/017",
+          "release-occasion/017",
+          "release-occasion/064"
+        ],
+        "historyIds": [
+          "P8-L11/next-stage-write-failure-owner-recovery#own",
+          "P8-L4/notice-acknowledgement-outbox#own"
+        ],
+        "note": "Separate known-failure owner recovery for next and acknowledgement, existing regressions may supply evidence; automatic restart must be observed before caller retry."
+      }
+    },
+    {
+      "id": "V6/held-admission-traffic",
+      "kind": "driver",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§7–8,16 P8-L13",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Actual unrelated request arrives during synthetic begun next.",
+      "predicate": "Capture actual admission vs held delivery, transport recipient/token, ordering, release and durable acknowledgement; no synthetic transport observation credit.",
+      "candidatePart8Links": [
+        "P8-L13/held-unrelated-transport-recovery"
+      ],
+      "later": null,
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "engine-opening/016",
+          "engine-opening/017",
+          "D1/004"
+        ],
+        "historyIds": [
+          "P8-L13/held-unrelated-transport-recovery#own"
+        ],
+        "note": "G3 owns real ingress/transport observations; G4 owns underlying opening history. No actual stream claim."
+      }
+    },
+    {
+      "id": "V6/catch-up",
+      "kind": "later",
+      "owner": "M2",
+      "authority": "Part 8 §§8,16; inventory C24",
+      "api": "M2 real stream/cursor",
+      "fixture": "Reader catches up while next held.",
+      "predicate": "Only already durable eligible events released; cursor/acknowledgement real; current M1 correction/read primitives do not certify stream.",
+      "candidatePart8Links": [],
+      "later": "M2 actual narrator/reader streams",
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-message-then-message",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same table outbox has message in flight and a distinct queued message; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-message-then-aside",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same table outbox has message in flight and a distinct queued aside; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-aside-then-message",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same table outbox has aside in flight and a distinct queued message; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/table-aside-then-aside",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same table outbox has aside in flight and a distinct queued aside; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has correction in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-session",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has correction in flight and a distinct queued session; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-release",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has correction in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-correction-then-acknowledgement",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has correction in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has session in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-session",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has session in flight and a distinct queued session; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-release",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has session in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-session-then-acknowledgement",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has session in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has release in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-session",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has release in flight and a distinct queued session; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-release",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has release in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-release-then-acknowledgement",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has release in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued correction; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-session",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued session; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-release",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued release; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/steward-acknowledgement-then-acknowledgement",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,11,16 P8-L3/L4; inventory C39",
+      "api": "real request desk / writer / transport / outbox",
+      "fixture": "Same steward outbox has acknowledgement in flight and a distinct queued acknowledgement; choose separate lawful targets or explicit expected refusal where relevant.",
+      "predicate": "First resolves before second admission; actual distinct tokens, recipient, request and receipt; no lost second item; durable anchors for session; separate target state for each ordered pairing; faults generated later.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V7/campaign-close",
+      "kind": "outside-p05",
+      "owner": "outside P05 (no M1 owner)",
+      "authority": "Part 8 §11 B14 explicitly outside P05",
+      "api": "No production close handler in M1",
+      "fixture": "Device accepts close shape but campaign-close handler is absent.",
+      "predicate": "Preserve existing focused device controls; no claim of actual close execution.",
+      "candidatePart8Links": [],
+      "later": "Outside P05 under adopted Part 8 §11 B14; no implementation milestone asserted.",
+      "credit": "none"
+    },
+    {
+      "id": "V7/second-item-faults",
+      "kind": "matrix",
+      "owner": "M1.25o",
+      "authority": "inventory C39; proportionality ruling",
+      "api": "M1.25o fault matrix",
+      "fixture": "Every eligible boundary for both queued items.",
+      "predicate": "Derive fault coordinates from actual clean ordered-pair traces; keep pre-existing regression histories.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V8/stage-release-per-life",
+      "kind": "driver",
+      "owner": "M1.24G4a",
+      "authority": "Part 8 §§8–9,45; M1.24ozi-r0-N1",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Old-release begun next continues; later opening admits new release and fresh next begins.",
+      "predicate": "Expected stage release derived independently per life and per begun-work identity; reject a constant old-release oracle.",
+      "candidatePart8Links": [
+        "P8-L5/opening-dependent-release-change"
+      ],
+      "later": null,
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "release-occasion/031",
+          "release-occasion/054",
+          "run-packet/003"
+        ],
+        "historyIds": [
+          "P8-L5/opening-dependent-release-change#own"
+        ],
+        "note": "G4 binds separate old and fresh begun-work identity; preserve existing lawful fresh stage regression, not only one old release."
+      }
+    },
+    {
+      "id": "V9/a-closed-b-outstanding",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§7–9; M1.24ozc-r0-N1",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Two distinct owed dependency keys, a-closed-b-outstanding; submissions exercise nonidentical key and arrival order.",
+      "predicate": "Prepare/skip keyed to each dependency; closed dependency not submitted again; outstanding one is not skipped; eligibility and arrival order, not lexical key order, governs writer.",
+      "candidatePart8Links": [
+        "P8-L13/dependent-ruling-after-pass"
+      ],
+      "later": "M3 actual domain procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V9/b-closed-a-outstanding",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§7–9; M1.24ozc-r0-N1",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Two distinct owed dependency keys, b-closed-a-outstanding; submissions exercise nonidentical key and arrival order.",
+      "predicate": "Prepare/skip keyed to each dependency; closed dependency not submitted again; outstanding one is not skipped; eligibility and arrival order, not lexical key order, governs writer.",
+      "candidatePart8Links": [
+        "P8-L13/dependent-ruling-after-pass"
+      ],
+      "later": "M3 actual domain procedure",
+      "credit": "none"
+    },
+    {
+      "id": "V10/begun-next",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45; M1.24ox-r0-N2",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Old-release begun next plus unrelated owed occasion and new available release.",
+      "predicate": "Old release held until begun work ends; unrelated owed work does not itself pin next opening.",
+      "candidatePart8Links": [
+        "P8-L5/opening-dependent-release-change"
+      ],
+      "later": "M3 actual next",
+      "credit": "none"
+    },
+    {
+      "id": "V10/owed-correction",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "Opening has release correction owed; repeated opening.",
+      "predicate": "Correction at first phase-3 commit when eligible; not skipped or duplicated.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-finding",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "No begun mechanical work; independent owed finding, newer release available.",
+      "predicate": "Does not hold old release; correction first then phase-3 owed work; occasion identity, cutoff, failures and grant retained where applicable.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-answer",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "No begun mechanical work; independent owed answer, newer release available.",
+      "predicate": "Does not hold old release; correction first then phase-3 owed work; occasion identity, cutoff, failures and grant retained where applicable.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-pass",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "No begun mechanical work; independent owed pass, newer release available.",
+      "predicate": "Does not hold old release; correction first then phase-3 owed work; occasion identity, cutoff, failures and grant retained where applicable.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-ruling",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "No begun mechanical work; independent owed ruling, newer release available.",
+      "predicate": "Does not hold old release; correction first then phase-3 owed work; occasion identity, cutoff, failures and grant retained where applicable.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V10/independent-owed-notice",
+      "kind": "mechanism",
+      "owner": "M1.24G4b",
+      "authority": "Part 8 §§9,45",
+      "api": "openEngine / recover / NextStages / WriterLoop",
+      "fixture": "No begun mechanical work; independent owed notice, newer release available.",
+      "predicate": "Does not hold old release; correction first then phase-3 owed work; occasion identity, cutoff, failures and grant retained where applicable.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V10/fight-step",
+      "kind": "later",
+      "owner": "M3",
+      "authority": "Part 8 §§9,45",
+      "api": "M3 actual procedure",
+      "fixture": "Begun fight-step holds old release.",
+      "predicate": "Actual unfinished domain work pins old release, then next opening can advance; no synthetic full-case credit.",
+      "candidatePart8Links": [],
+      "later": "M3 actual scheduler/episode or opening-turn registration",
+      "credit": "none"
+    },
+    {
+      "id": "V10/opening-turn",
+      "kind": "later",
+      "owner": "M3",
+      "authority": "Part 8 §§9,45",
+      "api": "M3 actual procedure",
+      "fixture": "Begun opening-turn holds old release.",
+      "predicate": "Actual unfinished domain work pins old release, then next opening can advance; no synthetic full-case credit.",
+      "candidatePart8Links": [],
+      "later": "M3 actual scheduler/episode or opening-turn registration",
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-owed",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §7; inventory C39",
+      "api": "Occasions / stewardOperations / actual outbox",
+      "fixture": "Known finding in owed state; request release followed by distinct lawful queued item.",
+      "predicate": "Refusal release-pending at /occasion, no grant or occasion mutation; exact receipt and second-item progress.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-running",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §7; inventory C39",
+      "api": "Occasions / stewardOperations / actual outbox",
+      "fixture": "Known finding in running state; request release followed by distinct lawful queued item.",
+      "predicate": "Refusal release-pending at /occasion, no grant or occasion mutation; exact receipt and second-item progress.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-closed",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §7; inventory C39",
+      "api": "Occasions / stewardOperations / actual outbox",
+      "fixture": "Known finding in closed state; request release followed by distinct lawful queued item.",
+      "predicate": "Refusal release-pending at /occasion, no grant or occasion mutation; exact receipt and second-item progress.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/release-authorised",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §7; inventory C39",
+      "api": "Occasions / stewardOperations / actual outbox",
+      "fixture": "Known finding in authorised state; request release followed by distinct lawful queued item.",
+      "predicate": "Refusal release-pending at /occasion, no grant or occasion mutation; exact receipt and second-item progress.",
+      "candidatePart8Links": [],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-campaign",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,9; inventory C39",
+      "api": "Notices / stewardOperations / actual outbox",
+      "fixture": "Acknowledgement names wrong-campaign, then valid queued operation.",
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "candidatePart8Links": [
+        "P8-L4/notice-unknown-position"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-generation",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,9; inventory C39",
+      "api": "Notices / stewardOperations / actual outbox",
+      "fixture": "Acknowledgement names wrong-generation, then valid queued operation.",
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "candidatePart8Links": [
+        "P8-L4/notice-unknown-position"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-commit",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,9; inventory C39",
+      "api": "Notices / stewardOperations / actual outbox",
+      "fixture": "Acknowledgement names wrong-commit, then valid queued operation.",
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "candidatePart8Links": [
+        "P8-L4/notice-unknown-position"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-at",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,9; inventory C39",
+      "api": "Notices / stewardOperations / actual outbox",
+      "fixture": "Acknowledgement names wrong-at, then valid queued operation.",
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "candidatePart8Links": [
+        "P8-L4/notice-unknown-position"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-wrong-n",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,9; inventory C39",
+      "api": "Notices / stewardOperations / actual outbox",
+      "fixture": "Acknowledgement names wrong-n, then valid queued operation.",
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "candidatePart8Links": [
+        "P8-L4/notice-unknown-position"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/notice-missing-position",
+      "kind": "mechanism",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,9; inventory C39",
+      "api": "Notices / stewardOperations / actual outbox",
+      "fixture": "Acknowledgement names missing-position, then valid queued operation.",
+      "predicate": "Exact notice target refused, no wrong identity acknowledged, receipt and second item observed; retain existing regressions.",
+      "candidatePart8Links": [
+        "P8-L4/notice-unknown-position"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/restored-notice-identity",
+      "kind": "mechanism",
+      "owner": "M1.24G5",
+      "authority": "Part 8 §§9,16 P8-L4",
+      "api": "real restore and Notices",
+      "fixture": "Restored durable notice with old generation; new-generation traffic and stale identities.",
+      "predicate": "Restored identity preserved; valid restored target acknowledged, wrong generation rejected, actual recipient and receipt observed.",
+      "candidatePart8Links": [
+        "P8-L4/restore-notice-identities"
+      ],
+      "later": null,
+      "credit": "none"
+    },
+    {
+      "id": "V11/foreign-recipient",
+      "kind": "driver",
+      "owner": "M1.24G3",
+      "authority": "Part 8 §§5,7,9",
+      "api": "request desk / actual transport",
+      "fixture": "Foreign role or recipient versus owning sender; capture actual transport target.",
+      "predicate": "No receipt or notice sent to wrong party; no admission or durable effect on invalid role; do not assert M2 authentication.",
+      "candidatePart8Links": [
+        "P8-L11/foreign-open",
+        "P8-L11/foreign-answered"
+      ],
+      "later": null,
+      "credit": "none",
+      "driverAllocation": {
+        "sites": [
+          "requests/003",
+          "steward-ingress/003",
+          "relay-ingress/003"
+        ],
+        "historyIds": [
+          "P8-L11/foreign-open#own",
+          "P8-L11/foreign-answered#own",
+          "S176M/fresh-party-gate#own"
+        ],
+        "note": "Fresh role gate distinct from foreign token; actual transport destination and receipt observations. No M2 authentication claim."
+      }
+    }
+  ]
+}

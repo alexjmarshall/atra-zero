@@ -28,6 +28,36 @@ export interface Clock {
  * The local adapter keeps in-process timers, recomputed at every opening; the hosted
  * one arms a watchdog first (both the engine's, above this port).
  */
+/**
+ * A commit that would record a deadline was refused at its hand-in, writing nothing, because no
+ * confirmed wake-up no later than that deadline was set at that moment (Part 11, section 7): arm
+ * again, then write again.
+ */
+export class WakeUpLost extends Error {
+  readonly deadline: number;
+  constructor(deadline: number) {
+    super(`no confirmed wake-up by ${deadline} was set when the commit was handed to the store`);
+    this.name = 'WakeUpLost';
+    this.deadline = deadline;
+  }
+}
+
+/**
+ * A commit taking a timer was refused at its hand-in, writing nothing, because the clock read there had not
+ * reached the timer (Part 8, section 8: a clock stepped back before a due timer is committed makes it not yet
+ * due again). The timer is the writer's order's still: give it back, and take it once it is due.
+ */
+export class NotYetDue extends Error {
+  readonly due: number;
+  readonly now: number;
+  constructor(due: number, now: number) {
+    super(`a timer due at ${due} was not yet due at ${now}, when its commit was handed to the store`);
+    this.name = 'NotYetDue';
+    this.due = due;
+    this.now = now;
+  }
+}
+
 export interface WakeUps {
   /** Sets the one wake-up to operational time `at`, replacing any, and resolves once it is confirmed set. */
   arm(at: number): Promise<void>;

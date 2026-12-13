@@ -1,0 +1,803 @@
+{
+  "status": "Frozen supporting individual dispositions for 40 formerly unbound mechanisms; final reconciliation governs. No execution or coverage credit.",
+  "sourceEngine": "711e8af3ba4e8cf571c3e2d213b13413536d7dd4",
+  "sourceSpec": "3d4a7c4af09a0e81a708036a26cc5b10f17cad1e",
+  "mechanisms": [
+    {
+      "id": "S176M/fight-course",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§4,6,11; Part 3 §9",
+      "api": "BookWriter, deliverEntry",
+      "fixture": "Paired synthetic sealed fight-step and distinct blind wound-course draws; same lawful visible fight facts.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. The blind course is absent from every non-engine projection before a lawful opening; same permitted entries and shape, no prev, written, key or request fields.",
+      "limitation": "No fight resolution, actual wound-course draw or real model transport in M1.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/account-blind",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§6,11,14; Part 4 §7",
+      "api": "BookWriter/buildBatch, deliverEntry",
+      "fixture": "Two separate synthetic account entries in independent campaigns (never two accounts in one campaign); conformance secret and fixed account key, independently derived salts.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. Each actual account entry is blind and salted under the confessional key. Keep opening context closed for account; no non-engine reader receives it. Compare paired equal outward entries.",
+      "limitation": "No registration or enforcement of once-per-registration; no full account disclosure route claim.",
+      "existing": [
+        "test/unit/book.test.ts:62",
+        "test/unit/draw.test.ts:30"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/blind-human",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§5–7,11; Part 6 §4",
+      "api": "BookWriter, deliverEntry",
+      "fixture": "Paired valid prepared strange-matter records: same human history, handle and permitted fields; independently varied blind truth reference and separate blind presence records. Separate lawful human-layer variation comparator.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. Narrator receives permitted human history, not truth or held errands by default; preparer receives permitted human history and lawful held data but not truth; neither receives blind presence. Players without an opening receive neither sealed record nor blind one. Wrong-class prepared presence is refused atomically. Positive comparator ensures filtering does not suppress lawful human differences.",
+      "limitation": "No registration, drawing truth, packets, page/block composition, actual release or domain inference.",
+      "existing": [
+        "P1-B6",
+        "test/unit/audience.test.ts:382",
+        "test/oracles/writer-checks-binding.test.ts:348"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/heart-roll",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§4,6,11; Part 2 §§3,5,8",
+      "api": "BookWriter, deliverEntry",
+      "fixture": "Independent pairs of synthetic heart result and roll outcome with same permitted outcome fields but varied separate blind state; also lawful changed outward result comparator. Use the adopted close/sealed classes and schemas.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. Each delivered return preserves the required typed result fields and permitted changes; blind source entries never appear to models. Check distinct roles, class and envelope stripping; no source fields supplied in the fixture as outward result.",
+      "limitation": "This checks projection of already-written returns; does not prove the outcome generator keeps the shape, all weights supported, stop identity or disclosure through a tool reply.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/block-day-held",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§6,11,14; Part 2 §10; Part 4 §11",
+      "api": "BookWriter, deliverEntry",
+      "fixture": "Independent synthetic next:block with identical day/place and fixed outward facts; sealed weather record with differing held days; prepared dated-entry prose and weights varied separately. Use a lawful non-hidden difference comparator.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. The default narrator projection omits held days/prose/weights; preparer may read lawful held fields; generic projection of the fixed block is unchanged. Assert each case's source-specific permitted/withheld fields, not a universal block generator.",
+      "limitation": "No calendar/season generator, private-charge computation, field-note selection or day-based release; provided read context is not production policy.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/price-held",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§6,11; Part 2 §3 ask:price",
+      "api": "BookWriter, deliverEntry",
+      "fixture": "Paired synthetic sealed ask:price returns: same lawful public price/coins, separately varied internal dw field in schema-valid drafts; comparator changes permitted price.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. Narrator default projection excludes dw and keeps permitted price and coins; varying dw alone must not change it; preparer projection only with lawful positive reading context, where held fields are permitted. Independently vary blind or sealed choice entry in paired histories and test only lawful read boundary.",
+      "limitation": "No actual price computation, floor/choice generation, dealing, or tool delivery. Do not assert a narrator cannot read a sealed choice when §6 permits it.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/choice-order",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §8; Part 2 §7",
+      "api": "BookWriter/checkBatch",
+      "fixture": "A synthetic committed scene and message since last post; choose sealed ahead attempted after message; wrong/future answer; correct response to that message; stale answer after post.",
+      "predicate": "Actual writer rejects each prohibited complete batch with unchanged committed prefix; permits properly referenced response and a new ahead choice when permitted. Use independent expected sequence and scene.",
+      "limitation": "No actual choose route or domain warrant enactment.",
+      "existing": [
+        "test/oracles/writer-checks-binding.test.ts:288"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/finding-projection",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§6,11; Part 2 §3; Part 6 §§3,7",
+      "api": "BookWriter, deliverEntry",
+      "fixture": "Independent synthetic sealed prepared finding (root held) and separately schema-valid ask:finding and ask:response returns, paired equal outward outcomes with distinct blind presence records. Include distinct lawful response comparator.",
+      "predicate": "Commit each independently specified synthetic history through BookWriter; read the actual stored entries, invoke production deliverEntry with independently specified role/context, and compare the expected complete projections and explicit omissions. Do not pass an engine-observed expectation back to the checker. Default narrator cannot see held prepared finding as raw record; preparer may receive permitted held record. Permitted typed ask:finding/response projection remains identical for fixed outward inputs, changes only in lawful supplied comparator; no blind entry appears.",
+      "limitation": "No search selection, packet construction, actual showing, trial judgment or production enforcement of response.shows.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/account-reopen",
+      "owner": "M1.24G4a",
+      "kind": "mechanism",
+      "authority": "Part 1 §§3,6,11; Part 8 §9",
+      "api": "BookWriter, openEngine, deliverEntry",
+      "fixture": "Separate actual synthetic-account campaigns with same public facts, committed before clean close/reopen.",
+      "predicate": "Actual reacquired bytes and typed ledger/book state preserve the one seeded account entry; paired independently expected permitted projections unchanged across opening, no blind account data. No account opening context supplied.",
+      "limitation": "No actual registration or model recovery seed; does not prove all future tool replies.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/body-write-atomic",
+      "owner": "M1.24G4a",
+      "kind": "mechanism",
+      "authority": "Part 1 §§3,8; Part 8 §§3,12–13",
+      "api": "BookWriter, actual store failure/recovery, request desk",
+      "fixture": "Synthetic valid body world entry and separate lawful cue entry in a single atomic batch; actual store-known failure and retry of admitted synthetic request; valid comparator. Keep old prefix independently.",
+      "predicate": "Either all committed entries/receipt or none, no partial cue or residue; retry obtains exactly one committed synthetic batch. Use actual failure path and independent expected prefix, not a reference simulation.",
+      "limitation": "No bodily state reducer, heart route or real player cue delivery; retained regression may satisfy mechanism after exact verification.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/weather-schema-refusal",
+      "owner": "M1.24G4a",
+      "kind": "mechanism",
+      "authority": "Part 1 §8; Part 4 §11; weather record schema",
+      "api": "BookWriter/checkBatch",
+      "fixture": "Actual synthetic world weather record with invalid required field and a valid distinct earlier entry in same batch; lawful comparator.",
+      "predicate": "Invalid dispatched world record refuses whole batch; earlier book and ledger unchanged, no invented fallback; valid comparator commits the independently specified record.",
+      "limitation": "No actual weather generation or generator error policy.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176M/blind-distinct-salts",
+      "owner": "M1.24G3",
+      "kind": "mechanism",
+      "authority": "Part 1 §§4,6,11; Part 4 §7",
+      "api": "BookWriter/buildBatch, deliverEntry",
+      "fixture": "Two valid synthetic blind entries of one type (e.g. unknown), equal secret content but distinct independently chosen lawful draw keys, plus fixed public entries.",
+      "predicate": "Stored salts equal independent HMAC-derived values for each key and differ for these chosen keys; raw entries and chain differ. All non-engine projections omit the blind entries with unopened context, and visible entries expose no key, salt or chain digest. Same visible expectations; no comparison of entire raw books as public output.",
+      "limitation": "No actual draw occurrence selection or public challenge tool.",
+      "existing": [
+        "test/unit/book.test.ts:62",
+        "test/unit/draw.test.ts:22"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S176F/warrant-predicate",
+      "owner": "M1.24G3",
+      "kind": "focused",
+      "authority": "Part 1 §9",
+      "api": "warrantRefusal over durable BookWriter output",
+      "fixture": "Existing earlier correct said, foreign said, non-said, missing and future citation controls.",
+      "predicate": "Correct earlier said by the player's character passes; missing/wrong kind/wrong actor/non-earlier fails. Preserve actual durable input, but predicate invoked directly.",
+      "limitation": "No act-writing route in M1 calls warrantRefusal; never count predicate as an actual heart/enter refusal.",
+      "existing": [
+        "test/oracles/writer-checks-binding.test.ts:250",
+        "test/unit/warrant.test.ts:77"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S176F/draw-calendar",
+      "owner": "M0",
+      "kind": "focused",
+      "authority": "Part 4 §§2,7; Part 11 §7; PLAN M0",
+      "api": "drawAccount, weightedPick, salt, numberBelow, Julian functions",
+      "fixture": "Existing exact deterministic vectors and their negative controls.",
+      "predicate": "Use pinned test secrets, fixed expected numbers and salts, weighted printed order, decimal weights, Julian boundaries; preserve pure primitive execution separately.",
+      "limitation": "No campaign draw scheduling, chance-table construction, real registration or challenge tool; no gated actual-history credit.",
+      "existing": [
+        "test/unit/draw.test.ts",
+        "test/oracles/draw.test.ts",
+        "test/unit/julian.test.ts"
+      ],
+      "credit": "none"
+    },
+    {
+      "id": "S176F/call-schema",
+      "owner": "M0",
+      "kind": "focused",
+      "authority": "Part 2 §§2,5–6; Part 11 schemas",
+      "api": "SchemaSet.validate",
+      "fixture": "Valid and ill-typed heart/ask call payloads against the adopted schemas.",
+      "predicate": "Validate required fields/types and distinguish schema failure from domain reach checks; record only direct schema-port control.",
+      "limitation": "No actual narrator tool ingress, so this cannot be a request refusal or no-write proof for an actual heart or ask.",
+      "existing": [],
+      "credit": "none"
+    },
+    {
+      "id": "S176F/held-opening",
+      "owner": "M1.24G3",
+      "kind": "focused",
+      "authority": "Part 1 §§6,11; Part 4 §7; Part 5 §13",
+      "api": "deliverEntry/filterBySchema with explicitly supplied opening context",
+      "fixture": "Held ordinary blind/sealed entry, actual derived salt; compare closed and independently supplied opening context.",
+      "predicate": "Before opening no reader receives forbidden entry; conditional allowed player projection only under supplied opening predicate; models still cannot read blind entry. Use known salt vector.",
+      "limitation": "The supplied context is not production opening or challenge authority; never open account.",
+      "existing": [
+        "test/unit/audience.test.ts:186",
+        "test/unit/book.test.ts:62"
+      ],
+      "credit": "none"
+    }
+  ],
+  "bindings": [
+    {
+      "sourceId": "test/e2a-records.test.ts:103",
+      "mechanismIndex": 0,
+      "authority": "Part 3 §4; Part 1 §11",
+      "assertion": "a fight with identical observable conditions and differing blind state; resolve the same outward outcomes; compare permitted deliveries and shape, not old labels or padded frames",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/fight-course"
+      ],
+      "m1Portion": "Actual committed blind wound-course and permitted fight-step projection, not outcome generation.",
+      "completePrerequisite": "M3 actual fight reducer and wound-course draw; M2 actual narrator and reader delivery; P05 fight fixture when registered.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-account.test.ts:6",
+      "mechanismIndex": 0,
+      "authority": "Part 4 §7; Part 1 §11",
+      "assertion": "a campaign registered; draw its account once under the confessional key; keep the account blind and never deliver it",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/account-blind",
+        "S176F/draw-calendar"
+      ],
+      "m1Portion": "Account entry blind, correct confessional salt; pure deterministic draw primitive separate.",
+      "completePrerequisite": "M3 actual registration draws exactly once and persists account; M2/M3 real delivery and registration fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-hidden.test.ts:28",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 4 §8",
+      "assertion": "same perceived facts and forced outward results under differing blind states; run each P05 return; compare all model deliveries, including refusal and shape, before any lawful revealing outcome",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-human",
+        "S176M/heart-roll",
+        "S176M/finding-projection",
+        "S176M/block-day-held",
+        "S176M/price-held"
+      ],
+      "m1Portion": "The listed actual projection families test portions that M1 can write and read; not an enumeration of all P05 return shapes.",
+      "completePrerequisite": "M2 all implemented narrator call return and refusal delivery; M3 episode/scheduler returns; M4 registered P05 and forced domain outcomes.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-memory.test.ts:50",
+      "mechanismIndex": 0,
+      "authority": "Spiritus and Resistance Zero §3; Part 1 §9; Part 2 §5",
+      "assertion": "a deed with an absent or unrelated said citation; call heart; refuse its unwarranted deed, while a genuine declared deed is written once",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "focused",
+      "mechanismIds": [
+        "S176F/warrant-predicate"
+      ],
+      "m1Portion": "Warrant predicate over real committed inputs only; no actual act route in M1.",
+      "completePrerequisite": "M2 heart and enter routes invoke warrant, refuse actual unwarranted act, and write lawful act once; relevant domain rules when built.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-pick.test.ts:7",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §8; Part 2 §7",
+      "assertion": "an NPC's purported precommitment first supplied after the relevant said entry; try to seal it as prior; cannot warrant an act as a prior seal; reactive choose explicitly cites the message it answers",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/choice-order"
+      ],
+      "m1Portion": "Actual writer's commitment-order check with earlier and stale messages.",
+      "completePrerequisite": "M2 actual choose tool, precommitment and reactive choice semantics; any table-moment behavior when built.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-signs.test.ts:101",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 4 §8",
+      "assertion": "each soul-weighted outward row; validate across both accounts and heart states; every lawful outward outcome remains supported wherever the row applies, without causal labels",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/heart-roll",
+        "S176F/draw-calendar"
+      ],
+      "m1Portion": "Fixed supplied lawful result projections and primitive weighted choice only; no proof all soul-weighted outward outcomes remain supported.",
+      "completePrerequisite": "M3 actual soul/account weight tables and outcome writer; M4 P05 row/heart-state fixtures; M2 actual tool return.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-soul.test.ts:17",
+      "mechanismIndex": 0,
+      "authority": "Part 2 §§2,5; Part 1 §3",
+      "assertion": "an ill-typed heart call; submit; refuse the bad field without deed, draw or changed state",
+      "priorPredicate": "Actual M1 ingress or writer rejection/atomic no-change for invalid synthetic input; not the later heart/weather tool validation.",
+      "disposition": "focused",
+      "mechanismIds": [
+        "S176F/call-schema"
+      ],
+      "m1Portion": "Direct heart schema check only; no actual heart admission in M1.",
+      "completePrerequisite": "M2 heart handler validates fields before adjudication, refuses without deed/draw/state effect; M3 domain effect fixtures.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2b-swap.test.ts:73",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 2 §§5,8",
+      "assertion": "forced equal outward heart and roll outcomes under differing hidden states; compare return classes, shapes and permitted information; only lawful outward effects differ",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/heart-roll"
+      ],
+      "m1Portion": "Synthetic fixed outward result projections under separately varied blind state.",
+      "completePrerequisite": "M2 heart and roll tool execution and delivery; M3 actual heart/roll domain reducers and forced results; M4 content where needed.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2c-block.test.ts:29",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 2 §10",
+      "assertion": "identical observable block lines with different blind states; construct block and field-note delivery; no selection of notes discloses blind cause",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/block-day-held"
+      ],
+      "m1Portion": "Already-written block projection and held-data filtering only.",
+      "completePrerequisite": "M2 actual block/field-note selection and delivery; M3 next generates block; P05 content when needed.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2c-c10.test.ts:38",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Money and Credit Zero §3; Part 2 §§6,7",
+      "assertion": "same outward tariff/purse outcomes with differing hidden floors and choices; ask price or enter dealing; return only lawful price and purse effects without floor or hidden choice",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/price-held"
+      ],
+      "m1Portion": "Held dw filtering and explicit class boundary, not hidden floor calculation.",
+      "completePrerequisite": "M2 ask price/enter dealing and actual delivery; M3 tariff/floor/choice rules; M4 content tariffs.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2c-c10.test.ts:45",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Money and Credit Zero §3; Part 2 §§6,7",
+      "assertion": "two creditor choices with different outcomes; next or choose reaches actual act; differing deliveries only as warranted by the act, no hidden floor or future choice",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/price-held",
+        "S176M/choice-order"
+      ],
+      "m1Portion": "Read boundary for independently supplied choices/prices and writer commitment-order check only; no debt-act calculation.",
+      "completePrerequisite": "M2 choose/ask/enter; M3 actual dated creditor choice and dealing; M4 debt/price fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2c-day.test.ts:58",
+      "mechanismIndex": 0,
+      "authority": "The Year and the Day Zero §3; Part 1 §11",
+      "assertion": "a day with future data and private charges; construct Day line; no future series or purse charge in the public calendar line",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/block-day-held"
+      ],
+      "m1Portion": "Typed weather days and dated-entry held fields withheld from narrator default; no invented public Day computation.",
+      "completePrerequisite": "M3 scheduler/household accounts and Day computation; M2 block delivery; M4 content.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2c-day.test.ts:65",
+      "mechanismIndex": 0,
+      "authority": "The Year and the Day Zero §3; Part 1 §11",
+      "assertion": "same place and calendar with hidden draws swapped; next; same calendar portion of Day, only lawful weather/dearth differences",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/block-day-held"
+      ],
+      "m1Portion": "Fixed day projection independent of changed held weather series; allowed visible comparator.",
+      "completePrerequisite": "M3 actual next, weather/dearth and calendar generation; M2 delivery; M4 registered location.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e2c-money-ops.test.ts:50",
+      "mechanismIndex": 0,
+      "authority": "Part 2 §§6,9; Part 1 §9",
+      "assertion": "an unpriced kind; ask, then enter a ruling made once citing no line and a supplied analogy, ask again; return binding typed price without reading prose",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "P1-B8"
+      ],
+      "m1Portion": "Typed ruling versus prose preservation; no actual lookup or ruling reducer.",
+      "completePrerequisite": "M2 ask and enter ruling once and subsequent typed price lookup; M3 relevant price rules; M4 tariff data.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3a-hidden.test.ts:43",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; The Campaign and Its Situations Zero §3",
+      "assertion": "forced N1 human and knocking unseen truths; build narrator's deliveries; no unseen cause, hidden weights or future evidence location; human layer may be held",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Sealed human history and blind presence/held errands separate in committed prepared records.",
+      "completePrerequisite": "M3 actual N1/knocking preparation and domain data; M2 composed narrator sheet/page/packet; M4 fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3a-hidden.test.ts:59",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 6 §§3,4",
+      "assertion": "same human history and differing unseen truth; compare all projections and entry envelopes until showing; identical non-blind payloads, allowing only lawful outcome difference",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Fixed human-layer input and independently varied blind truth, all available reader primitives.",
+      "completePrerequisite": "M3 actual registration/selection and lawful showing; M2 real delivery, packets/pages.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3a-tilt.test.ts:87",
+      "mechanismIndex": 0,
+      "authority": "Part 5 §§2,5; Part 2 §7",
+      "assertion": "conditional choice based on an accusation or quarrel the actor did not receive; try to cite it; refuse citation; received speech may warrant appropriate branch",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "P1-B9",
+        "S176F/warrant-predicate"
+      ],
+      "m1Portion": "Committed speech audience and direct warrant predicate only; no route for actor reach/citation authorization.",
+      "completePrerequisite": "M2 knowledge reach and choose conditional citation check; actual receipt by actor and domain branch.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3b-evidence-c10.test.ts:94",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 2 §6; The Unseen Zero §6",
+      "assertion": "examine human evidence and ask trial under swapped unseen truths with the same permitted outcomes; return findings/response, no difference in shape or unexplained cause label",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/finding-projection",
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Held prepared finding and typed outward response projection; equal supplied outcomes.",
+      "completePrerequisite": "M2 ask trial/examination and actual response delivery; M3 trial/unseen cause resolution and preparation; M4 content.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3b-evidence-c10.test.ts:144",
+      "mechanismIndex": 0,
+      "authority": "Part 6 §§3,7; Part 1 §11",
+      "assertion": "an examination of fixed human coverage across differing unseen causes; ask; whether prepared or waiting is unaffected by blind cause",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/finding-projection",
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Prepared held record and human/hidden filtering only. No decision whether prepared or waiting.",
+      "completePrerequisite": "M3 actual search preparation/coverage and packet build; M2 ask and delivery; M4 relevant human evidence fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3b-evidence.test.ts:303",
+      "mechanismIndex": 0,
+      "authority": "Part 2 §§2,6; Part 1 §9",
+      "assertion": "an examination with malformed fields or absent reachable target; ask; refuse unsupported search without recording a finding",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "focused",
+      "mechanismIds": [
+        "S176F/call-schema"
+      ],
+      "m1Portion": "Direct ask payload schema checks only; no actual examination reach/target refusal in M1.",
+      "completePrerequisite": "M2 ask examination ingress and reach; M3 search/finding writer must not record invalid finding.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3b-register.test.ts:29",
+      "mechanismIndex": 0,
+      "authority": "Part 6 §§4,5; Part 1 §11",
+      "assertion": "one human motive record and differing unseen truths; register; human history exists separately, no blind truth or differing envelope in non-blind projections",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Actual writer class dispatch and field projection for synthetic human record and blind presence; no register handler.",
+      "completePrerequisite": "M3 actual registration computes separate human history and blind truth; M2 reader/model delivery.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3b-unseen-ops.test.ts:37",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; The Unseen Zero §§4,9",
+      "assertion": "same human history under several unseen causes; prior to lawful showing, next opens the matter; narrator gets same non-blind history, no inferred cause",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Paired fixed human history, no blind presence in allowed projection.",
+      "completePrerequisite": "M3 actual next and unseen showing; M2 narrator block/page; M4 live matter fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3c-blind.test.ts:67",
+      "mechanismIndex": 0,
+      "authority": "Part 6 §§3,7; Part 1 §11",
+      "assertion": "prepared and unprepared ordinary human examination with blind truth swapped independently; ask; coverage depends on human preparation only and no blind variation in packets",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/finding-projection",
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Prepared held finding and human/unseen separation under actual projection; no packet builder or coverage decision.",
+      "completePrerequisite": "M3 actual search prepared/unprepared decision and packet assembly; M2 ask delivery; M4 matter fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3c-blind.test.ts:87",
+      "mechanismIndex": 0,
+      "authority": "Part 4 §7; Part 1 §11",
+      "assertion": "two campaign account outcomes with same observed history; compare projections across opening and ordinary calls; no confessional account leak, one blind account",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/account-reopen"
+      ],
+      "m1Portion": "Actual reopen of two separately committed synthetic account histories; permitted projection remains equal.",
+      "completePrerequisite": "M3 registration and actual account draw once; M2 actual recovery seed and ordinary tool returns; M4 registered campaign.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3d-soul-notes.test.ts:72",
+      "mechanismIndex": 1,
+      "authority": "Part 1 §3; Part 2 §2; The Body Zero §3.9",
+      "assertion": "a bodily State mover in a call whose return is lost or batch fails; retry/recover; mover and any outward cue committed once, failed batch leaves no state residue",
+      "priorPredicate": "Actual M1 ingress or writer rejection/atomic no-change for invalid synthetic input; not the later heart/weather tool validation.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/body-write-atomic"
+      ],
+      "m1Portion": "Actual multi-entry atomic failure and retry, separate from earlier replay binding on this row.",
+      "completePrerequisite": "M2 heart/call and actual return path; M3 body-state mover/cue derivation and reducer; M4 state fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3d-tests.test.ts:85",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 2 §6",
+      "assertion": "same invalid trial under different unseen states; refuse with same public shape and no cause disclosure",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/finding-projection",
+        "S176F/call-schema"
+      ],
+      "m1Portion": "Held/typed response projection and direct schema controls do not establish invalid trial refusal; generic refusal desk gate is separate.",
+      "completePrerequisite": "M2 actual ask trial validation and public refusal shape; M3 trial and unseen-state fixture. No claim M1 trial route.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3d-tests.test.ts:97",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; The Unseen Zero §6; Part 2 §6",
+      "assertion": "same lawful trial under varied unseen truths with forced equal outward answer; compare shape and permitted projections, differing only where answer actually differs",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/finding-projection"
+      ],
+      "m1Portion": "Synthetic response with identical supplied lawful outcome under varied blind entries; allowed changed response comparator.",
+      "completePrerequisite": "M2 trial ask and actual response; M3 trial resolution with forced truths; M4 specific content.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3d-trigger.test.ts:77",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; The Campaign and Its Situations Zero §3; Part 5 §2",
+      "assertion": "same lawful search and public acts under differing unseen truth; compare delivered history and evidence; no cause-dependent bonus sheet or leak before showing",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/finding-projection",
+        "S176M/blind-human"
+      ],
+      "m1Portion": "Held evidence/finding and blind human separation only; synthetic shown entry may be used as positive public comparator.",
+      "completePrerequisite": "M2 actual reach/deliveries/sheets, M3 real search and lawful showing; M4 content.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3d-weather.test.ts:168",
+      "mechanismIndex": 0,
+      "authority": "The Year and the Day Zero §3; Part 4 §§3,10",
+      "assertion": "weather generator receives invalid input or fails unexpectedly; attempt turn; do not silently generate a different season or commit an invented result",
+      "priorPredicate": "Actual M1 ingress or writer rejection/atomic no-change for invalid synthetic input; not the later heart/weather tool validation.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/weather-schema-refusal"
+      ],
+      "m1Portion": "Actual invalid dispatched world weather entry refuses batch; does not exercise generator failure.",
+      "completePrerequisite": "M3 actual weather generation and turn failure handling; M4 relevant data.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e3d-weather.test.ts:324",
+      "mechanismIndex": 0,
+      "authority": "The Year and the Day Zero §3 change 21; Part 1 §11",
+      "assertion": "a season with no placeable stroke versus one with a lawful stroke not yet occurred; construct outward returns; same shape, no premature placed/null indicator or hidden metadata",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/block-day-held"
+      ],
+      "m1Portion": "Actual held weather-day series and default projection only; cannot infer non-placeable stroke from schema or supplied block.",
+      "completePrerequisite": "M3 actual stroke placement and next output shape, M2 real return delivery; M4 season fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e4-review.test.ts:134",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §§9,12; Part 6 §7",
+      "assertion": "a preparer result cites a nonexistent or post-search antecedent; commit; cannot forge a valid finding by naming a held ID alone",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "later-only",
+      "mechanismIds": [],
+      "m1Portion": "No actual validation of finding antecedent existence or search cutoff in the M1 preparer stub; do not substitute general warrant predicate. Prepared item schema validation is a separate primitive, not this antecedent rule.",
+      "completePrerequisite": "M3 actual preparer finding registration checks cites against search cutoff and book, refuses nonexistent/post-cutoff antecedents.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e4c-core.test.ts:221",
+      "mechanismIndex": 0,
+      "authority": "Part 2 §§10,12; Part 1 §11",
+      "assertion": "a block with legitimate note triggers; load required field notes, repeating the block; no missing required rule context, no hidden-state-dependent note trigger",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/block-day-held"
+      ],
+      "m1Portion": "Projection of already-written block and held fields only; no selection or loading of notes.",
+      "completePrerequisite": "M2 actual field-note triggers and repeated block delivery; M3 next; M4 rules/content notes.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e4i-interior.test.ts:155",
+      "mechanismIndex": 0,
+      "authority": "Spiritus and Resistance Zero §3; Part 1 §11; Part 2 §5",
+      "assertion": "tied eligible Overmastering causes; heart; draw once to resolve tie, no causal blind label or differing shape beyond lawful result",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/heart-roll",
+        "S176F/draw-calendar"
+      ],
+      "m1Portion": "Fixed heart projection plus pure deterministic weighted choice only; no tie-eligibility decision.",
+      "completePrerequisite": "M2 actual heart return; M3 actual Overmastering cause tie and draw identity; M4 passion fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e4i-interior.test.ts:187",
+      "mechanismIndex": 0,
+      "authority": "Spiritus and Resistance Zero §3; The Body Zero §3; Part 2 §9",
+      "assertion": "lawful correction raises Strong; a wound not committed/withdrawn is not a source; enter only a warranted cause/wound and do not raise passion from nonexistent wound",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "P1-B1",
+        "S176F/warrant-predicate"
+      ],
+      "m1Portion": "M1 correction writes refused not-built; lawful supported record-voiding history and focused warrant predicate, not a body wound reducer.",
+      "completePrerequisite": "M2 actual enter and correction typed writes, M3 wound/Strong domain reducer and eligibility from committed state; M4 fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e4j-interior.test.ts:110",
+      "mechanismIndex": 0,
+      "authority": "Part 2 §§2,5; Part 1 §9",
+      "assertion": "foreign, stale, closed-scene or consumed heart stop; attempt continuation; no new draw, deed or expense; lawful retry returns stored result",
+      "priorPredicate": "Actual writer/ledger warrant, referenced entry/visibility or typed citation checks only where implemented; malformed or unsupported synthetic entry is rejected without partial book effect. Real call/tool/domain validation remains later.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "P8-L11/foreign-open",
+        "P8-L11/foreign-answered",
+        "P8-L11/mismatch-open",
+        "P8-L11/mismatch-answered",
+        "P8-L11/early-resend"
+      ],
+      "m1Portion": "Actual generic desk ownership, token identity and replay only; no heart-stop semantic validation.",
+      "completePrerequisite": "M2 heart continuation and ownership/closed-scene checks; M3 actual stop and draw/deed expense effects.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/e4j-interior.test.ts:175",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 2 §5",
+      "assertion": "grave claim strength draws across blind states; heart; same lawful outward result gives same public pause/shape, only shared claim outcome may change permitted public part",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/heart-roll"
+      ],
+      "m1Portion": "Synthetic heart projection of fixed lawful outcome, no cause field from blind input; supplied differing lawful comparator.",
+      "completePrerequisite": "M2 actual heart return; M3 grave-claim draw and permitted outward effects; M4 claim fixture.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/kernel-vectors.test.ts:22",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §§6,11; Part 4 §7; Part 5 §13",
+      "assertion": "a held draw with salt and lawful opening; challenge correct and altered inputs; re-derive match/mismatch where standing, no blind proof exposed",
+      "priorPredicate": "Inventory actual deterministic identity, salt/hash and opening/visibility primitive if implemented at engine pin; verify exact golden vectors and distinguish pure reference/primitive control from actual gated history. Do not treat later challenge, choice or computus as present.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-distinct-salts",
+        "S176F/held-opening",
+        "S176F/draw-calendar"
+      ],
+      "m1Portion": "Actual stored derived salts and unopened reader boundary; direct opening predicate and draw vectors separate.",
+      "completePrerequisite": "M2 challenge and lawful opening authority plus reader release; M3 actual held draw identity where required.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/kernel-vectors.test.ts:84",
+      "mechanismIndex": 0,
+      "authority": "Part 4 §§2,7; Part 2 §8",
+      "assertion": "fixed Zero draw identity, seed and lawful weights plus Julian boundary dates; run vectors and repeat; match the new draw vectors, valid calendar and chance/selection rules",
+      "priorPredicate": "Inventory actual deterministic identity, salt/hash and opening/visibility primitive if implemented at engine pin; verify exact golden vectors and distinguish pure reference/primitive control from actual gated history. Do not treat later challenge, choice or computus as present.",
+      "disposition": "focused",
+      "mechanismIds": [
+        "S176F/draw-calendar"
+      ],
+      "m1Portion": "M0 deterministic vectors, Julian boundaries and weighted selection primitive; no actual M1 case-specific history claimed.",
+      "completePrerequisite": "M2 actual chance call rules; M3 actual calendar and domain draw occasion selection, if this source's complete run requires them; preserve completed M0 primitive checks.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/store.test.ts:133",
+      "mechanismIndex": 0,
+      "authority": "Part 1 §11; Part 4 §7",
+      "assertion": "two blind entries with identical hidden content but different lawful draw identities; use their own salts; no equality disclosure through public projection",
+      "priorPredicate": "For differing blind entries with equal admitted outward records, actual book projection/transport audience filtering must not expose hidden payload or hidden metadata; assert only the M1 projection/ingress surface that actually exists, not later model return shape or domain adjudication.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-distinct-salts"
+      ],
+      "m1Portion": "One compatible actual history with the salt binding below: equal hidden content but different keys, no public equality metadata.",
+      "completePrerequisite": "M1 mechanism is executable; actual released reader stream/delivery M2. Re-evaluate complete-case milestone rather than automatically defer pure book assertion.",
+      "credit": "none"
+    },
+    {
+      "sourceId": "test/store.test.ts:133",
+      "mechanismIndex": 1,
+      "authority": "Part 1 §11; Part 4 §7",
+      "assertion": "two blind entries with identical hidden content but different lawful draw identities; use their own salts; no equality disclosure through public projection",
+      "priorPredicate": "Inventory actual deterministic identity, salt/hash and opening/visibility primitive if implemented at engine pin; verify exact golden vectors and distinguish pure reference/primitive control from actual gated history. Do not treat later challenge, choice or computus as present.",
+      "disposition": "mechanism",
+      "mechanismIds": [
+        "S176M/blind-distinct-salts",
+        "S176F/draw-calendar"
+      ],
+      "m1Portion": "Same actual history as preceding binding, with independently derived salt values; focused vector control separate.",
+      "completePrerequisite": "Actual book salt primitive M1, pure draw vector M0; real draw identity selection and public stream only when required by full case.",
+      "credit": "none"
+    }
+  ]
+}

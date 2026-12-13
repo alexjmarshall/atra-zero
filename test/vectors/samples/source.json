@@ -1,23 +1,25 @@
 {
   "repository": "alexjmarshall/atra-rpg",
-  "commit": "2612a8a259f5c9e228ba790d620fc5b771a62948",
+  "commit": "be723ba6a41d1ba384fd677bfc1652a210d27024",
   "generator": "design/zero-runtime-probes/export_samples.py over zero/spec at the same commit",
   "tools": {
-    "python": "3.12",
-    "jsonschema": "4.25.1",
+    "python": "3.12.10",
+    "jsonschema": "4.26.0",
     "rfc8785": "0.1.4"
   },
   "commands": [
     "git -C <atra-rpg> archive <commit> zero/spec design/zero-spec design/zero-spec-requirements design/zero-spec-tests design/zero-runtime-probes/export_samples.py | tar -x -C <tree>",
-    "cd <tree> && python3 -X utf8 -I design/zero-runtime-probes/export_samples.py zero/spec test/vectors/samples/samples.json"
+    "cd <tree> && python3 -X utf8 -P design/zero-runtime-probes/export_samples.py zero/spec test/vectors/samples/samples.json"
   ],
   "file": "samples.json",
-  "sha256": "6a42d29b6ae1c29e29f78f424f8cea3e04a9184af54299673e3f5557defbf86c",
+  "sha256": "c2471a3297f7646590942f62eef239f730ecd0df1ccf8468bbf67478f23d9c48",
   "counts": {
-    "schemas": 216,
-    "samples": 961,
-    "valid": 486,
-    "invalid": 475,
-    "schemasCovered": 192
-  }
+    "schemas": 225,
+    "samples": 1156,
+    "valid": 550,
+    "invalid": 606,
+    "schemasCovered": 201
+  },
+  "note": "M1.AN12o reran the complete exporter at this revision. All 1,156 sample rows and Python verdicts match the previous export. The only schema difference is the descriptions of the copy record's session and holds fields in crash:record:store.",
+  "exported_at_commit": "be723ba6a41d1ba384fd677bfc1652a210d27024"
 }

@@ -1,0 +1,1958 @@
+{
+  "status": "Frozen reviewed source-side interpretation; multiplicity pinned independently by test; not execution evidence.",
+  "clauses": [
+    {
+      "key": "P8-L1/scenario/1",
+      "text": "**A torn close** (F3, P3-T1's Steltz fight, its close in the leaving `next`). The store cuts the close's write at every byte",
+      "fixtures": [
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L1/scenario/2",
+      "text": "the engine killed, and the power cut, with the close in the store, each run with it physically durable and not",
+      "fixtures": [
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ],
+      "note": "Engine kills and tear placement are matrix coordinates; physical power-loss validation M5 under designer ruling; full Steltz fixture later.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L1/scenario/3",
+      "text": "a power cut with it reported durable",
+      "fixtures": [
+        "P8-L1/torn-multi-entry-close-mechanism"
+      ],
+      "note": "Engine kills and tear placement are matrix coordinates; physical power-loss validation M5 under designer ruling; full Steltz fixture later.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L1/outcome",
+      "text": "Cut, torn, or not physically durable: opening finds the batch before, raises *tail-dropped* only if the store reports bytes discarded, and no reader holds anything of the close; the narrator's resend joins the admitted `next` or, if nothing of it is admitted, writes it once. Physically durable, or reported: the close is there whole",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L2/scenario/1",
+      "text": "**A damaged store, and restores,** a family. Damage (F2), each a fork: a byte changed mid-book",
+      "fixtures": [
+        "P8-L2/damage-mid-book-byte"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/2",
+      "text": "an entry removed",
+      "fixtures": [
+        "P8-L2/damage-entry-removed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/3",
+      "text": "a batch missing an entry, presented by a store that breaks S3",
+      "fixtures": [
+        "P8-L2/damage-batch-missing-entry"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/4",
+      "text": "a gap",
+      "fixtures": [
+        "P8-L2/damage-gap"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/5",
+      "text": "the genesis record changed",
+      "fixtures": [
+        "P8-L2/damage-genesis-changed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/6",
+      "text": "a receipt naming a batch that doesn't carry its token, and a batch carrying a token its receipt doesn't name",
+      "fixtures": [
+        "P8-L2/damage-receipt-names-batch-without-token",
+        "P8-L2/damage-batch-token-missing-from-receipt"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/7",
+      "text": "a run ended with no start",
+      "fixtures": [
+        "P8-L2/damage-run-ended-without-start"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/8",
+      "text": "a release used twice",
+      "fixtures": [
+        "P8-L2/damage-release-used-twice"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/9",
+      "text": "a fifth refusal whose run's failure is in a later commit",
+      "fixtures": [
+        "P8-L2/damage-fifth-refusal-split"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/10",
+      "text": "a glance settled by its deadline, and one by its finding, each with its receipt missing or in a later commit",
+      "fixtures": [
+        "P8-L2/damage-glance-deadline-receipt-missing",
+        "P8-L2/damage-glance-deadline-receipt-later-commit",
+        "P8-L2/damage-glance-finding-receipt-missing",
+        "P8-L2/damage-glance-finding-receipt-later-commit"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/11",
+      "text": "a *waiting* receipt naming another step than its wait's",
+      "fixtures": [
+        "P8-L2/damage-waiting-receipt-wrong-step"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/12",
+      "text": "a generation not greater than the one before. Restores, from the session's copy: Lienhart's table holding events past its end, a queued and a pending message the copy never admitted, and one shown *taken* whose admission came after the copy",
+      "fixtures": [
+        "P8-L2/damage-generation-not-increasing",
+        "P8-L2/restore-table-outbox-mechanism"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/13",
+      "text": "Barbara's glance asked and still waiting when the steward opened the session, so the copy holds its admission and open wait",
+      "fixtures": [
+        "P8-L2/restore-open-wait"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/14",
+      "text": "the same copy restored a second time",
+      "fixtures": [
+        "P8-L2/restore-same-copy-twice"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/15",
+      "text": "a preparer's submission for a run of the old generation. **The installation's window,** with no commit since the copy so the old store's bytes are the copy's: the engine killed with the intent journaled and nothing installed",
+      "fixtures": [
+        "P8-L2/restore-old-generation-submission",
+        "P8-L2/restore-window-intent-only",
+        "P8-L2/restore-installation-b22"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/16",
+      "text": "and with the copy installed and no opening begun. A copy verified and the platform killed before its *copy* record",
+      "fixtures": [
+        "P8-L2/restore-window-installed",
+        "P8-L2/copy-unrecorded"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/17",
+      "text": "a copy interrupted and taken again. **A release the bundle lacks** (section 9, step 1; A74; section 44), its own member and no damage: a whole store whose latest *opening* record names a release the bundle doesn't carry, opened twice on that bundle",
+      "fixtures": [
+        "P8-L2/copy-interrupted",
+        "P8-L2/release-missing"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/scenario/18",
+      "text": "then opened once on a bundle that carries it",
+      "fixtures": [
+        "P8-L2/release-missing"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L2/outcome",
+      "text": "**Its own oracle.** Each damage refused `book-damaged`, naming the store's report and the check, `ledger` where it is the ledger's; nothing written; the notice sent at each attempt to open. Restored: a new generation each time, the second restore's greater than the first's; Lienhart's table, asked for events, gets `generation-changed` and rebuilds; his queued, pending and *taken* messages come back *returned*, words kept, never resent; Barbara's glance is settled once at opening by its recorded deadline, and her status question gets its receipt, naming the copy's generation; the old submission is refused `attempt-closed`. Intent only: the old store opens in its old generation, the reservation spent, and the next restore reserves a greater one. Installed: it opens in the reserved generation. The unrecorded copy and the interrupted one are taken again at their position. **A release the bundle lacks:** each attempt is refused `release-missing` before any check of step 2, under no release in its place, neither the bundle's current one nor another; nothing is written, not even an opening record; no projection is served and no request admitted; at each attempt the steward alone is sent, from outside the store, a *release-missing* notice whose `release` is the one the latest *opening* record names, not the bundle's current release, and whose cause is the store's report of that record, the same at both attempts; no *notice raised* is committed, and none is acknowledged. With a bundle that carries it, the store is checked under that release and opens as section 9 and Part 11's section 7 open any store (this member decides nothing of which release that opening runs under), and the notice is sent no more",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L3/scenario/1",
+      "text": "**The player's outbox,** a family (F1, P7-L4's quiet evening; F3, the Steltz fight). Lienhart submits *I pay Kirchner* then *I leave the shop* while the first is in flight",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/2",
+      "text": "the table killed after each is durable, before and after each is sent",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/3",
+      "text": "the relay killed holding one",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/4",
+      "text": "the engine killed before the first is durable and after, before its reply",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/5",
+      "text": "the table killed after a reply, before its final state is durable",
+      "fixtures": [
+        "P8-L3/two-messages-in-flight"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/6",
+      "text": "two resends of one item racing",
+      "fixtures": [
+        "P8-L3/racing-resends"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/7",
+      "text": "the same words submitted again as a new item",
+      "fixtures": [
+        "P8-L3/same-words-fresh-item"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/8",
+      "text": "a tapped act not among his stop's answers, its reply lost",
+      "fixtures": [
+        "P8-L3/refused-tap"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/9",
+      "text": "a message whose quotation is never closed, another queued behind it, the engine killed before and after the refusal's commit and the reply lost, then the message corrected and submitted",
+      "fixtures": [
+        "P8-L3/malformed-message-and-corrected"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/10",
+      "text": "Lienhart's message naming Gerbott, an NPC, as its character, whose quotation is never closed (section 38)",
+      "fixtures": [
+        "P8-L3/wrong-character-before-quotation"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/11",
+      "text": "each taken item answered in its own commit (a message that runs no step at once, or an aside), its acknowledgement on its first answer, on a resend after the reply is lost, and in a status question, with the engine's store advanced between them by other parties' requests",
+      "fixtures": [
+        "P8-L3/wrote-ack-message",
+        "P8-L3/wrote-ack-aside",
+        "P8-L3/same-words-message-then-aside",
+        "P8-L3/same-words-aside-then-message"
+      ],
+      "note": "Both acknowledgement kinds; mixed-operation orders additionally required by manifest.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/12",
+      "text": "a message with words and a tap, which runs no step (Part 3, section 4.2), and a tap alone in group play waiting for another player's stop",
+      "fixtures": [
+        "P8-L3/message-words-and-tap",
+        "P8-L3/tap-alone-waits-other"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/scenario/13",
+      "text": "not a tap answered by its step, whose settlement is Part 3's (M3)",
+      "fixtures": [],
+      "note": "Explicitly M3: tap answered by its step; not an M1 fixture.",
+      "disposition": "later",
+      "laterMilestone": "M3"
+    },
+    {
+      "key": "P8-L3/scenario/14",
+      "text": "an aside's acknowledgement whose reply is lost, the table then catching up, killed after its first page and caught up again to the end (section 41)",
+      "fixtures": [
+        "P8-L3/aside-catchup-interrupted"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L3/outcome",
+      "text": "Every point: each item written once, in his order, found by its token; the second never before the first is final; never a second message from one item; the racing resends join one worker; the new item is a second message. The refused tap's receipt holds its whole refusal, and the resent item gets the same refusal, never judged again. The malformed message is refused once, with nothing in the book and nothing sent to anyone else; its words are kept; the message behind it goes once the refusal is final; the corrected one is a new message, written once. Each refusal is sent and kept as its refused acknowledgement (section 42): its token, its admission's generation, *refused* and its refusals exactly as given, the same bytes on the first answer, on a resend after the reply is lost and in a status question, with no ledger position, `as_of` or other ledger field; the table keeps it, not the receipt, as the refused item's final state. The message naming Gerbott is refused `unregistered` alone, never also `quotation-malformed`, and its resend gets the same refusal. Each such item's acknowledgement is the same bytes every time: its token, its admission's generation, *wrote* and its batches, with no ledger position, `as_of` or other ledger field, however far the store has moved; the table keeps it, not the receipt, as the item's final state, and shows the item until its batches' events are in his projection. The message with words and a tap, and the tap that waited, are acknowledged like any other; a tap answered by its step is never kept as the ledger's receipt. The aside's item stays pending through the interrupted catch-up and is cleared once its event is applied or a later catch-up completes through its batch",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L4/scenario/1",
+      "text": "**The steward's outbox,** a family (F6, F7). A correction entering Gerbott's missed bond",
+      "fixtures": [
+        "P8-L4/correction-outbox"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/2",
+      "text": "a session's opening",
+      "fixtures": [
+        "P8-L4/session-opening-outbox"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/3",
+      "text": "a release of an exhausted search, and a second release while the first is unused",
+      "fixtures": [
+        "P8-L4/release-outbox"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/4",
+      "text": "an acknowledgement of a notice",
+      "fixtures": [
+        "P8-L4/notice-acknowledgement-outbox"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/5",
+      "text": "each with the client killed at each of P8-L3's points and the reply lost",
+      "fixtures": [
+        "P8-L4/correction-outbox",
+        "P8-L4/session-opening-outbox",
+        "P8-L4/release-outbox",
+        "P8-L4/notice-acknowledgement-outbox"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/6",
+      "text": "the engine killed after the release is granted and before a run uses it",
+      "fixtures": [
+        "P8-L4/release-outbox"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/7",
+      "text": "then a session's opening with a fresh item",
+      "fixtures": [
+        "P8-L4/session-opening-fresh-item"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/8",
+      "text": "after it is anchored, a session's opening refused (`request-invalid`, an empty list of players), the engine killed before its reply, then an accepted opening with a fresh item",
+      "fixtures": [
+        "P8-L4/session-refused-between-valid"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/9",
+      "text": "a correction refused (`not-in-book`, citing an entry not yet written), the engine killed before its reply, then the correction resubmitted as a fresh item once the entry is written",
+      "fixtures": [
+        "P8-L4/correction-refused-then-fresh"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/10",
+      "text": "a session's opening naming two players with no player character, and the same two in the reverse order (section 38)",
+      "fixtures": [
+        "P8-L4/unknown-players-ab",
+        "P8-L4/unknown-players-ba"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/11",
+      "text": "a correction whose `concerns` name two entries not in the book, and a record in `voids` that isn't, listed in either order",
+      "fixtures": [
+        "P8-L4/missing-concerns-ab",
+        "P8-L4/missing-concerns-ba"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/12",
+      "text": "an amendment whose second and third facts `enter` would both refuse (section 39)",
+      "fixtures": [
+        "P8-L4/amend-second-third-refuse"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/13",
+      "text": "a release naming an occasion the store doesn't know",
+      "fixtures": [
+        "P8-L4/unknown-release-occasion"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/14",
+      "text": "an acknowledgement naming a position with no notice, one naming a notice at its position but of another generation, and one naming *book-damaged*",
+      "fixtures": [
+        "P8-L4/notice-unknown-position",
+        "P8-L4/notice-wrong-generation",
+        "P8-L4/notice-report-not-ledger"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/15",
+      "text": "after a restore from a copy holding one notice unacknowledged and one acknowledged, of a branch that raised a third notice and acknowledged the first after the copy, an acknowledgement in the new generation of each of the three (section 40)",
+      "fixtures": [
+        "P8-L4/restore-notice-identities"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/16",
+      "text": "the correction's and the session's acknowledgements compared as in P8-L3, the session's before and after its anchor",
+      "fixtures": [
+        "P8-L4/ack-correction-store-advanced",
+        "P8-L4/ack-session-anchor-store-advanced"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/17",
+      "text": "a correction citing a still-blind entry, blind at its head, then the entry opened, and a correction of a patent entry whose audience holds the character he plays",
+      "fixtures": [
+        "P8-L4/correction-still-blind-then-opened",
+        "P8-L4/correction-patent-readable"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/18",
+      "text": "a correction of patent entries whose audiences share only Veit, the steward playing Lienhart, and a patent correction with the steward playing none",
+      "fixtures": [
+        "P8-L4/correction-patent-intersection-excludes",
+        "P8-L4/correction-patent-no-character"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/19",
+      "text": "a correction of his own close entry and of another player's",
+      "fixtures": [
+        "P8-L4/correction-own-close",
+        "P8-L4/correction-other-close"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/20",
+      "text": "a correction of a patent entry from whose audience a narrowing committed before it had excluded his character, and one excluding it after it, before its first release to him",
+      "fixtures": [
+        "P8-L4/correction-earlier-narrowing",
+        "P8-L4/correction-later-narrowing"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/21",
+      "text": "nested citations: a patent entry #1 heard by Lienhart and Veit, a correction #2 citing it, #3 narrowing #1 to Veit, then the steward (playing Lienhart) clarifying #2 as #4, and the same #4 with no #3",
+      "fixtures": [
+        "P8-L4/nested-citation-narrowed",
+        "P8-L4/nested-citation-no-narrowing"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/22",
+      "text": "a correction he may read when written, its reply lost, then a narrowing withholding it before its first release, then his resend and his catch-up, completed and interrupted",
+      "fixtures": [
+        "P8-L4/withheld-correction-catchup"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/23",
+      "text": "the same after a restore whose copy holds the correction",
+      "fixtures": [
+        "P8-L4/withheld-correction-restored-catchup"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/scenario/24",
+      "text": "an acknowledgement of another token or generation offered to the item (section 41)",
+      "fixtures": [
+        "P8-L4/wrong-token-ack",
+        "P8-L4/wrong-generation-ack"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L4/outcome",
+      "text": "Each written once, by its token; one correction and one bond; one session and one checked copy; the release survives the crash and is used by one run; the second release refused `release-pending`, its receipt holding the reply; the acknowledgement's *operational* answer replayed to the resend, the notice not sent again after it is durable. The release's and the notice's *operational* answers, and every refusal, are sent and kept as their acknowledgements (section 42): the same bytes on the first answer, on a resend after the reply is lost and in a status question, with no ledger position, `as_of`, `kind` or `records`, however far the store has moved; the client keeps each, never the receipt, as the item's final state, the operational one final at once. The fresh item opens a second session. The refused opening's refusal is replayed to its resend from its receipt; it writes no session entry, and no anchor or copy is owed for it, before or after the opening; the accepted item after it opens the third session, with its own anchor and copy. The refused correction writes nothing, its refusal is replayed to its resend from its receipt, and the item behind it goes once the refusal is final; the fresh item writes one correction The opening naming two unknown players is refused `unregistered` at `/players/0`, then `/players/1`, in either order of naming, and its resend gets the same refused acknowledgement, its receipt unchanged. The correction naming what the book doesn't hold is refused `not-in-book` at each `/concerns/<n>` at fault in index order, then at `/voids/<n>/record`; the amendment is refused for its second fact alone, at `/writes/1`, its third not judged; each resend gets the same refused acknowledgement, each receipt unchanged. The unknown occasion is refused `release-pending` at `/occasion`. The acknowledgement of no notice, and of the right position in another generation, is refused `notice-unknown` at `/notice`, in the ledger alone, its resend replayed; *book-damaged* is refused `request-invalid`. After the restore the copy's unacknowledged notice is sent again under its original identity, until the new generation's request acknowledges it; the acknowledged one is not sent and, acknowledged again, changes nothing; the branch's notice is refused `notice-unknown`; no replacement notice is raised. The correction's and the session's acknowledgements are each the same bytes every time, with no ledger position or `as_of`, and kept by the client as the item's final state; the session's is sent only once its anchor is durable. The correction of a still-blind entry is written, its receipt naming its batch, and acknowledged naming no batch, its item final at once; the same bytes after the entry is opened. The correction of a patent entry is acknowledged naming its batch, and stays shown until that batch's event is his. An acknowledgement of another token or generation settles nothing. The corrections whose head he may not read (no character of his in its audience, none played, another player's close entry, or excluded by the earlier narrowing) are acknowledged naming no batch, their items final at once; his own close entry's names its batch. The later narrowing changes nothing in its acknowledgement, the same bytes on its resend; the correction is withheld from him at its first release, and he is told nothing. #4 is acknowledged naming no batch where #3 narrowed #1, and naming its batch where there is no #3, the heads alike. The withheld correction's resend gets the acknowledgement's first bytes, naming its batch; he is given no entry, erratum or reason; his item stays pending through the interrupted catch-up and is cleared by the completed one exactly as an applied event clears it; after the restore it is cleared by a catch-up in the restored generation, never by one of the old",
+      "fixtures": [
+        "P8-L4/notice-acknowledged-twice"
+      ],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L5/scenario/1",
+      "text": "**A fault while a book is opened** (F4, P4-T2's long `next`). The engine killed at a run batch",
+      "fixtures": [
+        "P8-L5/opening-interrupted-long-next"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L5/scenario/2",
+      "text": "its opening killed at each boundary of each phase, twice in a row",
+      "fixtures": [
+        "P8-L5/opening-interrupted-long-next"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L5/scenario/3",
+      "text": "then the narrator resends. Then the same book opened twice with nothing outstanding",
+      "fixtures": [
+        "P8-L5/opening-interrupted-long-next",
+        "P8-L5/opening-idle-twice"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L5/scenario/4",
+      "text": "and twice with the pass's run still running. **Across a release** (section 45): the engine killed with the `next` in progress and a run it depends on started, then opened on a bundle whose current release is new",
+      "fixtures": [
+        "P8-L5/opening-pass-running-twice",
+        "P8-L5/opening-dependent-release-change"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L5/outcome",
+      "text": "Each opening begins at phase 1, writes nothing until the store is whole, and finishes from where the last stopped, writing nothing twice; the resend joins and gets the whole reply. Nothing outstanding: the second opening writes only its opening record. The pass running: the second opening ends the new run *interrupted* and starts it again, and nothing else. Across a release: the opening names the release of the opening before it, the `next` and the run it depends on finish under that release, and no correction is written until an opening finds nothing begun",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L6/scenario/1",
+      "text": "**The preparer's occasions,** a family (R5, R9). The pass at the December turn (F7), scripted: run 1 fails, run 2 fails, run 3 would succeed",
+      "fixtures": [
+        "P8-L6/pass-fail-crash-fail"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/scenario/2",
+      "text": "killed after run 1's failure, before run 2 ends. The same with run 2 succeeding. The pass whose clean run commits in run 1, its preparer's death confirmed in run 1. An answer to `starts` (F1) killed in its first run, twice. A finding (P7-L10 (j)) with both runs failed, then reopened, then the steward's release, then run 3 interrupted after its start and run again on that release, a second release asked meanwhile",
+      "fixtures": [
+        "P8-L6/pass-fail-crash-fail",
+        "P8-L6/pass-fail-crash-succeed",
+        "P8-L6/pass-death-confirmed-run-1",
+        "P8-L6/answer-interrupted-twice",
+        "P8-L6/finding-exhausted-release-and-rerun"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/scenario/3",
+      "text": "then run 3 failing and a fresh release. A finding owed while unrelated play advances before its first run starts, and again across its rerun. Five submissions refused, the engine killed at the store call of the fifth's commit. A submission accepted, its reply lost, resent after its run closed. A late submission from an interrupted run with candidates differing from its rerun's. The preparer's process exiting mid-run, the engine killed before and after committing the failure",
+      "fixtures": [
+        "P8-L6/finding-exhausted-release-and-rerun",
+        "P8-L6/finding-cutoff-preserved",
+        "P8-L6/five-refusals-atomic-failure",
+        "P8-L6/accepted-submission-reply-lost",
+        "P8-L6/late-submission-from-interrupted-run",
+        "P8-L6/preparer-exit-mid-run"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/scenario/4",
+      "text": "the preparer's connection lost and restored within its deadline",
+      "fixtures": [
+        "P8-L6/preparer-connection-lost-and-restored"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/scenario/5",
+      "text": "its request lost and sent again",
+      "fixtures": [
+        "P8-L6/preparer-request-sent-again"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/scenario/6",
+      "text": "lost to the deadline. A kill at the store call that commits the second failure with the empty pass. A finding at each of A34's boundaries, on Part 7's three-batch and two-batch fixtures. **Across a release** (section 45): the finding's run 3 interrupted after its start on the steward's release, with its exhaustion notices unacknowledged and nothing in the first four rows of section 9's table, then the store opened on a bundle whose current release is new and changes a view",
+      "fixtures": [
+        "P8-L6/preparer-lost-to-deadline",
+        "P8-L6/second-failure-empty-pass-atomic",
+        "P8-L6/search-a34-three-batch",
+        "P8-L6/search-a34-two-batch",
+        "P8-L6/finding-across-changed-release"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/scenario/7",
+      "text": "and the same opened on an unchanged bundle",
+      "fixtures": [
+        "P8-L6/finding-across-unchanged-release"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L6/outcome",
+      "text": "Fail, crash, fail: empty, with two completed failures; run 3 never starts. Fail, crash, succeed: committed. The death in run 1: one failure, *preparer died*, and run 2 decides as its script does. The answer's interrupted runs are never counted. The exhausted finding stays *waiting* across the opening, `next` refused `finding-waiting`, until the release; the interrupted run 3 is run again on the same grant, the second release refused `release-pending`; after run 3 fails, a fresh release allows run 4; two notices, one for each exhaustion. Every run of the finding carries the first run's `as_of`, and its packet is the same bytes. The fifth refusal and the run's failure are both present or both absent. The accepted submission's resend gets its stored reply, not `attempt-closed`; the late submission gets `attempt-closed`, and the rerun's candidates are committed. The preparer's exit: failed, *preparer died*, once committed; interrupted if the engine stopped first. Connection lost and restored, or the request sent again: the run goes on; lost to the deadline: failed, *timed out*. The second failure and the empty pass are both present or both absent. Across a release: the owed finding and the unacknowledged notices hold back nothing, so the opening names the bundle's current release, and its correction is the first commit of phase 3, before run 3 is started again; the rerun keeps the occasion's key, its number 3, the first run's `as_of`, its two completed failures and the steward's grant, and its packet is built under the new release from that cutoff; on the unchanged bundle, its packet is the same bytes as the interrupted run's",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L7/scenario/1",
+      "text": "**Waits and operational time** (F1, a glance nothing prepared). The engine killed ten seconds into the ninety",
+      "fixtures": [
+        "P8-L7/glance-wait-deadline"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/2",
+      "text": "down 30 seconds",
+      "fixtures": [
+        "P8-L7/glance-wait-deadline"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/3",
+      "text": "down 120",
+      "fixtures": [
+        "P8-L7/glance-wait-deadline"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/4",
+      "text": "down 30 with the clock stepped back a minute",
+      "fixtures": [
+        "P8-L7/glance-wait-deadline"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/5",
+      "text": "a fresh `ask` of the still-waiting occasion, killed during its own wait",
+      "fixtures": [
+        "P8-L7/fresh-ask-still-waiting"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/6",
+      "text": "the finding committed, the engine killed before the glance's reply",
+      "fixtures": [
+        "P8-L7/finding-committed-before-reply"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/7",
+      "text": "a finding offered just before the deadline and committed after the timer's settlement",
+      "fixtures": [
+        "P8-L7/offered-but-late-finding"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/8",
+      "text": "two waits due at one instant",
+      "fixtures": [
+        "P8-L7/two-waits-tied"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/9",
+      "text": "a finding handed to the store at 89 seconds and reported at 94",
+      "fixtures": [
+        "P8-L7/finding-handed-in-89-reported-94"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/10",
+      "text": "a finding delivered at 89 behind a slow commit and not begun until 92",
+      "fixtures": [
+        "P8-L7/finding-delivered-89-begun-92"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/11",
+      "text": "a finding delivered at 91",
+      "fixtures": [
+        "P8-L7/finding-delivered-91"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/12",
+      "text": "a `next` waiting at a search's end, its deadline passing while the engine is down and its finding arriving after it opens but before the `next` ends",
+      "fixtures": [
+        "P8-L7/next-wait-late-finding"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/scenario/13",
+      "text": "`written` on the *waiting* batch made to differ from its hand-in time",
+      "fixtures": [
+        "P8-L7/waiting-written-not-hand-in"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L7/outcome",
+      "text": "Down 30: the wait runs to its recorded deadline. Down 120: at opening its timer, due first, settles it *waiting* before anything delivered after its deadline is taken, and a later finding is had by a fresh `ask`. Stepped back: the wait ends when the stepped clock reaches its deadline. The fresh `ask`'s wait is found at opening, by its own record. The committed finding settled the glance in its own commit: the reply is *found*. The late finding settles nothing; the glance stays *waiting*. Two waits settle in the order of their positions. The finding begun at 89 is never overtaken: *found*. The one delivered at 89 became eligible before the timer, so it is taken first however late it is begun: *found*. The one delivered at 91 is behind the timer: *waiting*. The `next` ends *waiting*, its last batch referring to the *waiting* step, the finding committed after it. `written` changes nothing",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L8/scenario/1",
+      "text": "**Streams, events and releases,** a family (F1, F2, F5; R7). A choice sealed in one scene opening at the next while Barbara's table is offline",
+      "fixtures": [
+        "P8-L8/offline-opening"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/2",
+      "text": "two openings at one session's opening, Lienhart's table killed after applying the first",
+      "fixtures": [
+        "P8-L8/two-openings-table-killed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/3",
+      "text": "two shown parts to Lienhart in one batch",
+      "fixtures": [
+        "P8-L8/two-shown-parts-one-batch"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/4",
+      "text": "Dorle offline while a post reaches her and a correction then narrows it away from her",
+      "fixtures": [
+        "P8-L8/offline-narrowing-withheld"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/5",
+      "text": "Dorle online, the post released to her, then the same correction",
+      "fixtures": [
+        "P8-L8/online-narrowing-kept"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/6",
+      "text": "**the same final book two ways:** the post released to her before the correction, and withheld from a later post's release after it, that page lost and her table starting again from the start",
+      "fixtures": [
+        "P8-L8/same-book-two-release-histories"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/7",
+      "text": "the engine killed just before and just after a release record, with the correction committed between",
+      "fixtures": [
+        "P8-L8/kill-before-release-record",
+        "P8-L8/kill-after-release-record"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/8",
+      "text": "replay from an earlier cursor",
+      "fixtures": [
+        "P8-L8/replay-from-earlier-cursor"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/9",
+      "text": "a cursor past her frontier, and one naming another reader's event",
+      "fixtures": [
+        "P8-L8/cursor-past-frontier",
+        "P8-L8/cursor-naming-other-readers-event"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/10",
+      "text": "a correction committed between two pages of one catch-up",
+      "fixtures": [
+        "P8-L8/correction-between-pages"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/11",
+      "text": "a correction narrowing a whisper",
+      "fixtures": [
+        "P8-L8/whisper-narrowed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/12",
+      "text": "a tap's hand-off asked for between the said entry's batch and the step's",
+      "fixtures": [
+        "P8-L8/tap-handoff-between-batches"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/13",
+      "text": "an offer's question asked as an aside, his answer, and his table killed between",
+      "fixtures": [
+        "P8-L8/offer-asides-stream"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/14",
+      "text": "a page split by an entry written during the catch-up",
+      "fixtures": [
+        "P8-L8/page-split-during-catchup"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/15",
+      "text": "**the designer's ruling of 5 December 2026:** a correction citing the post, Dorle offline until after the post is narrowed away from her",
+      "fixtures": [
+        "P8-L8/correction-citing-post-offline-until-narrowed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/16",
+      "text": "the same with the post released to her before the narrowing",
+      "fixtures": [
+        "P8-L8/correction-citing-post-released-before-narrowing"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/17",
+      "text": "the correction itself released to her before it",
+      "fixtures": [
+        "P8-L8/correction-released-before-narrowing-stays"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/18",
+      "text": "a second correction citing the first",
+      "fixtures": [
+        "P8-L8/correction-citing-withheld-correction"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/19",
+      "text": "Dorle's erratum page lost and her table starting again from the start",
+      "fixtures": [
+        "P8-L8/erratum-page-lost-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/20",
+      "text": "every cited entry readable at her first release, nothing given before, one by an opening",
+      "fixtures": [
+        "P8-L8/citations-readable-one-by-opening"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/21",
+      "text": "the engine killed before the post's commit, down long enough that both corrections and the narrowing fall due before the post is written again",
+      "fixtures": [
+        "P8-L8/killed-before-post-corrections-and-narrowing-due"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/scenario/22",
+      "text": "the same before the post, with a sealed passage, its opening and a correction citing it falling due first",
+      "fixtures": [
+        "P8-L8/killed-before-post-sealed-opening-and-citing-correction"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L8/outcome",
+      "text": "Each table, catching up from its cursor, applies the reference's events: the missed opening; the second opening once; both shown parts, as two events of one trigger; offline Dorle never receives the post; online Dorle keeps it; from the start, the withheld post is never sent although it lies below her frontier, and the released one is sent again; killed before the record, the correction withholds it; after, it stays released; the replay is the same events; the bad cursors are refused `cursor-invalid`; the second page withholds what the correction narrows and the first page's events stay released; the whisper withheld from anyone it wasn't released to. The tap's hand-off doesn't exist until the step's batch is durable, and then never changes. The offer and his answer are on his asides stream, never in his book. The catch-up ends at its watermark. **On the ruling:** the correction is withheld from Dorle whether or not the post was released to her first, and so is the correction citing it; a correction already released stays hers; Dorle, given the post before its narrowing, gets one erratum naming it and nothing of the correction, and gets it again from the start; a table never given the post gets none; with every citation readable, the corrections are released with what they cite; killed before the post, every correction is written as submitted, after the post, and its narrowing names the post; the opening opens the sealed passage, never the post, and Dorle gets what the clean run gave her",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L9/scenario/1",
+      "text": "**S176's restored rows, with their faults,** a family. Registration's write failed (the old tests failed it at each item and each draw; from outside, each is the one write failing, section 13), then retried corrected, or restarted and retried (`e3c-transaction:65`, `:118`, `:153`, `:179`; `e2a-round1:30`, `:61`)",
+      "fixtures": [
+        "P8-L9/registration-invalid-last-item",
+        "P8-L9/registration-invalid-restart",
+        "P8-L9/registration-failure-staged-items",
+        "P8-L9/registration-failure-draw-boundary",
+        "P8-L9/later-kit-registration-failure"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L9/scenario/2",
+      "text": "a finding's write failed (`e3c-transaction:243`)",
+      "fixtures": [
+        "P8-L9/finding-write-failed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L9/scenario/3",
+      "text": "a `next`'s stage's write failed after the passage began (`e4a-crash:113`)",
+      "fixtures": [
+        "P8-L9/next-stage-write-failed"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L9/scenario/4",
+      "text": "killed at each registration and long-`next` commit boundary (`e4a-crash:31`)",
+      "fixtures": [
+        "P8-L9/registration-and-next-kills"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L9/scenario/5",
+      "text": "a commit's reply lost and the process killed before it (`e2a-keys:41`, `e4c-core:197`, `e4c-engine-kill:21`)",
+      "fixtures": [
+        "P8-L9/message-commit-reply-lost",
+        "P8-L9/generic-call-receipt-mechanism",
+        "P8-L9/engine-kill-token-variant"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L9/scenario/6",
+      "text": "a committed book reopened (`e2a-files:11`)",
+      "fixtures": [
+        "P8-L9/committed-book-reopened"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L9/outcome",
+      "text": "Each as its S176 assertion, and by both oracles: no part of a failed commit present; `engine-fault`, never an answer, then an opening; the earlier stages kept and the `next` finished once from them; its resend joined, drawing what the clean run drew",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L10/scenario/1",
+      "text": "**A narrator's harness restarted,** a family. Killed with its tokens lost: after Kirchner's *demand* is written with nothing shown after it (F1; *Atra Zero*'s hard case)",
+      "fixtures": [
+        "P8-L10/sealed-return-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L10/scenario/2",
+      "text": "in the Steltz fight with Lienhart's stop posted (F3)",
+      "fixtures": [
+        "P8-L10/fight-stop-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L10/scenario/3",
+      "text": "with Lienhart's message handed over and not answered (F2)",
+      "fixtures": [
+        "P8-L10/unanswered-message-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L10/scenario/4",
+      "text": "with its `next` still open",
+      "fixtures": [
+        "P8-L10/open-next-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L10/scenario/5",
+      "text": "with Lienhart's tap's step still to be written, killed between his declaration's commit and the step's",
+      "fixtures": [
+        "P8-L10/owed-tap-step-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L10/outcome",
+      "text": "The seed is served only when nothing owed to the narrator is still being made: the open `next` and the tap's step are finished first. The tap's message has no receipt until its step: opening writes the step under its token, with the receipt naming both batches, and Lienhart's resend gets that reply. The seed is the session from its session entry, verbatim, with the hand-offs cursor at its serving; the catch-up after it never repeats a message in it. The scripted narrator goes on from it, and the store is the reference's. Kirchner's choice asked again in other words is *replayed*: *demand*",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L11/scenario/1",
+      "text": "**Requests and receipts,** a family. A glance (F1): its wait ended *waiting*, the reply lost, the finding landing a second later, the token resent",
+      "fixtures": [
+        "P8-L11/glance-waiting-reply-lost"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L11/scenario/2",
+      "text": "the same with the engine killed before the reply. A `choose` asked again after its draw, the reply lost, the scene changed, the token resent. The same token from Barbara's table",
+      "fixtures": [
+        "P8-L11/glance-waiting-reply-lost",
+        "P8-L11/choose-reply-lost-scene-change",
+        "P8-L11/foreign-open",
+        "P8-L11/foreign-open-after-restart",
+        "P8-L11/foreign-answered",
+        "P8-L11/foreign-answered-after-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L11/scenario/3",
+      "text": "from Lienhart's with other words",
+      "fixtures": [
+        "P8-L11/mismatch-open",
+        "P8-L11/mismatch-open-after-restart",
+        "P8-L11/mismatch-answered",
+        "P8-L11/mismatch-answered-after-restart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L11/scenario/4",
+      "text": "both while the request is open, and after an engine restart. A token resent before its first commit. A preparer's submission refused with two faults, its reply lost, resent. A `next` whose later stage's write fails, recovered before its caller sees `engine-fault`",
+      "fixtures": [
+        "P8-L11/foreign-open",
+        "P8-L11/foreign-open-after-restart",
+        "P8-L11/foreign-answered",
+        "P8-L11/foreign-answered-after-restart",
+        "P8-L11/mismatch-open",
+        "P8-L11/mismatch-open-after-restart",
+        "P8-L11/mismatch-answered",
+        "P8-L11/mismatch-answered-after-restart",
+        "P8-L11/early-resend",
+        "P8-L11/preparer-two-refusals",
+        "P8-L11/next-stage-write-failure-owner-recovery"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L11/outcome",
+      "text": "The glance's resend gets *waiting*, both times; a fresh `ask` gets the finding, *replayed*. The `choose`'s resend gets the drawn choice. `token-foreign` and `token-mismatch`, open or answered, before or after the restart, each naming nothing of Lienhart's request, and neither a receipt. The early resend waits for the one worker. The preparer's resend gets both refusals, paths and all, from its receipt. The `next`'s caller, resending, gets its one whole reply",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L12/scenario/1",
+      "text": "**The opening's admissions,** a family (R5, R8). A `next` killed at dawn with an answer to `starts` owed (F1)",
+      "fixtures": [
+        "P8-L12/phase2-answer-submission"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L12/scenario/2",
+      "text": "at the horizon with the pass's run going (F7)",
+      "fixtures": [
+        "P8-L12/phase2-pass-submission"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L12/scenario/3",
+      "text": "at a search's end waiting on a finding (F1)",
+      "fixtures": [
+        "P8-L12/phase2-finding-submission"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L12/scenario/4",
+      "text": "before a day that reads a logged divergence, its ruling owed (F7)",
+      "fixtures": [
+        "P8-L12/phase2-ruling-submission"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L12/scenario/5",
+      "text": "each with a valid submission arriving during phase 2",
+      "fixtures": [
+        "P8-L12/phase2-answer-submission",
+        "P8-L12/phase2-pass-submission",
+        "P8-L12/phase2-finding-submission",
+        "P8-L12/phase2-ruling-submission"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L12/scenario/6",
+      "text": "and Lienhart's new message arriving during phase 2",
+      "fixtures": [
+        "P8-L12/phase2-player-message-held"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L12/outcome",
+      "text": "Each submission is taken and committed before the `next` ends, which ends prepared, never empty and never *waiting* for want of it. Lienhart's message waits, shown sending, and is written after the `next` ends, once",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    },
+    {
+      "key": "P8-L13/scenario/1",
+      "text": "**The writer's order,** a family (R8). A `next` waiting at dawn on an answer, with the pass's unrelated submission arriving during the wait",
+      "fixtures": [
+        "P8-L13/unrelated-pass-during-answer"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L13/scenario/2",
+      "text": "a `next` whose pass logs a divergence the `next` will reach, its ruling arriving after the pass",
+      "fixtures": [
+        "P8-L13/dependent-ruling-after-pass"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L13/scenario/3",
+      "text": "Lienhart's two messages submitted during a long `next`",
+      "fixtures": [
+        "P8-L13/two-queued-player-messages"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L13/scenario/4",
+      "text": "Lienhart's and Barbara's messages arriving together, in each order the schedule names",
+      "fixtures": [
+        "P8-L13/concurrent-lienhart-then-barbara",
+        "P8-L13/concurrent-barbara-then-lienhart"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L13/scenario/5",
+      "text": "the engine killed with the unrelated submission held at the transport",
+      "fixtures": [
+        "P8-L13/held-unrelated-transport-recovery"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L13/scenario/6",
+      "text": "**the engine killed with a `next` waiting at dawn on an answer while another finding's wait has expired and an unrelated pass is owed,** then opened",
+      "fixtures": [
+        "P8-L13/opening-priority-expired-wait-and-pass"
+      ],
+      "note": "Named alternatives and predicates retained; fault placements belong to the matrix, not additional clean histories.",
+      "disposition": "fixture"
+    },
+    {
+      "key": "P8-L13/outcome",
+      "text": "Only the answer, and the pass and its ruling where the `next` depends on them, are written between the `next`'s stages; the unrelated submission is written after its end, in every run, faulted or not. Lienhart's messages are queued and shown sending, then written in his order. Each order of the two players' messages is its own schedule, each matching its reference. At the opening: the administrative commit, then the `next` and its answer, then the expired wait settled *waiting* and the pass's run started, in that order",
+      "fixtures": [],
+      "note": "Whole source outcome is a predicate obligation on this case's scenario bindings, not an additional clean history except separately named repeated acknowledgement.",
+      "disposition": "outcome-predicate"
+    }
+  ],
+  "writerClauses": [
+    {
+      "key": "P8-8/clause/1",
+      "text": "**The writer is one, and commits one thing at a time.** It chooses what to commit next by one rule, the same in ordinary running and in recovery (R8; amendment A44 to Part 4, section 4).",
+      "writer": [
+        "P8-8/owed-timer-delivery"
+      ],
+      "fixtures": [
+        "P8-L13/writer-order-ties-late-confirmation"
+      ],
+      "note": "Single-writer invariant; supplement L13 writer orders.",
+      "disposition": "writer-and-fixture"
+    },
+    {
+      "key": "P8-8/clause/2",
+      "text": "- **A request or submission** becomes eligible when it is **admissibly delivered** to the writer: it has arrived, passed its checks (section 5), and is not held (below). Arrival is what the transport delivers, after any retry; **two senders' requests that were never admitted have no order between them until they are delivered,** and only each sender's own order is kept (section 6). The harness fixes the delivery order in its schedule (section 12); the engine never chooses it after the fact.",
+      "writer": [
+        "P8-8/deliveries-and-report",
+        "P8-8/earlier-delivery-not-starved"
+      ],
+      "fixtures": [],
+      "note": "Direct writer-order obligation, including indicated orders.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/3",
+      "text": "- **A timer** (a wait's deadline, a run's deadline, a notice's resend) becomes eligible at the instant the operational clock, read by the writer, reaches it. A clock stepped back before a due timer is committed makes it not yet due again.",
+      "writer": [
+        "P8-8/clock-back",
+        "P8-8/timers-by-position"
+      ],
+      "fixtures": [],
+      "note": "Direct writer-order obligation, including indicated orders.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/4",
+      "text": "- **A supervisor's confirmation** of a preparer's death becomes eligible when it arrives, and is ordered as a delivery. **One that comes after its run has ended writes nothing:** it changes no outcome, counts no failure and touches no later run.",
+      "writer": [
+        "P8-8/deliveries-and-report",
+        "P8-8/late-confirmation"
+      ],
+      "fixtures": [],
+      "note": "Direct writer-order obligation, including indicated orders.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/5",
+      "text": "- **An occasion owed** (a run to start) becomes eligible when the commit that makes it owed is durable, or, found at opening, when phase 1 ends.",
+      "writer": [
+        "P8-8/owed-timer-delivery",
+        "P8-8/owed-source-not-cutoff"
+      ],
+      "fixtures": [],
+      "note": "Direct writer-order obligation, including indicated orders.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/6",
+      "text": "- **A read** (a catch-up's page, the recovery seed) is no writer's item: it is served when it arrives, if it may be, and its release record is committed then; a seed that may not yet be served waits for what it waits on (section 10).",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "Read delivery not writer item; P8-L8 catch-up and P8-L10 seed; full interfaces later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/7",
+      "text": "**The writer takes the eligible item that became eligible first;** among items eligible at the same instant, owed occasions first, then timers, then deliveries. **Owed occasions go in the order of the entries that made them owed** (section 9's table), never by their packets' cutoffs; timers by their records' positions; deliveries, a confirmed death among them, in the order they were handed over. *The designer's [ruling](https://github.com/alexjmarshall/atra-zero/issues/22#issuecomment-7406464002), 4 December 2026 (section 30).* **A commit once begun is never overtaken:** a finding already handed to the store when its wait's deadline falls due wins, even if the store is slow. **No later delivery can starve a due timer,** since the timer became eligible first.",
+      "writer": [
+        "P8-8/owed-timer-delivery",
+        "P8-8/owed-source-not-cutoff",
+        "P8-8/timers-by-position",
+        "P8-8/deliveries-and-report",
+        "P8-8/commit-not-overtaken",
+        "P8-8/earlier-delivery-not-starved"
+      ],
+      "fixtures": [],
+      "note": "Direct writer-order obligation, including indicated orders.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/8",
+      "text": "**From a `next`'s head to its end, the writer takes only what that `next` depends on, and administrative records.** Everything else stays eligible but held, and when the `next` ends is taken by the rule above.",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "Direct writer-order obligation, including indicated orders.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/9",
+      "text": "**A `next`'s dependencies,** each created and removed by a state the book or ledger shows:",
+      "writer": [],
+      "fixtures": [],
+      "note": "Dependency table introduction, context for following rows.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-8/clause/10",
+      "text": "| The `next` waits for | Created when | Removed when | Its dependencies |",
+      "writer": [],
+      "fixtures": [],
+      "note": "Table column headings, no new fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-8/clause/11",
+      "text": "| A search's end | Its run ends at a search's end, and the *waiting* step and wait are committed | The wait is settled, *found* or *waiting* | The finding's runs, its submissions and close; the wait's timer |",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "P8-L12/phase2-finding-submission and P8-L7/next-wait-late-finding; full next later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/12",
+      "text": "| An answer to `starts`, at a dawn | Its run reaches the first dawn after the act (Part 4, section 6) | The occasion closes, prepared or empty | The answer's runs, submissions, timers and close |",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "P8-L12/phase2-answer-submission and P8-L13/unrelated-pass-during-answer; full next later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/13",
+      "text": "| The pass, at the horizon | Its run reaches the horizon | The pass's occasion closes | The pass's runs, submissions, timers and close; and the ruling of any divergence it logs, if the `next` will reach the day that reads it |",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "P8-L12/phase2-pass-submission and P8-L13/dependent-ruling-after-pass; full next later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/14",
+      "text": "| A ruling, before a day that reads its divergence | Its run reaches that day | The ruling's occasion closes | The ruling's runs, submissions, timers and close |",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "P8-L12/phase2-ruling-submission and P8-L13/dependent-ruling-after-pass; full next later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/15",
+      "text": "**Every dependency ends within bounded operational time:** a wait at its deadline, a run at its deadline, an answer, the pass or a ruling after at most two runs. A wait settled *waiting* is no longer a dependency, and the `next` goes on and ends before the late finding is committed. **A finding exhausted is no dependency of a `next`:** its search's wait settles at its deadline regardless.",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "P8-L6/pass-fail-crash-fail, P8-L7/next-wait-late-finding and P8-L6/finding-exhausted-release-and-rerun; full next later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/16",
+      "text": "**Administrative records are exempt from the hold,** because none changes the world or what the `next` is waiting for: an *opening* and a *generation*, a dropped tail's *notice raised*, a *run ended interrupted*, a *released* record, a notice's resend, and a *copy*. **A catch-up may therefore release durable events while a `next` is in progress;** nothing written between the `next`'s stages can be among them but the `next`'s own dependencies.",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "Hold-admin and P8-L5 opening histories, P8-L8 stream release and P8-L13 opening priority; full stream/next later.",
+      "disposition": "writer-order"
+    },
+    {
+      "key": "P8-8/clause/17",
+      "text": "**A player waiting on a long `next`** sees his submissions queued and sending (section 6). Nothing he does is lost or reordered.",
+      "writer": [
+        "P8-8/hold-admin"
+      ],
+      "fixtures": [],
+      "note": "P8-L13/two-queued-player-messages; full client and next later.",
+      "disposition": "writer-order"
+    }
+  ],
+  "openingClauses": [
+    {
+      "key": "P8-47/clause/1",
+      "text": "Section 9, step 3 listed what the administrative opening commit holds, but not the order of its records. A *notice raised* carries its own record's position as its notice's `cause`, so a dropped tail's notice had no fixed identity when one opening recorded several tails, or a tail and an interrupted run. The build found it in the review of task M1.24ozl (note M1.24ozl-r0-N1), and the designer approved a task to settle it (M1.AN13). That task proposed the interrupted runs in run-number order, which isn't what the engine does and gives no order between two occasions' runs of one number. So it went to him, with an options note, [The Order of an Opening's Records](<../../research/proposals/Atra Zero Build — The Order of an Opening's Records.md>). His [ruling #97](https://github.com/alexjmarshall/atra-zero/issues/97#issuecomment-7592158456) (atra-zero issue #97, 10 December 2026):",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/2",
+      "text": "> Ruling: A, adopt the engine's order.",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/3",
+      "text": "**What changes here:**",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/4",
+      "text": "- **Section 9, step 3.** The records are written in the order the step lists them:",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical",
+        "P8-47/tail-open-run",
+        "P8-47/two-same-number",
+        "P8-47/first-occasion-run-two",
+        "P8-47/three-open-earlier-life"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/5",
+      "text": "1. the *opening*;",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical",
+        "P8-47/tail-open-run",
+        "P8-47/two-same-number",
+        "P8-47/first-occasion-run-two",
+        "P8-47/three-open-earlier-life"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/6",
+      "text": "2. one *notice raised* for each tail report it records, in the order the store reported them, which its `tails` keeps;",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical",
+        "P8-47/tail-open-run"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/7",
+      "text": "3. one *run ended interrupted* for each run left open, in the order in which their occasions each first had a run started. That is the position of the occasion's first *run started* record in the store, whatever that run's number, life or outcome, and whichever of its runs is open now. No two records share a position, so there are no ties.",
+      "opening": [
+        "P8-47/tail-open-run",
+        "P8-47/two-same-number",
+        "P8-47/first-occasion-run-two",
+        "P8-47/three-open-earlier-life"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/8",
+      "text": "- **Section 9, step 2.** The fold refuses a store with an opening whose records are in another order, or whose notices aren't exactly one for each tail its `tails` lists: a missing, extra or substituted notice would move the others' positions, and so their identities.",
+      "opening": [
+        "P8-47/swap-records",
+        "P8-47/wrong-cause",
+        "P8-47/missing-one",
+        "P8-47/missing-all",
+        "P8-47/extra-beside",
+        "P8-47/substitution",
+        "P8-47/unlisted-with-no-tails",
+        "P8-47/duplicate",
+        "P8-47/wrong-kind"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/9",
+      "text": "**So a tail notice's `cause` is fixed.** In the opening's commit, with *at* the book's last entry, the notice of the first tail is at `n` 1, the second's at `n` 2, and so on. An interrupted run never moves one.",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical",
+        "P8-47/tail-open-run",
+        "P8-47/wrong-cause"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/10",
+      "text": "**Unchanged:**",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/11",
+      "text": "- What an opening's commit holds, and when it is written.",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/12",
+      "text": "- The schemas. A notice's `cause` is still its own record's position, and an *opening*'s `tails` are the same field.",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/13",
+      "text": "- How a run is numbered, ended, counted and run again, and the order in which owed occasions start (section 8): the order of the runs' ends decides neither.",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/14",
+      "text": "- Everything a player, the narrator or a preparer sees, and every guarantee.",
+      "opening": [],
+      "note": "Ruling provenance, headings or explicitly unchanged scope; no additional fixture.",
+      "disposition": "context"
+    },
+    {
+      "key": "P8-47/clause/15",
+      "text": "**Tests:** the specification checker's fold refuses a misordered opening, and its protocol reference, which ended open runs in the order each was started, now follows this rule. The checker's cases, each with the positions it expects:",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical",
+        "P8-47/tail-open-run",
+        "P8-47/two-same-number",
+        "P8-47/first-occasion-run-two",
+        "P8-47/three-open-earlier-life",
+        "P8-47/swap-records",
+        "P8-47/wrong-cause",
+        "P8-47/missing-one",
+        "P8-47/missing-all",
+        "P8-47/extra-beside",
+        "P8-47/substitution",
+        "P8-47/unlisted-with-no-tails",
+        "P8-47/duplicate",
+        "P8-47/wrong-kind"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/16",
+      "text": "- two tails, whose notices' causes are `n` 1 and `n` 2, though the second's identity sorts first;",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/17",
+      "text": "- one tail and one open run: the notice at `n` 1, the run's end at `n` 2;",
+      "opening": [
+        "P8-47/tail-open-run"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/18",
+      "text": "- two open runs of the same number, ended in the order their occasions first ran;",
+      "opening": [
+        "P8-47/two-same-number"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/19",
+      "text": "- two open runs where the occasion that ran first is on run 2, started after the other's run 1: its run 2 ends first;",
+      "opening": [
+        "P8-47/first-occasion-run-two"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/20",
+      "text": "- three open runs where one occasion's first run was in an earlier life: it keeps its place.",
+      "opening": [
+        "P8-47/three-open-earlier-life"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/21",
+      "text": "Each is refused with two of its records exchanged, and a tail's notice is refused when its `cause` is another record's position. An opening is also refused, with every position and `cause` in it correct, when *(on Sol's round 0 review, M1.AN13-r0-F1)*:",
+      "opening": [
+        "P8-47/swap-records",
+        "P8-47/wrong-cause"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/22",
+      "text": "- it lacks a listed tail's notice, or all of them;",
+      "opening": [
+        "P8-47/missing-one",
+        "P8-47/missing-all"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/23",
+      "text": "- it has a notice of a tail it doesn't list, beside the listed ones, in place of one, or when it lists none;",
+      "opening": [
+        "P8-47/extra-beside",
+        "P8-47/substitution",
+        "P8-47/unlisted-with-no-tails"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/24",
+      "text": "- it tells one tail twice;",
+      "opening": [
+        "P8-47/duplicate"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/25",
+      "text": "- it has a notice of another kind.",
+      "opening": [
+        "P8-47/wrong-kind"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    },
+    {
+      "key": "P8-47/clause/26",
+      "text": "**The build's oracle:** on adoption, an independent oracle task (M1.AN13o) gives the build vectors for this order. The production fold's refusal (M1.AN13b) waits on it. The engine already writes this order.",
+      "opening": [
+        "P8-47/two-tails-reverse-lexical",
+        "P8-47/tail-open-run",
+        "P8-47/two-same-number",
+        "P8-47/first-occasion-run-two",
+        "P8-47/three-open-earlier-life",
+        "P8-47/swap-records",
+        "P8-47/wrong-cause",
+        "P8-47/missing-one",
+        "P8-47/missing-all",
+        "P8-47/extra-beside",
+        "P8-47/substitution",
+        "P8-47/unlisted-with-no-tails",
+        "P8-47/duplicate",
+        "P8-47/wrong-kind"
+      ],
+      "note": "AN13 vectors and production refusal; no additional clean history credit.",
+      "disposition": "opening-vector"
+    }
+  ],
+  "distinctHistorySlots": [
+    {
+      "fixture": "P8-L4/withheld-correction-catchup",
+      "orders": [
+        "interrupted",
+        "completed"
+      ]
+    },
+    {
+      "fixture": "P8-L4/withheld-correction-restored-catchup",
+      "orders": [
+        "interrupted",
+        "completed"
+      ]
+    },
+    {
+      "fixture": "P8-L8/same-book-two-release-histories",
+      "orders": [
+        "released-before-correction",
+        "withheld-after-correction"
+      ]
+    },
+    {
+      "fixture": "P8-L9/registration-and-next-kills",
+      "orders": [
+        "registration-shaped-batch",
+        "begun-next-stages"
+      ]
+    },
+    {
+      "fixture": "P8-L13/writer-order-ties-late-confirmation",
+      "orders": [
+        "delivery-before-deadline",
+        "delivery-at-deadline",
+        "tied-timers-position",
+        "tied-deliveries-handoff",
+        "confirmed-death-after-deadline",
+        "owed-timer-delivery",
+        "owed-source-entry-order",
+        "tied-deliveries-report-first",
+        "late-confirmation-ended-run",
+        "clock-back-before-commit",
+        "hold-administrative-resend"
+      ]
+    }
+  ],
+  "matrixCoordinates": [
+    {
+      "fixture": "P8-L3/two-messages-in-flight",
+      "coordinates": "table durable before/after send each message; relay holding; engine before/after first durable; table reply before final"
+    },
+    {
+      "fixture": "P8-L5/opening-interrupted-long-next",
+      "coordinates": "each phase boundary twice; recorded recovery trace"
+    },
+    {
+      "fixture": "P8-L7/glance-wait-deadline",
+      "coordinates": "kill 10s; down30/down120/down30 and clock -60"
+    },
+    {
+      "fixture": "P8-L6/five-refusals-atomic-failure",
+      "coordinates": "cut fifth commit; absent/present"
+    },
+    {
+      "fixture": "P8-L11/glance-waiting-reply-lost",
+      "coordinates": "lost reply, kill before reply"
+    },
+    {
+      "fixture": "P8-L9/registration-and-next-kills",
+      "coordinates": "all actual registration-shaped and next-stage mechanism boundaries; full registration later"
+    }
+  ],
+  "writerExpected": [
+    {
+      "id": "P8-8/owed-timer-delivery",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery"
+      ]
+    },
+    {
+      "id": "P8-8/owed-source-not-cutoff",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order"
+      ]
+    },
+    {
+      "id": "P8-8/timers-by-position",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
+        "P8-L7/two-waits-tied#own",
+        "V4/wait-before-notice-tie#own"
+      ]
+    },
+    {
+      "id": "P8-8/deliveries-and-report",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
+        "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first"
+      ]
+    },
+    {
+      "id": "P8-8/late-confirmation",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run"
+      ]
+    },
+    {
+      "id": "P8-8/clock-back",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit"
+      ]
+    },
+    {
+      "id": "P8-8/commit-not-overtaken",
+      "plannedExecutionIds": [
+        "P8-L7/finding-handed-in-89-reported-94#own"
+      ]
+    },
+    {
+      "id": "P8-8/earlier-delivery-not-starved",
+      "plannedExecutionIds": [
+        "P8-L7/finding-delivered-89-begun-92#own",
+        "P8-L7/finding-delivered-91#own"
+      ]
+    },
+    {
+      "id": "P8-8/hold-admin",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend"
+      ]
+    }
+  ],
+  "openingPositive": [
+    "P8-47/two-tails-reverse-lexical",
+    "P8-47/tail-open-run",
+    "P8-47/two-same-number",
+    "P8-47/first-occasion-run-two",
+    "P8-47/three-open-earlier-life"
+  ],
+  "openingNegative": [
+    "P8-47/swap-records",
+    "P8-47/wrong-cause",
+    "P8-47/missing-one",
+    "P8-47/missing-all",
+    "P8-47/extra-beside",
+    "P8-47/substitution",
+    "P8-47/unlisted-with-no-tails",
+    "P8-47/duplicate",
+    "P8-47/wrong-kind"
+  ]
+}

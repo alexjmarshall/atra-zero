@@ -22,8 +22,9 @@ import {
 import { NodeJournal } from '../../src/adapters/node/journal.ts';
 import { NodeStore } from '../../src/adapters/node/store.ts';
 import { asHost } from '../support/host.ts';
+import { playGenesis } from '../support/play-genesis.ts';
 
-const genesis = '{"campaign":"durability-unit"}';
+const genesis = playGenesis('durability-unit');
 
 // The opt-in's warning, from wherever in this file it is first given.
 const warnings: Error[] = [];

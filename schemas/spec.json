@@ -1,7 +1,7 @@
 {
   "source": {
     "repository": "alexjmarshall/atra-rpg",
-    "commit": "2612a8a259f5c9e228ba790d620fc5b771a62948",
+    "commit": "be723ba6a41d1ba384fd677bfc1652a210d27024",
     "files": [
       {
         "path": "zero/spec/01 The Book.md",
@@ -33,7 +33,7 @@
       },
       {
         "path": "zero/spec/08 The Crash Matrix.md",
-        "schemas": 20
+        "schemas": 29
       },
       {
         "path": "zero/spec/09 Defects Not to Carry Over.md",
@@ -631,6 +631,7 @@
               "maximum": 1439
             }
           },
+          "additionalProperties": false,
           "description": "For a span, such as a next that passes time."
         }
       },
@@ -1837,13 +1838,14 @@
             "opening",
             "aside",
             "hand-off",
-            "notice"
+            "notice",
+            "erratum"
           ]
         },
         "entry": {
           "type": "integer",
           "minimum": 1,
-          "description": "The entry it delivers or opens; for a hand-off, the said entry."
+          "description": "The entry it delivers or opens; for a hand-off, the said entry; for an erratum, the entry released to him that a narrowing has since excluded him from (section 10; the designer's ruling of 5 December 2026)."
         },
         "field": {
           "type": "string",
@@ -1864,7 +1866,8 @@
               "kind": {
                 "enum": [
                   "entry",
-                  "opening"
+                  "opening",
+                  "erratum"
                 ]
               }
             }
@@ -2064,6 +2067,7 @@
                 "status answer",
                 "request",
                 "submission",
+                "status question",
                 "catch-up"
               ],
               "description": "For send and arrive: the message."
@@ -2100,6 +2104,7 @@
                     "enum": [
                       "request",
                       "submission",
+                      "status question",
                       "catch-up"
                     ]
                   }
@@ -2573,7 +2578,7 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "urn:atra:zero:crash:notice",
       "title": "A notice to the steward, out of band",
-      "description": "Its identity is its campaign, generation and cause: the position of the ledger record that raised it, or, for book-damaged, the store's report. Never in the book, never delivered to a model.",
+      "description": "Its identity is its campaign, generation and cause: the position of the ledger record that raised it, or, for book-damaged and release-missing, the store's report. Never in the book, never delivered to a model.",
       "type": "object",
       "required": [
         "campaign",
@@ -2594,6 +2599,7 @@
           "enum": [
             "tail-dropped",
             "book-damaged",
+            "release-missing",
             "preparer-exhausted",
             "committed-empty",
             "copy-failed"
@@ -2618,7 +2624,7 @@
               "additionalProperties": false
             }
           ],
-          "description": "The record that raised it; for book-damaged, the store's report."
+          "description": "The record that raised it; for book-damaged, the store's report; for release-missing, the store's report of its latest opening record (section 44)."
         },
         "concerns": {
           "type": "object",
@@ -2663,6 +2669,11 @@
           "type": "string",
           "minLength": 8,
           "description": "For tail-dropped: the report identity, one notice for each that its opening records (A71)."
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "For release-missing: the release the store's latest opening names, which the bundle doesn't carry (A74; section 44)."
         }
       },
       "allOf": [
@@ -2670,14 +2681,14 @@
           "if": {
             "properties": {
               "kind": {
-                "const": "book-damaged"
+                "enum": [
+                  "book-damaged",
+                  "release-missing"
+                ]
               }
             }
           },
           "then": {
-            "required": [
-              "failed"
-            ],
             "properties": {
               "cause": {
                 "required": [
@@ -2694,8 +2705,45 @@
                   "at",
                   "n"
                 ]
-              },
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "book-damaged"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "failed"
+            ]
+          },
+          "else": {
+            "properties": {
               "failed": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "release-missing"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "release"
+            ]
+          },
+          "else": {
+            "properties": {
+              "release": false
             }
           }
         },
@@ -2780,6 +2828,7 @@
         "generation",
         "seq",
         "token",
+        "operation",
         "payload",
         "state"
       ],
@@ -2801,6 +2850,18 @@
           "minLength": 16,
           "maxLength": 64
         },
+        "operation": {
+          "enum": [
+            "message",
+            "aside",
+            "correction",
+            "session",
+            "close",
+            "release",
+            "acknowledgement"
+          ],
+          "description": "What the request asks for, as its admission will record it: fixed when submitted."
+        },
         "payload": {
           "type": "object",
           "description": "The submission exactly as composed: resent byte for byte in canonical form."
@@ -2815,8 +2876,7 @@
           ]
         },
         "receipt": {
-          "$ref": "urn:atra:zero:crash:record",
-          "description": "Once taken or refused: the receipt that settled it."
+          "description": "Once taken or refused: what settled it, its acknowledgement and never the ledger's receipt (sections 5 and 42): written, operational or refused, but a tap alone, whose settlement if it ran its step is M3's and which never keeps the ledger's receipt."
         }
       },
       "allOf": [
@@ -2834,19 +2894,7 @@
           "then": {
             "required": [
               "receipt"
-            ],
-            "properties": {
-              "receipt": {
-                "properties": {
-                  "kind": {
-                    "const": "receipt"
-                  }
-                },
-                "required": [
-                  "answer"
-                ]
-              }
-            }
+            ]
           },
           "else": {
             "properties": {
@@ -2865,9 +2913,164 @@
           "then": {
             "properties": {
               "receipt": {
+                "$ref": "urn:atra:zero:crash:reply:refused"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "taken"
+              },
+              "operation": {
+                "enum": [
+                  "aside",
+                  "session",
+                  "correction",
+                  "close"
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "receipt": {
+                "$ref": "urn:atra:zero:crash:reply:wrote"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "taken"
+              },
+              "operation": {
+                "const": "message"
+              },
+              "payload": {
+                "not": {
+                  "required": [
+                    "text",
+                    "declares"
+                  ],
+                  "properties": {
+                    "text": {
+                      "const": ""
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "state",
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "receipt": {
+                "$ref": "urn:atra:zero:crash:reply:wrote"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "taken"
+              },
+              "operation": {
+                "const": "message"
+              },
+              "payload": {
+                "required": [
+                  "text",
+                  "declares"
+                ],
                 "properties": {
-                  "answer": {
-                    "const": "refused"
+                  "text": {
+                    "const": ""
+                  }
+                }
+              }
+            },
+            "required": [
+              "state",
+              "operation",
+              "payload"
+            ]
+          },
+          "then": {
+            "properties": {
+              "receipt": {
+                "type": "object",
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "position"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "as_of"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "answer"
+                      ],
+                      "properties": {
+                        "answer": {
+                          "enum": [
+                            "refused",
+                            "operational"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "taken"
+              },
+              "operation": {
+                "const": "release"
+              }
+            },
+            "required": [
+              "state",
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "receipt": {
+                "$ref": "urn:atra:zero:crash:reply:operational",
+                "properties": {
+                  "done": {
+                    "const": "granted"
                   }
                 }
               }
@@ -2879,18 +3082,57 @@
             "properties": {
               "state": {
                 "const": "taken"
+              },
+              "operation": {
+                "const": "acknowledgement"
+              }
+            },
+            "required": [
+              "state",
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "receipt": {
+                "$ref": "urn:atra:zero:crash:reply:operational",
+                "properties": {
+                  "done": {
+                    "const": "acknowledged"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "message",
+                  "aside"
+                ]
               }
             }
           },
           "then": {
             "properties": {
-              "receipt": {
+              "sender": {
                 "properties": {
-                  "answer": {
-                    "enum": [
-                      "wrote",
-                      "operational"
-                    ]
+                  "party": {
+                    "const": "relay"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "sender": {
+                "properties": {
+                  "party": {
+                    "const": "steward"
                   }
                 }
               }
@@ -3218,7 +3460,8 @@
           "$ref": "urn:atra:zero:crash:notice"
         },
         "raised": {
-          "$ref": "urn:atra:zero:crash:position"
+          "$ref": "urn:atra:zero:crash:position",
+          "description": "The notice raised record's position: the notice's cause, as its acknowledgement names it (section 5)."
         },
         "token": {
           "$ref": "urn:atra:zero:crash:token"
@@ -3315,7 +3558,7 @@
             "type": "integer",
             "minimum": 1
           },
-          "description": "Entries the reply returns that the request didn't write."
+          "description": "Entries the reply returns that the request didn't write. For waiting only: its wait's step and nothing else, even where the request wrote that step itself."
         },
         "records": {
           "type": "array",
@@ -3470,7 +3713,8 @@
         },
         "occasion": {
           "type": "string",
-          "minLength": 2
+          "minLength": 2,
+          "description": "The occasion's key; for release granted, the one its request names (section 5)."
         },
         "token": {
           "$ref": "urn:atra:zero:crash:token"
@@ -4023,10 +4267,12 @@
         },
         "session": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "For copy: the book sequence of the session entry written by the session's opening (B12) it was taken at: the one batch its receipt, `holds`, names. Never the session's number, which that entry's payload counts (Part 5's `knowledge:session`; section 46)."
         },
         "holds": {
-          "$ref": "urn:atra:zero:crash:position"
+          "$ref": "urn:atra:zero:crash:position",
+          "description": "For copy: the position of that session's receipt, answered wrote, in the copy's generation (section 46)."
         },
         "counter": {
           "type": "integer",
@@ -4212,6 +4458,501 @@
           }
         }
       ],
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:reply:operational": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:reply:operational",
+      "title": "The steward's operational request's acknowledgement, as he is sent it and keeps it",
+      "description": "Derived from the request's operational receipt alone: never the receipt itself, its records, position, as_of or any other field of the ledger.",
+      "type": "object",
+      "required": [
+        "token",
+        "generation",
+        "answer",
+        "done"
+      ],
+      "properties": {
+        "token": {
+          "$ref": "urn:atra:zero:crash:token"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its admission's generation, as its receipt names it."
+        },
+        "answer": {
+          "const": "operational"
+        },
+        "done": {
+          "enum": [
+            "granted",
+            "acknowledged"
+          ],
+          "description": "Its receipt's reply: a release granted, a notice acknowledged."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:reply:refused": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:reply:refused",
+      "title": "A refused request's acknowledgement, as its sender is sent it and keeps it",
+      "description": "Derived from the request's refused receipt alone: never the receipt itself, never its position, as_of or any other field of the ledger.",
+      "type": "object",
+      "required": [
+        "token",
+        "generation",
+        "answer",
+        "refused"
+      ],
+      "properties": {
+        "token": {
+          "$ref": "urn:atra:zero:crash:token"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its admission's generation, as its receipt names it."
+        },
+        "answer": {
+          "const": "refused"
+        },
+        "refused": {
+          "$ref": "urn:atra:zero:preparer:refusals#/properties/refused",
+          "description": "Its receipt's refusals, exactly as the writer gave them and in their order."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:reply:wrote": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:reply:wrote",
+      "title": "A written request's acknowledgement, as its sender is sent it and keeps it",
+      "description": "Derived from the request's receipt alone: never the receipt itself, never its position, as_of or any other field of the ledger.",
+      "type": "object",
+      "required": [
+        "token",
+        "generation",
+        "answer",
+        "batches"
+      ],
+      "properties": {
+        "token": {
+          "$ref": "urn:atra:zero:crash:token"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its admission's generation, as its receipt names it."
+        },
+        "answer": {
+          "const": "wrote"
+        },
+        "batches": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "Its permitted batches, in the receipt's order: the first entry of each batch the request wrote that its sender may read by class as written; empty if he may read none."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:acknowledgement": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:acknowledgement",
+      "title": "The steward's acknowledgement of a notice",
+      "type": "object",
+      "required": [
+        "notice"
+      ],
+      "properties": {
+        "notice": {
+          "type": "object",
+          "required": [
+            "campaign",
+            "generation",
+            "cause"
+          ],
+          "properties": {
+            "campaign": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            },
+            "generation": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The generation the notice was raised in, which may be earlier than the request's."
+            },
+            "cause": {
+              "$ref": "urn:atra:zero:crash:position",
+              "description": "The position of the notice raised record: the notice's cause, as it was sent."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The notice's whole identity (section 9). book-damaged, whose cause is a report, has none."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:aside": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:aside",
+      "title": "A player's aside to the narrator, as his table submits it",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "x-prose": true,
+          "description": "His words: the aside entry's text."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:correction": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:correction",
+      "title": "The steward's correction, as his client submits it",
+      "type": "object",
+      "required": [
+        "does",
+        "concerns",
+        "speaks_of",
+        "text"
+      ],
+      "properties": {
+        "does": {
+          "enum": [
+            "clarify",
+            "amend",
+            "fault",
+            "narrow"
+          ],
+          "description": "A release's correction is the engine's (B15); the close is its own operation."
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 1,
+          "description": "Every entry it cites: those it concerns, its narrowing's entry, and every entry its facts cite."
+        },
+        "speaks_of": {
+          "$ref": "urn:atra:zero:book:fiction-time",
+          "description": "The entry's fiction time."
+        },
+        "text": {
+          "type": "string",
+          "x-prose": true
+        },
+        "narrows": {
+          "type": "object",
+          "required": [
+            "entry",
+            "to"
+          ],
+          "properties": {
+            "entry": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:atra:zero:book:handle"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "remedy": {
+          "enum": [
+            "resealed",
+            "new-occasion",
+            "stands"
+          ]
+        },
+        "writes": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:atra:zero:interface:enter:call",
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "speech"
+                  ]
+                },
+                {
+                  "required": [
+                    "accepts"
+                  ]
+                },
+                {
+                  "required": [
+                    "declines"
+                  ]
+                },
+                {
+                  "required": [
+                    "carries"
+                  ]
+                },
+                {
+                  "required": [
+                    "releases"
+                  ]
+                },
+                {
+                  "required": [
+                    "new"
+                  ]
+                },
+                {
+                  "required": [
+                    "continues"
+                  ]
+                }
+              ]
+            }
+          },
+          "minItems": 1,
+          "description": "Typed facts only: none of the fields of the narrator's turn."
+        },
+        "voids": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "record",
+              "why"
+            ],
+            "properties": {
+              "record": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string",
+                "x-prose": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "clarify"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "narrows"
+                  ]
+                },
+                {
+                  "required": [
+                    "remedy"
+                  ]
+                },
+                {
+                  "required": [
+                    "writes"
+                  ]
+                },
+                {
+                  "required": [
+                    "voids"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "amend"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "writes"
+                ]
+              },
+              {
+                "required": [
+                  "voids"
+                ]
+              }
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "narrows"
+                  ]
+                },
+                {
+                  "required": [
+                    "remedy"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "fault"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "remedy"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "narrows"
+                  ]
+                },
+                {
+                  "required": [
+                    "writes"
+                  ]
+                },
+                {
+                  "required": [
+                    "voids"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "does": {
+                "const": "narrow"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "narrows"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "remedy"
+                  ]
+                },
+                {
+                  "required": [
+                    "writes"
+                  ]
+                },
+                {
+                  "required": [
+                    "voids"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "urn:atra:zero:crash:request:message": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:message",
+      "title": "A player's message, as his table submits it and the relay carries it",
+      "type": "object",
+      "required": [
+        "character",
+        "text"
+      ],
+      "properties": {
+        "character": {
+          "$ref": "urn:atra:zero:book:handle",
+          "description": "His player character: registered with him as its player."
+        },
+        "text": {
+          "type": "string",
+          "x-prose": true,
+          "description": "His words, exactly as typed: the said entry's text."
+        },
+        "declares": {
+          "$ref": "urn:atra:zero:episode:fight:declaration",
+          "description": "Inside a fight, a tap: the said entry's declares (Part 3, section 4.2)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:release": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:release",
+      "title": "The steward's release of an exhausted finding",
+      "type": "object",
+      "required": [
+        "occasion"
+      ],
+      "properties": {
+        "occasion": {
+          "type": "string",
+          "minLength": 2,
+          "description": "The occasion's key: the canonical JSON string of Part 6, section 2's key, as section 7 and its release granted record carry it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "urn:atra:zero:crash:request:session": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:atra:zero:crash:request:session",
+      "title": "The steward's opening of a session",
+      "type": "object",
+      "required": [
+        "players"
+      ],
+      "properties": {
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:atra:zero:book:handle"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Who is at the table: the session entry's players. Its number is the engine's."
+        }
+      },
       "additionalProperties": false
     },
     "urn:atra:zero:crash:run": {
@@ -15142,7 +15883,7 @@
               },
               "opening": {
                 "$ref": "urn:atra:zero:knowledge:opening",
-                "description": "For an opening event: what opens to him."
+                "description": "For an opening event: what opens to him. An erratum event carries nothing beyond the event: the entry it names is the event's own `entry` (section 12; the designer's ruling of 5 December 2026)."
               }
             },
             "if": {
@@ -17653,7 +18394,18 @@
           "then": {
             "properties": {
               "record": {
-                "$ref": "urn:atra:zero:record:death"
+                "allOf": [
+                  {
+                    "$ref": "urn:atra:zero:record:death"
+                  },
+                  {
+                    "not": {
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -20202,6 +20954,10 @@
         "writer"
       ],
       "properties": {
+        "id": {
+          "type": "integer",
+          "description": "In the view: the entry that first wrote it, read from the book. A stored death (a `death` world entry's fields, Part 3; a registration item's record, Part 6) never carries it."
+        },
         "who": {
           "$ref": "urn:atra:zero:book:handle"
         },
@@ -20996,7 +21752,7 @@
             "additionalProperties": false
           },
           "x-class": "sealed",
-          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated after the entry that writes it. What he means to do is a dated entry, held until its day."
+          "description": "His dated lines of what he has done (Campaign Zero §3, The records): the past only. The writer refuses a line dated on the fiction day of the entry that writes it, or later. What he did that day is in the book by its own entries. What he means to do is a dated entry, held until its day."
         },
         "sheet": {
           "$ref": "urn:atra:zero:record:sheet",

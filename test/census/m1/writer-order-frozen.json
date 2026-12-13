@@ -1,0 +1,164 @@
+{
+  "status": "Frozen nine direct writer-order clauses assigned to exact named histories/orders or existing compatible operational-wait case; candidate sites are not coverage.",
+  "authority": "atra-rpg@3d4a7c4af09a0e81a708036a26cc5b10f17cad1e Part 8 §8",
+  "rows": [
+    {
+      "id": "P8-8/owed-timer-delivery",
+      "anchor": "among items eligible at the same instant, owed occasions first, then timers, then deliveries",
+      "predicate": "Actual clean synthetic schedule with one eligible owed occasion, due timer and admissible delivery at same clock; owed then timer then delivery.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#owed-timer-delivery"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/007",
+        "engine-opening/008"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/owed-source-not-cutoff",
+      "anchor": "Owed occasions go in the order of the entries that made them owed",
+      "predicate": "Two distinct owed keys, entry order contrary to cutoff and key order; actual start order follows source entries.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#owed-source-entry-order"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/008"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/timers-by-position",
+      "anchor": "timers by their records' positions",
+      "predicate": "Two due waits and a separate wait/notice tie, both record orders as distinct fixture identities; V4 opposite order retained.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#tied-timers-position",
+        "P8-L7/two-waits-tied#own",
+        "V4/wait-before-notice-tie#own"
+      ],
+      "candidateExistingSites": [
+        "waits/001",
+        "engine-opening/024",
+        "release-occasion/037",
+        "release-occasion/056"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/deliveries-and-report",
+      "anchor": "deliveries, a confirmed death among them, in the order they were handed over",
+      "predicate": "Actual arrivals with request/submission and supervisor confirmation at same instant, both hand-over orders; late report to ended run separately inert.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-handoff",
+        "P8-L13/writer-order-ties-late-confirmation#tied-deliveries-report-first"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/013"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/late-confirmation",
+      "anchor": "One that comes after its run has ended writes nothing",
+      "predicate": "End first, late death confirmation for that exact run, successor running; no failure or mutation of successor.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#late-confirmation-ended-run"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/013",
+        "occasions-ledger/004"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/clock-back",
+      "anchor": "A clock stepped back before a due timer is committed makes it not yet due again",
+      "predicate": "Timer due then operational clock stepped backwards before commit, no settlement until clock again reaches deadline.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#clock-back-before-commit"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/010",
+        "engine-opening/011"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/commit-not-overtaken",
+      "anchor": "A commit once begun is never overtaken",
+      "predicate": "Already handed-in finding before due wait timer, report after; finding settles found, timer inert (P8-L7 hand-in at 89).",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L7/finding-handed-in-89-reported-94#own"
+      ],
+      "candidateExistingSites": [
+        "waits/001",
+        "engine-opening/040"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/earlier-delivery-not-starved",
+      "anchor": "The writer takes the eligible item that became eligible first",
+      "predicate": "Finding delivered at 89 behind slow commit begun later; then distinct delivery at 91; existing separate P8-L7 cases preserve found/waiting.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L7/finding-delivered-89-begun-92#own",
+        "P8-L7/finding-delivered-91#own"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/035",
+        "engine-opening/036"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    },
+    {
+      "id": "P8-8/hold-admin",
+      "anchor": "Administrative records are exempt from the hold",
+      "predicate": "Synthetic begun next holds unrelated delivery; eligible administrative notice resend proceeds, then dependency/next end, then unrelated delivery.",
+      "owner": "M1.24G4b",
+      "sourceMember": "P8-L13/writer-order-ties-and-late-confirmation",
+      "kind": "proposed distinct clean mechanism/order; reuse identical named P8-L7 or V fixture only where predicates and schedule actually match",
+      "credit": "none",
+      "plannedExecutionIds": [
+        "P8-L13/writer-order-ties-late-confirmation#hold-administrative-resend"
+      ],
+      "candidateExistingSites": [
+        "engine-opening/016",
+        "engine-opening/045",
+        "engine-opening/012"
+      ],
+      "disposition": "G4 binds an existing actual history if its entire predicate and order match; otherwise creates the assigned missing history. No coverage credited by the candidate source site."
+    }
+  ]
+}

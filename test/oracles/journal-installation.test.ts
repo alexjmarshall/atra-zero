@@ -23,9 +23,10 @@ import {
   type JournalProbe,
   type Opened,
 } from '../support/journal-driver.ts';
+import { playGenesis } from '../support/play-genesis.ts';
 
 const skip = !journalAdapterAvailable();
-const genesis = '{"campaign":"a73-installation-oracle"}';
+const genesis = playGenesis('a73-installation-oracle');
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 
 /** A records-only commit: an opening's record (Part 8, B12's administrative record). */

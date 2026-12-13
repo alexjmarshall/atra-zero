@@ -19,10 +19,11 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { canonicalJson, type Json } from '../../core/canonical.ts';
 import { readJson, StrictJsonError } from '../../core/strict-json.ts';
 import {
@@ -36,8 +37,12 @@ import {
   writePrefix,
   type FormatCommit,
 } from '../../core/format.ts';
+import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
-import { NodeStore, StoreDamaged } from './store.ts';
+import { commitRow } from '../../core/row.ts';
+import { sessionOpened, type CopyTaken, type SessionCopy } from '../../core/copies.ts';
+import { osRandomness } from './randomness.ts';
+import { GenerationFenced, NodeStore, StoreDamaged } from './store.ts';
 import {
   LogDamaged,
   openGeneration as inspectAndOpenGeneration,
@@ -48,6 +53,7 @@ import {
   BookDamaged,
   NodeJournal,
   type AnchorRecord,
+  type CopyCatalogEntry,
   type IntentRecord,
   type JournalState,
   type WitnessRecord,
@@ -83,8 +89,19 @@ export interface OpenedGeneration {
   readonly store: NodeStore;
   readonly journal: NodeJournal;
   readonly head: Head;
+  /** The journal's state as it was opened, or as `reconcile` left it. */
   readonly journalState: JournalState;
+  /** The generation's latest anchor: the one the opening found, or the last that `reconcile` wrote. */
   readonly anchor: AnchorRecord | null;
+  /**
+   * Writes what the journal is owed: the witness of an installation left unwitnessed, then each missed session anchor
+   * (Part 8, section 9, step 2). An opening only finds them: an owed write comes after every check, and the release's
+   * (the book's and the ledger's) are the engine's to run, so it calls this once the store is checked whole, before
+   * its own record (`EngineOpening.reconcile`; M1.F1.4-r1-F1). Until then the store takes no commit, and this
+   * generation no anchor, copy or restore; closed first, it has written nothing, and the next opening owes the same.
+   * With nothing owed it does nothing, and nothing waits for it.
+   */
+  reconcile(): void;
   /** Pending torn-tail reports from the log inspector, oldest first, for the opening to record (A71). */
   readonly pendingTails: readonly TailReport[];
   /** Forgets pending tail reports once the opening's commit is durable, under the held lock. */
@@ -93,6 +110,19 @@ export interface OpenedGeneration {
   anchorSession(commit: number): Promise<AnchorRecord>;
   /** Takes and verifies a checked copy through `at` under the held lock (S6, G4). */
   takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy>;
+  /**
+   * Whether a restore has superseded this generation: its intent recorded, the store fenced (M1.19c). The desk this
+   * generation's engine serves through takes it as `superseded` (requests.ts), so once it is true the old desk answers
+   * nothing more, not a cached reply nor a status question, and an answer in flight is withheld (M1.19c-r0-F3).
+   */
+  superseded(): boolean;
+  /**
+   * Restores a checked copy while this generation is open, its engine perhaps still writing (Part 8, section 10; S7;
+   * M1.19c): the intent is recorded in the held journal and, in the same synchronous step, this generation's store is
+   * fenced, so its engine writes nothing more (its next write is refused `GenerationFenced`, and so are its anchors and
+   * copies); then the copy is installed and witnessed. The caller closes this generation and opens the new one.
+   */
+  restore(copy: RestoreCopy, onStep?: (step: RestoreStep) => void): Promise<IntentRecord>;
   /** Closes the store, releases the generation lock, and closes the journal. */
   close(): void;
 }
@@ -155,6 +185,26 @@ export async function exportStorePrefix(store: NodeStore, upTo: number): Promise
 
 export { anchorDigest, copyIdentity };
 
+/**
+ * The engine's copy port (`EngineOpening.copy`) bound to an opened generation (Part 8, section 10; B21): a session's
+ * checked copy, taken and verified through the commit holding its receipt under the held lock, and catalogued in the
+ * restore journal once verified. A copy that fails its check (`BookDamaged`) is reported failed, for the engine to
+ * raise *copy-failed*; any other error is a fault, thrown on, which writes nothing (the next opening takes it again).
+ * `BookDamaged` raised while exporting from the live store, not only in reading the copy back, is reported failed too,
+ * by intent (M1.19b-r0-N2): no verified copy was taken, which is what *copy-failed* says, and the next opening's checks
+ * of the store itself refuse a damaged book.
+ */
+export function copyPort(o: OpenedGeneration, options?: CopyOptions): (session: SessionCopy) => Promise<CopyTaken> {
+  return async (session) => {
+    try {
+      return { verified: (await o.takeCheckedCopy(session.commit, options)).identity };
+    } catch (error) {
+      if (error instanceof BookDamaged) return { failed: error.message };
+      throw error;
+    }
+  };
+}
+
 export interface ParsedPrefix {
   readonly genesisText: string;
   readonly commits: readonly CommitPlan[];
@@ -162,9 +212,8 @@ export interface ParsedPrefix {
 
 /**
  * Reads G4 campaign format bytes strictly (`core/format.ts`), as commit plans for a
- * scratch store. G4 carries no commit row, so each plan's row is built here; what a
- * row holds is the engine's to say (pin 1; the store port), and M1's writer replaces
- * this one.
+ * scratch store. G4 carries no commit row, so each plan's row is rebuilt here from
+ * its entries and records, as the writer built it (`core/row.ts`).
  */
 export function parsePrefixBytes(bytes: Uint8Array): ParsedPrefix {
   let prefix;
@@ -176,7 +225,7 @@ export function parsePrefixBytes(bytes: Uint8Array): ParsedPrefix {
   }
   const commits = prefix.commits.map((c) => ({
     commit: c.commit,
-    row: { text: canonicalJson({ commit: c.commit, entries: c.entries.length, records: c.records.length }) },
+    row: commitRow(c.commit, c.entries, c.records),
     entries: c.entries,
     records: c.records,
   }));
@@ -330,37 +379,15 @@ function findGenerationRecords(commits: readonly StoredCommit[]): ExtractedGenRe
   return found;
 }
 
-function findOwedSessionCommits(
-  commits: readonly StoredCommit[],
-  generation: number,
-  afterCommit: number,
-): number[] {
-  const sessionTokens = new Set<string>();
-  const owed: number[] = [];
-  for (const c of commits) {
-    for (const r of c.records) {
-      const obj = parseRecordJson(r.text, c.commit);
-      if (obj.kind === 'admission' && obj.operation === 'session' && obj.generation === generation && typeof obj.token === 'string') {
-        sessionTokens.add(obj.token);
-      }
-      if (
-        c.commit > afterCommit &&
-        obj.kind === 'receipt' &&
-        obj.generation === generation &&
-        typeof obj.token === 'string' &&
-        sessionTokens.has(obj.token)
-      ) {
-        if (!owed.includes(c.commit)) owed.push(c.commit);
-      }
-    }
-  }
-  return owed;
+/** The commits after `afterCommit` that open a session of this generation (B12), each owed its anchor. A refused session is none. */
+function findOwedSessionCommits(commits: readonly StoredCommit[], generation: number, afterCommit: number): number[] {
+  return commits.filter((c) => c.commit > afterCommit && asDamage(() => sessionOpened(c, generation)) !== undefined).map((c) => c.commit);
 }
 
 /**
  * Opens a generation's store under its lock, existing-store-only (M0.F1.3b, S1): a
  * witnessed or installed generation's store is verified read-only and never created
- * or recreated in place. Only `createCampaign` passes `create`.
+ * or recreated in place. Only a new campaign passes `create`.
  */
 function openInspected(dir: string, canonicalGenesis: string, create = false): InspectedGeneration {
   try {
@@ -379,67 +406,144 @@ function openInspected(dir: string, canonicalGenesis: string, create = false): I
   }
 }
 
-/** Creates a new campaign root with generation 1 and its initial journal witness (B0, A73). */
-export function createCampaign(root: string, genesis: string): void {
+/**
+ * Creates a new campaign root with generation 1 and its initial journal witness (B0, A73),
+ * from a genesis record made elsewhere. Only tests and the conformance build call it:
+ * play creates a campaign with `createPlayCampaign` (`test/unit/genesis.test.ts` checks it).
+ */
+export function createCampaign(root: string, genesis: Genesis): void {
+  buildCampaign(root, genesis);
+}
+
+/**
+ * Creates a play campaign, making its two secrets from the operating system's source
+ * (Part 4, section 7; Part 8, B0), and gives its genesis record. A root that already
+ * holds a campaign keeps that campaign's secrets and is refused.
+ */
+export function createPlayCampaign(root: string): string {
+  const genesis = newPlayGenesis(osRandomness);
+  buildCampaign(root, genesis);
+  return genesis;
+}
+
+/**
+ * Builds a campaign whole beside its root and renames it into place, so an interrupted
+ * creation leaves no campaign, and creating it again is a new one. What a killed creation
+ * had staged stays where it is: nothing about a directory's name shows it isn't a
+ * campaign, so none but this call's own is ever deleted.
+ */
+function buildCampaign(root: string, genesis: Genesis): void {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
-  mkdirSync(root, { recursive: true });
-  mkdirSync(join(root, 'copies'), { recursive: true });
-  const g1 = generationDir(root, 1);
-  mkdirSync(g1, { recursive: true });
-  openInspected(g1, canonicalGenesis, true).close();
-  fsyncDir(g1);
-  const journal = NodeJournal.open(journalPath(root)); // the only open that may create a journal
+  const canonicalGenesis = admitGenesis(genesis);
+  if (existsSync(root) && readdirSync(root).length > 0) {
+    throw new BookDamaged('genesis', 'the root is not empty: a campaign is created once');
+  }
+  const parent = dirname(resolve(root));
+  // The ancestors this call makes, nearest first: each one's entry, in the directory
+  // above it, must be durable before the campaign is reported created (B0; pin 5).
+  const made: string[] = [];
+  for (let dir = parent; !existsSync(dir) && dirname(dir) !== dir; dir = dirname(dir)) made.push(dir);
+  mkdirSync(parent, { recursive: true });
+  const staged = mkdtempSync(join(parent, `.atra-new-${basename(resolve(root))}-`));
   try {
-    journal.witnessInitial();
+    mkdirSync(join(staged, 'copies'));
+    const g1 = generationDir(staged, 1);
+    mkdirSync(g1);
+    openInspected(g1, canonicalGenesis, true).close();
+    fsyncDir(g1);
+    const journal = NodeJournal.open(journalPath(staged)); // the only open that may create a journal
+    try {
+      journal.witnessInitial();
+    } finally {
+      journal.close();
+    }
+    fsyncDir(staged);
+    if (existsSync(root)) rmdirSync(root); // empty, or this throws
+    renameSync(staged, root);
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    throw error;
+  }
+  // The campaign's own entry, then each made ancestor's, up through the parent of the
+  // highest made (ruling #43). A failing barrier fails creation, but the published
+  // campaign stays: `campaignGenesis` reads its record back, and creating it again is
+  // refused.
+  fsyncDir(parent);
+  for (const dir of made) fsyncDir(dirname(dir));
+}
+
+/**
+ * The genesis record of a created campaign, for a caller that lost what `createPlayCampaign`
+ * gave it. The journal says which generation is the campaign's before any store is read,
+ * and the record is given only if the campaign opens with it (A73).
+ */
+export async function campaignGenesis(root: string): Promise<string> {
+  requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
+  const journal = openJournal(root);
+  let held: string;
+  try {
+    const { generation } = activeGeneration(root, journal);
+    held = asDamage(() => NodeStore.heldGenesis(generationStorePath(root, generation)));
   } finally {
     journal.close();
   }
-  fsyncDir(root);
+  (await openActive(root, held)).close();
+  return held;
+}
+
+interface ActiveGeneration {
+  readonly state: JournalState;
+  readonly generation: number;
+  readonly pendingIntent: IntentRecord | null;
+  readonly expectedWitness: WitnessRecord | null;
+}
+
+/** Which installed generation the journal says is the campaign's (A73), reading no store. */
+function activeGeneration(root: string, journal: NodeJournal): ActiveGeneration {
+  const state = fromJournal(() => journal.state());
+  const witness = state.latestWitness;
+  if (!witness) throw new BookDamaged('generation', 'journal holds no witnessed generation');
+  const intent = state.latestIntent;
+  const installed = listInstalledGenerations(root);
+  const highestInstalled = installed.at(-1) ?? 0;
+
+  let generation: number;
+  let pendingIntent: IntentRecord | null = null;
+  let expectedWitness: WitnessRecord | null = null;
+
+  if (intent !== null && intent.generation > witness.generation && installed.includes(intent.generation)) {
+    generation = intent.generation;
+    pendingIntent = intent;
+  } else {
+    generation = witness.generation;
+    expectedWitness = witness;
+  }
+
+  if (highestInstalled > state.counter) {
+    throw new BookDamaged('generation', `installed generation ${highestInstalled} exceeds counter ${state.counter}`);
+  }
+  if (generation > state.counter) {
+    throw new BookDamaged('generation', `generation ${generation} exceeds counter ${state.counter}`);
+  }
+  if (!existsSync(generationStorePath(root, generation))) {
+    throw new BookDamaged('generation', `generation ${generation} directory is missing`);
+  }
+  return { state, generation, pendingIntent, expectedWitness };
 }
 
 /**
  * Opens and verifies the active generation of a campaign root (Part 8, section 9
- * step 2 and A73). Reconciles an unwitnessed installation matching the journal's
- * latest intent, verifies the copied prefix and latest anchor, and writes any owed
- * session anchor before returning.
+ * step 2 and A73): an unwitnessed installation must match the journal's latest intent,
+ * and the copied prefix and latest anchor must hold. Writes nothing: the witness and the
+ * session anchors it finds owed are `OpenedGeneration.reconcile`'s to write.
  */
-export async function openActive(root: string, genesis: string): Promise<OpenedGeneration> {
+export async function openActive(root: string, genesis: Genesis): Promise<OpenedGeneration> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
   try {
-    const state = fromJournal(() => journal.state());
-    const witness = state.latestWitness;
-    if (!witness) throw new BookDamaged('generation', 'journal holds no witnessed generation');
-    const intent = state.latestIntent;
-    const installed = listInstalledGenerations(root);
-    const highestInstalled = installed.at(-1) ?? 0;
-
-    let generation: number;
-    let pendingIntent: IntentRecord | null = null;
-    let expectedWitness: WitnessRecord | null = null;
-
-    if (intent !== null && intent.generation > witness.generation && installed.includes(intent.generation)) {
-      generation = intent.generation;
-      pendingIntent = intent;
-    } else {
-      generation = witness.generation;
-      expectedWitness = witness;
-    }
-
-    if (highestInstalled > state.counter) {
-      throw new BookDamaged('generation', `installed generation ${highestInstalled} exceeds counter ${state.counter}`);
-    }
-    if (generation > state.counter) {
-      throw new BookDamaged('generation', `generation ${generation} exceeds counter ${state.counter}`);
-    }
-    const storeFile = generationStorePath(root, generation);
-    if (!existsSync(storeFile)) {
-      throw new BookDamaged('generation', `generation ${generation} directory is missing`);
-    }
-
+    const { state, generation, pendingIntent, expectedWitness } = activeGeneration(root, journal);
     return await openVerifiedGeneration(root, canonicalGenesis, journal, state, generation, pendingIntent, expectedWitness);
   } catch (error) {
     journal.close();
@@ -452,9 +556,9 @@ export async function openActive(root: string, genesis: string): Promise<OpenedG
  * journal (refusing any generation behind the latest witness, mismatched against its
  * witness or latest intent, or behind its anchor).
  */
-export async function openGeneration(root: string, genesis: string, generation: number): Promise<OpenedGeneration> {
+export async function openGeneration(root: string, genesis: Genesis, generation: number): Promise<OpenedGeneration> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
   const journal = openJournal(root);
   try {
@@ -514,6 +618,19 @@ async function openVerifiedGeneration(
       }
     },
   });
+  // What the journal is owed, once the opening's checks have found it and until `reconcile` writes it.
+  let owes = false;
+  const ensureReconciled = (): void => {
+    if (owes) throw new Error(`generation ${generation} owes its journal a witness or an anchor: reconcile it first, once the store is checked whole`);
+  };
+  const rawCommit = store.commit.bind(store);
+  Object.defineProperty(store, 'commit', {
+    configurable: true,
+    async value(plan: CommitPlan): Promise<Head> {
+      ensureReconciled();
+      return rawCommit(plan);
+    },
+  });
 
   try {
     const head = await asDamageAsync(() => store.head());
@@ -562,8 +679,8 @@ async function openVerifiedGeneration(
       }
     }
 
-    // Every check runs before the journal is written: a refused opening writes nothing
-    // at all (Part 8, section 9 step 2, R2), its witness included.
+    // Nothing is written here: a refused opening writes nothing at all (Part 8, section 9 step 2, R2), its witness
+    // included, and the release's checks are still to come. What is owed is found now and written by `reconcile`.
     const latestAnchor = fromJournal(() => journal.latestAnchor(generation));
     if (latestAnchor !== null) {
       if (head.commit < latestAnchor.commit) {
@@ -589,14 +706,9 @@ async function openVerifiedGeneration(
       digest: anchorDigest(generation, commit, asDamage(() => exportPrefixBytes(canonicalGenesis, commits.slice(0, commit)))),
     }));
 
-    // Checked: now the journal is written, the witness first, then each owed anchor.
-    if (pendingIntent !== null) {
-      fromJournal(() => journal.recordWitness(pendingIntent));
-    }
+    owes = pendingIntent !== null || owed.length > 0;
     let currentAnchor = latestAnchor;
-    for (const { commit, digest } of owed) {
-      currentAnchor = fromJournal(() => journal.recordAnchor(generation, commit, digest));
-    }
+    let journalState = fromJournal(() => journal.state());
 
     let closed = false;
     const ensureOpen = (): void => {
@@ -604,14 +716,28 @@ async function openVerifiedGeneration(
         throw new Error(`generation ${generation} has been closed`);
       }
     };
+    // A fenced generation takes no anchor, copy or second restore: a restore superseded it (M1.19c).
+    const ensureUnfenced = (): void => {
+      if (store.fenced) throw new GenerationFenced(`generation ${generation} is fenced by a restore`);
+    };
 
     return {
       generation,
       store,
       journal,
       head,
-      journalState: fromJournal(() => journal.state()),
-      anchor: currentAnchor,
+      get journalState() { return journalState; },
+      get anchor() { return currentAnchor; },
+      reconcile(): void {
+        ensureOpen();
+        if (!owes) return;
+        // The witness first, then each anchor. A journal write that fails leaves the rest owed: each is the same when
+        // written again.
+        if (pendingIntent !== null) fromJournal(() => journal.recordWitness(pendingIntent));
+        for (const { commit, digest } of owed) currentAnchor = fromJournal(() => journal.recordAnchor(generation, commit, digest));
+        journalState = fromJournal(() => journal.state());
+        owes = false;
+      },
       pendingTails: inspected.pending,
       forgetRecordedTails(identities: readonly string[]): void {
         ensureOpen();
@@ -619,12 +745,39 @@ async function openVerifiedGeneration(
       },
       async anchorSession(commit: number): Promise<AnchorRecord> {
         ensureOpen();
+        ensureReconciled();
+        ensureUnfenced();
         const digest = await computeAnchorDigest(store, generation, commit);
+        // Checked again at the journal hand-in: a restore recorded while the digest was read has superseded this
+        // generation, and its anchor is not written (M1.19c-r0-F1). The check and the write are one synchronous step.
+        ensureUnfenced();
         return journal.recordAnchor(generation, commit, digest);
       },
       async takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy> {
         ensureOpen();
-        return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options);
+        ensureReconciled();
+        ensureUnfenced();
+        return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options, ensureUnfenced);
+      },
+      superseded(): boolean {
+        return store.fenced;
+      },
+      async restore(copy: RestoreCopy, onStep?: (step: RestoreStep) => void): Promise<IntentRecord> {
+        ensureOpen();
+        ensureReconciled();
+        ensureUnfenced();
+        // The copy is read and checked before anything is recorded. This generation is open, so the campaign's own
+        // genesis is the one it opened with: a copy is taken only if its genesis line is that one.
+        const { parsed, sourceGeneration } = readRestoreCopy(canonicalGenesis, copy, (identity) => fromJournal(() => journal.lookupCopy(identity)));
+        // The intent, then the fence, in one synchronous step: no commit of this generation can fall between them, so
+        // once the intent is recorded the old generation's engine writes nothing more (Part 8, section 10; M1.19c).
+        const intent = fromJournal(() => journal.reserveIntent(copy.identity, sourceGeneration));
+        store.fence(`generation ${generation} is fenced: a restore's intent reserved generation ${intent.generation}`);
+        onStep?.('after-intent');
+        await installRestore(root, canonicalGenesis, copy, parsed, intent, onStep);
+        fromJournal(() => journal.recordWitness(intent));
+        onStep?.('after-witness');
+        return intent;
       },
       close(): void {
         if (closed) return;
@@ -651,11 +804,11 @@ async function computeAnchorDigest(store: NodeStore, generation: number, commit:
   return anchorDigest(generation, commit, prefixBytes);
 }
 
-/** A G4 commit as a plan for a scratch store: G4 carries no row, so one is built here, as `parsePrefixBytes` does. */
+/** A G4 commit as a plan for a scratch store: G4 carries no row, so it is rebuilt here, as `parsePrefixBytes` does. */
 function planFromFormat(c: FormatCommit): CommitPlan {
   return {
     commit: c.commit,
-    row: { text: canonicalJson({ commit: c.commit, entries: c.entries.length, records: c.records.length }) },
+    row: commitRow(c.commit, c.entries, c.records),
     entries: c.entries,
     records: c.records,
   };
@@ -797,6 +950,9 @@ async function verifyAndWriteCheckedCopy(
   sourceGeneration: number,
   at: number,
   options: CopyOptions = {},
+  // Throws once a restore has superseded the generation copied: checked before the copy is published and again at
+  // its catalogue, so a copy in flight when a restore is recorded is neither kept nor catalogued (M1.19c-r0-F1).
+  ensureUnfenced: () => void = () => {},
 ): Promise<CheckedCopy> {
   const chunkCommits = chunkBound(options.chunkCommits, COPY_CHUNK_COMMITS, 'chunkCommits');
   const chunkBytes = chunkBound(options.chunkBytes, COPY_CHUNK_BYTES, 'chunkBytes');
@@ -837,6 +993,7 @@ async function verifyAndWriteCheckedCopy(
         prior = false;
       }
     }
+    ensureUnfenced();
     if (!prior) {
       // 3. Published where copies are kept: directly as `copyFile` when none exists,
       //    or as a distinct sibling in `copies/` when a prior file already stands at
@@ -872,7 +1029,14 @@ async function verifyAndWriteCheckedCopy(
         }
       }
     }
-    // 5. Catalogued only once verified where it is kept.
+    // 5. Catalogued only once verified where it is kept, and only while the generation copied is not superseded: the
+    //    check and the catalogue are one synchronous step. A copy this attempt published is removed; a prior one stays.
+    try {
+      ensureUnfenced();
+    } catch (error) {
+      if (!prior) rmSync(copyFile, { force: true });
+      throw error;
+    }
     journal.recordCopy({ identity, sourceGeneration, at, file: copyFile });
     return { identity, file: copyFile, at, sourceGeneration };
   } finally {
@@ -884,7 +1048,7 @@ async function verifyAndWriteCheckedCopy(
  * Exports a prefix through commit `at` from the active generation, checks it where it
  * is kept, and catalogues its identity (`OpenedGeneration.takeCheckedCopy`).
  */
-export async function takeCheckedCopy(root: string, genesis: string, at: number, options?: CopyOptions): Promise<CheckedCopy> {
+export async function takeCheckedCopy(root: string, genesis: Genesis, at: number, options?: CopyOptions): Promise<CheckedCopy> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
   const opened = await openActive(root, genesis);
   try {
@@ -900,38 +1064,28 @@ export async function takeCheckedCopy(root: string, genesis: string, at: number,
  */
 export async function restoreFromCopy(
   root: string,
-  genesis: string,
-  copy: { readonly identity: string; readonly file: string; readonly at: number; readonly sourceGeneration?: number },
+  genesis: Genesis,
+  copy: RestoreCopy,
   onStep?: (step: RestoreStep) => void,
 ): Promise<IntentRecord> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   // A missing journal is damage, and is never created here (Part 8, section 10, A73).
   if (!existsSync(journalPath(root))) throw new BookDamaged('generation', 'restore journal is missing');
-  const bytes = readFileSync(copy.file);
-  const parsed = parsePrefixBytes(bytes);
-  if (parsed.genesisText !== canonicalGenesis) {
-    throw new BookDamaged('genesis', 'copy genesis does not match campaign genesis');
-  }
-  if (parsed.commits.length !== copy.at) {
-    throw new BookDamaged('gap', `copy holds ${parsed.commits.length} commits, expected ${copy.at}`);
-  }
-
-  let sourceGeneration = copy.sourceGeneration;
-  if (sourceGeneration === undefined) {
+  const lookup = (identity: string): CopyCatalogEntry | null => {
     const journal = openJournal(root);
     try {
-      sourceGeneration = fromJournal(() => journal.lookupCopy(copy.identity))?.sourceGeneration;
+      return fromJournal(() => journal.lookupCopy(identity));
     } finally {
       journal.close();
     }
-  }
-  if (sourceGeneration === undefined) sourceGeneration = 1;
-
-  const actualIdentity = copyIdentity(sourceGeneration, copy.at, bytes);
-  if (actualIdentity !== copy.identity) {
-    throw new BookDamaged('generation', `copy digest ${actualIdentity} does not match ${copy.identity}`);
-  }
+  };
+  const { parsed, sourceGeneration, catalogued } = readRestoreCopy(canonicalGenesis, copy, lookup);
+  // The campaign's own genesis record governs, not the caller's and the copy's agreement
+  // (Part 4, section 7). A copy this campaign's journal catalogued is its own, since the
+  // copy's identity covers its genesis line. Any other is taken only by a campaign that
+  // opens with that record.
+  if (!catalogued) (await openActive(root, canonicalGenesis)).close();
 
   let intent: IntentRecord;
   {
@@ -943,7 +1097,61 @@ export async function restoreFromCopy(
     }
   }
   onStep?.('after-intent');
+  await installRestore(root, canonicalGenesis, copy, parsed, intent, onStep);
+  {
+    const journal = openJournal(root);
+    try {
+      journal.recordWitness(intent);
+    } finally {
+      journal.close();
+    }
+  }
+  onStep?.('after-witness');
+  return intent;
+}
 
+/** A checked copy to restore: its identity, its file, its position and, if known, its source generation. */
+export interface RestoreCopy {
+  readonly identity: string;
+  readonly file: string;
+  readonly at: number;
+  readonly sourceGeneration?: number;
+}
+
+/** Reads and checks a copy for a restore: its genesis, its commits through its position, and its identity. */
+function readRestoreCopy(
+  canonicalGenesis: string,
+  copy: RestoreCopy,
+  lookup: (identity: string) => CopyCatalogEntry | null,
+): { parsed: ParsedPrefix; sourceGeneration: number; catalogued: boolean } {
+  const bytes = readFileSync(copy.file);
+  const parsed = parsePrefixBytes(bytes);
+  if (parsed.genesisText !== canonicalGenesis) {
+    throw new BookDamaged('genesis', 'copy genesis does not match campaign genesis');
+  }
+  if (parsed.commits.length !== copy.at) {
+    throw new BookDamaged('gap', `copy holds ${parsed.commits.length} commits, expected ${copy.at}`);
+  }
+
+  const entry = lookup(copy.identity);
+  const sourceGeneration = copy.sourceGeneration ?? entry?.sourceGeneration ?? 1;
+
+  const actualIdentity = copyIdentity(sourceGeneration, copy.at, bytes);
+  if (actualIdentity !== copy.identity) {
+    throw new BookDamaged('generation', `copy digest ${actualIdentity} does not match ${copy.identity}`);
+  }
+  return { parsed, sourceGeneration, catalogued: entry !== null };
+}
+
+/** Installs a restore whose intent is recorded: the staged store, its *generation* record, and the rename (B22). */
+async function installRestore(
+  root: string,
+  canonicalGenesis: string,
+  copy: RestoreCopy,
+  parsed: ParsedPrefix,
+  intent: IntentRecord,
+  onStep?: (step: RestoreStep) => void,
+): Promise<void> {
   const tmpDir = join(root, `g${intent.generation}.tmp`);
   rmSync(tmpDir, { recursive: true, force: true });
   mkdirSync(tmpDir, { recursive: true });
@@ -965,12 +1173,8 @@ export async function restoreFromCopy(
       counter: intent.counter,
       intent: intent.intent,
     };
-    await staged.commit({
-      commit: genCommit,
-      row: { text: canonicalJson({ commit: genCommit, entries: 0, records: 1 }) },
-      entries: [],
-      records: [{ text: canonicalJson(genRecord) }],
-    });
+    const genRecords = [{ text: canonicalJson(genRecord) }];
+    await staged.commit({ commit: genCommit, row: commitRow(genCommit, [], genRecords), entries: [], records: genRecords });
   } finally {
     staged.close();
   }
@@ -984,17 +1188,6 @@ export async function restoreFromCopy(
   renameSync(tmpDir, generationDir(root, intent.generation));
   fsyncDir(root);
   onStep?.('after-rename');
-
-  {
-    const journal = openJournal(root);
-    try {
-      journal.recordWitness(intent);
-    } finally {
-      journal.close();
-    }
-  }
-  onStep?.('after-witness');
-  return intent;
 }
 
 /**
@@ -1003,12 +1196,12 @@ export async function restoreFromCopy(
  */
 export async function anchorSession(
   root: string,
-  genesis: string,
+  genesis: Genesis,
   generation: number,
   commit: number,
 ): Promise<AnchorRecord> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
-  const canonicalGenesis = canonicalJson(readJson(genesis));
+  const canonicalGenesis = admitGenesis(genesis);
   // A missing journal is damage, never created here; and only the latest witnessed
   // generation, the active one, takes an anchor: a superseded or unwitnessed one
   // never does (Part 8, section 10, S7, A73).
@@ -1033,62 +1226,4 @@ export async function anchorSession(
   } finally {
     journal.close();
   }
-}
-
-export interface ProbeHandle {
-  seed(commits: number): Promise<void>;
-  takeCopy(at: number): Promise<{ readonly identity: string; readonly file: string; readonly at: number }>;
-  restore(copy: { readonly identity: string; readonly file: string; readonly at: number }, onStep?: (step: RestoreStep) => void): Promise<void>;
-  open(): Promise<{
-    readonly counter: number;
-    readonly generation: number;
-    readonly head: number;
-    readonly latestIntentGeneration: number | null;
-    readonly latestWitnessGeneration: number;
-  }>;
-}
-
-const PROBE_GENESIS = '{"campaign":"p3"}';
-
-/** Bridge for `test/support/generation-driver.ts` (M0.10o). */
-export function generationProbe(root: string): ProbeHandle {
-  return {
-    async seed(commits: number): Promise<void> {
-      createCampaign(root, PROBE_GENESIS);
-      const opened = await openActive(root, PROBE_GENESIS);
-      try {
-        for (let n = 1; n <= commits; n++) {
-          await opened.store.commit({
-            commit: n,
-            row: { text: `{"commit":${n}}` },
-            entries: [{ seq: n, text: `{"seq":${n}}` }],
-            records: [{ text: `{"n":${n}}` }],
-          });
-        }
-      } finally {
-        opened.close();
-      }
-    },
-    async takeCopy(at: number) {
-      const copy = await takeCheckedCopy(root, PROBE_GENESIS, at);
-      return { identity: copy.identity, file: copy.file, at: copy.at };
-    },
-    async restore(copy, onStep) {
-      await restoreFromCopy(root, PROBE_GENESIS, copy, onStep);
-    },
-    async open() {
-      const opened = await openActive(root, PROBE_GENESIS);
-      try {
-        return {
-          counter: opened.journalState.counter,
-          generation: opened.generation,
-          head: opened.head.commit,
-          latestIntentGeneration: opened.journalState.latestIntent?.generation ?? null,
-          latestWitnessGeneration: opened.journalState.latestWitness?.generation ?? 0,
-        };
-      } finally {
-        opened.close();
-      }
-    },
-  };
 }

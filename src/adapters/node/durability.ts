@@ -39,6 +39,25 @@ export class DurabilityUnsupported extends Error {
 
 let warned = false;
 
+/** A test's stand-in for the platform barrier, set only by `traceDirectoryBarriers`. */
+let barrierTrace: ((directory: string) => DirectoryBarrier) | null = null;
+
+/**
+ * Runs `fn` with every directory barrier handed to `barrier` in place of the
+ * platform's, for tests that check which barriers run, in what order, and what a
+ * failing one does. It verifies the protocol, not that a power cut is survived.
+ * Nothing outside tests calls it.
+ */
+export function traceDirectoryBarriers<T>(barrier: (directory: string) => DirectoryBarrier, fn: () => T): T {
+  if (barrierTrace !== null) throw new Error('directory barriers are already traced');
+  barrierTrace = barrier;
+  try {
+    return fn();
+  } finally {
+    barrierTrace = null;
+  }
+}
+
 /** Whether this host has no directory barrier the adapter can run. */
 function lacksDirectoryBarrier(): boolean {
   return process.platform === 'win32';
@@ -69,6 +88,7 @@ export function requireDurableHost(): void {
  * caller reports that answer as itself, never as a barrier performed.
  */
 export function syncDirectory(directory: string): DirectoryBarrier {
+  if (barrierTrace !== null) return barrierTrace(directory);
   if (lacksDirectoryBarrier()) return 'unsupported';
   const fd = openSync(directory, 'r');
   try {

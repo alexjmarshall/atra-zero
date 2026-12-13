@@ -1,0 +1,2101 @@
+{
+  "status": "Frozen named fixture and order decomposition; no execution or coverage credit.",
+  "source": "Part 8 §16 pinned blob 6f91fd660e9252422b891f52c7e6dc25c0d5b2d1; section 13 and proportionality ruling ops@423914600b777be65ea3ec8344a206a5fac9eb6a",
+  "note": "Each id is a planned fixture/order, not a test result. Matrix-only variations are attached to the clean shape, not authored as bespoke histories. Where a member requires later tool/stream/procedure/kit, its M1 portion is mechanism-only. Later-only rows have an owner for census reconciliation, not M1 execution. Some mixed cases have later prerequisites without deferring the actual clean M1 subset; refine exact scope before freeze.",
+  "rows": [
+    {
+      "id": "P8-L1/torn-multi-entry-close-mechanism",
+      "sourceCase": "P8-L1",
+      "sourceAnchor": "cuts the close's write at every byte",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L1"
+      ],
+      "fixtureAndOrder": "torn-multi-entry-close-mechanism",
+      "whatMustHold": "Real store and writer with a multi-entry atomic batch and an admitted synthetic passage; on lost/torn whole batch none of its entries or reply are published, on durable whole batch all entries survive; actual opening reports exactly observed discarded bytes and resending joins or commits once.",
+      "completeCasePrerequisite": "M3 fight's real Steltz close and next; M4 registered P05 fixture. Physical power-loss evidence M5.",
+      "matrixOrSpecialFaultRequirements": "Matrix/store evidence distinct from physical power-loss suite; cut at every byte of the full close, present/absent and reported-durable alternatives remain full-case predicates."
+    },
+    {
+      "id": "P8-L2/damage-mid-book-byte",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a byte changed mid-book",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-mid-book-byte"
+      ],
+      "fixtureAndOrder": "damage-mid-book-byte",
+      "whatMustHold": "Own corrupted fork, no writes or admissions, book-damaged to steward alone naming exact first report/check, repeated on every refused opening."
+    },
+    {
+      "id": "P8-L2/damage-entry-removed",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "an entry removed",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-entry-removed"
+      ],
+      "fixtureAndOrder": "damage-entry-removed",
+      "whatMustHold": "Own corrupted fork, refuse before writing or serving, exact report/check and repeated steward-only notice."
+    },
+    {
+      "id": "P8-L2/damage-batch-missing-entry",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a batch missing an entry",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-batch-missing-entry"
+      ],
+      "fixtureAndOrder": "damage-batch-missing-entry",
+      "whatMustHold": "S3-breaking store presents incomplete batch; refuse, report batch/check, no write or delivery except steward notice per attempt."
+    },
+    {
+      "id": "P8-L2/damage-gap",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a gap",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-gap"
+      ],
+      "fixtureAndOrder": "damage-gap",
+      "whatMustHold": "Own gap fork; exact first report/check, no write or admission, steward notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-genesis-changed",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "the genesis record changed",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-genesis-changed"
+      ],
+      "fixtureAndOrder": "damage-genesis-changed",
+      "whatMustHold": "Own genesis fork; exact first report/check, refuse without write or projection, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-receipt-names-batch-without-token",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a receipt naming a batch that doesn't carry its token",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-receipt-names-batch-without-token"
+      ],
+      "fixtureAndOrder": "damage-receipt-names-batch-without-token",
+      "whatMustHold": "Own coherent schema-valid bad ledger fork, book-damaged ledger with exact report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-batch-token-missing-from-receipt",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a batch carrying a token its receipt doesn't name",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-batch-token-missing-from-receipt"
+      ],
+      "fixtureAndOrder": "damage-batch-token-missing-from-receipt",
+      "whatMustHold": "Own fork; exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-run-ended-without-start",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a run ended with no start",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-run-ended-without-start"
+      ],
+      "fixtureAndOrder": "damage-run-ended-without-start",
+      "whatMustHold": "Own fork; exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-release-used-twice",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a release used twice",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-release-used-twice"
+      ],
+      "fixtureAndOrder": "damage-release-used-twice",
+      "whatMustHold": "Own fork; exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-fifth-refusal-split",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a fifth refusal whose run's failure is in a later commit",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-fifth-refusal-split"
+      ],
+      "fixtureAndOrder": "damage-fifth-refusal-split",
+      "whatMustHold": "Own fork; exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-missing",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a glance settled by its deadline",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-glance-deadline-receipt-missing"
+      ],
+      "fixtureAndOrder": "damage-glance-deadline-receipt-missing",
+      "whatMustHold": "Deadline-settled glance with no receipt, exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-glance-deadline-receipt-later-commit",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "each with its receipt missing or in a later commit",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-glance-deadline-receipt-later-commit"
+      ],
+      "fixtureAndOrder": "damage-glance-deadline-receipt-later-commit",
+      "whatMustHold": "Deadline-settled glance with receipt split into later commit, exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-missing",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "and one by its finding",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-glance-finding-receipt-missing"
+      ],
+      "fixtureAndOrder": "damage-glance-finding-receipt-missing",
+      "whatMustHold": "Finding-settled glance with no receipt, exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-glance-finding-receipt-later-commit",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "each with its receipt missing or in a later commit",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-glance-finding-receipt-later-commit"
+      ],
+      "fixtureAndOrder": "damage-glance-finding-receipt-later-commit",
+      "whatMustHold": "Finding-settled glance with receipt split into later commit, exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-waiting-receipt-wrong-step",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a *waiting* receipt naming another step",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-waiting-receipt-wrong-step"
+      ],
+      "fixtureAndOrder": "damage-waiting-receipt-wrong-step",
+      "whatMustHold": "Own fork with wrong step; exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/damage-generation-not-increasing",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a generation not greater than the one before",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/damage-generation-not-increasing"
+      ],
+      "fixtureAndOrder": "damage-generation-not-increasing",
+      "whatMustHold": "Own fork; exact ledger report, no write/admit, notice each attempt."
+    },
+    {
+      "id": "P8-L2/restore-table-outbox-mechanism",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a queued and a pending message the copy never admitted",
+      "route": "mechanism",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-table-events-and-outbox"
+      ],
+      "fixtureAndOrder": "restore-table-outbox-mechanism",
+      "whatMustHold": "Actual restored store and authenticated status/actual outbox: queued, pending and formerly taken items absent from copy become returned, words retained and no resend; inherited admitted item remains owned by copy. No claim to real cursor or table rebuild.",
+      "completeCasePrerequisite": "M2 reader streams, events and catch-up; table discards old cursor and rebuilds."
+    },
+    {
+      "id": "P8-L2/restore-open-wait",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "Barbara's glance asked and still waiting",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-open-wait"
+      ],
+      "fixtureAndOrder": "restore-open-wait",
+      "whatMustHold": "Copy contains admission and open wait; restored generation settles once at recorded deadline on opening, authenticated status gives original-generation receipt, no duplicate wait."
+    },
+    {
+      "id": "P8-L2/restore-same-copy-twice",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "the same copy restored a second time",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-same-copy-twice"
+      ],
+      "fixtureAndOrder": "restore-same-copy-twice",
+      "whatMustHold": "Two installs of same copy have distinct monotonically increasing generation/intent, durable journal witness/prefix and proper opening."
+    },
+    {
+      "id": "P8-L2/restore-old-generation-submission",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a preparer's submission for a run of the old generation",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-old-generation-submission"
+      ],
+      "fixtureAndOrder": "restore-old-generation-submission",
+      "whatMustHold": "Actual restored generation refuses old run submission attempt-closed, no admission of it or state effect."
+    },
+    {
+      "id": "P8-L2/restore-window-intent-only",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "the intent journaled and nothing installed",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-window-intent-only"
+      ],
+      "fixtureAndOrder": "restore-window-intent-only",
+      "whatMustHold": "No intervening commit; old store bytes equal copy; open old witnessed generation, spent reservation, later reservation greater. Own journal-window oracle."
+    },
+    {
+      "id": "P8-L2/restore-window-installed",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "the copy installed and no opening begun",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-window-installed"
+      ],
+      "fixtureAndOrder": "restore-window-installed",
+      "whatMustHold": "No intervening commit; reconcile exact latest installed prefix/intent and witness before publishing; opens reserved generation."
+    },
+    {
+      "id": "P8-L2/restore-installation-b22",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "**The installation's window,**",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/restore-installation-b22"
+      ],
+      "fixtureAndOrder": "restore-installation-b22",
+      "whatMustHold": "B22 copy plus generation installed atomically; failed/absent install opens old store; present install reconciles witness and opens reserved generation; journal outside copy. §10, §11."
+    },
+    {
+      "id": "P8-L2/copy-unrecorded",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "A copy verified and the platform killed before its *copy* record",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/copy-unrecorded"
+      ],
+      "fixtureAndOrder": "copy-unrecorded",
+      "whatMustHold": "Verified but not recorded, re-take exactly the same receipt-position copy after opening; no duplicate success record, digest and session identity correct."
+    },
+    {
+      "id": "P8-L2/copy-interrupted",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "a copy interrupted and taken again",
+      "route": "special",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L2/copy-interrupted"
+      ],
+      "fixtureAndOrder": "copy-interrupted",
+      "whatMustHold": "Interrupted copy re-taken at its original receipt position; exact verified digest, one recorded result, no premature publication."
+    },
+    {
+      "id": "P8-L2/release-missing",
+      "sourceCase": "P8-L2",
+      "sourceAnchor": "opened twice on that bundle",
+      "route": "special",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L2/release-missing"
+      ],
+      "fixtureAndOrder": "release-missing",
+      "whatMustHold": "Whole store names unavailable release; twice refuse before checks or writes/projection/admission, identical report and missing release sent only to steward, no ledger notice/ack; positive bundle carrying release opens, no more notice."
+    },
+    {
+      "id": "P8-L3/two-messages-in-flight",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "*I pay Kirchner* then *I leave the shop*",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/ordered-messages-table-kills",
+        "P8-L3/table-killed-after-reply-before-final",
+        "P8-L3/relay-killed-holding-item",
+        "P8-L3/engine-killed-around-first-message"
+      ],
+      "fixtureAndOrder": "two-messages-in-flight",
+      "whatMustHold": "First item in flight while second durable; actual outbox/desk/transport preserves per-sender order, exactly one admission/batch/receipt per token, second never sent before first final, identical stored acknowledgement.",
+      "matrixOrSpecialFaultRequirements": "Matrix must cover both items' durable/sent/answer/final party boundaries, relay holds, engine store before/present/reported and reply before/after; the four manifest names describe faults over the same clean fixture, not four different clean orders."
+    },
+    {
+      "id": "P8-L3/racing-resends",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "two resends of one item racing",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/racing-resends"
+      ],
+      "fixtureAndOrder": "racing-resends",
+      "whatMustHold": "Two concurrent same-token actual attempts join one worker and produce one admission and batch with same acknowledgement."
+    },
+    {
+      "id": "P8-L3/same-words-fresh-item",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "the same words submitted again as a new item",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/same-words-new-item"
+      ],
+      "fixtureAndOrder": "same-words-fresh-item",
+      "whatMustHold": "Two durable outbox items with identical words and distinct tokens each write once in order, not deduplicated by content."
+    },
+    {
+      "id": "P8-L3/refused-tap",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a tapped act not among his stop's answers",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/refused-tap-reply-lost"
+      ],
+      "fixtureAndOrder": "refused-tap",
+      "whatMustHold": "Actual B20 refused receipt and immutable refused acknowledgement/resend through desk/outbox without step; mechanism only where refusal is supplied by script, not fight's legality.",
+      "completeCasePrerequisite": "M3 actual fight and tap choice validity."
+    },
+    {
+      "id": "P8-L3/malformed-message-and-corrected",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a message whose quotation is never closed",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/malformed-message-refused-and-corrected"
+      ],
+      "fixtureAndOrder": "malformed-message-and-corrected",
+      "whatMustHold": "Malformed quote, second queued, then corrected fresh token; refusal in ledger alone, exact frozen acknowledgement, original words kept, next item advances only after final refusal, corrected message written once.",
+      "completeCasePrerequisite": " ",
+      "matrixOrSpecialFaultRequirements": "Matrix faults refusal store and reply/party boundaries."
+    },
+    {
+      "id": "P8-L3/wrong-character-before-quotation",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "Lienhart's message naming Gerbott",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "wrong-character-before-quotation",
+      "whatMustHold": "NPC/unregistered character and unclosed quote; unregistered alone, no quotation-malformed, exact replay, no book effect."
+    },
+    {
+      "id": "P8-L3/wrote-ack-message",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a message that runs no step at once, or an aside",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "wrote-ack-message",
+      "whatMustHold": "Actual message and separate interfering parties advance store between first answer, same token retry and authenticated status; same ack bytes token/generation/wrote/batches, no ledger metadata; pending projection only, no fake real stream claim.",
+      "completeCasePrerequisite": "M2 actual applied event clears item."
+    },
+    {
+      "id": "P8-L3/wrote-ack-aside",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a message that runs no step at once, or an aside",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "wrote-ack-aside",
+      "whatMustHold": "Distinct aside fixture, unrelated committed items between first answer, retry and status; same written ack bytes, no ledger position/as_of; aside not public book fiction.",
+      "completeCasePrerequisite": "M2 aside's event applied by reader."
+    },
+    {
+      "id": "P8-L3/same-words-message-then-aside",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a message that runs no step at once, or an aside",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/mixed-operations-same-words"
+      ],
+      "fixtureAndOrder": "same-words-message-then-aside",
+      "whatMustHold": "Distinct tokens and same words through message then aside; actual outbox not conflating operations, separate ordered acknowledgements."
+    },
+    {
+      "id": "P8-L3/same-words-aside-then-message",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a message that runs no step at once, or an aside",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L3/mixed-operations-same-words"
+      ],
+      "fixtureAndOrder": "same-words-aside-then-message",
+      "whatMustHold": "Reverse first-item operation order; actual outbox separate correct operations and ordered final acknowledgements; V7 also."
+    },
+    {
+      "id": "P8-L3/message-words-and-tap",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a message with words and a tap",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "message-words-and-tap",
+      "whatMustHold": "Actual message ingress/ledger and acknowledgement when no step run; no real fight adjudication credited.",
+      "completeCasePrerequisite": "M3 Part 3 §4.2 real step and stop semantics."
+    },
+    {
+      "id": "P8-L3/tap-alone-waits-other",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "a tap alone in group play waiting",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "tap-alone-waits-other",
+      "whatMustHold": "Actual acknowledgement for admitted message with no step yet, immutable receipt/outbox result; not real multi-player stop.",
+      "completeCasePrerequisite": "M3 fight group stop and step."
+    },
+    {
+      "id": "P8-L3/aside-catchup-interrupted",
+      "sourceCase": "P8-L3",
+      "sourceAnchor": "an aside's acknowledgement whose reply is lost",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "aside-catchup-interrupted",
+      "whatMustHold": "Real aside acknowledgement/outbox pending until applied event or completed-through indication; mechanism only for supplied event/catch-up input, not proof of real table stream.",
+      "completeCasePrerequisite": "M2 actual aside events, catch-up pages and cursor recovery; full interrupted-page case."
+    },
+    {
+      "id": "P8-L4/correction-outbox",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "A correction entering Gerbott's missed bond",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L4/correction-outbox"
+      ],
+      "fixtureAndOrder": "correction-outbox",
+      "whatMustHold": "Actual typed bond correction request refuses not-built /writes/0 (after earlier checks); ledger-only immutable refusal acknowledgement, replay/status and outbox finality; independently verify zero correction and zero bond. Preserve B13 successful non-amending clean histories under the other §16 correction rows; this is not the full missed-bond case.",
+      "approvedInventoryClass": "base scenario",
+      "completeCasePrerequisite": "M2 real typed enter handler and bond amendment semantics; M4 registered Gerbott fixture if required. M1's actual correction adapter refuses writes at /writes/0; P1-B1 likewise later. Do not claim one bond in M1.",
+      "classificationNote": "Proposed correction to approved manifest's base classification; O1 may move rows; designer freezes census and M1.30c must retarget actual full-case due, not erase it."
+    },
+    {
+      "id": "P8-L4/session-opening-outbox",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a session's opening",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L4/session-opening-outbox"
+      ],
+      "fixtureAndOrder": "session-opening-outbox",
+      "whatMustHold": "Actual session B12 and anchor before acknowledgement/openings/copy, one verified B21; faults delegated to matrix over client and reply boundaries."
+    },
+    {
+      "id": "P8-L4/release-outbox",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a release of an exhausted search",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L4/release-outbox-and-crash"
+      ],
+      "fixtureAndOrder": "release-outbox",
+      "whatMustHold": "Actual exhausted finding grant, second while unused refused release-pending, one grant used by authorised run, exact operational ack/refusal. Matrix includes grant durable before run uses it."
+    },
+    {
+      "id": "P8-L4/notice-acknowledgement-outbox",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "an acknowledgement of a notice",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L4/notice-acknowledgement-outbox"
+      ],
+      "fixtureAndOrder": "notice-acknowledgement-outbox",
+      "whatMustHold": "Actual notice and steward item, durable acknowledgement stops only that notice, operational reply immutable after retry/status."
+    },
+    {
+      "id": "P8-L4/notice-acknowledged-twice",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "the notice not sent again after it is durable",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L4/notice-acknowledged-twice"
+      ],
+      "fixtureAndOrder": "notice-acknowledged-twice",
+      "whatMustHold": "Two distinct valid tokens on one notice, each receipt/record; replay same token writes nothing, after restart no new notice or run, no resend."
+    },
+    {
+      "id": "P8-L4/session-opening-fresh-item",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "then a session's opening with a fresh item",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L4/session-opening-fresh-item"
+      ],
+      "fixtureAndOrder": "session-opening-fresh-item",
+      "whatMustHold": "After first session final, new token opens second session, correct consecutive session numbers and copy holds/session identity."
+    },
+    {
+      "id": "P8-L4/session-refused-between-valid",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a session's opening refused",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [],
+      "fixtureAndOrder": "session-refused-between-valid",
+      "whatMustHold": "After anchored valid first and fresh second session, empty players refused request-invalid, no entry/anchor/copy; fresh valid third creates its own anchor/copy; replay same refusal."
+    },
+    {
+      "id": "P8-L4/correction-refused-then-fresh",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a correction refused",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-refused-then-fresh",
+      "whatMustHold": "Citation not in book; refused receipt alone, no correction, replay exact, next queued item advances; after citation is written a fresh token writes exactly one correction."
+    },
+    {
+      "id": "P8-L4/unknown-players-ab",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a session's opening naming two players with no player character",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [],
+      "fixtureAndOrder": "unknown-players-ab",
+      "whatMustHold": "Unknown players A,B in that array order, unregistered /players/0 then /players/1, no anchor/copy, exact replay."
+    },
+    {
+      "id": "P8-L4/unknown-players-ba",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "the same two in the reverse order",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [],
+      "fixtureAndOrder": "unknown-players-ba",
+      "whatMustHold": "Same unknown players B,A reversed, paths index order, exact replay and no anchor/copy."
+    },
+    {
+      "id": "P8-L4/missing-concerns-ab",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a correction whose `concerns` name two entries not in the book",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "missing-concerns-ab",
+      "whatMustHold": "Missing concerns A,B and missing voided record: not-in-book at each concerns index then voids record, no amendment, replay."
+    },
+    {
+      "id": "P8-L4/missing-concerns-ba",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "listed in either order",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "missing-concerns-ba",
+      "whatMustHold": "Reverse concerns B,A, same index-ordered independent faults then voids path, no amendment, replay."
+    },
+    {
+      "id": "P8-L4/amend-second-third-refuse",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "an amendment whose second and third facts",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "amend-second-third-refuse",
+      "whatMustHold": "Actual M1 correction operation refuses otherwise valid writes at /writes/0 as not-built, ledger-only, no partial correction, exact replay. Existing injected enter-order oracle remains a focused reference control; never claim actual /writes/1 evaluation in M1.",
+      "completeCasePrerequisite": "M2 real enter handler must accept the first fact, refuse second and not judge third; full actual atomic amendment case.",
+      "classificationNote": "CorrectionBook does not inject enter behavior; src/core/corrections.ts:118 refuses first fact in M1."
+    },
+    {
+      "id": "P8-L4/unknown-release-occasion",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a release naming an occasion the store doesn't know",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "unknown-release-occasion",
+      "whatMustHold": "Release-pending /occasion, refusal ledger alone, no grant or run, same token replay."
+    },
+    {
+      "id": "P8-L4/notice-unknown-position",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "an acknowledgement naming a position with no notice",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "notice-unknown-position",
+      "whatMustHold": "Notice-unknown /notice ledger alone, no change to sends or run, same token replay."
+    },
+    {
+      "id": "P8-L4/notice-wrong-generation",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "one naming a notice at its position but of another generation",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "notice-wrong-generation",
+      "whatMustHold": "Right position wrong identity; notice-unknown /notice, no acknowledgement or send change, replay."
+    },
+    {
+      "id": "P8-L4/notice-report-not-ledger",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "one naming *book-damaged*",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "notice-report-not-ledger",
+      "whatMustHold": "Report cause not raised position; request-invalid, no ledger acknowledgement, exact replay."
+    },
+    {
+      "id": "P8-L4/restore-notice-identities",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "after a restore from a copy holding one notice unacknowledged and one acknowledged",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [],
+      "fixtureAndOrder": "restore-notice-identities",
+      "whatMustHold": "Actual copy holds A outstanding and B acknowledged, discarded branch acknowledges A and raises C; restored gen sends A only under old identity; fresh ack A stops it, B again inert, C refused, no replacement; position reuse cannot alias generation.",
+      "acceptanceNote": "P8-L4 is outside the P8-L2 special-oracle carve-out: clean actual history plus M1.25o matrix; not a bespoke fault history."
+    },
+    {
+      "id": "P8-L4/ack-correction-store-advanced",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "the correction's and the session's acknowledgements compared",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "ack-correction-store-advanced",
+      "whatMustHold": "Correction ack first/replay/status same bytes while other parties advance store; not receipt or position, actual outbox final semantics."
+    },
+    {
+      "id": "P8-L4/ack-session-anchor-store-advanced",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "the session's before and after its anchor",
+      "route": "base",
+      "owner": "M1.24G5",
+      "manifestIds": [],
+      "fixtureAndOrder": "ack-session-anchor-store-advanced",
+      "whatMustHold": "No session reply/resend/status before durable anchor; after anchor immutable ack through unrelated writes, original batches, no receipt metadata."
+    },
+    {
+      "id": "P8-L4/correction-still-blind-then-opened",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a correction citing a still-blind entry",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-still-blind-then-opened",
+      "whatMustHold": "Actual blind correction commits with receipt owning batch; historical acknowledgement names no batch and remains the same on replay/status after independent read context changes. The caller-supplied historical opening context tests the acknowledgement predicate, not an actual reader opening.",
+      "completeCasePrerequisite": "M2 real opening/reader release and historical reader context; actual opening is required for the complete member."
+    },
+    {
+      "id": "P8-L4/correction-patent-readable",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a correction of a patent entry whose audience holds the character he plays",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-patent-readable",
+      "whatMustHold": "Actual written correction ack names batch, actual outbox stays pending until an independently supplied applied-event or completed-catchup indication; no claim of reader stream.",
+      "completeCasePrerequisite": "M2 real reader release and applied event/catch-up, not caller-supplied projection."
+    },
+    {
+      "id": "P8-L4/correction-patent-intersection-excludes",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a correction of patent entries whose audiences share only Veit",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-patent-intersection-excludes",
+      "whatMustHold": "Steward plays Lienhart, shared audience Veit only; no named batch, final immediately, no disclosure."
+    },
+    {
+      "id": "P8-L4/correction-patent-no-character",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a patent correction with the steward playing none",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-patent-no-character",
+      "whatMustHold": "No played character, no batch acknowledgement, item final, no audience leak."
+    },
+    {
+      "id": "P8-L4/correction-own-close",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a correction of his own close entry",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-own-close",
+      "whatMustHold": "Actual own-close correction receipt and acknowledgement name its batch; own-close criterion in §16. The client pending/application behavior is separately exercised with supplied event indications and gains real stream coverage only in M2."
+    },
+    {
+      "id": "P8-L4/correction-other-close",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "and of another player's",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-other-close",
+      "whatMustHold": "Other player's close unreadable, ack names none, final at once."
+    },
+    {
+      "id": "P8-L4/correction-earlier-narrowing",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "a narrowing committed before it had excluded his character",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-earlier-narrowing",
+      "whatMustHold": "Earlier narrowing excludes steward's character, ack names no batch; no disclosed reason."
+    },
+    {
+      "id": "P8-L4/correction-later-narrowing",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "one excluding it after it, before its first release",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "correction-later-narrowing",
+      "whatMustHold": "Actual historical immutable original acknowledgement still names its batch after later narrowing; actual primitive reads at later cutoff withhold correction, but not actual release event.",
+      "completeCasePrerequisite": "M2 actual first release after narrowing withheld, no event, erratum or reason."
+    },
+    {
+      "id": "P8-L4/nested-citation-narrowed",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "#3 narrowing #1 to Veit",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "nested-citation-narrowed",
+      "whatMustHold": "#1 patent Lienhart+Veit; #2 cites #1; #3 narrows #1; #4 clarifies #2, ack names none, heads alike; transitive citation access."
+    },
+    {
+      "id": "P8-L4/nested-citation-no-narrowing",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "the same #4 with no #3",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "nested-citation-no-narrowing",
+      "whatMustHold": "Same #1 #2 #4 and no #3; ack names #4 batch, contrast distinct fixture."
+    },
+    {
+      "id": "P8-L4/withheld-correction-catchup",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "then his resend and his catch-up, completed and interrupted",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "withheld-correction-catchup",
+      "whatMustHold": "Actual correction ack and real outbox with supplied interrupted/completed-through signals; later narrowing leaves bytes unchanged; pending until complete through batch, no fake proof of withholding or reason.",
+      "completeCasePrerequisite": "M2 real release/catch-up including interrupted pages and withholding."
+    },
+    {
+      "id": "P8-L4/withheld-correction-restored-catchup",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "the same after a restore whose copy holds the correction",
+      "route": "mechanism",
+      "owner": "M1.24G5",
+      "manifestIds": [],
+      "fixtureAndOrder": "withheld-correction-restored-catchup",
+      "whatMustHold": "Actual restore and outbox; copy-held correction remains acknowledged/pending, wrong-generation catch-up cannot clear it, valid supplied restored-generation completion clears; no stream claim.",
+      "completeCasePrerequisite": "M2 actual restored stream and catch-up."
+    },
+    {
+      "id": "P8-L4/wrong-token-ack",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "an acknowledgement of another token or generation",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "wrong-token-ack",
+      "whatMustHold": "Offer acknowledgement of different token to current item; settles nothing, original item and queue unchanged."
+    },
+    {
+      "id": "P8-L4/wrong-generation-ack",
+      "sourceCase": "P8-L4",
+      "sourceAnchor": "an acknowledgement of another token or generation",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [],
+      "fixtureAndOrder": "wrong-generation-ack",
+      "whatMustHold": "Offer correct token wrong generation acknowledgement; settles nothing, original item and queue unchanged."
+    },
+    {
+      "id": "P8-L5/opening-interrupted-long-next",
+      "sourceCase": "P8-L5",
+      "sourceAnchor": "The engine killed at a run batch",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L5"
+      ],
+      "fixtureAndOrder": "opening-interrupted-long-next",
+      "whatMustHold": "Actual writer/openEngine with synthetic begun passage and its admission, committed stages retained, next finishes exactly once and resend joins, phase order and administrative-only prefix.",
+      "completeCasePrerequisite": "M3 real next/scheduler and M4 P05 long next.",
+      "matrixOrSpecialFaultRequirements": "Matrix faults each opening phase boundary twice; do not author bespoke base fault schedules."
+    },
+    {
+      "id": "P8-L5/opening-idle-twice",
+      "sourceCase": "P8-L5",
+      "sourceAnchor": "the same book opened twice with nothing outstanding",
+      "route": "base",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L5"
+      ],
+      "fixtureAndOrder": "opening-idle-twice",
+      "whatMustHold": "Actual two opens of quiet store: second writes opening only; no repeated records or publication.",
+      "classificationNote": "Distinct §16 named clean shape with no outstanding mechanical/domain procedure; actual M1 idle opening twice suffices for its own predicate. P8-L5's full long-next case remains M4."
+    },
+    {
+      "id": "P8-L5/opening-pass-running-twice",
+      "sourceCase": "P8-L5",
+      "sourceAnchor": "twice with the pass's run still running",
+      "route": "base",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L5"
+      ],
+      "fixtureAndOrder": "opening-pass-running-twice",
+      "whatMustHold": "Actual running pass interrupted/restarted under same number each life, no completed failure or extra records.",
+      "classificationNote": "Distinct §16 named clean shape: valid seed with scripted running pass, actual M1 interruption/restart protocol, no real pass execution needed for its own predicate. P8-L5's full long-next case remains M4."
+    },
+    {
+      "id": "P8-L5/opening-dependent-release-change",
+      "sourceCase": "P8-L5",
+      "sourceAnchor": "the `next` in progress and a run it depends on started",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L5"
+      ],
+      "fixtureAndOrder": "opening-dependent-release-change",
+      "whatMustHold": "Actual synthetic open next with dependent started run and changed bundle; old release retained until begun work ends, no B15 until opening finds nothing begun. Distinct from finding alone under new bundle.",
+      "completeCasePrerequisite": "M3 real next, M4 P05 scenario."
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-fail",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "run 1 fails, run 2 fails, run 3 would succeed",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/pass-fail-crash-fail"
+      ],
+      "fixtureAndOrder": "pass-fail-crash-fail",
+      "whatMustHold": "Script first two fail, third would succeed; clean closes empty after two and never starts third; matrix after run 1 and before end of run 2, same completed failure count."
+    },
+    {
+      "id": "P8-L6/pass-fail-crash-succeed",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "The same with run 2 succeeding",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/pass-fail-crash-succeed"
+      ],
+      "fixtureAndOrder": "pass-fail-crash-succeed",
+      "whatMustHold": "Distinct script first fails second succeeds; committed once, interruption not failure, no empty close."
+    },
+    {
+      "id": "P8-L6/pass-death-confirmed-run-1",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "its preparer's death confirmed in run 1",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/pass-death-confirmed-run-1"
+      ],
+      "fixtureAndOrder": "pass-death-confirmed-run-1",
+      "whatMustHold": "Run 1 whose submission would succeed; actual supervisor exit confirmation one failure and run 2 scripted; late/lost report cannot add failure."
+    },
+    {
+      "id": "P8-L6/answer-interrupted-twice",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "An answer to `starts` (F1) killed in its first run, twice",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/answer-interrupted-twice"
+      ],
+      "fixtureAndOrder": "answer-interrupted-twice",
+      "whatMustHold": "Actual owed answer script; clean one attempt, matrix kills first run and recovery again, repeated number without failure."
+    },
+    {
+      "id": "P8-L6/finding-exhausted-release-and-rerun",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "with both runs failed, then reopened",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/finding-exhausted-release-and-rerun"
+      ],
+      "fixtureAndOrder": "finding-exhausted-release-and-rerun",
+      "whatMustHold": "Two failures, exhausted finding preserved, next refusal mechanism, one grant for run 3, second pending refused, failure allows fresh release run 4, two distinct notices; matrix interruption and rerun on same grant."
+    },
+    {
+      "id": "P8-L6/finding-cutoff-preserved",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "A finding owed while unrelated play advances",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/finding-cutoff-preserved"
+      ],
+      "fixtureAndOrder": "finding-cutoff-preserved",
+      "whatMustHold": "Unrelated writes before first start and later; same cutoff from owing entry, same packet within release, interruption preserves."
+    },
+    {
+      "id": "P8-L6/five-refusals-atomic-failure",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "Five submissions refused",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/five-refusals-atomic-failure"
+      ],
+      "fixtureAndOrder": "five-refusals-atomic-failure",
+      "whatMustHold": "Five distinct ordinals plus replay, fifth receipt and failure atomic; duplicate doesn't count, matrix store fault on fifth."
+    },
+    {
+      "id": "P8-L6/accepted-submission-reply-lost",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "A submission accepted, its reply lost",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/accepted-submission-reply-lost"
+      ],
+      "fixtureAndOrder": "accepted-submission-reply-lost",
+      "whatMustHold": "Accepted scripted submission, closed run, resend gives exact receipt reply not attempt-closed, no second batch."
+    },
+    {
+      "id": "P8-L6/late-submission-from-interrupted-run",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "A late submission from an interrupted run",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/late-submission-from-interrupted-run"
+      ],
+      "fixtureAndOrder": "late-submission-from-interrupted-run",
+      "whatMustHold": "Old attempt's distinct candidates, new run's candidates commit only, late old attempt-closed; clean base needs scripted earlier life with interrupted run and rerun as setup."
+    },
+    {
+      "id": "P8-L6/preparer-exit-mid-run",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "The preparer's process exiting mid-run",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/preparer-exit-mid-run"
+      ],
+      "fixtureAndOrder": "preparer-exit-mid-run",
+      "whatMustHold": "Actual supervisor exit during active run, committed failure counts once; matrix before/after failed record, absent means interruption not failure."
+    },
+    {
+      "id": "P8-L6/preparer-connection-lost-and-restored",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "connection lost and restored within its deadline",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/preparer-connection-lost-and-restored"
+      ],
+      "fixtureAndOrder": "preparer-connection-lost-and-restored",
+      "whatMustHold": "Actual fake transport/supervisor connection loss, restored before deadline, same attempt goes on and no failure."
+    },
+    {
+      "id": "P8-L6/preparer-request-sent-again",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "its request lost and sent again",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/preparer-request-sent-again"
+      ],
+      "fixtureAndOrder": "preparer-request-sent-again",
+      "whatMustHold": "Lost first request link then retry same run identity/cutoff/packet, only one attempt; matrix faults request send boundary."
+    },
+    {
+      "id": "P8-L6/preparer-lost-to-deadline",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "lost to the deadline",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/preparer-lost-to-deadline"
+      ],
+      "fixtureAndOrder": "preparer-lost-to-deadline",
+      "whatMustHold": "Actual no submission/confirmation before deadline, one timed-out failure, not death."
+    },
+    {
+      "id": "P8-L6/second-failure-empty-pass-atomic",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "the second failure with the empty pass",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/second-failure-empty-pass-atomic"
+      ],
+      "fixtureAndOrder": "second-failure-empty-pass-atomic",
+      "whatMustHold": "Actual pass second failure and empty batch/close/notice in same commit; matrix tests present or absent together."
+    },
+    {
+      "id": "P8-L6/search-a34-three-batch",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "Part 7's three-batch and two-batch fixtures",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/search-a34-boundaries"
+      ],
+      "fixtureAndOrder": "search-a34-three-batch",
+      "whatMustHold": "Actual writer/ledger with synthetic three-batch waiting/finding/settlement and real wait timing, atomic receipt/close and one answer; not full search procedure.",
+      "completeCasePrerequisite": "M3 actual A34 three-batch search fixture and scheduler/preparer."
+    },
+    {
+      "id": "P8-L6/search-a34-two-batch",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "Part 7's three-batch and two-batch fixtures",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L6/search-a34-boundaries"
+      ],
+      "fixtureAndOrder": "search-a34-two-batch",
+      "whatMustHold": "Distinct synthetic two-batch waiting/finding/settlement mechanism, actual wait timing and atomic close/receipt; not full search procedure.",
+      "completeCasePrerequisite": "M3 actual A34 two-batch search fixture and scheduler/preparer."
+    },
+    {
+      "id": "P8-L6/finding-across-changed-release",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "whose current release is new and changes a view",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [],
+      "fixtureAndOrder": "finding-across-changed-release",
+      "whatMustHold": "Run 3 interrupted with two failures/grant and outstanding notice, no begun work holding release; new release opens, B15 first phase3 commit before rerun, same key/number/cutoff/failures/grant and packet built new release."
+    },
+    {
+      "id": "P8-L6/finding-across-unchanged-release",
+      "sourceCase": "P8-L6",
+      "sourceAnchor": "the same opened on an unchanged bundle",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [],
+      "fixtureAndOrder": "finding-across-unchanged-release",
+      "whatMustHold": "Distinct unchanged bundle, same run identity except life, same packet bytes from fixed cutoff, no release correction, outstanding notice persists."
+    },
+    {
+      "id": "P8-L7/glance-wait-deadline",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "killed ten seconds into the ninety",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "glance-wait-deadline",
+      "whatMustHold": "Actual 90-second wait, recorded hand-in deadline, replay and fresh ask after late finding. Clean history plus matrix clock/down schedules, not handwritten fault duplication.",
+      "completeCasePrerequisite": "M2 real ask; M4 P05 glance fixture.",
+      "matrixOrSpecialFaultRequirements": "10s cut; 30s and 120s downtime, 30s with -60s step; general matrix +60s too."
+    },
+    {
+      "id": "P8-L7/fresh-ask-still-waiting",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "a fresh `ask` of the still-waiting occasion",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "fresh-ask-still-waiting",
+      "whatMustHold": "Distinct token opens second wait for same occasion, each settled once by own record; real wait histories, matrix kill second wait.",
+      "completeCasePrerequisite": "M2 real ask and M4 fixture."
+    },
+    {
+      "id": "P8-L7/finding-committed-before-reply",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "the finding committed, the engine killed before the glance's reply",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "finding-committed-before-reply",
+      "whatMustHold": "Actual finding closes, settles open glance found and receipt same commit, reply replay found; matrix before reply.",
+      "completeCasePrerequisite": "M3 real finding/ask and M4 fixture."
+    },
+    {
+      "id": "P8-L7/offered-but-late-finding",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "a finding offered just before the deadline and committed after the timer's settlement",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "offered-but-late-finding",
+      "whatMustHold": "Distinguish offer from admissible delivery/hand-in; timer wins when actual eligible delivery follows timer, late finding settles nothing, original waiting receipt unchanged.",
+      "completeCasePrerequisite": "M3 real preparer and M4 fixture."
+    },
+    {
+      "id": "P8-L7/two-waits-tied",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "two waits due at one instant",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "two-waits-tied",
+      "whatMustHold": "Two actual waits same due time, distinct positions, earlier-position settlement first, one receipt each.",
+      "completeCasePrerequisite": "M4 named glance fixture."
+    },
+    {
+      "id": "P8-L7/finding-handed-in-89-reported-94",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "handed to the store at 89 seconds and reported at 94",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "finding-handed-in-89-reported-94",
+      "whatMustHold": "Actual finding commit already begun before timer, cannot be overtaken even reported after due; found.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 executes timing and durability with a synthetic finding."
+    },
+    {
+      "id": "P8-L7/finding-delivered-89-begun-92",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "delivered at 89 behind a slow commit and not begun until 92",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "finding-delivered-89-begun-92",
+      "whatMustHold": "Actual eligible delivery at 89 behind slow hand-in, taken before deadline timer despite later start, found.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 executes ordering with a synthetic finding."
+    },
+    {
+      "id": "P8-L7/finding-delivered-91",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "a finding delivered at 91",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "finding-delivered-91",
+      "whatMustHold": "Actual timer earlier than eligible delivery, waiting receipt survives later finding.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 executes timing with a synthetic finding."
+    },
+    {
+      "id": "P8-L7/next-wait-late-finding",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "its finding arriving after it opens but before the `next` ends",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "next-wait-late-finding",
+      "whatMustHold": "Synthetic begun next and deadline expired while down; actual opening settles waiting and ends next before late finding, same waiting step. ",
+      "completeCasePrerequisite": "M3 actual next and search; M4 P05 fixture."
+    },
+    {
+      "id": "P8-L7/waiting-written-not-hand-in",
+      "sourceCase": "P8-L7",
+      "sourceAnchor": "`written` on the *waiting* batch made to differ",
+      "route": "mechanism",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L7"
+      ],
+      "fixtureAndOrder": "waiting-written-not-hand-in",
+      "whatMustHold": "Actual differing entry written timestamp and store hand-in; deadline uses hand-in only, result unchanged.",
+      "completeCasePrerequisite": "M2 actual narrator ask and M3 actual finding submission; M1 verifies writer timestamp independence with synthetic records."
+    },
+    {
+      "id": "P8-L8/offline-opening",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "A choice sealed in one scene opening at the next",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/offline-opening"
+      ],
+      "fixtureAndOrder": "offline-opening",
+      "whatMustHold": "Actual sealed/open entry and stored audience/warrant projection; no actual reader release claimed.",
+      "completeCasePrerequisite": "M2 streams, choice opening and offline table catch-up."
+    },
+    {
+      "id": "P8-L8/two-openings-table-killed",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "two openings at one session's opening",
+      "route": "mechanism",
+      "owner": "M1.24G5",
+      "manifestIds": [
+        "P8-L8/two-openings-table-killed"
+      ],
+      "fixtureAndOrder": "two-openings-table-killed",
+      "whatMustHold": "Actual session B12/opening entries and anchor before acknowledgement; fold holds both, no actual reader event apply/cursor claimed.",
+      "completeCasePrerequisite": "M2 actual two opening events, table killed after first applies, catch-up exactly second."
+    },
+    {
+      "id": "P8-L8/two-shown-parts-one-batch",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "two shown parts to Lienhart in one batch",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/two-shown-parts-one-batch"
+      ],
+      "fixtureAndOrder": "two-shown-parts-one-batch",
+      "whatMustHold": "Actual multi-part batch sequence and audience projection, two parts retained, no event stream claim.",
+      "completeCasePrerequisite": "M2 narrator post and reader event identity."
+    },
+    {
+      "id": "P8-L8/offline-narrowing-withheld",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "Dorle offline while a post reaches her",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/offline-narrowing-withheld"
+      ],
+      "fixtureAndOrder": "offline-narrowing-withheld",
+      "whatMustHold": "Actual correction/narrowing, audience as-of and stored receipt; no claim to actual released events.",
+      "completeCasePrerequisite": "M2 Dorle offline then catch-up, no post received."
+    },
+    {
+      "id": "P8-L8/online-narrowing-kept",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "Dorle online, the post released to her",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/online-narrowing-kept"
+      ],
+      "fixtureAndOrder": "online-narrowing-kept",
+      "whatMustHold": "Actual correction/narrowing plus supplied durable prior released record and fold projection; no real stream.",
+      "completeCasePrerequisite": "M2 Dorle online release then narrowing keeps released event."
+    },
+    {
+      "id": "P8-L8/same-book-two-release-histories",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "the same final book two ways",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/same-book-two-release-histories"
+      ],
+      "fixtureAndOrder": "same-book-two-release-histories",
+      "whatMustHold": "Distinct durable released/withheld ledger intervals with same book, actual fold reconstructs different disclosure states; no stream replay.",
+      "completeCasePrerequisite": "M2 actual pages, lost page and restart from cursor start."
+    },
+    {
+      "id": "P8-L8/kill-before-release-record",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "killed just before and just after a release record",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/kill-before-release-record"
+      ],
+      "fixtureAndOrder": "kill-before-release-record",
+      "whatMustHold": "Actual B20 released record absent and correction present, fold has no prior release; no real stream claim.",
+      "completeCasePrerequisite": "M2 actual release and fault before record, correction withholds."
+    },
+    {
+      "id": "P8-L8/kill-after-release-record",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "killed just before and just after a release record",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/kill-after-release-record"
+      ],
+      "fixtureAndOrder": "kill-after-release-record",
+      "whatMustHold": "Actual released record durable then correction, fold retains interval; no real stream claim.",
+      "completeCasePrerequisite": "M2 actual release and fault after record, keeps released event."
+    },
+    {
+      "id": "P8-L8/replay-from-earlier-cursor",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "replay from an earlier cursor",
+      "route": "later",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/replay-from-earlier-cursor"
+      ],
+      "fixtureAndOrder": "replay-from-earlier-cursor",
+      "whatMustHold": "No additional M1 cursor mechanism; actual ledger released interval fold covered by L8 two histories.",
+      "completeCasePrerequisite": "M2 reader cursor and exact event replay."
+    },
+    {
+      "id": "P8-L8/cursor-past-frontier",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a cursor past her frontier",
+      "route": "later",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/cursor-past-frontier"
+      ],
+      "fixtureAndOrder": "cursor-past-frontier",
+      "whatMustHold": "No M1 cursor validation route; actual ingress boundary doesn't certify cursor-invalid.",
+      "completeCasePrerequisite": "M2 real cursor frontier validation and refusal."
+    },
+    {
+      "id": "P8-L8/cursor-naming-other-readers-event",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "one naming another reader's event",
+      "route": "later",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/cursor-naming-other-readers-event"
+      ],
+      "fixtureAndOrder": "cursor-naming-other-readers-event",
+      "whatMustHold": "No M1 cursor validation route; reader ownership not inferred from synthetic outbox.",
+      "completeCasePrerequisite": "M2 real event identity/cursor authentication."
+    },
+    {
+      "id": "P8-L8/correction-between-pages",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a correction committed between two pages",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/correction-between-pages"
+      ],
+      "fixtureAndOrder": "correction-between-pages",
+      "whatMustHold": "Actual two durable release intervals separated by correction; fold checks contiguous intervals and withheld subset, keeps first.",
+      "completeCasePrerequisite": "M2 real page generation and second-page narrowing."
+    },
+    {
+      "id": "P8-L8/whisper-narrowed",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a correction narrowing a whisper",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/whisper-narrowed"
+      ],
+      "fixtureAndOrder": "whisper-narrowed",
+      "whatMustHold": "Actual narrowed whisper audience and correction receipt, no release claimed.",
+      "completeCasePrerequisite": "M2 post and actual reader events."
+    },
+    {
+      "id": "P8-L8/tap-handoff-between-batches",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a tap's hand-off asked for between the said entry's batch and the step's",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/tap-handoff-between-batches"
+      ],
+      "fixtureAndOrder": "tap-handoff-between-batches",
+      "whatMustHold": "Actual admitted B1 without receipt then synthetic step/receipt, saved state and no early final ack; no hand-off generator claim.",
+      "completeCasePrerequisite": "M3 real fight tap step, M2 stream/handoff generator."
+    },
+    {
+      "id": "P8-L8/offer-asides-stream",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "an offer's question asked as an aside",
+      "route": "later",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/offer-asides-stream"
+      ],
+      "fixtureAndOrder": "offer-asides-stream",
+      "whatMustHold": "M1 aside writing/receipt covered by L3; real offers/answers routing not implemented.",
+      "completeCasePrerequisite": "M2 offer tool, real asides stream, table recovery."
+    },
+    {
+      "id": "P8-L8/page-split-during-catchup",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a page split by an entry written during the catch-up",
+      "route": "later",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/page-split-during-catchup"
+      ],
+      "fixtureAndOrder": "page-split-during-catchup",
+      "whatMustHold": "M1 release interval fold covered elsewhere; no actual paging policy.",
+      "completeCasePrerequisite": "M2 actual page split, fixed catch-up watermark."
+    },
+    {
+      "id": "P8-L8/correction-citing-post-offline-until-narrowed",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a correction citing the post, Dorle offline",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/correction-citing-post-offline-until-narrowed"
+      ],
+      "fixtureAndOrder": "correction-citing-post-offline-until-narrowed",
+      "whatMustHold": "Actual citation-aware audience and earlier narrowing, M1 ack/receipt; not actual withheld event/erratum.",
+      "completeCasePrerequisite": "M2 actual offline release with no erratum."
+    },
+    {
+      "id": "P8-L8/correction-citing-post-released-before-narrowing",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "the same with the post released to her before the narrowing",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/correction-citing-post-released-before-narrowing"
+      ],
+      "fixtureAndOrder": "correction-citing-post-released-before-narrowing",
+      "whatMustHold": "Actual post correction and supplied prior release record, fold maintains state; no actual erratum delivery.",
+      "completeCasePrerequisite": "M2 actual post release then narrowing, one erratum, no correction."
+    },
+    {
+      "id": "P8-L8/correction-released-before-narrowing-stays",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "the correction itself released to her before it",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/correction-released-before-narrowing-stays"
+      ],
+      "fixtureAndOrder": "correction-released-before-narrowing-stays",
+      "whatMustHold": "Actual ledger fold with supplied correction release before narrowing retains frontier/disclosure.",
+      "completeCasePrerequisite": "M2 real correction event before narrowing stays."
+    },
+    {
+      "id": "P8-L8/correction-citing-withheld-correction",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "a second correction citing the first",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/correction-citing-withheld-correction"
+      ],
+      "fixtureAndOrder": "correction-citing-withheld-correction",
+      "whatMustHold": "Actual nested citation audience gate/ack with earlier narrowing, no stream claim.",
+      "completeCasePrerequisite": "M2 actual recursive withholding."
+    },
+    {
+      "id": "P8-L8/erratum-page-lost-restart",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "Dorle's erratum page lost",
+      "route": "later",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/erratum-page-lost-restart"
+      ],
+      "fixtureAndOrder": "erratum-page-lost-restart",
+      "whatMustHold": "Actual released ledger state can be folded; no erratum page/reader replay route in M1.",
+      "completeCasePrerequisite": "M2 actual erratum candidate, page loss and start replay."
+    },
+    {
+      "id": "P8-L8/citations-readable-one-by-opening",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "every cited entry readable at her first release",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L8/citations-readable-one-by-opening"
+      ],
+      "fixtureAndOrder": "citations-readable-one-by-opening",
+      "whatMustHold": "Actual correction citations and opening makes previously sealed entry readable; stored correction head and later audience as-of, no real stream.",
+      "completeCasePrerequisite": "M2 actual candidate release with readable citations including one opened."
+    },
+    {
+      "id": "P8-L8/killed-before-post-corrections-and-narrowing-due",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "both corrections and the narrowing fall due before the post is written again",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/killed-before-post-corrections-and-narrowing-due"
+      ],
+      "fixtureAndOrder": "killed-before-post-corrections-and-narrowing-due",
+      "whatMustHold": "Actual synthetic post writer dependency and held arrivals: all corrections retain submitted order/targets, never remap to earlier different entry; no real post tool.",
+      "completeCasePrerequisite": "M2 narrator post and stream, actual matrix scheduling."
+    },
+    {
+      "id": "P8-L8/killed-before-post-sealed-opening-and-citing-correction",
+      "sourceCase": "P8-L8",
+      "sourceAnchor": "with a sealed passage, its opening and a correction",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L8/killed-before-post-sealed-opening-and-citing-correction"
+      ],
+      "fixtureAndOrder": "killed-before-post-sealed-opening-and-citing-correction",
+      "whatMustHold": "Actual synthetic held writer sequence, opening targets true sealed entry, correction citations unchanged; no actual narrator post/reader release.",
+      "completeCasePrerequisite": "M2 real post, sealed opening and correction stream."
+    },
+    {
+      "id": "P8-L9/registration-invalid-last-item",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "Registration's write failed",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/registration-write-failed"
+      ],
+      "fixtureAndOrder": "registration-invalid-last-item",
+      "whatMustHold": "S176 e2a-round1:30, e3c-transaction:65: actual multi-record writer atomicity and corrected retry, no partial records; do not claim registration validation or selector effects.",
+      "completeCasePrerequisite": "M3 real first registration, validation and draw generation."
+    },
+    {
+      "id": "P8-L9/registration-invalid-restart",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "or restarted and retried",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/registration-write-failed"
+      ],
+      "fixtureAndOrder": "registration-invalid-restart",
+      "whatMustHold": "S176 e2a-round1:61: actual persisted book reopened after failed write, retry corrected, no partial prefix.",
+      "completeCasePrerequisite": "M3 real registration."
+    },
+    {
+      "id": "P8-L9/registration-failure-staged-items",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "the old tests failed it at each item and each draw",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/registration-write-failed"
+      ],
+      "fixtureAndOrder": "registration-failure-staged-items",
+      "whatMustHold": "S176 e3c-transaction:118: actual staged multi-entry commit fails as whole, prior book unchanged and retried write once; no registration computation claim.",
+      "completeCasePrerequisite": "M3 real staged registration and held draws."
+    },
+    {
+      "id": "P8-L9/registration-failure-draw-boundary",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "from outside, each is the one write failing",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/registration-write-failed"
+      ],
+      "fixtureAndOrder": "registration-failure-draw-boundary",
+      "whatMustHold": "S176 e3c-transaction:153: same externally visible single write; distinguish from later kit addition, keep draw assertions for M3.",
+      "completeCasePrerequisite": "M3 registration draws and reference."
+    },
+    {
+      "id": "P8-L9/later-kit-registration-failure",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "e3c-transaction:65",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/registration-write-failed"
+      ],
+      "fixtureAndOrder": "later-kit-registration-failure",
+      "whatMustHold": "S176 e3c-transaction:179: existing committed prefix then failed append of synthetic later kit, prefix and retry preserved.",
+      "completeCasePrerequisite": "M3 actual later kit registration/draws."
+    },
+    {
+      "id": "P8-L9/finding-write-failed",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "a finding's write failed",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/finding-write-failed"
+      ],
+      "fixtureAndOrder": "finding-write-failed",
+      "whatMustHold": "S176 e3c-transaction:243: actual writer close, wait settlement and receipt atomic, retry no partial finding or second result.",
+      "completeCasePrerequisite": "M3 real finding validation/contents."
+    },
+    {
+      "id": "P8-L9/next-stage-write-failed",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "a `next`'s stage's write failed",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/next-stage-write-failed"
+      ],
+      "fixtureAndOrder": "next-stage-write-failed",
+      "whatMustHold": "S176 e4a-crash:113: actual synthetic begun next after prior stages, later write failed, old prefix retained, finish once.",
+      "completeCasePrerequisite": "M3 real next scheduler/draws."
+    },
+    {
+      "id": "P8-L9/registration-and-next-kills",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "killed at each registration and long-`next` commit boundary",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/registration-and-next-kills"
+      ],
+      "fixtureAndOrder": "registration-and-next-kills",
+      "whatMustHold": "S176 e4a-crash:31: actual atomic writer and synthetic begun multi-stage passage, replay and exact prefix; matrix covers every recorded boundary.",
+      "completeCasePrerequisite": "M3 registration and real next, reference draw results."
+    },
+    {
+      "id": "P8-L9/message-commit-reply-lost",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "a commit's reply lost and the process killed before it",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L9/commit-reply-lost-and-killed"
+      ],
+      "fixtureAndOrder": "message-commit-reply-lost",
+      "whatMustHold": "S176 e2a-keys:41, actual message commit, lost reply/resend, one act and same stored ack; matrix kill before reply."
+    },
+    {
+      "id": "P8-L9/generic-call-receipt-mechanism",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "e4c-core:197",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L9/commit-reply-lost-and-killed"
+      ],
+      "fixtureAndOrder": "generic-call-receipt-mechanism",
+      "whatMustHold": "S176 generic call unknown commit state; actual request desk and scripted call worker, same stored reply or one resume; do not claim absent real tool.",
+      "completeCasePrerequisite": "M2 generic narrator call endpoint."
+    },
+    {
+      "id": "P8-L9/engine-kill-token-variant",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "e4c-engine-kill:21",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L9/commit-reply-lost-and-killed"
+      ],
+      "fixtureAndOrder": "engine-kill-token-variant",
+      "whatMustHold": "Part 8 named variant even though S176 home not own; actual same-token commit/recovery, matrix kills named engine boundary; no duplicate act.",
+      "completeCasePrerequisite": "M2/M3 actual originating route and complete case if applicable; actual M1 desk/ledger same-token resumption and stored receipt, no domain worker claim."
+    },
+    {
+      "id": "P8-L9/committed-book-reopened",
+      "sourceCase": "P8-L9",
+      "sourceAnchor": "a committed book reopened",
+      "route": "base",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L9/committed-book-reopened"
+      ],
+      "fixtureAndOrder": "committed-book-reopened",
+      "whatMustHold": "S176 e2a-files:11 actual durable store with committed entries/replies, reopen exact prior prefix plus administrative opening, rebuilt state and saved replies, no second act."
+    },
+    {
+      "id": "P8-L10/sealed-return-restart",
+      "sourceCase": "P8-L10",
+      "sourceAnchor": "after Kirchner's *demand* is written",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L10/after-sealed-return"
+      ],
+      "fixtureAndOrder": "sealed-return-restart",
+      "whatMustHold": "Actual sealed return and durable receipt remain across reopen and replay; no seed or choice semantics claimed.",
+      "completeCasePrerequisite": "M2 real choose, narrator harness/recovery seed; M4 P05 Kirchner fixture."
+    },
+    {
+      "id": "P8-L10/fight-stop-restart",
+      "sourceCase": "P8-L10",
+      "sourceAnchor": "in the Steltz fight with Lienhart's stop posted",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L10/fight-with-stop-posted"
+      ],
+      "fixtureAndOrder": "fight-stop-restart",
+      "whatMustHold": "Actual durable entries and receipt/open admission restored; no real stop handling or seed.",
+      "completeCasePrerequisite": "M3 fight step/stop, M2 recovery seed, M4 Steltz."
+    },
+    {
+      "id": "P8-L10/unanswered-message-restart",
+      "sourceCase": "P8-L10",
+      "sourceAnchor": "with Lienhart's message handed over and not answered",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L10/unanswered-message"
+      ],
+      "fixtureAndOrder": "unanswered-message-restart",
+      "whatMustHold": "Actual admitted/open message mechanism and same-token retry, restored ledger/receipt; no seed/handoff cursor.",
+      "completeCasePrerequisite": "M2 narrator harness and recovery seed."
+    },
+    {
+      "id": "P8-L10/open-next-restart",
+      "sourceCase": "P8-L10",
+      "sourceAnchor": "with its `next` still open",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L10/open-next"
+      ],
+      "fixtureAndOrder": "open-next-restart",
+      "whatMustHold": "Actual synthetic begun next resumed before later work; no seed delivery or real scheduler claim.",
+      "completeCasePrerequisite": "M3 real next, M2 recovery seed."
+    },
+    {
+      "id": "P8-L10/owed-tap-step-restart",
+      "sourceCase": "P8-L10",
+      "sourceAnchor": "Lienhart's tap's step still to be written",
+      "route": "mechanism",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L10/owed-tap-step"
+      ],
+      "fixtureAndOrder": "owed-tap-step-restart",
+      "whatMustHold": "Actual B1 admission without receipt and synthetic owed step with same token, once, receipt both batches; no real fight or seed.",
+      "completeCasePrerequisite": "M3 real tap step, M2 recovery seed."
+    },
+    {
+      "id": "P8-L11/glance-waiting-reply-lost",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "its wait ended *waiting*",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/glance-waiting-reply-lost"
+      ],
+      "fixtureAndOrder": "glance-waiting-reply-lost",
+      "whatMustHold": "Actual wait settles waiting, late finding one second later, same token replay remains waiting, fresh ask scripted receipt found; matrix lost reply/kill before reply."
+    },
+    {
+      "id": "P8-L11/choose-reply-lost-scene-change",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "A `choose` asked again after its draw",
+      "route": "mechanism",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/choose-reply-lost-scene-changed"
+      ],
+      "fixtureAndOrder": "choose-reply-lost-scene-change",
+      "whatMustHold": "Actual stored receipt plus intervening scene write and same-token replay with no worker rerun; do not claim draw occasion replay.",
+      "completeCasePrerequisite": "M2 choose tool and lawful draw occasion (scheduler/draw domain M3 where needed)."
+    },
+    {
+      "id": "P8-L11/foreign-open",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "The same token from Barbara's table",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-foreign-other-table"
+      ],
+      "fixtureAndOrder": "foreign-open",
+      "whatMustHold": "Before restart, Barbara requests Lienhart's open token; token-foreign names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
+    },
+    {
+      "id": "P8-L11/foreign-answered",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "both while the request is open, and after an engine restart",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-foreign-other-table"
+      ],
+      "fixtureAndOrder": "foreign-answered",
+      "whatMustHold": "Before restart, Barbara requests Lienhart's answered token; token-foreign names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
+    },
+    {
+      "id": "P8-L11/mismatch-open",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "from Lienhart's with other words",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-mismatch-other-words"
+      ],
+      "fixtureAndOrder": "mismatch-open",
+      "whatMustHold": "Before restart, Lienhart with different words requests Lienhart's open token; token-mismatch names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
+    },
+    {
+      "id": "P8-L11/mismatch-answered",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "both while the request is open, and after an engine restart",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-mismatch-other-words"
+      ],
+      "fixtureAndOrder": "mismatch-answered",
+      "whatMustHold": "Before restart, Lienhart with different words requests Lienhart's answered token; token-mismatch names nothing of the original request and contains no receipt; no extra write or worker. Preserve original request's outcome."
+    },
+    {
+      "id": "P8-L11/early-resend",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "A token resent before its first commit",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/early-resend-before-commit"
+      ],
+      "fixtureAndOrder": "early-resend",
+      "whatMustHold": "Actual two deliveries before first store call completes, join one worker, one commit and reply."
+    },
+    {
+      "id": "P8-L11/preparer-two-refusals",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "A preparer's submission refused with two faults",
+      "route": "base",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L11/preparer-refusal-reply-lost"
+      ],
+      "fixtureAndOrder": "preparer-two-refusals",
+      "whatMustHold": "Actual desk admission/receipt and two scripted faults, paths preserved, same reply on resend, no new refusal count; actual validation of game payload later."
+    },
+    {
+      "id": "P8-L11/next-stage-write-failure-owner-recovery",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "A `next` whose later stage's write fails",
+      "route": "base",
+      "owner": "M1.24G4a",
+      "manifestIds": [
+        "P8-L11/next-stage-write-failed-recovered"
+      ],
+      "fixtureAndOrder": "next-stage-write-failure-owner-recovery",
+      "whatMustHold": "Real M1 opening/owner on known later-stage failure recovers the admitted synthetic next before caller receives engine-fault; resend returns its one whole reply, no duplicate stage. A caller-triggered explicit reopen alone does not prove this.",
+      "completeCasePrerequisite": "Actual M1 recovery protocol with scripted next stage; real next semantics M3. Known failure is an explicit case predicate; preserve as regression and matrix coordinate, not additional clean faulted base.",
+      "matrixOrSpecialFaultRequirements": "Matrix known failure over later stage; no bespoke fault history."
+    },
+    {
+      "id": "P8-L12/phase2-answer-submission",
+      "sourceCase": "P8-L12",
+      "sourceAnchor": "at dawn with an answer to `starts` owed",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L12/phase2-answer-submission"
+      ],
+      "fixtureAndOrder": "phase2-answer-submission",
+      "whatMustHold": "Actual opening synthetic begun next held for answer owed, valid scripted submission arrives phase2 and commits before next end; ends prepared not empty."
+    },
+    {
+      "id": "P8-L12/phase2-pass-submission",
+      "sourceCase": "P8-L12",
+      "sourceAnchor": "at the horizon with the pass's run going",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L12/phase2-pass-submission"
+      ],
+      "fixtureAndOrder": "phase2-pass-submission",
+      "whatMustHold": "Actual opening interrupts/restarts pass, valid submission during phase2 wins, next prepared before end."
+    },
+    {
+      "id": "P8-L12/phase2-finding-submission",
+      "sourceCase": "P8-L12",
+      "sourceAnchor": "at a search's end waiting on a finding",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L12/phase2-finding-submission"
+      ],
+      "fixtureAndOrder": "phase2-finding-submission",
+      "whatMustHold": "Actual open wait and dependent finding during phase2 settles found before synthetic next ends, not waiting for want of it."
+    },
+    {
+      "id": "P8-L12/phase2-ruling-submission",
+      "sourceCase": "P8-L12",
+      "sourceAnchor": "before a day that reads a logged divergence",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L12/phase2-ruling-submission"
+      ],
+      "fixtureAndOrder": "phase2-ruling-submission",
+      "whatMustHold": "Actual dependent ruling owed, phase2 submission commits before next end, no empty result."
+    },
+    {
+      "id": "P8-L12/phase2-player-message-held",
+      "sourceCase": "P8-L12",
+      "sourceAnchor": "Lienhart's new message arriving during phase 2",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L12/phase2-player-message-held"
+      ],
+      "fixtureAndOrder": "phase2-player-message-held",
+      "whatMustHold": "Actual player outbox/transport delivery during opening hold, shown sending, commits once after next end."
+    },
+    {
+      "id": "P8-L13/unrelated-pass-during-answer",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "with the pass's unrelated submission arriving during the wait",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/unrelated-submission-held-during-next"
+      ],
+      "fixtureAndOrder": "unrelated-pass-during-answer",
+      "whatMustHold": "Actual hold with answer dependency; unrelated submission held until synthetic next ends, no premature admission effect."
+    },
+    {
+      "id": "P8-L13/dependent-ruling-after-pass",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "whose pass logs a divergence the `next` will reach",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/dependent-ruling-during-next"
+      ],
+      "fixtureAndOrder": "dependent-ruling-after-pass",
+      "whatMustHold": "Actual synthetic next creates transitive ruling dependency by pass; ruling committed before next end, unrelated held."
+    },
+    {
+      "id": "P8-L13/two-queued-player-messages",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "Lienhart's two messages submitted during a long `next`",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/queued-player-messages-during-next"
+      ],
+      "fixtureAndOrder": "two-queued-player-messages",
+      "whatMustHold": "Real outbox/transport under synthetic next, both shown sending, later writes in his order exactly once."
+    },
+    {
+      "id": "P8-L13/concurrent-lienhart-then-barbara",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "Lienhart's and Barbara's messages arriving together",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/concurrent-players-each-order"
+      ],
+      "fixtureAndOrder": "concurrent-lienhart-then-barbara",
+      "whatMustHold": "Same clock, Lienhart delivery first; exact writer arrival order and reference, one each, separate schedule from reverse."
+    },
+    {
+      "id": "P8-L13/concurrent-barbara-then-lienhart",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "in each order the schedule names",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/concurrent-players-each-order"
+      ],
+      "fixtureAndOrder": "concurrent-barbara-then-lienhart",
+      "whatMustHold": "Same clock, Barbara delivery first; reverse order exact, one each, separate schedule."
+    },
+    {
+      "id": "P8-L13/held-unrelated-transport-recovery",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "with the unrelated submission held at the transport",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/killed-with-unrelated-submission-held"
+      ],
+      "fixtureAndOrder": "held-unrelated-transport-recovery",
+      "whatMustHold": "Actual unrelated submission retained by transport while dependent next held, matrix engine kill; after recovery dependent next ends first then unrelated submission once."
+    },
+    {
+      "id": "P8-L13/opening-priority-expired-wait-and-pass",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "while another finding's wait has expired and an unrelated pass is owed",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/opening-priority-order"
+      ],
+      "fixtureAndOrder": "opening-priority-expired-wait-and-pass",
+      "whatMustHold": "Actual opening admin commit then synthetic begun next and answer, then expired unrelated wait settled waiting, then pass started, exact order."
+    },
+    {
+      "id": "P8-L13/writer-order-ties-late-confirmation",
+      "sourceCase": "P8-L13",
+      "sourceAnchor": "**The writer's order,**",
+      "route": "base",
+      "owner": "M1.24G4b",
+      "manifestIds": [
+        "P8-L13/writer-order-ties-and-late-confirmation"
+      ],
+      "fixtureAndOrder": "writer-order-ties-late-confirmation",
+      "whatMustHold": "Part 8 §8/§30: actual same-time owed items before timers before deliveries, source-entry not cutoff order, positions order timers, delivery arrival order; deadline at/before supervisor confirmation wins, late report inert. Expand distinct lawful orders in final census."
+    },
+    {
+      "id": "P8-L11/foreign-open-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "The same token from Barbara's table",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-foreign-other-table"
+      ],
+      "fixtureAndOrder": "foreign-open-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission, no receipt, with resumed worker deliberately held, Barbara requests the open token; token-foreign, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    },
+    {
+      "id": "P8-L11/foreign-answered-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "both while the request is open, and after an engine restart",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-foreign-other-table"
+      ],
+      "fixtureAndOrder": "foreign-answered-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission and receipt, Barbara requests the answered token; token-foreign, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    },
+    {
+      "id": "P8-L11/mismatch-open-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "from Lienhart's with other words",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-mismatch-other-words"
+      ],
+      "fixtureAndOrder": "mismatch-open-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission, no receipt, with resumed worker deliberately held, Lienhart with different words requests the open token; token-mismatch, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    },
+    {
+      "id": "P8-L11/mismatch-answered-after-restart",
+      "sourceCase": "P8-L11",
+      "sourceAnchor": "both while the request is open, and after an engine restart",
+      "route": "base",
+      "owner": "M1.24G3",
+      "manifestIds": [
+        "P8-L11/token-mismatch-other-words"
+      ],
+      "fixtureAndOrder": "mismatch-answered-after-restart",
+      "whatMustHold": "After actual restart and reseeding from durable admission and receipt, Lienhart with different words requests the answered token; token-mismatch, no disclosed original data or receipt and no new write/worker. Preserve original request outcome. The actual desk/ledger protocol may use a scripted handler; no M3 tap-step semantics claimed.",
+      "classificationNote": "Part 8 §16 explicitly names before or after restart crossed with open or answered and foreign or mismatch; separate named clean restart order."
+    }
+  ]
+}

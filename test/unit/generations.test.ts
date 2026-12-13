@@ -23,8 +23,9 @@ import {
   type CopyStep,
 } from '../../src/adapters/node/generations.ts';
 import { readPrefix, writePrefix } from '../../src/core/format.ts';
+import { playGenesis } from '../support/play-genesis.ts';
 
-const genesis = '{"campaign":"gen-unit"}';
+const genesis = playGenesis('gen-unit');
 const bundle = JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle;
 const spec = new SchemaSet(bundle);
 
@@ -48,6 +49,11 @@ function sessionAdmission(commit: number, generation: number, token: string): st
     digest: 'a'.repeat(64),
     request: { open: true },
   });
+}
+
+/** The session's entry: the first of the book, its commit's only one. */
+function sessionEntry(token: string): { seq: number; text: string } {
+  return { seq: 1, text: canonicalJson({ seq: 1, kind: 'world', request: token, payload: { what: 'session' } }) };
 }
 
 function sessionReceipt(commit: number, generation: number, token: string): string {
@@ -82,7 +88,7 @@ test('G4 prefix, copy identity, anchor digest and generation record match the sp
       await first.store.commit({
         commit: 1,
         row: { text: '{"commit":1}' },
-        entries: [{ seq: 1, text: '{"seq":1}' }],
+        entries: [sessionEntry('tok_session_000001')],
         records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
       });
       const prefix = await exportStorePrefix(first.store, 1);
@@ -90,8 +96,9 @@ test('G4 prefix, copy identity, anchor digest and generation record match the sp
       strictEqual(text.endsWith('\n'), true);
       const lines = text.slice(0, -1).split('\n');
       strictEqual(lines.length, 2);
-      strictEqual(lines[0], '{"genesis":{"campaign":"gen-unit"}}');
+      strictEqual(lines[0], `{"genesis":${genesis}}`);
       notStrictEqual(copyIdentity(1, 1, prefix), anchorDigest(1, 1, prefix));
+      await first.anchorSession(1);
     } finally {
       first.store.close();
       first.journal.close();
@@ -183,7 +190,7 @@ test('A73: session anchors detect rollback and digest mismatches, owe missed anc
         await o.store.commit({
           commit: 1,
           row: { text: '{"commit":1}' },
-          entries: [{ seq: 1, text: '{"seq":1}' }],
+          entries: [sessionEntry('tok_session_000001')],
           records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
         });
         await o.store.commit({
@@ -198,11 +205,31 @@ test('A73: session anchors detect rollback and digest mismatches, owe missed anc
       }
     }
 
-    // Opening writes the owed session anchor for commit 1 automatically.
+    // Opening finds the anchor owed for commit 1 and writes nothing. Until it is reconciled the store takes no commit
+    // and the generation no anchor, copy or restore (M1.F1.4-r1-F1).
+    for (let opening = 0; opening < 2; opening++) {
+      const o = await openActive(root, genesis);
+      try {
+        strictEqual(o.anchor, null);
+        const owing = /owes its journal a witness or an anchor/;
+        await rejects(o.store.commit({ commit: 3, row: { text: '{"commit":3}' }, entries: [], records: [{ text: '{"n":3}' }] }), owing);
+        await rejects(o.anchorSession(2), owing);
+        await rejects(o.takeCheckedCopy(1), owing);
+        await rejects(o.restore({ identity: '0'.repeat(64), file: join(root, 'none'), at: 1 }), owing);
+        strictEqual(o.journal.latestAnchor(1), null);
+        strictEqual((await o.store.head()).commit, 2);
+      } finally {
+        o.close();
+      }
+    }
     {
       const o = await openActive(root, genesis);
       try {
+        o.reconcile();
         strictEqual(o.anchor?.commit, 1);
+        strictEqual(o.journal.latestAnchor(1)?.commit, 1);
+        o.reconcile(); // nothing is owed now, so nothing is written
+        strictEqual(o.journal.latestAnchor(1)?.commit, 1);
       } finally {
         o.store.close();
         o.journal.close();
@@ -944,7 +971,7 @@ test('an opening refuses an empty or rolled-back store image behind an anchor, l
         await o.store.commit({
           commit: 1,
           row: { text: '{"commit":1}' },
-          entries: [{ seq: 1, text: '{"seq":1}' }],
+          entries: [sessionEntry('tok_session_000001')],
           records: [{ text: sessionAdmission(1, 1, 'tok_session_000001') }, { text: sessionReceipt(1, 1, 'tok_session_000001') }],
         });
         await o.anchorSession(1);
@@ -977,7 +1004,7 @@ async function killAfterStoreCommit(root: string): Promise<void> {
   const script = [
     `import { openActive } from ${JSON.stringify(generationsUrl)};`,
     `const o = await openActive(${JSON.stringify(root)}, ${JSON.stringify(genesis)});`,
-    `await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: [{ seq: 1, text: '{"seq":1}' }], records: ${JSON.stringify(records)}.map((text) => ({ text })) });`,
+    `await o.store.commit({ commit: 1, row: { text: '{"commit":1}' }, entries: ${JSON.stringify([sessionEntry('tok_session_000001')])}, records: ${JSON.stringify(records)}.map((text) => ({ text })) });`,
     `await o.anchorSession(1);`,
     `process.stdout.write('anchored\\n');`,
     `setInterval(() => {}, 1000);`,
