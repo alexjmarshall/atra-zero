@@ -393,11 +393,12 @@ export function administrativeOpening(before: readonly StoredCommit[], release: 
 /** P8-I2 at every opening a run makes, a reopening after a known failed write included. An attempt runs from an
  * engine's start, or from the write that failed, to its `phase 2 ended` mark. The marks are the driver's, from the
  * engine's own phase callbacks; the faults that happened, not the store, say which of an attempt's writes are
- * durable. `live` is the engine still alive at the run's end, whose opening must be complete.
+ * durable. `live` is the engine still alive at the run's end, whose opening must have reached `open`: so a driver's
+ * clean run shows every boundary here before any fault on it is enumerated.
  *
  * No applicable event: a run whose engines neither write nor mark an opening owes no script, and a life cut before its administrative
- * commit owes no mark. Missing evidence: an opening with no script; a commit, or the run's end, with the rebuild or
- * phase 2's end unmarked. */
+ * commit owes no mark. Missing evidence: an opening with no script; a commit, or the run's end, with the rebuild,
+ * phase 2's end or `open` unmarked. */
 export function checkOpenings(events: readonly Observed[], acquired: readonly StoredCommit[], faults: readonly Fault[],
     script: OpeningScript | undefined, live?: number, resumed = false): void {
   const id = 'P8-I2';
@@ -410,9 +411,9 @@ export function checkOpenings(events: readonly Observed[], acquired: readonly St
   const verdicts = new Map(faults.map(f => [f.boundary.ordinal, f.verdict]));
   let prefix: readonly StoredCommit[] = acquired;
   interface Attempt { readonly engine: number; readonly before: readonly StoredCommit[]; pending: number; durable: number;
-    phase1?: readonly StoredCommit[]; done: boolean }
+    phase1?: readonly StoredCommit[]; done: boolean; open: boolean }
   let attempt: Attempt | undefined;
-  const begin = (engine: number): Attempt => ({ engine, before: prefix, pending: 0, durable: 0, done: false });
+  const begin = (engine: number): Attempt => ({ engine, before: prefix, pending: 0, durable: 0, done: false, open: false });
   const judge = (a: Attempt, complete: boolean): void => {
     const administrative = administrativeOpening(a.before, script.release(a.before));
     const owed = script.owed?.(a.before, administrative) ?? [];
@@ -424,7 +425,7 @@ export function checkOpenings(events: readonly Observed[], acquired: readonly St
     if (attempt === undefined || attempt.engine !== e.engine) {
       close();
       attempt = begin(e.engine);
-      if (resumed && i === 0) attempt.done = true;
+      if (resumed && i === 0) attempt.done = attempt.open = true;
     }
     if (e.kind === 'commit') {
       if (attempt.done && opens(e.commit)) {
@@ -461,9 +462,13 @@ export function checkOpenings(events: readonly Observed[], acquired: readonly St
       attempt.done = true;
       attempt.durable = 0;
     }
+    if (boundary.moment === 'open') {
+      demand(attempt.done && !attempt.open, id, 'open before phase 2 ended');
+      attempt.open = true;
+    }
   }
   close();
-  if (live !== undefined) demand(attempt?.engine === live && attempt.done, id, 'the last opening is incomplete, or its marks are missing');
+  if (live !== undefined) demand(attempt?.engine === live && attempt.done && attempt.open, id, 'the last opening is incomplete, or its marks are missing');
 }
 
 export interface OpeningStoreImage {

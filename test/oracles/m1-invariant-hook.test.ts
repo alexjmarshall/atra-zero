@@ -75,6 +75,8 @@ test('the shared hook judges each opening a run makes, and tells no opening from
     }, /P8-I2/],
     ['no mark at all', async p => { await p.store.commit(admin); }, /P8-I2: the last opening is incomplete, or its marks are missing/],
     ['phase 2 never ended', async p => { await p.store.commit(admin); p.opening('rebuilt'); }, /P8-I2: the last opening is incomplete/],
+    ['never marked open', async p => { await p.store.commit(admin); p.opening('rebuilt'); p.opening('phase 2 ended'); },
+      /P8-I2: the last opening is incomplete/],
     ['an opening with no script', sound, /P8-I2: missing independent opening obligation/, false],
     ['marks with no script and no opening record', async p => { await p.store.commit(shown(1)); p.opening('rebuilt'); },
       /P8-I2: missing independent opening obligation/, false],
