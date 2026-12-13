@@ -40,7 +40,7 @@ import {
 import { admitGenesis, newPlayGenesis, type Genesis } from '../../core/genesis.ts';
 import type { CommitPlan, Head, StoredCommit, TailReport } from '../../core/ports/store.ts';
 import { commitRow } from '../../core/row.ts';
-import type { CopyTaken, SessionCopy } from '../../core/copies.ts';
+import { sessionOpened, type CopyTaken, type SessionCopy } from '../../core/copies.ts';
 import { osRandomness } from './randomness.ts';
 import { GenerationFenced, NodeStore, StoreDamaged } from './store.ts';
 import {
@@ -89,8 +89,19 @@ export interface OpenedGeneration {
   readonly store: NodeStore;
   readonly journal: NodeJournal;
   readonly head: Head;
+  /** The journal's state as it was opened, or as `reconcile` left it. */
   readonly journalState: JournalState;
+  /** The generation's latest anchor: the one the opening found, or the last that `reconcile` wrote. */
   readonly anchor: AnchorRecord | null;
+  /**
+   * Writes what the journal is owed: the witness of an installation left unwitnessed, then each missed session anchor
+   * (Part 8, section 9, step 2). An opening only finds them: an owed write comes after every check, and the release's
+   * (the book's and the ledger's) are the engine's to run, so it calls this once the store is checked whole, before
+   * its own record (`EngineOpening.reconcile`; M1.F1.4-r1-F1). Until then the store takes no commit, and this
+   * generation no anchor, copy or restore; closed first, it has written nothing, and the next opening owes the same.
+   * With nothing owed it does nothing, and nothing waits for it.
+   */
+  reconcile(): void;
   /** Pending torn-tail reports from the log inspector, oldest first, for the opening to record (A71). */
   readonly pendingTails: readonly TailReport[];
   /** Forgets pending tail reports once the opening's commit is durable, under the held lock. */
@@ -368,31 +379,9 @@ function findGenerationRecords(commits: readonly StoredCommit[]): ExtractedGenRe
   return found;
 }
 
-function findOwedSessionCommits(
-  commits: readonly StoredCommit[],
-  generation: number,
-  afterCommit: number,
-): number[] {
-  const sessionTokens = new Set<string>();
-  const owed: number[] = [];
-  for (const c of commits) {
-    for (const r of c.records) {
-      const obj = parseRecordJson(r.text, c.commit);
-      if (obj.kind === 'admission' && obj.operation === 'session' && obj.generation === generation && typeof obj.token === 'string') {
-        sessionTokens.add(obj.token);
-      }
-      if (
-        c.commit > afterCommit &&
-        obj.kind === 'receipt' &&
-        obj.generation === generation &&
-        typeof obj.token === 'string' &&
-        sessionTokens.has(obj.token)
-      ) {
-        if (!owed.includes(c.commit)) owed.push(c.commit);
-      }
-    }
-  }
-  return owed;
+/** The commits after `afterCommit` that open a session of this generation (B12), each owed its anchor. A refused session is none. */
+function findOwedSessionCommits(commits: readonly StoredCommit[], generation: number, afterCommit: number): number[] {
+  return commits.filter((c) => c.commit > afterCommit && asDamage(() => sessionOpened(c, generation)) !== undefined).map((c) => c.commit);
 }
 
 /**
@@ -544,9 +533,9 @@ function activeGeneration(root: string, journal: NodeJournal): ActiveGeneration 
 
 /**
  * Opens and verifies the active generation of a campaign root (Part 8, section 9
- * step 2 and A73). Reconciles an unwitnessed installation matching the journal's
- * latest intent, verifies the copied prefix and latest anchor, and writes any owed
- * session anchor before returning.
+ * step 2 and A73): an unwitnessed installation must match the journal's latest intent,
+ * and the copied prefix and latest anchor must hold. Writes nothing: the witness and the
+ * session anchors it finds owed are `OpenedGeneration.reconcile`'s to write.
  */
 export async function openActive(root: string, genesis: Genesis): Promise<OpenedGeneration> {
   requireDurableHost(); // Part 11, section 19: refuse before touching campaign state
@@ -629,6 +618,19 @@ async function openVerifiedGeneration(
       }
     },
   });
+  // What the journal is owed, once the opening's checks have found it and until `reconcile` writes it.
+  let owes = false;
+  const ensureReconciled = (): void => {
+    if (owes) throw new Error(`generation ${generation} owes its journal a witness or an anchor: reconcile it first, once the store is checked whole`);
+  };
+  const rawCommit = store.commit.bind(store);
+  Object.defineProperty(store, 'commit', {
+    configurable: true,
+    async value(plan: CommitPlan): Promise<Head> {
+      ensureReconciled();
+      return rawCommit(plan);
+    },
+  });
 
   try {
     const head = await asDamageAsync(() => store.head());
@@ -677,8 +679,8 @@ async function openVerifiedGeneration(
       }
     }
 
-    // Every check runs before the journal is written: a refused opening writes nothing
-    // at all (Part 8, section 9 step 2, R2), its witness included.
+    // Nothing is written here: a refused opening writes nothing at all (Part 8, section 9 step 2, R2), its witness
+    // included, and the release's checks are still to come. What is owed is found now and written by `reconcile`.
     const latestAnchor = fromJournal(() => journal.latestAnchor(generation));
     if (latestAnchor !== null) {
       if (head.commit < latestAnchor.commit) {
@@ -704,14 +706,9 @@ async function openVerifiedGeneration(
       digest: anchorDigest(generation, commit, asDamage(() => exportPrefixBytes(canonicalGenesis, commits.slice(0, commit)))),
     }));
 
-    // Checked: now the journal is written, the witness first, then each owed anchor.
-    if (pendingIntent !== null) {
-      fromJournal(() => journal.recordWitness(pendingIntent));
-    }
+    owes = pendingIntent !== null || owed.length > 0;
     let currentAnchor = latestAnchor;
-    for (const { commit, digest } of owed) {
-      currentAnchor = fromJournal(() => journal.recordAnchor(generation, commit, digest));
-    }
+    let journalState = fromJournal(() => journal.state());
 
     let closed = false;
     const ensureOpen = (): void => {
@@ -729,8 +726,18 @@ async function openVerifiedGeneration(
       store,
       journal,
       head,
-      journalState: fromJournal(() => journal.state()),
-      anchor: currentAnchor,
+      get journalState() { return journalState; },
+      get anchor() { return currentAnchor; },
+      reconcile(): void {
+        ensureOpen();
+        if (!owes) return;
+        // The witness first, then each anchor. A journal write that fails leaves the rest owed: each is the same when
+        // written again.
+        if (pendingIntent !== null) fromJournal(() => journal.recordWitness(pendingIntent));
+        for (const { commit, digest } of owed) currentAnchor = fromJournal(() => journal.recordAnchor(generation, commit, digest));
+        journalState = fromJournal(() => journal.state());
+        owes = false;
+      },
       pendingTails: inspected.pending,
       forgetRecordedTails(identities: readonly string[]): void {
         ensureOpen();
@@ -738,6 +745,7 @@ async function openVerifiedGeneration(
       },
       async anchorSession(commit: number): Promise<AnchorRecord> {
         ensureOpen();
+        ensureReconciled();
         ensureUnfenced();
         const digest = await computeAnchorDigest(store, generation, commit);
         // Checked again at the journal hand-in: a restore recorded while the digest was read has superseded this
@@ -747,6 +755,7 @@ async function openVerifiedGeneration(
       },
       async takeCheckedCopy(at: number, options?: CopyOptions): Promise<CheckedCopy> {
         ensureOpen();
+        ensureReconciled();
         ensureUnfenced();
         return verifyAndWriteCheckedCopy(root, store, journal, generation, at, options, ensureUnfenced);
       },
@@ -755,6 +764,7 @@ async function openVerifiedGeneration(
       },
       async restore(copy: RestoreCopy, onStep?: (step: RestoreStep) => void): Promise<IntentRecord> {
         ensureOpen();
+        ensureReconciled();
         ensureUnfenced();
         // The copy is read and checked before anything is recorded. This generation is open, so the campaign's own
         // genesis is the one it opened with: a copy is taken only if its genesis line is that one.

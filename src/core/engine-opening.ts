@@ -304,10 +304,17 @@ export interface EngineOpening<T extends Item> {
    * The session's reply, the openings it triggers and any resend or status question about it wait for it, with the
    * writer held. An anchor that rejects is unconfirmed, whatever the journal then holds: the life is killed (`onKill`,
    * A72), nothing more is written or answered, and the next opening writes the anchor it owes before anything is
-   * published (the node adapter's `openGeneration`). A session's opening refused in the ledger alone writes no session
+   * published (`reconcile`). A session's opening refused in the ledger alone writes no session
    * entry, and is not anchored. Without it, no session may be opened: its commit is refused before the store (A73).
    */
   readonly anchor?: (commit: number) => Promise<unknown>;
+  /**
+   * Writes what the platform's journal is owed: an installation's witness and any missed session's anchor (section 9,
+   * step 2; the node adapter's `OpenedGeneration.reconcile`). Called in phase 1 once the store is checked whole, and
+   * before the opening's record, so a refused opening writes nothing there either (R2; M1.F1.4-r1-F1). A throw refuses
+   * the opening with nothing written to the store.
+   */
+  readonly reconcile?: () => void;
   /**
    * The platform's checked copy (section 10; B21): takes and verifies a copy of the store through the session's receipt
    * commit, after its anchor is durable, and reports it verified, with its identity, or failed its check. The engine
@@ -415,7 +422,7 @@ export async function openEngine<T extends Item>(options: EngineOpening<T>): Pro
       ...(options.onKill === undefined ? {} : { onKill: options.onKill }),
     });
     const genesis = options.admitGenesis === undefined ? {} : { admitGenesis: options.admitGenesis };
-    const opened = await refusing(() => openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written(), ...genesis }));
+    const opened = await refusing(() => openPhase1({ store: options.store, writer, bundle: options.bundle, begun, campaign: options.campaign, written: options.written(), ...genesis, ...(options.reconcile === undefined ? {} : { reconcile: options.reconcile }) }));
     // Phase 1 ends here: everything owed found at this opening is eligible from this one instant (section 8).
     const phase1End = options.clock.now();
     // What is owed is read from the store as phase 1 left it: its own opening names the release whose

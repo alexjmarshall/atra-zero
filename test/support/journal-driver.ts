@@ -103,6 +103,7 @@ type Adapter = {
     generation: number;
     head: { commit: number; seq: number };
     anchor: { commit: number } | null;
+    reconcile(): void;
     store: { close(): void; head(): Promise<{ commit: number; seq: number }>; commit(plan: unknown): Promise<unknown> };
     journal: { close(): void };
   }>;
@@ -141,6 +142,7 @@ export async function journalProbe(root: string, genesis: string): Promise<Journ
     const o = await a.openActive(root, genesis);
     try {
       active = o.generation;
+      o.reconcile(); // what the engine does once the store is checked whole, before its own record
       return { generation: o.generation, head: o.head.commit, anchor: o.anchor?.commit ?? null };
     } finally {
       o.store.close();

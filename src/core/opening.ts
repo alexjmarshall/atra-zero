@@ -250,6 +250,8 @@ export interface OpenOptions {
   /** Real time, UTC, RFC 3339. */
   readonly written: string;
   readonly admitGenesis?: CheckOptions['admitGenesis'];
+  /** Writes what the platform's journal is owed, once every check has passed and before the opening's record. */
+  readonly reconcile?: () => void;
 }
 
 export interface Opened {
@@ -269,6 +271,8 @@ export async function openPhase1(options: OpenOptions): Promise<Opened> {
   // A74: one release for the opening's whole life.
   const release = checked.latest !== undefined && options.begun(state, checked) ? checked.latest.release : bundle.current;
   if (bundle.release(release) === undefined) throw new ReleaseMissing(release);
+  // The end of step 2: the owed anchor is written only now, so a refused opening leaves the journal as it was (R2).
+  options.reconcile?.();
   const life = state.life + 1;
 
   const pending = (await store.tails()).filter((t) => !state.tails.has(t.identity));
