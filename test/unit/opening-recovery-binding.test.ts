@@ -91,6 +91,7 @@ import type { DurablePoint } from '../support/invariant-history.ts';
 import { checkAppendOnlyHistory, durablePrefixObserver, type DurablePrefixContract } from '../oracles/m1-boundary-invariants.ts';
 
 import { RELEASE, DAY, GENESIS, PASS, RUN_MINUTES, shown, shownEntry, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, FINDING, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 /** A submission token of the finding fixture's runs, in any life the sweeps reach. */
 const isFindingSubmission = (token: unknown): boolean => Array.from({ length: 9 }, (_, l) => submission('glance-finding', l + 1)).includes(String(token));
@@ -329,6 +330,7 @@ async function observeOpeningRun(f: Fixture, faults: readonly Fault[], mutant?: 
       sendNotice: (r) => void notices.push(r),
       requests: desk,
     }));
+    ports.held(heldBy(() => life));
     ports.supervisor.onReport((r) => life.report(r));
     // The desk on the harness's transport, once the opening is done (what arrives before waits for it, P8-L12): a
     // request or a status question to the desk. A catch-up is section 10's (M1.19, M2).

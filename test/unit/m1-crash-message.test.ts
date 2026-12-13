@@ -26,6 +26,7 @@ import { Harness, type Fault, type Party, type Ports, type Schedule } from '../s
 import { outbox, type Item as OutboxItem } from '../support/harness-parties.ts';
 import { play, type Outcome } from '../support/harness-runs.ts';
 import { playGenesis } from '../support/play-genesis.ts';
+import { heldBy } from '../support/held-state.ts';
 
 const GENESIS = playGenesis('M1.25o message');
 const SCHEMAS = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
@@ -125,6 +126,7 @@ async function actual(ports: Ports, kind: Case, journal: Journal): Promise<void>
           onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           damaged: { generation: 1, report: n => 'matrix@' + n, send: n => { throw Error(JSON.stringify(n)); } },
         });
+        ports.held(heldBy(() => life!));
         ports.opening('open');
         return;
       } catch (error) {
@@ -250,7 +252,7 @@ async function run(kind: Case, faults: readonly Fault[], brokenTable?: Party): P
     schedule: schedule(kind, faults), openings: OPENINGS, parties: { [partyOf(kind)]: outbox(partyOf(kind), senderOf(kind)) },
   };
   const expectedJournal: Journal = [], journal: Journal = [];
-  const expected = await play({ ...config, store: () => expectedStore, engine: ports => reference(ports, kind, expectedJournal) });
+  const expected = await play({ ...config, store: () => expectedStore, engine: ports => reference(ports, kind, expectedJournal), openings: { ...OPENINGS, reference: true } });
   const got = await play({ ...config, ...(brokenTable === undefined ? {} : { parties: { table: brokenTable } }),
     store: () => actualStore, engine: ports => actual(ports, kind, journal) });
   // R: bytes, delivery order, actual losses, positions, and devices, including
@@ -382,14 +384,14 @@ test('M1.25o: B21 checked copy, including all three copy-port cuts', async t => 
             damaged: { generation: 1, report: n => 'matrix@' + n, send: n => { throw Error(JSON.stringify(n)); } },
           });
           await life.loop.whenIdle();
-          if (!life.loop.stopped) { ports.opening('open'); return; }
+          if (!life.loop.stopped) { ports.held(heldBy(() => life)); ports.opening('open'); return; }
           throw life.loop.stopReason;
         } catch (error) {
           if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
         }
       }
     };
-    harness = new Harness({ store, engine, openings, schedule: {
+    harness = new Harness({ store, engine, openings: { ...openings, ...(model ? { reference: true } : {}) }, schedule: {
       start: Date.parse('2026-12-11T00:00:00Z'), until: 1000,
       seed: '1', latency: Array.from({ length: 20 }, () => 1), ties: ['store', 'time', 'input'], inputs: [], faults,
     } });

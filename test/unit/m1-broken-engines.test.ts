@@ -22,6 +22,7 @@ import { submissionToken } from '../support/harness-parties.ts';
 import { Harness, type Fault, type Observed, type Ports, type Schedule } from '../support/harness.ts';
 import { GENESIS, PASS, PREPARER, RELEASE, options, seed, shown } from '../support/opening-recovery-fixture.ts';
 import { finding, first, fixture, fresh, genesis, schemas, steward, written } from '../support/steward-forcing-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 type Mutant = 'X2' | 'X4' | 'X5' | 'X12' | 'X16';
 type Fields = Record<string, unknown>;
@@ -134,6 +135,7 @@ async function observe(scene: Scene, mutant?: Mutant, faults: readonly Fault[] =
       onRunStarted: run => ports.supervisor.start(run), sendNotice: () => {},
       onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
     }));
+    ports.held(heldBy(() => life));
     ports.supervisor.onReport(r => life.report(r));
     ports.transport.serve({ connected() {}, async arrive(a) {
       if (a.kind === 'catch-up') throw Error('outside these controls');

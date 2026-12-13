@@ -45,6 +45,7 @@ import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
+import { checkHeld, checkIngress, checkMembership, checkRefusals, type HeldState } from '../oracles/m1-run-invariants.ts';
 import { checkTrafficRelations, checkOpeningRelations, checkOpenings, type OpeningScript } from '../oracles/durability-invariants.ts';
 import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
 import { decodeLedger } from '../oracles/ledger-invariants.ts';
@@ -139,6 +140,8 @@ export interface Ports {
    * the engine does afterwards reaches anything.
    */
   readonly opening: (moment: string) => void;
+  /** Shows the shared hook what this engine holds in memory (P7-I11): required of a real engine that opened. */
+  readonly held: (state: HeldState) => void;
 }
 
 /** A party outside the engine, which the schedule's inputs name by its place in `parties`. */
@@ -227,6 +230,7 @@ export class Harness {
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
   readonly #openings: OpeningScript | undefined;
+  #held: { readonly engine: number; readonly state: HeldState } | undefined;
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -423,7 +427,16 @@ export class Harness {
     checkTrafficRelations(events, start.commits);
     checkOpeningRelations(events, start.commits);
     checkOpenings(events, start.commits, this.#faults, this.#openings, ended && this.#life !== null ? this.#lives : undefined, start.kind === 'resume');
-    checkDependencyTimes(decodeLedger(point.commits), this.#hookMoments);
+    const ledger = decodeLedger(point.commits);
+    checkDependencyTimes(ledger, this.#hookMoments);
+    checkMembership(ledger, this.#hookMoments, [], this.now);
+    checkRefusals(events, start.commits, this.#held?.state);
+    checkIngress(events, point.commits);
+    // Only a living engine holds anything, and with a write on its way the store may be ahead of it.
+    const life = this.#life;
+    if (ended && life !== null && life.writes.length === 0 && this.#openings !== undefined && this.#openings.reference !== true) {
+      checkHeld(this.#held?.engine === life.number ? this.#held.state : undefined, point.commits);
+    }
     const modelBodies: unknown[] = [];
     for (const e of events) {
       if ((e.kind !== 'delivery' && e.kind !== 'lost') || !['narrator', 'preparer', 'author'].includes(e.to.party)) continue;
@@ -815,6 +828,7 @@ export class Harness {
         if (life.alive) this.boundary({ class: 'opening', moment });
         if (!life.alive) throw new Error('the engine was killed while it opened');
       },
+      held: (state) => { if (life.alive) this.#held = { engine: life.number, state }; },
       store: {
         genesis: () => living(() => store.genesis()),
         head: () => living(() => store.head()),

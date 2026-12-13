@@ -369,6 +369,8 @@ export interface OpeningScript {
   readonly release: (before: readonly StoredCommit[]) => string;
   /** Phase 2's own writes, in order. Absent, the scenario leaves no next, fight or turn begun: none is owed. */
   readonly owed?: (before: readonly StoredCommit[], administrative: StoredCommit) => readonly StoredCommit[];
+  /** An independent reference plays the engine here: it holds no engine state to show. Any other engine must show its own. */
+  readonly reference?: true;
 }
 
 /** Part 8 §9, step 4, from the acquired records alone: the next life's opening, and each run left running

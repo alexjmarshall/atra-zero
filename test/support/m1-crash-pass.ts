@@ -18,6 +18,7 @@ import { Harness, type Fault, type Ports, type Schedule, type Party } from '../s
 import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from './held-state.ts';
 
 /** M1.25o B20: M1.18i's already-owed pass, with the actual supervisor
  * delivery path. A disconnect proves nothing; only the exact live run's
@@ -206,6 +207,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
               requests: desk, onRunStarted: publish,
               onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
             }));
+            ports.held(heldBy(() => life!));
             ports.opening('open');
             return;
           } catch (error) {
@@ -239,7 +241,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
         },
       }) },
     } : {};
-    const harness = new Harness({ store, schedule, engine, parties, openings: { release: () => RELEASE } });
+    const harness = new Harness({ store, schedule, engine, parties, openings: { release: () => RELEASE, ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };

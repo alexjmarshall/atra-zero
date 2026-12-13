@@ -19,6 +19,7 @@ import { Harness, type Fault, type Ports, type Schedule } from '../support/harne
 import { options } from '../support/opening-recovery-fixture.ts';
 import { sweepShard } from '../support/sweep-shard.ts';
 import { fixture, genesis, written, finding, steward, notice, first, fresh } from '../support/steward-forcing-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 test('M1.25o B20: authorised finding deadline and notice traffic, every fault and recovery', async t => {
   const seeded = await fixture();
@@ -149,6 +150,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
             sendNotice: ({ notice }) => ports.transport.send(steward, canonical(notice)),
             onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           }));
+          ports.held(heldBy(() => life!));
           ports.opening('open');
           return;
         } catch (cause) {
@@ -177,7 +179,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         { at: 360_900, kind: 'arrival', arrival: status },
       ], faults,
     };
-    const harness = new Harness({ store, schedule, engine: model ? reference : actual, openings: { release: () => release } });
+    const harness = new Harness({ store, schedule, engine: model ? reference : actual, openings: { release: () => release, ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await read(store), alive: harness.alive };

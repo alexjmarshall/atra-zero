@@ -34,6 +34,7 @@ import type { Run } from '../../src/core/ports/supervisor.ts';
 import { options } from '../support/opening-recovery-fixture.ts';
 
 import { schemas, genesis, written, steward, finding, cause, notice, first, fresh, fixture } from '../support/steward-forcing-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 const table = { draws: [{ key: ['z1', 'account'], number: 0 }] };
 const invalidValues = [null, false, 0, 'forcing', [], {}, table] as const;
@@ -306,6 +307,7 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
         desk = new RequestDesk({ writer: watched, generation: () => 1,
           operations: stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }) });
         desk.seed(fold.state);
+        ports.held(heldBy(() => ({ occasions, notices })));
         // The book is read whole above and owes phase 2 nothing (Part 8 §9).
         for (const moment of ['rebuilt', 'phase 2 ended', 'open']) ports.opening(moment);
         return;
@@ -376,7 +378,7 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
       ], faults,
     };
     const config = { schedule, openings: { release: () => 'ab'.repeat(32) }, parties: { steward: outbox('steward', steward) } };
-    const want = await play({ ...config, store: () => expectedStore, engine: reference });
+    const want = await play({ ...config, store: () => expectedStore, engine: reference, openings: { ...config.openings, reference: true } });
     const got = await play({ ...config, store: () => actualStore, engine: actual });
     reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
     deepStrictEqual(got, want);
@@ -492,6 +494,7 @@ test('M1.25o B20: first authorised run uses its grant once, every cut and recove
             written: () => written, requests: desk, onRunStarted: run => publish(ports, run),
             onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           }));
+          ports.held(heldBy(() => life!));
           ports.opening('open');
           return;
         } catch (cause) {
@@ -516,7 +519,7 @@ test('M1.25o B20: first authorised run uses its grant once, every cut and recove
         ...(faults.length === 2 ? [{ at: 2200, kind: 'arrival' as const, arrival: status }] : [])],
       faults,
     };
-    const want = await play({ schedule, openings: { release: () => release }, store: () => expectedStore, engine: reference });
+    const want = await play({ schedule, openings: { release: () => release, reference: true }, store: () => expectedStore, engine: reference });
     const got = await play({ schedule, openings: { release: () => release }, store: () => actualStore, engine: actual });
     reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
     deepStrictEqual(got, want, canonical(faults));

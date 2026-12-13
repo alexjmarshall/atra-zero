@@ -18,6 +18,7 @@ import { Harness, type Fault, type Ports, type Schedule } from '../support/harne
 import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 /** M1.25o: reuse the admitted glance from M1.18j, opening 30 seconds
  * before its 90-second deadline instead of already overdue. A restart
@@ -118,6 +119,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
               onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+            ports.held(heldBy(() => life!));
             ports.opening('open');
             return;
           } catch (error) {
@@ -132,7 +134,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
         return desk.request(a);
       } });
     };
-    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE } });
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE, ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };

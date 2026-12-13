@@ -58,6 +58,7 @@ import {
 } from '../oracles/release-opening-vectors.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { canonical } from '../oracles/written-ack-vectors.ts';
+import { heldBy } from '../support/held-state.ts';
 
 const schemas = new SchemaSet(JSON.parse(readFileSync(new URL('../../schemas/spec.json', import.meta.url), 'utf8')) as SchemaBundle);
 const knowledge = { characterOf: () => undefined, readerOf: () => ({ role: 'narrator' }) as const, readOptions: () => ({}) };
@@ -704,6 +705,7 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
           });
           await life.loop.whenIdle();
           ok(!life.loop.stopped);
+          ports.held(heldBy(() => life));
           ports.opening('open');
           return;
         } catch (error) {
@@ -712,7 +714,7 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
       }
     };
     // The seeded book has begun nothing, so each opening names the bundle's current release.
-    const harness = new Harness({ store, schedule, engine, openings: { release: () => idOf(b.current) } });
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => idOf(b.current), ...(model ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     const head = await store.head();

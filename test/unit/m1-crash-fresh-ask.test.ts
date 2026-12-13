@@ -18,6 +18,7 @@ import { glanceToken } from '../oracles/opening-recovery-vectors.ts';
 import { submissionToken } from '../support/harness-parties.ts';
 import { sweepShard } from '../support/sweep-shard.ts';
 import { RELEASE, GENESIS, PASS, options, seed, NARRATOR, GLANCE_OPERATION, GLANCE_OCCASION, PREPARER, glanceOperation, parse } from '../support/opening-recovery-fixture.ts';
+import { heldBy } from '../support/held-state.ts';
 
 /** M1.25o B20: the fresh ask mechanism in M1.15o/M1.15's waits
  * binding. Its earlier waiting step is already durable; a new token opens
@@ -142,6 +143,7 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
               onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+            ports.held(heldBy(() => life!));
             ports.opening('open');
             return;
           } catch (cause) {
@@ -156,7 +158,7 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
         return desk.request(a);
       } });
     };
-    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE } });
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE, ...(reference ? { reference: true } : {}) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
