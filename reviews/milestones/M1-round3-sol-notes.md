@@ -1,0 +1,17 @@
+# M1 round 3 — Sol working notes (WIP, no verdict)
+
+13 December 2026 UTC. M1.R3a. Agents: none; inline, manual Chat mode. Not an approval or final report.
+
+## Pins and provenance
+- Frozen m1-book head 9a2603ed8e6845b82911f8bfcfd7228908cb71a1; main 372f11fd3ee3a0cd25b748462fd3bbfa77ee37c0. Round 2 head 67aa66835dab071f7d356060919e3aba9c21060e. F2.1 merged [x], approved by claude-a. Exact integrated CI 49073301797 green (17 jobs).
+- Read RUN, PLAN, milestone/chat-review/task/recovery procedures, S211 as retargeted, round-2 report and consolidation, F2.1 brief and round-0 review/response, M1 done-line and convergence rulings. Current atra-rpg main c89f75ed559c09b66e4e8a7531572d32874b09b0 and round-2 authority 4908aa0c8076a2d11f06a668f1ed4e1307092584 have identical zero/spec tree 6f1664617e7c150da0d0451f521be3210223e68d. Re-read P7 §7 I11 and I12.
+- Read gate.mjs and agent.mjs. Prior independent exact gate found Claude and Gemini, no Sol engine contributions, including substantive merges/recovered provenance. Verified three additional commits: 590b3ee5 (Sol tests), ab2e4a85 (claude-c tests), 9a2603ed (claude-a integration). Full compare shows only four test files changed. Round-2, candidate and round-3 src trees equal e81527fda2e4024f97787ae7f78dd4990be4993b; .github trees also identical. Integrated entire tree e7ea7ed30637a1b06bb18e51bb25213cdceff68c equals task candidate tree, other parent original task base. No new engine author possible in this delta; exact gate execution still pending.
+
+## Static examination of full delta
+- F1/P7-I11: harness tracks opening/restart by life, checks held vs durable prefix after real completed settled opening with no pending writes, then clears restart flag; terminal check remains. New real-engine control has three lives with corruption in middle and terminal separately and clean counterpart. Correct direction; needs independent execution.
+- F2/P7-I12: capture prefix before reported refusal; compare reconstructed pre-refusal state (without refusal history) against live post-decision state, record by commit at matching reply or settle rather than successor. Controls corrupt owed occasion during decision and after desk return. Fifth-refusal administrative exception remains. Plausible minimal fix; needs independent execution.
+- Probe reported refusal with lost reply, kill at reported vs later send, consecutive refusals/settles; distinguish genuinely unreported durable write from reported live refusal silently falling back to two rebuilds. Check existing fifth-refusal history. No confirmed new blocking finding from static pass. No new scope, engine or specification change. No census revival.
+- CI metadata: all 17 jobs success. Suite log shows both new real-held-state controls pass and typecheck ran. Message sweep: B1 35 singles/861 second faults, B20 35/861, B13 30/654, B12 book port 30/654, B21 16/224. These are CI results, not reviewer-executed tests.
+
+## Execution limit and resumption
+Local shell lacks pinned checkout, Git 2.47.3, Node 22.16.0, git ls-remote against GitHub failed DNS. Milestone review cannot use ordinary task-level split-execution exception. No local tests executed. Resume in Sol's executable checkout with Node 26: claim same task, recheck switches/pin, run actual gate and focused independent controls, complete relevant authority recheck including P8 §7, regression and closure checks, CI log/manifest verification, full milestone judgement under S211. No formal verdict, C3 completion, HOLD or new correction round from these notes.
