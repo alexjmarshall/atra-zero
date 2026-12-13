@@ -146,21 +146,30 @@ test('the shared hook carries held state, refusals, ingress and next membership 
   throws(() => checkMembership([next], [{ commit: 1, handed: 0, durable: 0 }], [], 0), /P8-I6: missing or extraneous next obligation/);
 });
 
-/** The same real life and held view across cuts, with either a restarted-view mutation or a refusal mutation. */
-async function realHeldRun(corruptAt?: number | 'refusal' | 'deciding', withRefusal = false): Promise<void> {
+/** The same real life and held view across cuts, with either a restarted-view mutation or a refusal mutation.
+ * A `cut` kills the second life: at the report of a refusal whose request was kept through the downtime (`buffered`) or
+ * came once that life had settled (`delayed`), or at its opening's last boundary (`open`). */
+async function realHeldRun(corruptAt?: number | 'refusal' | 'deciding' | 'opening', withRefusal = false, cut?: 'buffered' | 'delayed' | 'open'): Promise<void> {
   const store = new MemoryStore(GENESIS);
   const report = { kind: 'exited', run: { key: PASS, n: 1, generation: 1, life: 1 }, code: 0 } as const;
   const arrival = { kind: 'request', generation: 1, token: 'hook-real-refusal-0001', operation: 'release',
     sender: { party: 'steward', campaign: 'opening-test' }, payload: '{"occasion":"none"}' } as const;
-  const inputs: Schedule['inputs'] = withRefusal
+  const inputs: Schedule['inputs'] = cut !== undefined
+    ? [{ kind: 'report', at: 10, report }, ...(cut === 'open' ? [] : [{ kind: 'arrival', at: cut === 'buffered' ? 20 : 60, arrival } as const])]
+    : withRefusal
     ? [{ kind: 'arrival', at: 10, arrival }, { kind: 'report', at: 40, report }]
     : [{ kind: 'report', at: 20, report }, { kind: 'report', at: 40, report }];
   const lives: number[] = [];
-  let refused = false;
+  let refused = false, reports = 0, opened = 0;
   const harness = new Harness({
     store, openings: { release: () => RELEASE },
     schedule: { ...schedule, until: 100, inputs },
-    decide: boundary => boundary.class === 'supervisor' ? { killed: true, present: false, down: 0 } : 'go',
+    decide: boundary => {
+      if (boundary.class === 'supervisor') return { killed: true, present: false, down: cut === undefined ? 0 : 20 };
+      const refusalReported = boundary.class === 'store' && boundary.moment === 'reported' && ++reports === 3;
+      const reopened = boundary.class === 'opening' && boundary.moment === 'open' && ++opened === 2;
+      return (cut === 'open' ? reopened : cut !== undefined && refusalReported) ? { killed: true, present: false, down: 0 } : 'go';
+    },
     engine: async ports => {
       let life: Life<Item>;
       const desk = new RequestDesk({
@@ -186,14 +195,19 @@ async function realHeldRun(corruptAt?: number | 'refusal' | 'deciding', withRefu
         if (corruptAt === 'refusal') life.occasions.owe(PASS, 'the pass', 1);
         return answer;
       } });
+      if (corruptAt === 'opening' && life.opened.life === 2) life.occasions.owe(PASS, 'the pass', 1);
       ports.opening('open');
       lives.push(life.opened.life);
       if (corruptAt === life.opened.life) life.occasions.owe(PASS, 'the pass', 1);
     },
   });
   await harness.run();
-  deepStrictEqual(lives, withRefusal ? [1, 2] : [1, 2, 3]);
+  deepStrictEqual(lives, withRefusal ? [1, 2] : cut === 'open' ? [1, 3] : [1, 2, 3]);
   strictEqual(refused, withRefusal);
+  if (cut === undefined) return;
+  // Three openings, and before the third the refusal that the second life wrote and never sent.
+  const kinds = (await store.commits(1, (await store.head()).commit)).map(c => (JSON.parse(c.records.at(-1)!.text) as { kind: string }).kind);
+  deepStrictEqual(kinds, cut === 'open' ? ['opening', 'opening', 'opening'] : ['opening', 'opening', 'receipt', 'opening']);
 }
 
 test('the shared hook rejects a corrupt held view in a settled intermediate engine life', async () => {
@@ -206,4 +220,11 @@ test('the shared hook observes the life that refused even if its successor rebui
   await realHeldRun(undefined, true);
   await rejects(realHeldRun('refusal', true), /P7-I12: refusal changes world or occasion state/);
   await rejects(realHeldRun('deciding', true), /P7-I12: refusal changes world or occasion state/);
+});
+
+test('the shared hook judges a reopened life at its opening, whatever work or kill follows at once', async () => {
+  for (const cut of ['buffered', 'delayed', 'open'] as const) {
+    await realHeldRun(undefined, false, cut);
+    await rejects(realHeldRun('opening', false, cut), /P7-I11: held state is not what the store rebuilds/, cut);
+  }
 });

@@ -845,6 +845,7 @@ export class Harness {
     return {
       randomness: { bytes: (n) => (life.alive ? this.#bytes(n) : new Uint8Array(n)) },
       opening: (moment) => {
+        if (moment === 'open') this.#checkOpened(life);
         if (life.alive) this.boundary({ class: 'opening', moment });
         if (!life.alive) throw new Error('the engine was killed while it opened');
         if (moment === 'open') {
@@ -931,6 +932,21 @@ export class Harness {
         reject(new WriteFailed('the harness failed this write'));
       }
     });
+  }
+
+  /** P7-I11 at the end of an opening: what a real engine holds then is what its store rebuilds. It is judged at once,
+   * before the opening's last boundary, so that neither a request kept through the downtime, whose write would put off
+   * the check once the engine settles, nor a kill at that boundary can hide it (M1 round 3, F1). */
+  #checkOpened(life: Life): void {
+    const start = this.#hookStart;
+    if (!life.alive || this.#shim || start === undefined || this.#openings === undefined || this.#openings.reference === true) return;
+    const appended = this.events.slice(start.events).flatMap(e => e.kind === 'commit' ? [e.commit] : []);
+    try {
+      checkHeld(this.#held?.engine === life.number ? this.#held.state : undefined, [...start.commits, ...appended]);
+    } catch (error) {
+      this.#failure ??= { error };
+      throw error;
+    }
   }
 
   /** Observe the living writer after its refusal was reported, before a later life can hide the effect. The state it
