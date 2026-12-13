@@ -76,3 +76,151 @@ test('reference excluded from live-held check',()=>{const {h,life,seen}=fixture(
 ## Resume target
 
 This chat has a working GitHub connector, but no executable checkout: local git ls-remote failed with "Could not resolve host: github.com", and local Node is 22.16.0 rather than the adopted Node 26. The ordinary task-level split-execution exception explicitly does not apply to milestone reviews. Do not publish an approval on these isolated controls alone. Resume with a checkout-capable Sol session, verify pins and gate, execute the original buffered-restart probe as revised above and the integrated hook, retain P7-I12 and durable-prefix controls, complete exact-revision full milestone verification, and publish immutable report/verdict. Recheck the prior round-three results and the continued unchanged authority/engine/manifest. Classify any new findings under #108. No agents, no engine changes, no approval, no milestone merge. Queue released at unchanged round 4; M1.C4 remains dependent. This WIP is a platform interruption, not a failed review or an engine fault.
+
+## Executable resumption · 13 December 2026 UTC
+
+Claim `a321b8ed18fce0683aea6c78eae664cf7c40f3bd`. Linux x86-64, Node v26.14.0, dedicated detached checkout. The candidate and main match the recorded pins. The reviewed task and integrated trees are identical. The specification tree, engine, coverage and gate match the prior round. The deployed gate's `judge` accepted an in-memory Sol eligibility input, identified Claude and Gemini as engine contributors, and rejected inputs naming either contributor. The manifest closure command passed. The 223 adopted IDs match 223 rows, and 71 case members retain their M2 deferral. All 44 gate tests passed with a workspace `TMPDIR`, which the sandbox requires; the first gate attempt could not create its temporary directories.
+
+Independently ran the original real-engine probe with the marker before transport registration. On both memory and SQLite, the buffered and delayed sound controls reached the B20 report cut with no life-2 reply; the open marker was event 15 and B20 became durable at event 20. For each arrival timing, corrupting the held occasion after opening returned produced P7-I11 before the life-2 marker or the scheduled kill; the durable prefix still had two opening commits. At the opening-boundary cut the sound run recovered through life 3 with three opening commits, and the mutant was rejected before the cut. All 12 cases passed. The original [round-three P7-I12 probe](https://github.com/alexjmarshall/atra-zero/blob/13dbd6298bb19d6ca1a400300d75dbd3aa1f1a15/reviews/milestones/M1-round3-sol-notes.md#independent-refusal-fault-probe) also passed all ten sound and mutation controls on the current commit, including the durable receipt and replay at the store-report cut.
+
+The full milestone suite is running. This checkpoint records execution evidence. The verdict is pending.
+
+### Independent opening probe
+
+Save this as `r4-opening-probe.ts` alongside the detached `atra-zero/` checkout with its locked dependencies installed, then run `node --import ./atra-zero/test/support/durability-opt-in.ts --test ./r4-opening-probe.ts` with Node 26.
+
+```ts
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Store } from './atra-zero/src/core/ports/store.ts';
+import { openNodeStore } from './atra-zero/test/support/node-store-driver.ts';
+import { openEngine, type Life } from './atra-zero/src/core/engine-opening.ts';
+import type { Item } from './atra-zero/src/core/order.ts';
+import { RequestDesk } from './atra-zero/src/core/requests.ts';
+import { stewardOperations } from './atra-zero/src/core/steward.ts';
+import { MemoryStore } from './atra-zero/src/core/testing/memory-store.ts';
+import { Harness, type Boundary, type Verdict } from './atra-zero/test/support/harness.ts';
+import { heldBy } from './atra-zero/test/support/held-state.ts';
+import { GENESIS, PASS, RELEASE, options } from './atra-zero/test/support/opening-recovery-fixture.ts';
+import { schemas } from './atra-zero/test/support/steward-forcing-fixture.ts';
+
+const arrival = { kind: 'request', generation: 1, token: 'review-r3-buffered-token-01', operation: 'release',
+  sender: { party: 'steward', campaign: 'opening-test' }, payload: '{"occasion":"none"}' } as const;
+const report = { kind: 'exited', run: { key: PASS, n: 1, generation: 1, life: 1 }, code: 0 } as const;
+
+type Cut = 'buffered' | 'delayed' | 'open';
+async function run(store: Store, corrupt: boolean, cut: Cut) {
+  const buffered = cut === 'buffered';
+  const lives: number[] = [];
+  let reports = 0;
+  let openMarks = 0;
+  let cutReached = false;
+  let provedCorruption = false;
+  const harness = new Harness({
+    store, openings: { release: () => RELEASE },
+    schedule: { start: 1000, until: 100, seed: '1', latency: [1, 1, 1, 1], ties: ['store', 'time', 'input'],
+      inputs: [{ kind: 'report', at: 10, report }, ...(cut === 'open' ? [] :
+        [{ kind: 'arrival', at: buffered ? 20 : 60, arrival } as const])], faults: [] },
+    decide(boundary: Boundary): Verdict {
+      if (boundary.class === 'supervisor') return { killed: true, present: false, down: 20 };
+      const secondOpen = boundary.class === 'opening' && boundary.moment === 'open' && ++openMarks === 2;
+      const refusalReport = boundary.class === 'store' && boundary.moment === 'reported' && ++reports === 3;
+      if (cut === 'open' ? secondOpen : refusalReport) {
+        cutReached = true;
+        return { killed: true, present: false, down: 0 };
+      }
+      return 'go';
+    },
+    engine: async ports => {
+      let life: Life<Item>;
+      const desk = new RequestDesk({
+        writer: { request: (decide, occasion) => life.request(decide, occasion) }, generation: () => 1,
+        operations: stewardOperations({ schemas, occasions: () => life.occasions, notices: () => life.notices,
+          written: () => '2026-12-08T07:00:00Z' }),
+      });
+      life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
+        onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+      const held = heldBy(() => life);
+      if (corrupt && life.opened.life === 2) {
+        life.occasions.owe(PASS, 'the pass', 1);
+        const commits = await store.commits(1, (await store.head()).commit);
+        assert.equal(commits.length, 2);
+        assert.notDeepEqual(held.live(commits), held.rebuilt(commits));
+        provedCorruption = true;
+      }
+      ports.held(held);
+      ports.supervisor.onReport(() => {});
+      ports.opening('open');
+      lives.push(life.opened.life);
+      ports.transport.serve({ connected() {}, async arrive(request) {
+        assert.equal(request.kind, 'request');
+        return desk.request(request);
+      } });
+    },
+  });
+
+  if (corrupt) {
+    await assert.rejects(harness.run(), /P7-I11: held state is not what the store rebuilds/);
+    assert.deepEqual(lives, [1]);
+    assert.equal(openMarks, 1);
+    assert.equal(cutReached, false);
+    assert.ok(harness.events.some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'phase 2 ended'));
+    assert.equal(harness.events.some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'open'), false);
+    assert.equal((await store.head()).commit, 2);
+    console.log(`${cut} | mutant | P7-I11 rejected before life 2 open or kill, durable prefix 2`);
+  } else if (cut === 'open') {
+    await harness.run();
+    assert.deepEqual(lives, [1, 3]);
+    assert.equal(cutReached, true);
+    const events = harness.events;
+    const open = events.findIndex(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'open');
+    assert.ok(open >= 0 && events.slice(0, open).some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'phase 2 ended'));
+    const commits = await store.commits(1, (await store.head()).commit);
+    assert.deepEqual(commits.map(c => JSON.parse(c.records.at(-1)!.text).kind), ['opening', 'opening', 'opening']);
+    assert.equal(events.some(e => e.kind === 'delivery' && e.engine === 2 && e.token === arrival.token), false);
+    console.log('open | sound | cut reached, life 3 rebuilt, three durable opening records');
+  } else {
+    await harness.run();
+    assert.deepEqual(lives, [1, 2, 3]);
+    assert.equal(cutReached, true);
+    const events = harness.events;
+    const phase2 = events.findIndex(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'phase 2 ended');
+    const open = events.findIndex(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'open');
+    const b20 = events.findIndex(e => e.kind === 'commit' && e.engine === 2 && e.commit.commit === 3 && e.commit.records.some(r => JSON.parse(r.text).answer === 'refused'));
+    const openingWrites = events.slice(0, open).filter(e => e.kind === 'commit' && e.engine === 2);
+    assert.ok(phase2 >= 0 && phase2 < open && open < b20);
+    assert.equal(openingWrites.length, 1);
+    assert.equal(openingWrites[0]?.kind === 'commit' && JSON.parse(openingWrites[0].commit.records[0]!.text).kind, 'opening');
+    assert.ok(events.slice(open + 1, b20).some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'store' && e.boundary.moment === 'before call'));
+    assert.ok(events.slice(b20 + 1).some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'store' && e.boundary.moment === 'reported'));
+    assert.equal(events.some(e => e.kind === 'delivery' && e.engine === 2 && e.token === arrival.token), false);
+    console.log(`${buffered ? 'buffered' : 'delayed'} request | ${corrupt ? 'mutant' : 'sound'} | shared hook accepted | life 2 open at event ${open}; B20 durable at event ${b20}`);
+  }
+  assert.equal(provedCorruption, corrupt);
+}
+
+for (const backend of ['memory', 'sqlite'] as const) {
+  console.log(`backing store: ${backend}`);
+  for (const cut of ['buffered', 'delayed', 'open'] as const) {
+    for (const corrupt of [false, true]) {
+      if (backend === 'memory') {
+        await run(new MemoryStore(GENESIS), corrupt, cut);
+        continue;
+      }
+      const dir = mkdtempSync(join(tmpdir(), 'atra-r4-opening-'));
+      try {
+        const store = await openNodeStore(join(dir, 'book.sqlite'), GENESIS);
+        try {
+          await run(store, corrupt, cut);
+        } finally {
+          await store.close();
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }
+}
+```
