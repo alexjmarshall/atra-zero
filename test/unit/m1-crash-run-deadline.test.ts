@@ -120,9 +120,11 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
           if (!(cause instanceof WriteFailed)) throw cause;
         }
       }
+      ports.opening('rebuilt'); ports.opening('phase 2 ended');
       ports.clock.onWake(() => { void expire().catch(knownFailure); });
       if (raised === undefined) void start(committed).catch(knownFailure);
       else void sendNotice().catch(knownFailure);
+      ports.opening('open');
     }
     await open();
     ports.transport.serve({ connected() {}, async arrive(a) {
@@ -144,7 +146,9 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
             secrets: playSecrets(genesis), campaign: 'p05', source: () => 0,
             written: () => written, requests: desk, onRunStarted: run => publish(ports, run),
             sendNotice: ({ notice }) => ports.transport.send(steward, canonical(notice)),
+            onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           }));
+          ports.opening('open');
           return;
         } catch (cause) {
           if (!(cause instanceof EngineFault && cause.cause instanceof WriteFailed)) throw cause;
@@ -172,7 +176,7 @@ test('M1.25o B20: authorised finding deadline and notice traffic, every fault an
         { at: 360_900, kind: 'arrival', arrival: status },
       ], faults,
     };
-    const harness = new Harness({ store, schedule, engine: model ? reference : actual });
+    const harness = new Harness({ store, schedule, engine: model ? reference : actual, openings: { release: () => release } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await read(store), alive: harness.alive };

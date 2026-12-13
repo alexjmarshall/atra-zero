@@ -98,9 +98,11 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
               if (!(cause instanceof WriteFailed)) throw cause;
             }
           }
+          ports.opening('rebuilt'); ports.opening('phase 2 ended');
           ports.clock.onWake(wake);
           // A standalone ask's wait is phase 3, not phase 2.
           wake();
+          ports.opening('open');
         }
         await open();
         ports.transport.serve({ connected() {}, async arrive(a) {
@@ -138,7 +140,9 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
           desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) },
             generation: () => 1, operations: new Map([[GLANCE_OPERATION, fresh]]) });
           try {
-            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk }));
+            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
+              onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+            ports.opening('open');
             return;
           } catch (cause) {
             if (!(cause instanceof EngineFault && cause.cause instanceof WriteFailed)) throw cause;
@@ -152,7 +156,7 @@ test('M1.25o B20: fresh ask opens its own wait, every cut and recovery', async t
         return desk.request(a);
       } });
     };
-    const harness = new Harness({ store, schedule, engine });
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };

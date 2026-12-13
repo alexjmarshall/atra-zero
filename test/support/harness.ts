@@ -45,7 +45,7 @@ import { SeededRandomness } from '../../src/core/testing/fake-randomness.ts';
 import { FakeTransport } from '../../src/core/testing/fake-transport.ts';
 import { InvariantFailure } from '../oracles/book-invariants.ts';
 import { checkM1PhysicalPrefix } from '../oracles/m1-invariant-gate.ts';
-import { checkTrafficRelations, checkOpeningRelations } from '../oracles/durability-invariants.ts';
+import { checkTrafficRelations, checkOpeningRelations, checkOpenings, type OpeningScript } from '../oracles/durability-invariants.ts';
 import { checkDependencyTimes, type CommitMoment } from '../oracles/dependency-invariants.ts';
 import { decodeLedger } from '../oracles/ledger-invariants.ts';
 import { checkModelDeliveries } from '../oracles/rebuild-invariants.ts';
@@ -133,6 +133,12 @@ export interface Ports {
   readonly transport: Transport;
   readonly supervisor: Supervisor;
   readonly randomness: Randomness;
+  /**
+   * Marks a moment of this engine's opening, where its driver sees the engine reach it: `rebuilt`, `phase 2 ended`,
+   * `open`. A boundary, so the schedule may kill the engine there: then, and once it is dead, this throws, and nothing
+   * the engine does afterwards reaches anything.
+   */
+  readonly opening: (moment: string) => void;
 }
 
 /** A party outside the engine, which the schedule's inputs name by its place in `parties`. */
@@ -220,6 +226,7 @@ export class Harness {
   readonly #durableAudit: DurableObserver | undefined;
   readonly #eventAudit: ((event: Observed) => void) | undefined;
   readonly #durablePoints: DurablePoint[] = [];
+  readonly #openings: OpeningScript | undefined;
   readonly #engine: (ports: Ports) => void | Promise<void>;
   readonly #decide: (boundary: Boundary) => Verdict;
   /** Those that have happened. */
@@ -269,6 +276,8 @@ export class Harness {
     readonly store: Store;
     /** True only for harness self-tests using an artificial non-campaign ledger. */
     readonly shim?: true;
+    /** What every opening owes, independently of the engine: required of any run whose engines write one (P8-I2). */
+    readonly openings?: OpeningScript;
     /** Starts an engine on these ports. */
     readonly engine: (ports: Ports) => void | Promise<void>;
     /** Asked at each boundary where the schedule has no fault. */
@@ -290,6 +299,7 @@ export class Harness {
     this.#shim = of.shim === true;
     this.#durableAudit = of.durableAudit;
     this.#eventAudit = of.eventAudit;
+    this.#openings = of.openings;
     this.#engine = of.engine;
     this.#decide = of.decide ?? (() => 'go');
     this.#randomness = new SeededRandomness(BigInt(this.#schedule.seed));
@@ -392,12 +402,12 @@ export class Harness {
     }
     if (this.#durableAudit !== undefined) await this.#observeDurable('end', this.#lives, this.now);
     await this.#settle();
-    await this.#checkBookPrefix();
+    await this.#checkBookPrefix(true);
   }
 
   /** Shared end/restart hook. The physical invariants need only the backing prefix;
    * run-specific observers still judge their independent expectations. */
-  async #checkBookPrefix(): Promise<void> {
+  async #checkBookPrefix(ended = false): Promise<void> {
     // Reference machines with strings/illustrative records are not books;
     // their existing independent controls still run without alteration.
     if (this.#shim) return;
@@ -412,6 +422,7 @@ export class Harness {
     } catch { throw new InvariantFailure('P8-I1', 'physical prefix changed without an observed append'); }
     checkTrafficRelations(events, start.commits);
     checkOpeningRelations(events, start.commits);
+    checkOpenings(events, start.commits, this.#faults, this.#openings, ended && this.#life !== null ? this.#lives : undefined, start.kind === 'resume');
     checkDependencyTimes(decodeLedger(point.commits), this.#hookMoments);
     const modelBodies: unknown[] = [];
     for (const e of events) {
@@ -800,6 +811,10 @@ export class Harness {
     const store = this.#store;
     return {
       randomness: { bytes: (n) => (life.alive ? this.#bytes(n) : new Uint8Array(n)) },
+      opening: (moment) => {
+        if (life.alive) this.boundary({ class: 'opening', moment });
+        if (!life.alive) throw new Error('the engine was killed while it opened');
+      },
       store: {
         genesis: () => living(() => store.genesis()),
         head: () => living(() => store.head()),
@@ -900,7 +915,10 @@ export class Harness {
         this.#observe({ kind: 'arrival', arrival });
         this.boundary({ class: 'arrive', moment: 'arrived', message: asked! });
         if (!life.alive) return never();
-        const answer = await engine.arrive(arrival);
+        const answer = await engine.arrive(arrival).catch((error: unknown) => {
+          if (life.alive) throw error;
+          return never<Answer>();
+        });
         const reached = this.#send(life, arrival.sender, answered!, answer, arrival.kind === 'catch-up' ? undefined : arrival.token);
         return reached ? answer : never();
       },

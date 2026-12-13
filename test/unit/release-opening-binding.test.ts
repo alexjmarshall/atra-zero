@@ -661,12 +661,7 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
       latency: Array.from({ length: 20 }, () => 1),
       ties: ['store', 'time', 'input'], inputs: [], faults,
     };
-    let harness!: Harness;
-    let invocation = 0;
     const engine = async (ports: Ports) => {
-      const mine = ++invocation;
-      const mark = (moment: string): boolean =>
-        harness.alive && mine === invocation && harness.boundary({ class: 'opening', moment }) === 'go';
       if (model) {
         for (;;) {
           const before = await ports.store.head();
@@ -685,9 +680,9 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
             { bundle: b, expect: { checkedUnder: expected.checkedUnder, opening: expected.opening, correction: expected.correction } });
           try {
             await ports.store.commit(p.writes[0]!);
-            if (!mark('rebuilt') || !mark('phase 2 ended')) return;
+            ports.opening('rebuilt'); ports.opening('phase 2 ended');
             if (p.writes[1] !== undefined) await ports.store.commit(p.writes[1]);
-            mark('open');
+            ports.opening('open');
             return;
           } catch (error) {
             if (!(error instanceof WriteFailed)) throw error;
@@ -703,20 +698,21 @@ test('M1.25o B15: quiescent release correction, every recorded cut and its conti
             bundle, owed: { changesViews: (from, to) => b.changes.some(([f, t]) => idOf(f) === from && idOf(t) === to) },
             campaign: CAMPAIGN, written: () => WRITTEN, correction, source: () => SOURCE,
             onPhase: phase => {
-              if (!mark(phase === 2 ? 'rebuilt' : 'phase 2 ended')) throw Error('opening life killed');
+              ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended');
             },
             damaged: { generation: 1, report: n => 'p05-log-1@' + n, send: n => { throw Error(JSON.stringify(n)); } },
           });
           await life.loop.whenIdle();
           ok(!life.loop.stopped);
-          mark('open');
+          ports.opening('open');
           return;
         } catch (error) {
           if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
         }
       }
     };
-    harness = new Harness({ store, schedule, engine });
+    // The seeded book has begun nothing, so each opening names the bundle's current release.
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => idOf(b.current) } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     const head = await store.head();

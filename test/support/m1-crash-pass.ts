@@ -108,6 +108,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
               if (!(error instanceof WriteFailed)) throw error;
             }
           }
+          ports.opening('rebuilt'); ports.opening('phase 2 ended');
           // Phase 3 starts the owed run without holding an unknown status
           // question behind its commit. A supervisor report, unlike status,
           // is ordered with the writer's work.
@@ -115,6 +116,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
             if (!(error instanceof WriteFailed)) { fault = error; return; }
             failed = true;
           });
+          ports.opening('open');
         }
         const report = async (r: import('../../src/core/ports/supervisor.ts').SupervisorReport) => {
           if (starting !== undefined) await starting;
@@ -202,7 +204,9 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
           try {
             life = await openEngine(options(ports.store, ports.clock, ports.clock, {
               requests: desk, onRunStarted: publish,
+              onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
             }));
+            ports.opening('open');
             return;
           } catch (error) {
             if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
@@ -235,7 +239,7 @@ export function passMatrix(mode: 'supervisor' | 'submission' | 'party') { return
         },
       }) },
     } : {};
-    const harness = new Harness({ store, schedule, engine, parties });
+    const harness = new Harness({ store, schedule, engine, parties, openings: { release: () => RELEASE } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };

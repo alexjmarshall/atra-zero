@@ -86,8 +86,10 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
             // step 7 puts its timer in phase 3. A known failed timer write
             // stops the life; the next transport input reopens it, not an
             // eager retry inside phase 2.
+            ports.opening('rebuilt'); ports.opening('phase 2 ended');
             ports.clock.onWake(() => { pending = settle().catch(error => { fault = error; }); });
             if (!settled) pending = settle().catch(error => { fault = error; });
+            ports.opening('open');
             return;
           }
         }
@@ -114,7 +116,9 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
           desk = new RequestDesk({ writer: { request: (decide, occasion) => life!.request(decide, occasion) },
             generation: () => 1, operations: new Map([[GLANCE_OPERATION, glanceOperation]]) });
           try {
-            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk }));
+            life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
+              onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+            ports.opening('open');
             return;
           } catch (error) {
             if (!(error instanceof EngineFault && error.cause instanceof WriteFailed)) throw error;
@@ -128,7 +132,7 @@ test('M1.25o B20: admitted glance, operational time and recovery faults', async 
         return desk.request(a);
       } });
     };
-    const harness = new Harness({ store, schedule, engine });
+    const harness = new Harness({ store, schedule, engine, openings: { release: () => RELEASE } });
     await harness.run();
     reached(harness.events, harness.recorded, faults);
     return { events: harness.events, recorded: harness.recorded, store: await store.commits(1, (await store.head()).commit), alive: harness.alive };
