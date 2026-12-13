@@ -123,3 +123,103 @@ for (const cut of ['reported', 'before send', 'sent', 'lost', 'consecutive'] as 
   await probe(cut, true);
 }
 ```
+
+## Buffered work at reopening — reproduced P7-I11 blind spot
+
+The controls below use the real `openEngine`, `RequestDesk`, a B20 steward refusal and two kill choices. Life 1 is killed at a supervisor event. Life 2 finishes phase 2 and marks open after its sole administrative opening commit is durable. The transport dispatches a request that arrived during downtime. A kill at the B20 report boundary leaves its receipt durable and no life-2 reply. Life 3 reconstructs correctly. The mutant adds an owed occasion after real opening returns and verifies live/rebuilt inequality on the two-commit prefix.
+
+| Arrival | Life 2 | Shared hook |
+|---|---|---|
+| Buffered | Sound | Pass |
+| Delayed until after reopening | Corrupt held occasion | Reject P7-I11 |
+| Buffered | Same corruption | Pass, missed P7-I11 |
+
+In both buffered runs the open mark was event 15 and the B20 commit event 20, with a normal store call between them (zero-based event indices). The guard at `test/support/harness.ts:611–620` requires an empty write queue, so ordinary phase-three work can suppress observation after a completed opening. Killing life 2 leaves no later quiescent moment. This is a remaining hole in round-two F1 and done-line 1(a). The separate refusal probe above exercises the corrected P7-I12 binding.
+
+Save as `review-r3-buffered-opening.ts` at the root of a disposable checkout of `9a2603ed` with dependencies installed. Run `node --import ./test/support/durability-opt-in.ts --test review-r3-buffered-opening.ts`.
+
+```ts
+import assert from 'node:assert/strict';
+import { openEngine, type Life } from './src/core/engine-opening.ts';
+import type { Item } from './src/core/order.ts';
+import { RequestDesk } from './src/core/requests.ts';
+import { stewardOperations } from './src/core/steward.ts';
+import { MemoryStore } from './src/core/testing/memory-store.ts';
+import { Harness, type Boundary, type Verdict } from './test/support/harness.ts';
+import { heldBy } from './test/support/held-state.ts';
+import { GENESIS, PASS, RELEASE, options } from './test/support/opening-recovery-fixture.ts';
+import { schemas } from './test/support/steward-forcing-fixture.ts';
+
+const arrival = { kind: 'request', generation: 1, token: 'review-r3-buffered-token-01', operation: 'release',
+  sender: { party: 'steward', campaign: 'opening-test' }, payload: '{"occasion":"none"}' } as const;
+const report = { kind: 'exited', run: { key: PASS, n: 1, generation: 1, life: 1 }, code: 0 } as const;
+
+async function run(corrupt: boolean, buffered: boolean) {
+  const store = new MemoryStore(GENESIS);
+  const lives: number[] = [];
+  let reports = 0;
+  let provedCorruption = false;
+  const harness = new Harness({
+    store, openings: { release: () => RELEASE },
+    schedule: { start: 1000, until: 100, seed: '1', latency: [1, 1, 1, 1], ties: ['store', 'time', 'input'],
+      inputs: [{ kind: 'report', at: 10, report }, { kind: 'arrival', at: buffered ? 20 : 60, arrival }], faults: [] },
+    decide(boundary: Boundary): Verdict {
+      if (boundary.class === 'supervisor') return { killed: true, present: false, down: 20 };
+      if (boundary.class === 'store' && boundary.moment === 'reported' && ++reports === 3) return { killed: true, present: false, down: 0 };
+      return 'go';
+    },
+    engine: async ports => {
+      let life: Life<Item>;
+      const desk = new RequestDesk({
+        writer: { request: (decide, occasion) => life.request(decide, occasion) }, generation: () => 1,
+        operations: stewardOperations({ schemas, occasions: () => life.occasions, notices: () => life.notices,
+          written: () => '2026-12-08T07:00:00Z' }),
+      });
+      life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
+        onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+      const held = heldBy(() => life);
+      if (corrupt && life.opened.life === 2) {
+        life.occasions.owe(PASS, 'the pass', 1);
+        const commits = await store.commits(1, (await store.head()).commit);
+        assert.equal(commits.length, 2);
+        assert.notDeepEqual(held.live(commits), held.rebuilt(commits));
+        provedCorruption = true;
+      }
+      ports.held(held);
+      ports.supervisor.onReport(() => {});
+      ports.opening('open');
+      lives.push(life.opened.life);
+      ports.transport.serve({ connected() {}, async arrive(request) {
+        assert.equal(request.kind, 'request');
+        return desk.request(request);
+      } });
+    },
+  });
+
+  if (corrupt && !buffered) {
+    await assert.rejects(harness.run(), /P7-I11: held state is not what the store rebuilds/);
+    assert.deepEqual(lives, [1, 2]);
+    console.log('delayed request | mutant | rejected by P7-I11');
+  } else {
+    await harness.run();
+    assert.deepEqual(lives, [1, 2, 3]);
+    const events = harness.events;
+    const phase2 = events.findIndex(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'phase 2 ended');
+    const open = events.findIndex(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'opening' && e.boundary.moment === 'open');
+    const b20 = events.findIndex(e => e.kind === 'commit' && e.engine === 2 && e.commit.commit === 3 && e.commit.records.some(r => JSON.parse(r.text).answer === 'refused'));
+    const openingWrites = events.slice(0, open).filter(e => e.kind === 'commit' && e.engine === 2);
+    assert.ok(phase2 >= 0 && phase2 < open && open < b20);
+    assert.equal(openingWrites.length, 1);
+    assert.equal(openingWrites[0]?.kind === 'commit' && JSON.parse(openingWrites[0].commit.records[0]!.text).kind, 'opening');
+    assert.ok(events.slice(open + 1, b20).some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'store' && e.boundary.moment === 'before call'));
+    assert.ok(events.slice(b20 + 1).some(e => e.kind === 'boundary' && e.engine === 2 && e.boundary.class === 'store' && e.boundary.moment === 'reported'));
+    assert.equal(events.some(e => e.kind === 'delivery' && e.engine === 2 && e.token === arrival.token), false);
+    console.log(`${buffered ? 'buffered' : 'delayed'} request | ${corrupt ? 'mutant' : 'sound'} | shared hook accepted | life 2 open at event ${open}; B20 durable at event ${b20}`);
+  }
+  assert.equal(provedCorruption, corrupt);
+}
+
+await run(false, true);
+await run(true, false);
+await run(true, true);
+```
