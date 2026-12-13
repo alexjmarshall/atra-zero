@@ -176,7 +176,7 @@ export function checkOpening(f: Fixture, o: OpeningOutcome, faults: readonly Fau
     if (f === 'long' && id === 1) continue;
     const es = o.events.filter(e => e.engine === id);
     const ms = es.flatMap(e => e.kind === 'boundary' && e.boundary.class === 'opening' && e.boundary.moment !== 'recovery commit' ? [e.boundary.moment] : []);
-    deepStrictEqual(ms, ['acquired', 'checked', 'opened', 'rebuilt', 'open'].slice(0, ms.length), 'opening skipped or repeated a phase');
+    deepStrictEqual(ms, ['acquired', 'checked', 'opened', 'rebuilt', 'phase 2 ended', 'open'].slice(0, ms.length), 'opening skipped or repeated a phase');
     let checked = false, rebuilt = false, admin = false;
     for (const e of es) {
       if (e.kind === 'boundary' && e.boundary.class === 'opening') {
@@ -311,7 +311,7 @@ export async function sweepOpening(under: OpeningUnderTest): Promise<{singles: n
     const baseline = await under('long', [initial]);
     checkOpening('long', baseline, [initial]);
     const first = openingBoundaries(baseline, 2);
-    for (const moment of ['acquired', 'checked', 'opened', 'rebuilt', 'recovery commit', 'open']) ok(first.some(b => b.class === 'opening' && b.moment === moment), 'missing opening boundary ' + moment);
+    for (const moment of ['acquired', 'checked', 'opened', 'rebuilt', 'recovery commit', 'phase 2 ended', 'open']) ok(first.some(b => b.class === 'opening' && b.moment === moment), 'missing opening boundary ' + moment);
     ok(first.some(b => b.class === 'store' && b.moment === 'in the store'), 'missing store boundary');
     for (const a of first.flatMap(kills)) {
       const once = await under('long', [initial, a]);

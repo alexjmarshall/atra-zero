@@ -306,6 +306,8 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
         desk = new RequestDesk({ writer: watched, generation: () => 1,
           operations: stewardOperations({ schemas, occasions: () => occasions, notices: () => notices, written: () => written }) });
         desk.seed(fold.state);
+        // The book is read whole above and owes phase 2 nothing (Part 8 §9).
+        for (const moment of ['rebuilt', 'phase 2 ended', 'open']) ports.opening(moment);
         return;
       }
     }
@@ -328,6 +330,7 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
         try {
           await ports.store.commit(recordCommit(prefix.length + 1, [{ kind: 'opening', generation: 1, life, release: 'ab'.repeat(32) }]));
           failed = false;
+          for (const moment of ['rebuilt', 'phase 2 ended', 'open']) ports.opening(moment);
           return;
         } catch (error) {
           if (!(error instanceof WriteFailed)) throw error;
@@ -372,7 +375,7 @@ for (const c of cases) test('M1.25o: B20 ' + c.record + ', all request and recov
         ...[200, 300, 400, 500].map(at => ({ at, kind: 'party' as const, party: 'steward', act: { do: 'connect' } })),
       ], faults,
     };
-    const config = { schedule, parties: { steward: outbox('steward', steward) } };
+    const config = { schedule, openings: { release: () => 'ab'.repeat(32) }, parties: { steward: outbox('steward', steward) } };
     const want = await play({ ...config, store: () => expectedStore, engine: reference });
     const got = await play({ ...config, store: () => actualStore, engine: actual });
     reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
@@ -461,10 +464,12 @@ test('M1.25o B20: first authorised run uses its grant once, every cut and recove
           if (!(cause instanceof WriteFailed)) throw cause;
         }
       }
+      ports.opening('rebuilt'); ports.opening('phase 2 ended');
       void start().catch(cause => {
         if (!(cause instanceof WriteFailed)) { error = cause; return; }
         failed = true;
       });
+      ports.opening('open');
     }
     await open();
     ports.transport.serve({ connected() {}, async arrive(a) {
@@ -485,7 +490,9 @@ test('M1.25o B20: first authorised run uses its grant once, every cut and recove
           life = await openEngine(options(ports.store, ports.clock, ports.clock, {
             secrets: playSecrets(genesis), campaign: 'p05', source: () => 0,
             written: () => written, requests: desk, onRunStarted: run => publish(ports, run),
+            onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended'),
           }));
+          ports.opening('open');
           return;
         } catch (cause) {
           if (!(cause instanceof EngineFault && cause.cause instanceof WriteFailed)) throw cause;
@@ -509,8 +516,8 @@ test('M1.25o B20: first authorised run uses its grant once, every cut and recove
         ...(faults.length === 2 ? [{ at: 2200, kind: 'arrival' as const, arrival: status }] : [])],
       faults,
     };
-    const want = await play({ schedule, store: () => expectedStore, engine: reference });
-    const got = await play({ schedule, store: () => actualStore, engine: actual });
+    const want = await play({ schedule, openings: { release: () => release }, store: () => expectedStore, engine: reference });
+    const got = await play({ schedule, openings: { release: () => release }, store: () => actualStore, engine: actual });
     reached(want.events, want.recorded, faults); reached(got.events, got.recorded, faults);
     deepStrictEqual(got, want, canonical(faults));
     ok(got.alive);

@@ -108,6 +108,8 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, joi
         throw Error('unexpected request: ' + a.token);
       },
     });
+    // Only an open next owes phase 2 anything; elsewhere it ends as it begins.
+    if (f !== 'long' && !isAdmission(f) && !boundary('phase 2 ended')) return;
     if (f === 'long') {
       if (!entries.includes('next-run')) {
         await write(frame(['next-run']));
@@ -119,6 +121,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, joi
         nextAnswer.resolve(reply(mutant === 'partial-join' ? receipt(nextToken, 'wrote', 'next-end') : r));
         if (!boundary('recovery commit')) return;
       }
+      if (!boundary('phase 2 ended')) return;
     }
     if (isAdmission(f) || f === 'pass') {
       const run: Run = {key: occasion(f), n: mutant === 'count-interruption' ? 2 : 1, generation: 1, life};
@@ -139,7 +142,7 @@ async function play(f: Fixture, faults: readonly Fault[], mutant?: Mutation, joi
         const nextReceipt = receipt(nextToken, 'wrote', 'next-head,' + dependencyStep(f) + ',next-end:prepared-' + f);
         await write(frame(['next-end:prepared-' + f], [nextReceipt]));
         nextAnswer.resolve(reply(nextReceipt));
-        if (!boundary('recovery commit')) return;
+        if (!boundary('recovery commit') || !boundary('phase 2 ended')) return;
         const msg = await playerArrival.promise;
         if (mutant !== 'early-player') {
           const answer = receipt(msg.token, 'wrote', 'said');

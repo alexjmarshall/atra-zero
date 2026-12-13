@@ -395,7 +395,7 @@ export function administrativeOpening(before: readonly StoredCommit[], release: 
  * engine's own phase callbacks; the faults that happened, not the store, say which of an attempt's writes are
  * durable. `live` is the engine still alive at the run's end, whose opening must be complete.
  *
- * No applicable event: a run whose engines write no opening owes no script, and a life cut before its administrative
+ * No applicable event: a run whose engines neither write nor mark an opening owes no script, and a life cut before its administrative
  * commit owes no mark. Missing evidence: an opening with no script; a commit, or the run's end, with the rebuild or
  * phase 2's end unmarked. */
 export function checkOpenings(events: readonly Observed[], acquired: readonly StoredCommit[], faults: readonly Fault[],
@@ -403,7 +403,8 @@ export function checkOpenings(events: readonly Observed[], acquired: readonly St
   const id = 'P8-I2';
   const opens = (c: StoredCommit): boolean => records(c).some(r => r.kind === 'opening');
   if (script === undefined) {
-    demand(!events.some(e => e.kind === 'commit' && opens(e.commit)), id, 'missing independent opening obligation');
+    demand(!events.some(e => e.kind === 'commit' ? opens(e.commit) : e.kind === 'boundary' && e.boundary.class === 'opening'),
+      id, 'missing independent opening obligation');
     return;
   }
   const verdicts = new Map(faults.map(f => [f.boundary.ordinal, f.verdict]));
