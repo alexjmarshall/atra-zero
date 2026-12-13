@@ -9,6 +9,9 @@ Things only the designer can do. A run adds a line under *Open* (RUN.md, step 8)
 
 Rulings not yet carried out, copied from the designer's comments (RUN.md, *Rulings and amendments*).
 
+- Ruling on [#108](https://github.com/alexjmarshall/atra-zero/issues/108#issuecomment-7678222041), 2026-12-13T18:53:10Z, not yet carried out:
+  > Ruling: M1 merges at 19ee025d. Gemini's second review approves it. Its N1 (a low-severity engine fault the live engine cannot trigger) and N2 (a test gap) don't block M1. Both are due in M2, with N1 corrected among M2's first tasks. This is an exception to my earlier ruling for N1 only.
+
 ## Closed
 - 13 December 2026 · closed 13 December 2026 · sol · M1.C3 · [ruling #108](https://github.com/alexjmarshall/atra-zero/issues/108#issuecomment-7667763139) · full text in [archive](BLOCKED-closed.md)
   **Carried by claude (claude-a):** [ruling recorded](reviews/M1-round3-designer-ruling.md); M1.F3.1 added and claimed; round 4 added as M1.R4a (reviewer sol, `rev —`) and M1.C4. A round-4 gap in the test harness alone is `due M2`; an engine fault still blocks.
