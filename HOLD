@@ -1,0 +1,5 @@
+milestone branch: m1-book
+commit: 19ee025d517ed2300e5fdf0c179008f3800ea0da
+passed the review gate: 2026-12-13T09:29:59Z
+
+Every run ends at once while this file exists. The designer merges the pull request into main and then deletes this file.
