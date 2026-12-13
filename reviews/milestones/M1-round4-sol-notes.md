@@ -224,3 +224,9 @@ for (const backend of ['memory', 'sqlite'] as const) {
   }
 }
 ```
+
+### Ordinary suite and platform rerun
+
+Both TypeScript checks and the targeted hook, crash-matrix and broken-engine tests passed locally (15/15 targeted). The local ordinary suite executed 3,448 tests. Of those, 3,441 passed. Seven failed before they could exercise the intended platform behaviour: P1b at `strace PTRACE_TRACEME` with `Operation not permitted`, and all six P5 tests at `listen EPERM` on a Unix-domain socket. A separate run of the two test files reproduced those same sandbox errors. Neither test file was changed by M1.F3.1. The original Linux CI suite recorded all seven passing at the exact frozen commit.
+
+I triggered the [exact suite job again on GitHub's Linux runner](https://github.com/alexjmarshall/atra-zero/actions/runs/49081570457/attempts/2), at the same full SHA. Its result is pending. The local fresh-ask shards passed and independently matched all 203 first-fault records, second-fault counts and schedule digests from original exact CI. The local deadline and remaining sweep jobs are still running. The review is open while the execution evidence comes in.
