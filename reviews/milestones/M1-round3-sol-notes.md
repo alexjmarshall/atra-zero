@@ -15,3 +15,111 @@
 
 ## Execution limit and resumption
 Local shell lacks pinned checkout, Git 2.47.3, Node 22.16.0, git ls-remote against GitHub failed DNS. Milestone review cannot use ordinary task-level split-execution exception. No local tests executed. Resume in Sol's executable checkout with Node 26: claim same task, recheck switches/pin, run actual gate and focused independent controls, complete relevant authority recheck including P8 §7, regression and closure checks, CI log/manifest verification, full milestone judgement under S211. No formal verdict, C3 completion, HOLD or new correction round from these notes.
+
+## Executable resumption — 13 December 2026 UTC
+
+Recovered the exact candidate from the local Git object store in a dedicated detached checkout. Node 26.14.0 and Git 2.54.0.windows.1. Rechecked GitHub's frozen head and main before claiming. The candidate's deployed `judge` and `parseApproval` gave eligibility using an in-memory probe only: engine authors Claude and Gemini; Sol independent, branch `m1-book`, scope M1. No approval published here.
+
+- Both TypeScript checks and `node scripts/coverage.ts close M1` passed. Local ordinary suite and full message/refusal sweep started; final counts pending in this checkpoint.
+- Six shared-hook tests and five real-engine broken-engine controls passed locally. A separate reviewer probe followed a real steward B20 refusal through the cut at store report, a kill before send, a kill at send, a lost reply and two same-instant distinct requests followed by a resend. Sound runs passed. A volatile mutation was caught in every writer-reported case, even when the transport never delivered the reply. A kill at the report boundary prevented the store promise resolving in that life: the durable ledger and replay passed, with no living post-decision view to compare. The probe verifies receipt tokens and fault reachability.
+- Rechecked Part 7 §7 and Part 8 §7. Fifth distinct preparer refusal can commit its prescribed run failure; the ordinary refusal comparison omits refusal-count bookkeeping. Reviewed all 17 integrated CI jobs; every checkout-bearing job identified the pinned SHA. Linux exact-head ordinary suite 3,447 pass, gate 44 pass, sweep invocations 24 pass. All 223 adopted IDs match the manifest; each of 118 distinct M1 file/title references appears in CI, and all 71 deferred histories retain their M2 reason.
+- Final review and handoff remain pending at this checkpoint.
+
+### Independent refusal fault probe
+
+Save the following as `review-r3-refusal-faults.ts` at the root of a disposable checkout of `9a2603ed` with its dependencies installed. Run `node --import ./test/support/durability-opt-in.ts --test review-r3-refusal-faults.ts`.
+
+```ts
+import assert from 'node:assert/strict';
+import { openEngine, type Life } from './src/core/engine-opening.ts';
+import type { Item } from './src/core/order.ts';
+import { RequestDesk } from './src/core/requests.ts';
+import { stewardOperations } from './src/core/steward.ts';
+import { MemoryStore } from './src/core/testing/memory-store.ts';
+import { Harness, type Boundary, type Schedule, type Verdict } from './test/support/harness.ts';
+import { heldBy } from './test/support/held-state.ts';
+import { GENESIS, PASS, RELEASE, options } from './test/support/opening-recovery-fixture.ts';
+import { schemas } from './test/support/steward-forcing-fixture.ts';
+
+type Cut = 'reported' | 'before send' | 'sent' | 'lost' | 'consecutive';
+const kill = { killed: true, present: false, down: 0 } as const;
+const first = 'review-r3-refusal-token-01';
+const second = 'review-r3-refusal-token-02';
+const request = (token: string) => ({ kind: 'request', generation: 1, token, operation: 'release',
+  sender: { party: 'steward', campaign: 'opening-test' }, payload: '{"occasion":"none"}' } as const);
+
+async function probe(cut: Cut, corrupt: boolean) {
+  const store = new MemoryStore(GENESIS);
+  const report = { kind: 'exited', run: { key: PASS, n: 1, generation: 1, life: 1 }, code: 0 } as const;
+  const inputs: Schedule['inputs'] = [
+    { at: 10, kind: 'arrival', arrival: request(first) },
+    ...(cut === 'consecutive' ? [
+      { at: 10, kind: 'arrival', arrival: request(second) } as const,
+      { at: 30, kind: 'arrival', arrival: request(first) } as const,
+    ] : []),
+    ...(cut === 'lost' || cut === 'consecutive' ? [{ at: 60, kind: 'report', report } as const]
+      : [{ at: 60, kind: 'arrival', arrival: request(first) } as const]),
+  ];
+  let reports = 0;
+  let cutReached = false;
+  let mutationReached = false;
+  const lives: number[] = [];
+  const harness = new Harness({
+    store, openings: { release: () => RELEASE },
+    schedule: { start: 1000, until: 100, seed: '1', latency: [1, 1, 1, 1], ties: ['store', 'time', 'input'], inputs, faults: [] },
+    decide(boundary: Boundary): Verdict {
+      if (!cutReached && boundary.class === 'store' && boundary.moment === 'reported' && ++reports === 2 && cut === 'reported') {
+        cutReached = true;
+        return kill;
+      }
+      if (!cutReached && boundary.class === 'send' && boundary.message === 'reply' &&
+          boundary.moment === (cut === 'lost' ? 'sent' : cut)) {
+        cutReached = true;
+        return cut === 'lost' ? 'lost' : kill;
+      }
+      if (boundary.class === 'supervisor') { cutReached = true; return kill; }
+      return 'go';
+    },
+    engine: async ports => {
+      let life: Life<Item>;
+      const alter = () => { life.occasions.owe(PASS, 'the pass', 1); mutationReached = true; };
+      const desk = new RequestDesk({
+        writer: { request: (decide, occasion) => life.request(corrupt && cut === 'reported' && life.opened.life === 1
+          ? (...args: Parameters<typeof decide>) => { alter(); return decide(...args); } : decide, occasion) },
+        generation: () => 1,
+        operations: stewardOperations({ schemas, occasions: () => life.occasions, notices: () => life.notices,
+          written: () => '2026-12-08T07:00:00Z' }),
+      });
+      life = await openEngine(options(ports.store, ports.clock, ports.clock, { requests: desk,
+        onPhase: phase => ports.opening(phase === 2 ? 'rebuilt' : 'phase 2 ended') }));
+      ports.held(heldBy(() => life));
+      ports.supervisor.onReport(() => {});
+      ports.transport.serve({ connected() {}, async arrive(arrival) {
+        assert.equal(arrival.kind, 'request');
+        const answer = await desk.request(arrival);
+        assert.equal(answer.kind, 'reply');
+        assert.equal(JSON.parse(answer.body).answer, 'refused');
+        if (corrupt && cut !== 'reported' && life.opened.life === 1 && arrival.token === (cut === 'consecutive' ? second : first)) alter();
+        return answer;
+      } });
+      ports.opening('open');
+      lives.push(life.opened.life);
+    },
+  });
+  if (corrupt && cut !== 'reported') await assert.rejects(harness.run(), /P7-I12: refusal changes world or occasion state/);
+  else { await harness.run(); assert.deepEqual(lives, [1, 2]); }
+  const receipts = harness.events.flatMap(event => event.kind === 'commit' ? event.commit.records.map(record => JSON.parse(record.text)) : [])
+    .filter(record => record.kind === 'receipt' && record.answer === 'refused');
+  assert.deepEqual(receipts.map(receipt => receipt.token), cut === 'consecutive' ? [first, second] : [first]);
+  assert.equal(cutReached, true);
+  assert.equal(mutationReached, corrupt);
+  if (cut === 'lost') assert.equal(harness.events.some(event => event.kind === 'lost' && event.token === first), true);
+  if (cut === 'before send' || cut === 'reported') assert.equal(harness.events.some(event => event.kind === 'delivery' && event.engine === 1 && event.token === first), false);
+  console.log(`${cut} | ${corrupt ? 'mutant' : 'sound'} | ${corrupt && cut !== 'reported' ? 'rejected by P7-I12' : 'durable relation and recovery passed'}`);
+}
+
+for (const cut of ['reported', 'before send', 'sent', 'lost', 'consecutive'] as const) {
+  await probe(cut, false);
+  await probe(cut, true);
+}
+```
